@@ -35,7 +35,7 @@ android/core/src/test/java/io/github/adyan5786/phantompad/core/session/PhoneSess
 android/app/build.gradle.kts | Android app module build (SDK 36, min 31, JVM 17, depends on :core) | - | -
 
 ## Host core (host/src/PhantomPad.Core)
-host/Directory.Build.props | Shared .NET 10 build properties (Nullable, ImplicitUsings, LangVersion) | - | -
+host/Directory.Build.props | Shared .NET 10 build properties and Debug-only DEV_INSECURE_LINK | - | -
 host/PhantomPad.sln | .NET 10 solution for host projects and tests | - | -
 host/src/PhantomPad.Core/PhantomPad.Core.csproj | Platform-neutral core class library (net10.0) | - | SmokeTests
 host/src/PhantomPad.Core/Pad/PadButtons.cs | Xbox 360 button flags enum (ushort) | PadButtons | PadStateTests
@@ -58,6 +58,9 @@ host/src/PhantomPad.Core/Protocol/FaultSim.cs | Deterministic seeded loss, dupli
 host/src/PhantomPad.Core/Protocol/ControlChannel.cs | Reliable mini-channel with 50/100/200/400 ms retries, 64-ID window, ordered delivery | ControlChannel, ControlChannelOptions | ControlChannelTests
 host/src/PhantomPad.Core/Session/HostSessionTypes.cs | HostSession states, events, PadOutput, and transition result types | SessionState, SessionEvent, PadOutput, SessionTransition | HostSessionTests
 host/src/PhantomPad.Core/Session/HostSession.cs | Pure host session state machine dispatching outputs to PadLifecycle | HostSession | HostSessionTests
+host/src/PhantomPad.Core/Session/DevLinkHost.cs | Debug-only plaintext dev-link host session pipeline | DevLinkHost, DevLinkStats | DevLinkHostTests
+host/src/PhantomPad.Core/Transport/ITransport.cs | Datagram transport interface with endpoint and ifIndex | ITransport | UdpTransportTests
+host/src/PhantomPad.Core/Transport/UdpTransport.cs | Single-socket UDP transport using ReceiveMessageFromAsync | UdpTransport | UdpTransportTests
 host/tests/PhantomPad.Core.Tests/PhantomPad.Core.Tests.csproj | Core xUnit test project | - | -
 host/tests/PhantomPad.Core.Tests/SmokeTests.cs | Trivial xUnit smoke test | SmokeTests | SmokeTests.TrueIsTrue
 host/tests/PhantomPad.Core.Tests/Pad/FakePad.cs | In-memory IVirtualPad test double | FakePad | PadStateTests
@@ -73,6 +76,8 @@ host/tests/PhantomPad.Core.Tests/Protocol/ProtocolVectorTests.cs | Golden vector
 host/tests/PhantomPad.Core.Tests/Protocol/FrameFuzzAndRoundTripTests.cs | Round-trip, 10k random buffer fuzz, and zero-alloc STATE tests | FrameFuzzAndRoundTripTests | FrameFuzzAndRoundTripTests
 host/tests/PhantomPad.Core.Tests/Protocol/ControlChannelTests.cs | FaultSim and unit tests for ControlChannel retries, dedup, reorder, wrap | ControlChannelTests | ControlChannelTests
 host/tests/PhantomPad.Core.Tests/Session/HostSessionTests.cs | Table-driven state x event matrix and link-lost/resume HostSession tests | HostSessionTests | HostSessionTests
+host/tests/PhantomPad.Core.Tests/Session/DevLinkHostTests.cs | Debug-only dev-link loopback, lifecycle, 0-alloc tests | DevLinkHostTests | DevLinkHostTests
+host/tests/PhantomPad.Core.Tests/Transport/UdpTransportTests.cs | 127.0.0.1 loopback, ifIndex, oversize tests | UdpTransportTests | UdpTransportTests
 
 ## Host windows (host/src/PhantomPad.Windows)
 host/src/PhantomPad.Windows/PhantomPad.Windows.csproj | Windows library (net10.0-windows, references Core & Nefarius.ViGEm.Client) | - | -
@@ -84,7 +89,7 @@ host/tests/PhantomPad.Windows.Tests/Pad/ViGemPadDeviceTests.cs | ViGemPad XInput
 
 ## Host app (host/src/PhantomPad.App)
 host/src/PhantomPad.App/PhantomPad.App.csproj | WinForms host app (net10.0-windows, references Core & Windows) | - | -
-host/src/PhantomPad.App/Program.cs | Entry point (starts and exits cleanly) | Program | -
+host/src/PhantomPad.App/Program.cs | Entry point and Debug --dev-link headless console host | Program | -
 
 ## Tools, protocol, scripts
 docs/PROTOCOL.md | Normative PhantomPad v1 wire protocol specification | - | -
