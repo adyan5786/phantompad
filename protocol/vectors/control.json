@@ -1,0 +1,80 @@
+{
+  "protocolVersion": 1,
+  "endianness": "little",
+  "vectors": [
+    {
+      "name": "config_120hz_rumble",
+      "type": "CONFIG",
+      "typeId": "0x80",
+      "header": {
+        "magic": "5050",
+        "version": 1,
+        "type": 128,
+        "flags": 2,
+        "sessionId": 305419896,
+        "counter": 3
+      },
+      "reliablePrefix": {
+        "msgId": 2,
+        "attempt": 0,
+        "reserved": 0
+      },
+      "payload": {
+        "inputRateHz": 120,
+        "idleTimeoutSec": 300,
+        "activeFeatures": 1,
+        "reserved": 0
+      },
+      "frameBytes": 29,
+      "frameHex": "50500180027856341203000000000000000200000078002c0101000000"
+    },
+    {
+      "name": "layout_chunk_retry1",
+      "type": "LAYOUT",
+      "typeId": "0x81",
+      "header": {
+        "magic": "5050",
+        "version": 1,
+        "type": 129,
+        "flags": 2,
+        "sessionId": 305419896,
+        "counter": 4
+      },
+      "reliablePrefix": {
+        "msgId": 3,
+        "attempt": 1,
+        "reserved": 0
+      },
+      "payload": {
+        "layoutHash": 3735928559,
+        "chunkIndex": 0,
+        "totalChunks": 1,
+        "chunkLen": 13,
+        "chunkDataUtf8": "{\"id\":\"xbox\"}"
+      },
+      "frameBytes": 44,
+      "frameHex": "505001810278563412040000000000000003000100efbeadde000001000d007b226964223a2278626f78227d",
+      "streamFrameHex": "2c00505001810278563412040000000000000003000100efbeadde000001000d007b226964223a2278626f78227d"
+    },
+    {
+      "name": "rumble_dual_motor",
+      "type": "RUMBLE",
+      "typeId": "0x82",
+      "header": {
+        "magic": "5050",
+        "version": 1,
+        "type": 130,
+        "flags": 0,
+        "sessionId": 305419896,
+        "counter": 3
+      },
+      "payload": {
+        "leftMotor": 40000,
+        "rightMotor": 16384,
+        "durationMs": 250
+      },
+      "frameBytes": 23,
+      "frameHex": "5050018200785634120300000000000000409c0040fa00"
+    }
+  ]
+}

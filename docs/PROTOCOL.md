@@ -1,0 +1,288 @@
+# PhantomPad Wire Protocol (v1)
+
+Status: Normative specification for Phase 1–4 implementations in C# (.NET 10) and Kotlin (JVM 17 / Android).
+
+## 1. Conventions and Transport Framing
+
+- **Byte order**: All multi-byte integers are **little-endian (LE)** unsigned or two's-complement signed integers, unless explicitly noted as raw byte sequences (e.g., `magic`, IDs, nonces, UTF-8 text).
+- **Default UDP port**: **`45821`** (IANA unassigned range; single multiplexed UDP port used for both LAN discovery and session traffic).
+- **UDP limits**:
+  - Minimum valid UDP datagram size: **17 bytes** (header only; each v1 message type defines its own minimum payload size).
+  - Maximum UDP frame size: **512 bytes** (header + payload + optional 16-byte AEAD tag).
+  - Any UDP datagram exceeding 512 bytes MUST be dropped immediately before allocating frame buffers.
+- **Stream transport framing** (TCP, USB ADB forward, RFCOMM/L2CAP):
+  - Every frame on a stream transport is preceded by a **`u16` LE length prefix** equal to the exact byte length of the following frame (`17..512`).
+  - Receivers MUST validate `17 <= frameLength <= 512` before allocating or reading the frame body. A length of `0` or `> 512` is a fatal framing error (`ERR_MALFORMED_FRAME`) requiring stream close.
+
+## 2. Frame Layout
+
+```
++-------------------------------+-------------------------------+-------------------------------+
+| Header (17 bytes)             | Payload (0..495 bytes)        | AEAD Tag (16 bytes, if ENC)   |
++-------------------------------+-------------------------------+-------------------------------+
+```
+
+### 2.1 Header (17 bytes, fixed)
+
+| Offset | Size | Field | Type | Description |
+| --- | --- | --- | --- | --- |
+| `0` | 2 | `magic` | bytes | Fixed ASCII `"PP"`: `0x50 0x50`. |
+| `2` | 1 | `version` | `u8` | Protocol version. `0x01` in v1. |
+| `3` | 1 | `type` | `u8` | Message type ID (see Section 3). |
+| `4` | 1 | `flags` | `u8` | Bitmask: `0x01` `ENC`, `0x02` `RELIABLE`, `0x04` `ACKREQ`. Bits `3..7` MUST be `0` on send and ignored on receive. |
+| `5` | 4 | `sessionId` | `u32` | Session identifier assigned by host in `HELLO_ACK`. `0x00000000` for discovery, `HELLO`, and pre-session `ERROR`. |
+| `9` | 8 | `counter` | `u64` | Per-direction strictly increasing frame counter (starts at `1` for session frames; `0` allowed only in discovery and stateless `ERROR`). |
+
+### 2.2 Encryption and Authentication (Phase 4, `ENC = 0x01`)
+
+- When `flags & 0x01` (`ENC`) is set:
+  - The 17-byte `Header` is transmitted in plaintext and serves as the **AAD (Additional Authenticated Data)** (17 bytes).
+  - The `Payload` bytes are encrypted in place (cipher: ChaCha20-Poly1305 or AES-256-GCM, 16-byte tag), and the **16-byte AEAD tag** is appended immediately after the ciphertext payload.
+  - Maximum plaintext payload when `ENC` is set: `512 - 17 - 16 = 479` bytes.
+  - **12-byte AEAD Nonce**: constructed deterministically from direction and `counter` so nonces never collide across directions:
+    - Byte `0`: direction byte (`0x01` = phone → host, `0x02` = host → phone)
+    - Bytes `1..3`: `0x00 0x00 0x00`
+    - Bytes `4..11`: `counter` (`u64` LE)
+  - Receivers MUST reject `counter == 0` on encrypted frames and enforce a strictly increasing / anti-replay sliding window per direction before or alongside AEAD verification. Failures return `ERR_REPLAY_DETECTED` or `ERR_AUTH_FAILED` (never log keys or full packets).
+
+## 3. Message Type Ranges
+
+| Range | Category | Defined Types (v1) |
+| --- | --- | --- |
+| `0x00` | Invalid | Reserved (never valid on wire) |
+| `0x01–0x1F` | Input | `0x01` `STATE`; reserved: `0x02` `TOUCHPAD`, `0x03` `KEYBOARD`, `0x04` `MOUSE`, `0x05` `MOTION_RAW`, `0x06–0x1F` reserved |
+| `0x20–0x3F` | Link | `0x20` `ACK`, `0x21` `PING`, `0x22` `PONG`, `0x23` `BYE`, `0x24` `ERROR`, `0x25–0x3F` reserved |
+| `0x40–0x5F` | Handshake & Pairing | `0x40` `HELLO`, `0x41` `HELLO_ACK`, `0x42` `PAIR_REQ`, `0x43` `PAIR_RESP`, `0x44–0x5F` reserved |
+| `0x60–0x7F` | Discovery | `0x60` `DISCOVER_REQ`, `0x61` `DISCOVER_RESP`, `0x62–0x7F` reserved |
+| `0x80–0xBF` | Config / Layout / Rumble | `0x80` `CONFIG`, `0x81` `LAYOUT`, `0x82` `RUMBLE`, `0x83–0xBF` reserved |
+| `0xC0–0xFF` | Reserved | Future extension |
+
+Unknown or reserved message types in a valid frame MUST be rejected with `ERR_UNKNOWN_TYPE` (for session traffic) or silently dropped if unauthenticated/rate-limited.
+
+## 4. Payload Definitions
+
+### 4.1 Reliable Mini-Channel Prefix (4 bytes, when `RELIABLE = 0x02`)
+
+Whenever `flags & 0x02` (`RELIABLE`) is set, the first 4 bytes of the payload (inside encryption if `ENC` is set) are the reliable mini-channel header, followed immediately by the message body:
+
+| Offset | Size | Field | Type | Description |
+| --- | --- | --- | --- | --- |
+| `0` | 2 | `msgId` | `u16` | Non-zero message ID (`1..65535`, wraps skipping `0`). |
+| `2` | 1 | `attempt` | `u8` | Transmission attempt (`0` = initial send, `1..4` = retransmission). |
+| `3` | 1 | `reserved` | `u8` | Must be `0x00` in v1. |
+
+### 4.2 Input: `STATE` (`0x01`) — 36 bytes fixed (max 48 bytes)
+
+Fixed 36-byte payload (within the 48-byte v1 ceiling). Sent phone → host without `RELIABLE`.
+
+| Offset | Size | Field | Type | Description |
+| --- | --- | --- | --- | --- |
+| `0` | 2 | `buttons` | `u16` | Active Xbox 360 button bitmask (see table below). Bit `15` MUST be `0`. |
+| `2` | 2 | `latch` | `u16` | Latched/edge-captured button bitmask (same bits as `buttons`). Bit `15` MUST be `0`. |
+| `4` | 2 | `leftX` | `i16` | Left stick X (`-32768..32767`, `0` neutral, `+` right). |
+| `6` | 2 | `leftY` | `i16` | Left stick Y (`-32768..32767`, `0` neutral, `+` up). |
+| `8` | 2 | `rightX` | `i16` | Right stick X (`-32768..32767`, `0` neutral, `+` right). |
+| `10` | 2 | `rightY` | `i16` | Right stick Y (`-32768..32767`, `0` neutral, `+` up). |
+| `12` | 1 | `leftTrigger` | `u8` | Left trigger (`0..255`). |
+| `13` | 1 | `rightTrigger` | `u8` | Right trigger (`0..255`). |
+| `14` | 2 | `gyroX` | `i16` | Reserved raw-motion block: gyro X. MUST be `0` in v1. |
+| `16` | 2 | `gyroY` | `i16` | Reserved raw-motion block: gyro Y. MUST be `0` in v1. |
+| `18` | 2 | `gyroZ` | `i16` | Reserved raw-motion block: gyro Z. MUST be `0` in v1. |
+| `20` | 2 | `gravityX` | `i16` | Reserved raw-motion block: gravity X. MUST be `0` in v1. |
+| `22` | 2 | `gravityY` | `i16` | Reserved raw-motion block: gravity Y. MUST be `0` in v1. |
+| `24` | 2 | `gravityZ` | `i16` | Reserved raw-motion block: gravity Z. MUST be `0` in v1. |
+| `26` | 2 | `motionFlags` | `u16` | Reserved raw-motion flags. MUST be `0` in v1. |
+| `28` | 8 | `phoneTimestampUs` | `u64` | Phone monotonic timestamp in microseconds (for RTT / jitter echo in `ACK`). |
+
+Button bitmask (`buttons` and `latch`):
+- `0`: `A` (`0x0001`), `1`: `B` (`0x0002`), `2`: `X` (`0x0004`), `3`: `Y` (`0x0008`)
+- `4`: `LB` (`0x0010`), `5`: `RB` (`0x0020`), `6`: `Back` (`0x0040`), `7`: `Start` (`0x0080`)
+- `8`: `LStick` (`0x0100`), `9`: `RStick` (`0x0200`)
+- `10`: `DUp` (`0x0400`), `11`: `DDown` (`0x0800`), `12`: `DLeft` (`0x1000`), `13`: `DRight` (`0x2000`)
+- `14`: `Guide` (`0x4000`), `15`: reserved (`0x8000`, masked out on receive)
+
+### 4.3 Link Messages (`0x20–0x24`)
+
+#### `ACK` (`0x20`) — 32 bytes fixed
+| Offset | Size | Field | Type | Description |
+| --- | --- | --- | --- | --- |
+| `0` | 8 | `ackCounter` | `u64` | Counter of the acknowledged frame (or highest contiguous counter). |
+| `8` | 8 | `echoedPhoneTimestampUs` | `u64` | Echoed `phoneTimestampUs` from acknowledged `STATE`/`PING`, or `0`. |
+| `16` | 4 | `rxReceived` | `u32` | Total frames received by host in this session. |
+| `20` | 4 | `rxLost` | `u32` | Total lost frames detected via counter gaps. |
+| `24` | 4 | `rxOutOfOrder` | `u32` | Total out-of-order / late frames observed. |
+| `28` | 1 | `hostLoadPct` | `u8` | Host CPU/loop load percentage (`0..100`; `255` = unknown). |
+| `29` | 1 | `hostQueueDepth` | `u8` | Pending input/pad queue depth on host (`0..255`). |
+| `30` | 2 | `ackMsgId` | `u16` | Reliable `msgId` being acknowledged, or `0` for unreliable frames. |
+
+#### `PING` (`0x21`) — 8 bytes fixed
+| Offset | Size | Field | Type | Description |
+| --- | --- | --- | --- | --- |
+| `0` | 8 | `senderTimestampUs` | `u64` | Sender monotonic timestamp in microseconds. |
+
+#### `PONG` (`0x22`) — 16 bytes fixed
+| Offset | Size | Field | Type | Description |
+| --- | --- | --- | --- | --- |
+| `0` | 8 | `echoedTimestampUs` | `u64` | Copied `senderTimestampUs` from `PING`. |
+| `8` | 8 | `responderTimestampUs` | `u64` | Responder monotonic timestamp in microseconds. |
+
+#### `BYE` (`0x23`) — 4 bytes fixed (body)
+| Offset | Size | Field | Type | Description |
+| --- | --- | --- | --- | --- |
+| `0` | 1 | `reason` | `u8` | `0` = `USER`, `1` = `ERROR`, `2` = `SUSPEND`, `3` = `IDLE`. |
+| `1` | 2 | `errorCode` | `u16` | Error code from Section 7 if `reason == 1`, otherwise `0`. |
+| `3` | 1 | `flags` | `u8` | Reserved, `0x00` in v1. |
+
+#### `ERROR` (`0x24`) — 12 bytes fixed
+| Offset | Size | Field | Type | Description |
+| --- | --- | --- | --- | --- |
+| `0` | 2 | `errorCode` | `u16` | Error code (Section 7). |
+| `2` | 1 | `offendingType` | `u8` | `type` of offending frame (`0` if truncated before byte 4). |
+| `3` | 1 | `offendingVersion` | `u8` | `version` of offending frame. |
+| `4` | 1 | `minVersion` | `u8` | Sender's minimum supported protocol version (`1`). |
+| `5` | 1 | `maxVersion` | `u8` | Sender's maximum supported protocol version (`1`). |
+| `6` | 2 | `detail` | `u16` | Context-specific detail (`0` if unused). |
+| `8` | 4 | `offendingCounterLow` | `u32` | Low 32 bits of offending frame's `counter` (`0` if N/A). |
+
+### 4.4 Handshake & Pairing (`0x40–0x43`)
+
+#### `HELLO` (`0x40`) — 40 bytes fixed (`sessionId = 0`)
+| Offset | Size | Field | Type | Description |
+| --- | --- | --- | --- | --- |
+| `0` | 1 | `minVersion` | `u8` | Minimum protocol version supported by client (`1`). |
+| `1` | 1 | `maxVersion` | `u8` | Maximum protocol version supported by client (`1`). |
+| `2` | 2 | `capabilities` | `u16` | Bit `0`: `CAP_ENCRYPT` (`0x0001`), Bit `1`: `CAP_RUMBLE` (`0x0002`). |
+| `4` | 16 | `clientId` | bytes | 16-byte stable client identifier. |
+| `20` | 16 | `clientNonce` | bytes | 16-byte random challenge nonce. |
+| `36` | 2 | `preferredTickHz` | `u16` | Preferred phone input rate (e.g., `120`). |
+| `38` | 2 | `reserved` | `u16` | `0x0000` in v1. |
+
+#### `HELLO_ACK` (`0x41`) — 40 bytes fixed (`sessionId = assigned non-zero u32`)
+| Offset | Size | Field | Type | Description |
+| --- | --- | --- | --- | --- |
+| `0` | 1 | `selectedVersion` | `u8` | Negotiated version (`min(clientMax, hostMax)`). |
+| `1` | 1 | `minVersion` | `u8` | Minimum protocol version supported by host (`1`). |
+| `2` | 1 | `maxVersion` | `u8` | Maximum protocol version supported by host (`1`). |
+| `3` | 1 | `authRequired` | `u8` | `0` = trusted/Phase 1–3 open, `1` = pairing required. |
+| `4` | 2 | `capabilities` | `u16` | Negotiated capability intersection. |
+| `6` | 2 | `negotiatedTickHz` | `u16` | Accepted input rate in Hz. |
+| `8` | 16 | `hostId` | bytes | 16-byte stable host identifier. |
+| `24` | 16 | `hostNonce` | bytes | 16-byte random challenge nonce. |
+
+#### `PAIR_REQ` (`0x42`, `RELIABLE = 1`) — `4 + 35 + nameLen` bytes
+Starts with 4-byte Reliable Prefix (`[0..3]`), followed by body:
+| Body Offset | Size | Field | Type | Description |
+| --- | --- | --- | --- | --- |
+| `0` | 1 | `pairMethod` | `u8` | `0` = stored key/token, `1` = 6-digit PIN pairing. |
+| `1` | 1 | `reserved` | `u8` | `0x00` in v1. |
+| `2` | 32 | `clientEphemeralPub` | bytes | 32-byte X25519 ephemeral public key (or `0` in unencrypted test mode). |
+| `34` | 1 | `nameLen` | `u8` | Byte length of `deviceName` (`0..32`). Reject if `> 32` or length mismatch. |
+| `35` | `nameLen` | `deviceName` | UTF-8 | Human-readable device name. |
+
+#### `PAIR_RESP` (`0x43`, `RELIABLE = 1`) — `4 + 65 = 69` bytes fixed
+Starts with 4-byte Reliable Prefix (`[0..3]`), followed by body:
+| Body Offset | Size | Field | Type | Description |
+| --- | --- | --- | --- | --- |
+| `0` | 1 | `status` | `u8` | `0` = `PAIRED`, `1` = `PIN_REQUIRED`, `2` = `REJECTED`. |
+| `1` | 32 | `hostEphemeralPub` | bytes | 32-byte X25519 ephemeral public key (zeros if `status != 0`). |
+| `33` | 32 | `authProof` | bytes | 32-byte key confirmation / HMAC tag (zeros if `status != 0`). |
+
+### 4.5 Discovery (`0x60–0x61`)
+
+#### `DISCOVER_REQ` (`0x60`) — 8 bytes fixed (`sessionId = 0`, `counter = 0`)
+| Offset | Size | Field | Type | Description |
+| --- | --- | --- | --- | --- |
+| `0` | 1 | `minVersion` | `u8` | Client min version (`1`). |
+| `1` | 1 | `maxVersion` | `u8` | Client max version (`1`). |
+| `2` | 2 | `reserved` | `u16` | `0x0000`. |
+| `4` | 4 | `probeTag` | `u32` | Random client tag echoed in `DISCOVER_RESP`. |
+
+#### `DISCOVER_RESP` (`0x61`) — `28 + nameLen` bytes (`sessionId = 0`, `counter = 0`)
+| Offset | Size | Field | Type | Description |
+| --- | --- | --- | --- | --- |
+| `0` | 1 | `minVersion` | `u8` | Host min version (`1`). |
+| `1` | 1 | `maxVersion` | `u8` | Host max version (`1`). |
+| `2` | 2 | `udpPort` | `u16` | Host session/discovery UDP port (default `45821`). |
+| `4` | 4 | `echoedProbeTag` | `u32` | Copied `probeTag` from `DISCOVER_REQ`. |
+| `8` | 16 | `hostId` | bytes | 16-byte stable host identifier. |
+| `24` | 2 | `capabilities` | `u16` | Host capability flags. |
+| `26` | 1 | `busy` | `u8` | `0` = available, `1` = active session in progress. |
+| `27` | 1 | `nameLen` | `u8` | Byte length of `hostName` (`0..64`). Reject if `> 64` or length mismatch. |
+| `28` | `nameLen` | `hostName` | UTF-8 | Host display name. |
+
+### 4.6 Config / Layout / Rumble (`0x80–0x82`)
+
+#### `CONFIG` (`0x80`, `RELIABLE = 1`) — `4 + 8 = 12` bytes fixed
+Starts with 4-byte Reliable Prefix (`[0..3]`), followed by body:
+| Body Offset | Size | Field | Type | Description |
+| --- | --- | --- | --- | --- |
+| `0` | 2 | `inputRateHz` | `u16` | Target input send rate in Hz (`1..1000`). |
+| `2` | 2 | `idleTimeoutSec` | `u16` | Inactivity timeout in seconds (`0` = disabled). |
+| `4` | 2 | `activeFeatures` | `u16` | Bit `0`: rumble enabled (`0x0001`), Bit `1`: motion enabled (`0x0002`). |
+| `6` | 2 | `reserved` | `u16` | `0x0000` in v1. |
+
+#### `LAYOUT` (`0x81`, `RELIABLE = 1`) — `4 + 10 + chunkLen` bytes
+Starts with 4-byte Reliable Prefix (`[0..3]`), followed by body:
+| Body Offset | Size | Field | Type | Description |
+| --- | --- | --- | --- | --- |
+| `0` | 4 | `layoutHash` | `u32` | CRC32/FNV-1a hash of full layout payload. |
+| `4` | 2 | `chunkIndex` | `u16` | `0`-based chunk index (`< totalChunks`). |
+| `6` | 2 | `totalChunks` | `u16` | Total number of chunks (`>= 1`). |
+| `8` | 2 | `chunkLen` | `u16` | Byte length of `chunkData` (`0..400`). |
+| `10` | `chunkLen` | `chunkData` | bytes | UTF-8 JSON chunk bytes. |
+
+#### `RUMBLE` (`0x82`, `RELIABLE = 0`) — 6 bytes fixed (host → phone)
+| Offset | Size | Field | Type | Description |
+| --- | --- | --- | --- | --- |
+| `0` | 2 | `leftMotor` | `u16` | Low-frequency motor intensity (`0..65535`). |
+| `2` | 2 | `rightMotor` | `u16` | High-frequency motor intensity (`0..65535`). |
+| `4` | 2 | `durationMs` | `u16` | Vibration duration in milliseconds (`0` = stop immediately). |
+
+## 5. Reliable Mini-Channel Rules
+
+- Applies to any frame with `flags & 0x02` (`RELIABLE`).
+- Sender assigns a monotonically wrapping non-zero `msgId` (`1..65535`, skipping `0`) and buffers the serialized message until an `ACK` arrives with `ackMsgId == msgId`.
+- **Retransmission schedule**: if unacknowledged, retransmit with `attempt` incremented (`1..4`) and a new frame `counter` at **50 ms**, **100 ms**, **200 ms**, and **400 ms** after each preceding send (4 retries max; total retry window 750 ms). If still unacknowledged after the 4th retry timeout, declare reliable delivery failure (`ERR_TIMEOUT`).
+- **Deduplication window**: receiver maintains a **64-entry sliding window** (`msgId` tracked via modular signed 16-bit difference `(i16)(msgId - highWaterMark)` in `[-63..0]`):
+  - If `msgId` is fresh (ahead of window), advance window, deliver body once, and send `ACK` with `ackMsgId = msgId`.
+  - If `msgId` is already marked seen inside the 64-ID window, **do not re-deliver** to the application, but **re-send `ACK`** with `ackMsgId = msgId` so lost ACKs recover.
+  - If `msgId == 0` or older than the 64-ID window, drop as malformed/stale.
+
+## 6. Version Negotiation and Mismatch Handling
+
+1. **Handshake negotiation (`HELLO` / `HELLO_ACK`)**:
+   - Client sends `HELLO` with `[clientMin, clientMax]`.
+   - Host computes `selected = min(clientMax, hostMax)`. If `max(clientMin, hostMin) <= selected`, host responds with `HELLO_ACK` containing `selectedVersion`, `hostMin`, and `hostMax`.
+   - Otherwise, host responds with a fixed 29-byte `ERROR` frame (`type = 0x24`, `errorCode = ERR_UNSUPPORTED_VERSION`, `minVersion = hostMin`, `maxVersion = hostMax`, `offendingVersion = clientMax`) and does not allocate a session.
+2. **Header-version mismatch**:
+   - If an incoming frame has valid `magic` (`0x50 0x50`), length `>= 17`, and `header.version` is outside `[hostMin, hostMax]`:
+     - The receiver MUST NOT parse the payload beyond the 17-byte header.
+     - The receiver MAY emit **at most one fixed-size `ERROR` reply** (29 bytes total: 17-byte `v1` header with `version = 0x01`, `type = 0x24`, `flags = 0x00`, `sessionId = 0`, `counter = 0`, plus 12-byte `ERROR` payload with `ERR_UNSUPPORTED_VERSION`).
+     - This reply MUST be **rate-limited per source endpoint** (at most **1 reply per 1000 ms** per remote address, bounded LRU cache) to prevent reflection/amplification.
+
+## 7. Error Codes (`u16`)
+
+| Code | Name | Meaning |
+| --- | --- | --- |
+| `0x0000` | `ERR_NONE` | No error |
+| `0x0001` | `ERR_INTERNAL` | Unexpected internal error |
+| `0x0002` | `ERR_UNSUPPORTED_VERSION` | Unsupported header version or no handshake version overlap |
+| `0x0003` | `ERR_MALFORMED_FRAME` | Bad magic, truncated frame, oversize frame, invalid field length, or non-zero reserved bits where forbidden |
+| `0x0004` | `ERR_UNKNOWN_TYPE` | Unknown or reserved message `type` |
+| `0x0005` | `ERR_INVALID_SESSION` | Unknown, zero (when required), or expired `sessionId` |
+| `0x0006` | `ERR_AUTH_FAILED` | Pairing rejected or AEAD tag verification failed |
+| `0x0007` | `ERR_REPLAY_DETECTED` | Non-increasing or replayed frame `counter` |
+| `0x0008` | `ERR_BUSY` | Host already has an active controller session |
+| `0x0009` | `ERR_RATE_LIMITED` | Peer exceeded rate or retransmit limit |
+| `0x000A` | `ERR_TIMEOUT` | Handshake or reliable mini-channel timed out |
+| `0x000B` | `ERR_DRIVER_UNAVAILABLE` | Virtual gamepad backend unavailable on host |
+
+## 8. Golden Vectors
+
+Normative byte-level test vectors for every v1 message type and malformed/error case reside in `protocol/vectors/*.json`:
+- `protocol/vectors/input.json` (`STATE`)
+- `protocol/vectors/link.json` (`ACK`, `PING`, `PONG`, `BYE`, `ERROR`)
+- `protocol/vectors/handshake.json` (`HELLO`, `HELLO_ACK`, `PAIR_REQ`, `PAIR_RESP`)
+- `protocol/vectors/discovery.json` (`DISCOVER_REQ`, `DISCOVER_RESP`)
+- `protocol/vectors/control.json` (`CONFIG`, `LAYOUT`, `RUMBLE`)
+- `protocol/vectors/malformed.json` (truncated, bad magic, oversize, unknown type, wrong version)

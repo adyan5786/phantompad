@@ -1,0 +1,53 @@
+{
+  "protocolVersion": 1,
+  "endianness": "little",
+  "vectors": [
+    {
+      "name": "discover_req_lan",
+      "type": "DISCOVER_REQ",
+      "typeId": "0x60",
+      "header": {
+        "magic": "5050",
+        "version": 1,
+        "type": 96,
+        "flags": 0,
+        "sessionId": 0,
+        "counter": 0
+      },
+      "payload": {
+        "minVersion": 1,
+        "maxVersion": 1,
+        "reserved": 0,
+        "probeTag": 2864434397
+      },
+      "frameBytes": 25,
+      "frameHex": "505001600000000000000000000000000001010000ddccbbaa"
+    },
+    {
+      "name": "discover_resp_host_available",
+      "type": "DISCOVER_RESP",
+      "typeId": "0x61",
+      "header": {
+        "magic": "5050",
+        "version": 1,
+        "type": 97,
+        "flags": 0,
+        "sessionId": 0,
+        "counter": 0
+      },
+      "payload": {
+        "minVersion": 1,
+        "maxVersion": 1,
+        "udpPort": 45821,
+        "echoedProbeTag": 2864434397,
+        "hostIdHex": "1112131415161718191a1b1c1d1e1f20",
+        "capabilities": 3,
+        "busy": 0,
+        "nameLen": 9,
+        "hostName": "Gaming-PC"
+      },
+      "frameBytes": 54,
+      "frameHex": "50500161000000000000000000000000000101fdb2ddccbbaa1112131415161718191a1b1c1d1e1f200300000947616d696e672d5043"
+    }
+  ]
+}

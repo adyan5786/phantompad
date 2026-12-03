@@ -41,6 +41,13 @@ host/src/PhantomPad.App/PhantomPad.App.csproj | WinForms host app (net10.0-windo
 host/src/PhantomPad.App/Program.cs | Entry point (starts and exits cleanly) | Program | -
 
 ## Tools, protocol, scripts
+docs/PROTOCOL.md | Normative PhantomPad v1 wire protocol specification | - | -
+protocol/vectors/input.json | Golden hex vector for STATE input frame | - | -
+protocol/vectors/link.json | Golden hex vectors for ACK, PING, PONG, BYE, ERROR | - | -
+protocol/vectors/handshake.json | Golden hex vectors for HELLO, HELLO_ACK, PAIR_REQ, PAIR_RESP | - | -
+protocol/vectors/discovery.json | Golden hex vectors for DISCOVER_REQ, DISCOVER_RESP | - | -
+protocol/vectors/control.json | Golden hex vectors for CONFIG, LAYOUT, RUMBLE | - | -
+protocol/vectors/malformed.json | Malformed, oversize, unknown-type, wrong-version test vectors | - | -
 .github/workflows/ci.yml | GitHub Actions CI for host (.NET 10) and android (JDK 17 / Gradle) | - | -
 scripts/dev.ps1 | PowerShell dev helpers: Install-Debug, Open-App, Show-Log | - | -
 tools/PadSmoke/PadSmoke.csproj | Standalone Xbox 360 virtual pad smoke tool (not in CI) | - | -

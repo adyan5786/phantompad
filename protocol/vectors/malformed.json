@@ -1,0 +1,80 @@
+{
+  "protocolVersion": 1,
+  "endianness": "little",
+  "cases": [
+    {
+      "name": "truncated_header",
+      "transport": "udp",
+      "frameBytes": 10,
+      "frameHex": "5050010104785634122a",
+      "expectedError": "ERR_MALFORMED_FRAME",
+      "expectedErrorCode": 3,
+      "replyExpected": false
+    },
+    {
+      "name": "truncated_state_payload",
+      "transport": "udp",
+      "frameBytes": 27,
+      "frameHex": "5050010104785634122a000000000000002104010000c0ff7fe803",
+      "expectedError": "ERR_MALFORMED_FRAME",
+      "expectedErrorCode": 3,
+      "replyExpected": false
+    },
+    {
+      "name": "bad_magic",
+      "transport": "udp",
+      "frameBytes": 25,
+      "frameHex": "5058012104785634122b000000000000004015e73b00000000",
+      "expectedError": "ERR_MALFORMED_FRAME",
+      "expectedErrorCode": 3,
+      "replyExpected": false
+    },
+    {
+      "name": "oversize_udp_513_bytes",
+      "transport": "udp",
+      "frameBytes": 513,
+      "frameHex": "5050010100785634122d000000000000000123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "expectedError": "ERR_MALFORMED_FRAME",
+      "expectedErrorCode": 3,
+      "replyExpected": false
+    },
+    {
+      "name": "oversize_stream_length_prefix",
+      "transport": "stream",
+      "streamPrefixHex": "0102",
+      "declaredFrameBytes": 513,
+      "expectedError": "ERR_MALFORMED_FRAME",
+      "expectedErrorCode": 3,
+      "closeStream": true
+    },
+    {
+      "name": "unknown_type_0x9f",
+      "transport": "udp",
+      "frameBytes": 21,
+      "frameHex": "5050019f00785634122e0000000000000000000000",
+      "expectedError": "ERR_UNKNOWN_TYPE",
+      "expectedErrorCode": 4,
+      "replyExpected": true
+    },
+    {
+      "name": "reserved_input_type_touchpad",
+      "transport": "udp",
+      "frameBytes": 21,
+      "frameHex": "5050010200785634122f0000000000000000000000",
+      "expectedError": "ERR_UNKNOWN_TYPE",
+      "expectedErrorCode": 4,
+      "replyExpected": true
+    },
+    {
+      "name": "wrong_version_v2_hello",
+      "transport": "udp",
+      "frameBytes": 57,
+      "frameHex": "5050024004000000000100000000000000020203000102030405060708090a0b0c0d0e0f10a0a1a2a3a4a5a6a7a8a9aaabacadaeaf78000000",
+      "expectedError": "ERR_UNSUPPORTED_VERSION",
+      "expectedErrorCode": 2,
+      "replyExpected": true,
+      "rateLimited": true,
+      "expectedReplyHex": "5050012400000000000000000000000000020040020101000001000000"
+    }
+  ]
+}

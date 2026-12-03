@@ -1,0 +1,40 @@
+{
+  "protocolVersion": 1,
+  "endianness": "little",
+  "vectors": [
+    {
+      "name": "state_buttons_sticks_triggers",
+      "type": "STATE",
+      "typeId": "0x01",
+      "header": {
+        "magic": "5050",
+        "version": 1,
+        "type": 1,
+        "flags": 4,
+        "sessionId": 305419896,
+        "counter": 42
+      },
+      "payload": {
+        "buttons": 1057,
+        "latch": 1,
+        "leftX": -16384,
+        "leftY": 32767,
+        "rightX": 1000,
+        "rightY": -32768,
+        "leftTrigger": 200,
+        "rightTrigger": 15,
+        "gyroX": 0,
+        "gyroY": 0,
+        "gyroZ": 0,
+        "gravityX": 0,
+        "gravityY": 0,
+        "gravityZ": 0,
+        "motionFlags": 0,
+        "phoneTimestampUs": 1000000000
+      },
+      "frameBytes": 53,
+      "frameHex": "5050010104785634122a000000000000002104010000c0ff7fe8030080c80f000000000000000000000000000000ca9a3b00000000",
+      "streamFrameHex": "35005050010104785634122a000000000000002104010000c0ff7fe8030080c80f000000000000000000000000000000ca9a3b00000000"
+    }
+  ]
+}

@@ -1,0 +1,117 @@
+{
+  "protocolVersion": 1,
+  "endianness": "little",
+  "vectors": [
+    {
+      "name": "ack_for_state_frame",
+      "type": "ACK",
+      "typeId": "0x20",
+      "header": {
+        "magic": "5050",
+        "version": 1,
+        "type": 32,
+        "flags": 0,
+        "sessionId": 305419896,
+        "counter": 10
+      },
+      "payload": {
+        "ackCounter": 42,
+        "echoedPhoneTimestampUs": 1000000000,
+        "rxReceived": 41,
+        "rxLost": 1,
+        "rxOutOfOrder": 0,
+        "hostLoadPct": 18,
+        "hostQueueDepth": 2,
+        "ackMsgId": 0
+      },
+      "frameBytes": 49,
+      "frameHex": "5050012000785634120a000000000000002a0000000000000000ca9a3b0000000029000000010000000000000012020000"
+    },
+    {
+      "name": "ping_ack_requested",
+      "type": "PING",
+      "typeId": "0x21",
+      "header": {
+        "magic": "5050",
+        "version": 1,
+        "type": 33,
+        "flags": 4,
+        "sessionId": 305419896,
+        "counter": 43
+      },
+      "payload": {
+        "senderTimestampUs": 1005000000
+      },
+      "frameBytes": 25,
+      "frameHex": "5050012104785634122b000000000000004015e73b00000000"
+    },
+    {
+      "name": "pong_reply",
+      "type": "PONG",
+      "typeId": "0x22",
+      "header": {
+        "magic": "5050",
+        "version": 1,
+        "type": 34,
+        "flags": 0,
+        "sessionId": 305419896,
+        "counter": 11
+      },
+      "payload": {
+        "echoedTimestampUs": 1005000000,
+        "responderTimestampUs": 2000000000
+      },
+      "frameBytes": 33,
+      "frameHex": "5050012200785634120b000000000000004015e73b000000000094357700000000"
+    },
+    {
+      "name": "bye_user_reliable",
+      "type": "BYE",
+      "typeId": "0x23",
+      "header": {
+        "magic": "5050",
+        "version": 1,
+        "type": 35,
+        "flags": 2,
+        "sessionId": 305419896,
+        "counter": 44
+      },
+      "reliablePrefix": {
+        "msgId": 5,
+        "attempt": 0,
+        "reserved": 0
+      },
+      "payload": {
+        "reason": 0,
+        "errorCode": 0,
+        "flags": 0
+      },
+      "frameBytes": 25,
+      "frameHex": "5050012302785634122c000000000000000500000000000000"
+    },
+    {
+      "name": "error_unsupported_version",
+      "type": "ERROR",
+      "typeId": "0x24",
+      "header": {
+        "magic": "5050",
+        "version": 1,
+        "type": 36,
+        "flags": 0,
+        "sessionId": 0,
+        "counter": 0
+      },
+      "payload": {
+        "errorCode": 2,
+        "offendingType": 64,
+        "offendingVersion": 2,
+        "minVersion": 1,
+        "maxVersion": 1,
+        "detail": 0,
+        "offendingCounterLow": 1
+      },
+      "frameBytes": 29,
+      "frameHex": "5050012400000000000000000000000000020040020101000001000000"
+    }
+  ]
+}
