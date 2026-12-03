@@ -13,6 +13,8 @@ android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/LittleEn
 android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/FrameWriter.kt | Non-throwing v1 frame/stream encoders (0-alloc STATE) | FrameWriter | ProtocolVectorTests, FrameFuzzAndRoundTripTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/FrameReader.kt | Non-throwing stream/header/STATE decoders (0-alloc) | FrameReader, MutableHeaderResult, MutableStreamResult | ProtocolVectorTests, FrameFuzzAndRoundTripTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/FrameReaderPayloads.kt | Non-throwing v1 payload decoders for link/handshake/control | FrameReaderPayloads, ReadResult | ProtocolVectorTests, FrameFuzzAndRoundTripTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/ControlChannelTypes.kt | Reliable control channel message, status, and options types | ControlTransmit, ControlMessage, ControlReceiveStatus, ControlChannelOptions | ControlChannelTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/ControlChannel.kt | Reliable mini-channel with 50/100/200/400 ms retries, 64-ID window, ordered delivery | ControlChannel | ControlChannelTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/SmokeTest.kt | Core unit test smoke check | SmokeTest | SmokeTest.instantiatesCoreClass
 android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/MiniJson.kt | Zero-dep JSON parser and vector file loader | MiniJson, TestVectors | ProtocolVectorTests, ScenarioRunnerTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/VectorPayloadVerifier.kt | Golden vector payload assertion and re-encode helper | - | ProtocolVectorTests
@@ -21,6 +23,8 @@ android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/FrameFuz
 android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/FaultSim.kt | Deterministic seeded loss, duplicate, reorder, delay sim | FaultSim, FaultSimOptions | ScenarioRunnerTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/ScenarioRunner.kt | JSON scenario runner driving FakeClock and StateSender | ScenarioRunner | ScenarioRunnerTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/ScenarioRunnerTests.kt | Runs all protocol/scenarios/*.json tests against StateSender | ScenarioRunnerTests | ScenarioRunnerTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/ControlChannelScenarioRunner.kt | FaultSim wire-simulation runner driving FakeClock and ControlChannel | ControlChannelScenarioRunner | ControlChannelTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/ControlChannelTests.kt | Unit and FaultSim tests for ControlChannel loss, dup, reorder, ack-loss, exhaustion, wrap | ControlChannelTests | ControlChannelTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/time/FakeClock.kt | Deterministic pooled IClock test double with advanceMs | FakeClock | StateSenderTests, ScenarioRunnerTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/pad/StateSenderTests.kt | Unit, idle-heartbeat, latch, and 0-alloc tests for StateSender | StateSenderTests | StateSenderTests
 
