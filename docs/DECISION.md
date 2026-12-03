@@ -1,0 +1,22 @@
+# DECISIONS
+D-001 Name: PhantomPad (working name; confirm availability before first public release).
+D-002 License: GPL-3.0-or-later. Keeps every dependency option open and keeps improvements open.
+D-003 Platforms: Android phone (minSdk 31 goal, targetSdk 36) and Windows 10/11 x64 host. Android only; no iOS.
+D-004 Stack: Kotlin + Compose (phone); C# on .NET 10 (host); WinForms tray UI; self-contained publish. Core logic has no UI dependency.
+D-005 Virtual device: Xbox 360 via ViGEmBus 1.22.0 behind IVirtualPad. VIIPER backend is future phase F7 and the contingency if ViGEm fails.
+D-006 Transports: one UDP socket over any IP link (Wi-Fi, phone hotspot, USB tether); Bluetooth RFCOMM carrying the same frames. No remote/internet mode.
+D-007 Protocol: binary, versioned; header with 64-bit counter (nonce in encrypted mode); STATE snapshots, latest wins; tap-safety latch + ack; reliable control mini-channel; reserved ranges for touchpad, keyboard, mouse, raw motion.
+D-008 Security: Noise XX for pairing with 6-digit code comparison, Noise IK for reconnect; library chosen in P4.1; no custom primitives.
+D-009 Host listens on one UDP port; scoped Windows Firewall rule (Private, LocalSubnet, our exe); per-packet interface check; silent to unauthenticated senders.
+D-010 Motion is mapped on the phone into ordinary PadState; raw motion fields reserved for DSU/DS4 later.
+D-011 Lifecycle grace: user/error 0 s; suspend and idle 15 s; link loss 20 s. Idle pause after 5 min (configurable). Auto-reconnect only after suspend, idle or link loss.
+D-012 Privacy: no internet use, telemetry or accounts.
+D-013 Online games with anti-cheat are not supported; documented, not engineered around.
+D-014 v1 is one phone; the host session manager is designed for N.
+D-015 Layout format: own versioned JSON (.phantomlayout). .mlo import is future phase F4.
+D-016 Keyboard and mouse are future phases F2/F3; layout actions for them are reserved.
+D-017 Performance budgets as in ARCHITECTURE.md; recalibrated at P3.5.
+D-018 Android local-network: declare ACCESS_LOCAL_NETWORK, request at runtime on API 37+, never declare NEARBY_WIFI_DEVICES.
+D-019 minSdk 31; may become 33 if the chosen crypto library requires it (P4.1).
+D-020 Hotspot/USB: phone selects its network interface by subnet, not by interface name.
+D-021 (reserved for the Bluetooth library choice, P6.1)
