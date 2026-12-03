@@ -1,0 +1,228 @@
+package io.github.adyan5786.phantompad.core.protocol
+
+import io.github.adyan5786.phantompad.core.pad.PadButtons
+import io.github.adyan5786.phantompad.core.pad.PadState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.lang.management.ManagementFactory
+import java.util.Random
+
+class FrameFuzzAndRoundTripTests {
+
+    @Test
+    fun allMessageTypes_roundTripEquality() {
+        val buf = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
+        val b16a = Bytes16.tryFrom(ByteArray(16) { (it + 1).toByte() })!!
+        val b16b = Bytes16.tryFrom(ByteArray(16) { (16 - it).toByte() })!!
+        val b32a = Bytes32.tryFrom(ByteArray(32) { it.toByte() })!!
+        val b32b = Bytes32.tryFrom(ByteArray(32) { (100 + it).toByte() })!!
+
+        fun h(t: MessageType, f: Int = FrameFlags.NONE) = FrameHeader(1, t, f, 0xCAFEBABEL, 99L)
+        val rel = ReliablePrefix(42, 2, 0)
+        val hr = MutableHeaderResult()
+
+        val stateIn = StatePayload.fromPadState(
+            PadState(PadButtons.A or PadButtons.GUIDE, -12345, 32767, 500, -32768, 255, 1),
+            PadButtons.START,
+            1234567890L,
+        )
+        var n = FrameWriter.tryWriteState(buf, 0, h(MessageType.STATE, FrameFlags.ACK_REQ), stateIn)
+        assertTrue(n > 0)
+        val mutH = MutableFrameHeader()
+        val mutS = MutableStatePayload()
+        assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadStateFrame(buf, 0, n, mutH, mutS))
+        assertEquals(h(MessageType.STATE, FrameFlags.ACK_REQ), mutH.toImmutable())
+        assertEquals(stateIn, mutS.toImmutable())
+
+        val ackIn = AckPayload(77L, 88888L, 100L, 2L, 1L, 45, 3, 9)
+        n = FrameWriter.tryWriteAck(buf, 0, h(MessageType.ACK), ackIn)
+        assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadHeader(buf, 0, n, hr))
+        assertEquals(ackIn, FrameReaderPayloads.tryReadAck(buf, hr.payloadOffset, hr.payloadLength).value)
+
+        val pingIn = PingPayload(999999L)
+        n = FrameWriter.tryWritePing(buf, 0, h(MessageType.PING, FrameFlags.ACK_REQ), pingIn)
+        assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadHeader(buf, 0, n, hr))
+        assertEquals(pingIn, FrameReaderPayloads.tryReadPing(buf, hr.payloadOffset, hr.payloadLength).value)
+
+        val pongIn = PongPayload(999999L, 1000500L)
+        n = FrameWriter.tryWritePong(buf, 0, h(MessageType.PONG), pongIn)
+        assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadHeader(buf, 0, n, hr))
+        assertEquals(pongIn, FrameReaderPayloads.tryReadPong(buf, hr.payloadOffset, hr.payloadLength).value)
+
+        val byeIn = ByePayload(ByeReason.ERROR, ProtocolErrorCode.TIMEOUT.code, 0)
+        n = FrameWriter.tryWriteBye(buf, 0, h(MessageType.BYE), byeIn, null)
+        assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadHeader(buf, 0, n, hr))
+        assertEquals(ProtocolErrorCode.NONE, FrameReader.tryUnwrapReliable(buf, hr))
+        assertTrue(!hr.hasReliable)
+        assertEquals(byeIn, FrameReaderPayloads.tryReadBye(buf, hr.bodyOffset, hr.bodyLength).value)
+
+        n = FrameWriter.tryWriteBye(buf, 0, h(MessageType.BYE, FrameFlags.RELIABLE), byeIn, rel)
+        assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadHeader(buf, 0, n, hr))
+        assertEquals(ProtocolErrorCode.NONE, FrameReader.tryUnwrapReliable(buf, hr))
+        assertTrue(hr.hasReliable)
+        assertEquals(rel, hr.reliable.toImmutable())
+        assertEquals(byeIn, FrameReaderPayloads.tryReadBye(buf, hr.bodyOffset, hr.bodyLength).value)
+
+        val errIn = ErrorPayload(ProtocolErrorCode.BUSY.code, 0x40, 1, 1, 1, 7, 123L)
+        n = FrameWriter.tryWriteError(buf, 0, h(MessageType.ERROR), errIn)
+        assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadHeader(buf, 0, n, hr))
+        assertEquals(errIn, FrameReaderPayloads.tryReadError(buf, hr.payloadOffset, hr.payloadLength).value)
+
+        val helloIn = HelloPayload(1, 1, ProtocolCapabilities.ENCRYPT or ProtocolCapabilities.RUMBLE, b16a, b16b, 120)
+        n = FrameWriter.tryWriteHello(buf, 0, h(MessageType.HELLO, FrameFlags.ACK_REQ), helloIn)
+        assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadHeader(buf, 0, n, hr))
+        assertEquals(helloIn, FrameReaderPayloads.tryReadHello(buf, hr.payloadOffset, hr.payloadLength).value)
+
+        val helloAckIn = HelloAckPayload(1, 1, 1, true, ProtocolCapabilities.RUMBLE, 120, b16b, b16a)
+        n = FrameWriter.tryWriteHelloAck(buf, 0, h(MessageType.HELLO_ACK), helloAckIn)
+        assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadHeader(buf, 0, n, hr))
+        assertEquals(helloAckIn, FrameReaderPayloads.tryReadHelloAck(buf, hr.payloadOffset, hr.payloadLength).value)
+
+        val pairReqIn = PairReqPayload(PairMethod.PIN, 0, b32a, "MyPhone-UTF8-\u00E9")
+        n = FrameWriter.tryWritePairReq(buf, 0, h(MessageType.PAIR_REQ, FrameFlags.RELIABLE), rel, pairReqIn)
+        assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadHeader(buf, 0, n, hr))
+        assertEquals(ProtocolErrorCode.NONE, FrameReader.tryUnwrapReliable(buf, hr))
+        assertEquals(pairReqIn, FrameReaderPayloads.tryReadPairReq(buf, hr.bodyOffset, hr.bodyLength).value)
+
+        val pairRespIn = PairRespPayload(PairStatus.PAIRED, b32a, b32b)
+        n = FrameWriter.tryWritePairResp(buf, 0, h(MessageType.PAIR_RESP, FrameFlags.RELIABLE), rel, pairRespIn)
+        assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadHeader(buf, 0, n, hr))
+        assertEquals(ProtocolErrorCode.NONE, FrameReader.tryUnwrapReliable(buf, hr))
+        assertEquals(pairRespIn, FrameReaderPayloads.tryReadPairResp(buf, hr.bodyOffset, hr.bodyLength).value)
+
+        val dReqIn = DiscoverReqPayload(1, 1, 0, 0xDEADBEEFL)
+        n = FrameWriter.tryWriteDiscoverReq(buf, 0, h(MessageType.DISCOVER_REQ), dReqIn)
+        assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadHeader(buf, 0, n, hr))
+        assertEquals(dReqIn, FrameReaderPayloads.tryReadDiscoverReq(buf, hr.payloadOffset, hr.payloadLength).value)
+
+        val dRespIn = DiscoverRespPayload(1, 1, 45821, 0xDEADBEEFL, b16a, ProtocolCapabilities.ENCRYPT, true, "Desktop-Host")
+        n = FrameWriter.tryWriteDiscoverResp(buf, 0, h(MessageType.DISCOVER_RESP), dRespIn)
+        assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadHeader(buf, 0, n, hr))
+        assertEquals(dRespIn, FrameReaderPayloads.tryReadDiscoverResp(buf, hr.payloadOffset, hr.payloadLength).value)
+
+        val cfgIn = ConfigPayload(240, 60, ConfigFeatures.RUMBLE or ConfigFeatures.MOTION)
+        n = FrameWriter.tryWriteConfig(buf, 0, h(MessageType.CONFIG, FrameFlags.RELIABLE), rel, cfgIn)
+        assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadHeader(buf, 0, n, hr))
+        assertEquals(ProtocolErrorCode.NONE, FrameReader.tryUnwrapReliable(buf, hr))
+        assertEquals(cfgIn, FrameReaderPayloads.tryReadConfig(buf, hr.bodyOffset, hr.bodyLength).value)
+
+        val layoutIn = LayoutPayload(0x12345678L, 1, 3, "{\"btn\":\"A\"}".toByteArray(Charsets.UTF_8))
+        n = FrameWriter.tryWriteLayout(buf, 0, h(MessageType.LAYOUT, FrameFlags.RELIABLE), rel, layoutIn)
+        assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadHeader(buf, 0, n, hr))
+        assertEquals(ProtocolErrorCode.NONE, FrameReader.tryUnwrapReliable(buf, hr))
+        assertEquals(layoutIn, FrameReaderPayloads.tryReadLayout(buf, hr.bodyOffset, hr.bodyLength).value)
+
+        val rumbleIn = RumblePayload(50000, 12000, 300)
+        n = FrameWriter.tryWriteRumble(buf, 0, h(MessageType.RUMBLE), rumbleIn)
+        assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadHeader(buf, 0, n, hr))
+        assertEquals(rumbleIn, FrameReaderPayloads.tryReadRumble(buf, hr.payloadOffset, hr.payloadLength).value)
+    }
+
+    @Test
+    fun randomBuffers_tenThousandUpToTwoKilobytes_neverThrowAndNeverReadOutOfBounds() {
+        val rng = Random(20261204L)
+        val buffer = ByteArray(2048)
+        val slice = ByteArray(2048)
+        val streamRes = MutableStreamResult()
+        val headerRes = MutableHeaderResult()
+        val mutH = MutableFrameHeader()
+        val mutS = MutableStatePayload()
+
+        for (i in 0 until 10_000) {
+            val len = rng.nextInt(buffer.size + 1)
+            rng.nextBytes(slice)
+            System.arraycopy(slice, 0, buffer, 0, len)
+
+            FrameReader.tryReadStreamLength(buffer, 0, len, streamRes)
+            FrameReader.tryReadStreamFrame(buffer, 0, len, streamRes)
+            FrameReader.tryReadStateFrame(buffer, 0, len, mutH, mutS)
+            FrameReader.tryReadEncryptedHeader(buffer, 0, len, headerRes)
+            tryParseFullFrame(buffer, 0, len)
+        }
+    }
+
+    @Test
+    fun stateEncodeAndDecode_allocateZeroBytes() {
+        val buffer = ByteArray(ProtocolConstants.HEADER_SIZE + ProtocolConstants.STATE_PAYLOAD_SIZE)
+        val txHeader = MutableFrameHeader(1, MessageType.STATE.code, FrameFlags.ACK_REQ, 0x12345678L, 1L)
+        val txState = MutableStatePayload().apply {
+            setFromPadState(
+                PadState(PadButtons.A or PadButtons.RB, -1000, 2000, -3000, 4000, 100, 200),
+                PadButtons.A,
+                500_000L,
+            )
+        }
+        val rxHeader = MutableFrameHeader()
+        val rxState = MutableStatePayload()
+
+        // Warm up JIT before measuring allocations.
+        for (i in 0 until 200) {
+            val written = FrameWriter.tryWriteState(buffer, 0, txHeader, txState)
+            assertTrue(written > 0)
+            assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadStateFrame(buffer, 0, written, rxHeader, rxState))
+        }
+
+        val mxBean = ManagementFactory.getThreadMXBean() as? com.sun.management.ThreadMXBean
+        val measureAlloc = mxBean != null && mxBean.isThreadAllocatedMemorySupported
+        val before = if (measureAlloc) mxBean!!.currentThreadAllocatedBytes else 0L
+
+        var allOk = true
+        for (i in 0 until 1000) {
+            val written = FrameWriter.tryWriteState(buffer, 0, txHeader, txState)
+            if (written <= 0 ||
+                FrameReader.tryReadStateFrame(buffer, 0, written, rxHeader, rxState) != ProtocolErrorCode.NONE ||
+                rxState.buttons != txState.buttons ||
+                rxState.leftX != txState.leftX ||
+                rxState.phoneTimestampUs != txState.phoneTimestampUs
+            ) {
+                allOk = false
+                break
+            }
+        }
+
+        val after = if (measureAlloc) mxBean!!.currentThreadAllocatedBytes else 0L
+        assertTrue(allOk)
+        if (measureAlloc) {
+            assertEquals(0L, after - before)
+        }
+    }
+
+    @Test
+    fun reservedBitsAndBoundaryChecks_areEnforcedWithoutThrowing() {
+        val buf = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
+        val hr = MutableHeaderResult()
+        val mutH = MutableFrameHeader()
+        val mutS = MutableStatePayload()
+
+        val highFlagsHeader = FrameHeader(1, MessageType.PING, 0xFC, 1L, 1L)
+        val n = FrameWriter.tryWritePing(buf, 0, highFlagsHeader, PingPayload(42L))
+        assertTrue(n > 0)
+        assertEquals(FrameFlags.ACK_REQ, buf[4].toInt() and 0xFF)
+        buf[4] = 0xFF.toByte()
+        assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadHeader(buf, 0, n, hr))
+        assertEquals(FrameFlags.ENCRYPTED or FrameFlags.RELIABLE or FrameFlags.ACK_REQ, hr.header.flags)
+
+        val rawState = StatePayload(0x8001, 0x8002, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1L)
+        val sn = FrameWriter.tryWriteState(buf, 0, FrameHeader(1, MessageType.STATE, FrameFlags.NONE, 1L, 1L), rawState)
+        assertTrue(sn > 0)
+        buf[ProtocolConstants.HEADER_SIZE + 1] = (buf[ProtocolConstants.HEADER_SIZE + 1].toInt() or 0x80).toByte()
+        buf[ProtocolConstants.HEADER_SIZE + 3] = (buf[ProtocolConstants.HEADER_SIZE + 3].toInt() or 0x80).toByte()
+        assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadStateFrame(buf, 0, sn, mutH, mutS))
+        assertEquals(PadButtons.A, mutS.buttons)
+        assertEquals(PadButtons.B, mutS.latch)
+
+        assertEquals(-1, FrameWriter.tryWriteHeader(ByteArray(16), 0, FrameHeader(1, MessageType.PING, FrameFlags.NONE, 0L, 0L)))
+        assertEquals(-1, FrameWriter.tryWriteState(ByteArray(52), 0, FrameHeader(1, MessageType.STATE, FrameFlags.NONE, 0L, 0L), rawState))
+        assertEquals(-1, FrameWriter.tryWriteReliablePrefix(buf, 0, ReliablePrefix(0, 0)))
+        assertEquals(-1, FrameWriter.tryWriteConfig(buf, 0, FrameHeader(1, MessageType.CONFIG, FrameFlags.RELIABLE, 1L, 1L), ReliablePrefix(1, 0), ConfigPayload(0, 0, ConfigFeatures.NONE)))
+        assertEquals(-1, FrameWriter.tryWriteConfig(buf, 0, FrameHeader(1, MessageType.CONFIG, FrameFlags.RELIABLE, 1L, 1L), ReliablePrefix(1, 0), ConfigPayload(1001, 0, ConfigFeatures.NONE)))
+
+        val encZeroCounter = FrameHeader(1, MessageType.StateSafe, FrameFlags.ENCRYPTED, 1L, 0L)
+        assertTrue(FrameWriter.tryWriteHeader(buf, 0, encZeroCounter) > 0)
+        val encErr = FrameReader.tryReadEncryptedHeader(buf, 0, ProtocolConstants.HEADER_SIZE + ProtocolConstants.AEAD_TAG_SIZE, hr)
+        assertEquals(ProtocolErrorCode.REPLAY_DETECTED, encErr)
+    }
+
+    private val MessageType.Companion.StateSafe: MessageType get() = MessageType.STATE
+}

@@ -15,3 +15,10 @@ kotlin {
 dependencies {
     testImplementation(libs.junit)
 }
+
+tasks.withType<Test>().configureEach {
+    systemProperty(
+        "phantompad.vectorsDir",
+        rootProject.projectDir.parentFile.resolve("protocol/vectors").absolutePath,
+    )
+}
