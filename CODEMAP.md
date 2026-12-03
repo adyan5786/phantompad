@@ -48,6 +48,7 @@ host/src/PhantomPad.Core/Protocol/FrameWriter.cs | Span-based non-throwing v1 fr
 host/src/PhantomPad.Core/Protocol/FrameReader.cs | Span-based non-throwing v1 header, stream, and STATE decoders | FrameReader | ProtocolVectorTests, FrameFuzzAndRoundTripTests
 host/src/PhantomPad.Core/Protocol/FrameReader.Payloads.cs | Span-based non-throwing v1 payload decoders | FrameReader | ProtocolVectorTests, FrameFuzzAndRoundTripTests
 host/src/PhantomPad.Core/Protocol/FaultSim.cs | Deterministic seeded loss, duplicate, reorder, delay sim | FaultSim, FaultSimOptions | FaultSimTests, ScenarioRunnerTests
+host/src/PhantomPad.Core/Protocol/ControlChannel.cs | Reliable mini-channel with 50/100/200/400 ms retries, 64-ID window, ordered delivery | ControlChannel, ControlChannelOptions | ControlChannelTests
 host/tests/PhantomPad.Core.Tests/PhantomPad.Core.Tests.csproj | Core xUnit test project | - | -
 host/tests/PhantomPad.Core.Tests/SmokeTests.cs | Trivial xUnit smoke test | SmokeTests | SmokeTests.TrueIsTrue
 host/tests/PhantomPad.Core.Tests/Pad/FakePad.cs | In-memory IVirtualPad test double | FakePad | PadStateTests
@@ -61,6 +62,7 @@ host/tests/PhantomPad.Core.Tests/Protocol/ScenarioRunner.cs | JSON scenario runn
 host/tests/PhantomPad.Core.Tests/Protocol/ScenarioRunnerTests.cs | Runs all protocol/scenarios/*.json tests | ScenarioRunnerTests | ScenarioRunnerTests
 host/tests/PhantomPad.Core.Tests/Protocol/ProtocolVectorTests.cs | Golden vector, truncation, and malformed frame tests | ProtocolVectorTests | ProtocolVectorTests
 host/tests/PhantomPad.Core.Tests/Protocol/FrameFuzzAndRoundTripTests.cs | Round-trip, 10k random buffer fuzz, and zero-alloc STATE tests | FrameFuzzAndRoundTripTests | FrameFuzzAndRoundTripTests
+host/tests/PhantomPad.Core.Tests/Protocol/ControlChannelTests.cs | FaultSim and unit tests for ControlChannel retries, dedup, reorder, wrap | ControlChannelTests | ControlChannelTests
 
 ## Host windows (host/src/PhantomPad.Windows)
 host/src/PhantomPad.Windows/PhantomPad.Windows.csproj | Windows library (net10.0-windows, references Core & Nefarius.ViGEm.Client) | - | -
