@@ -6,6 +6,9 @@ android/core/build.gradle.kts | Pure Kotlin/JVM module build (JVM 17, JUnit, vec
 android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/PadState.kt | Xbox 360 button flags and normalized pad state | PadButtons, PadState | FrameFuzzAndRoundTripTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/StateSenderOptions.kt | Configurable 8 ms min interval and 33 ms heartbeat options | StateSenderOptions | StateSenderTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/StateSender.kt | 0-alloc 125 Hz STATE sender, 33 ms heartbeat, tap latch | StateSender, StateFrameSink | StateSenderTests, ScenarioRunnerTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/PadTouchMath.kt | Pure 0-alloc stick radial clamp, deadzone, 8-way d-pad, trigger math | PadTouchMath | PadTouchMathTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/XboxControllerLayout.kt | Hard-coded landscape Xbox control geometry and hit-testing | XboxControllerLayout | PadTouchMathTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/ControllerTouchTracker.kt | 0-alloc multitouch pointerId tracker producing PadState fields | ControllerTouchTracker | PadTouchMathTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/time/IClock.kt | Injectable monotonic clock and timer scheduling interface | IClock, ScheduledTask | FakeClock
 android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/ProtocolConstants.kt | Wire v1 constants, enums, Bytes16/Bytes32 | ProtocolConstants, MessageType, ProtocolErrorCode | ProtocolVectorTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/ProtocolMessages.kt | Immutable and mutable v1 header and payload types | FrameHeader, MutableStatePayload, StatePayload | ProtocolVectorTests
@@ -29,10 +32,16 @@ android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/ControlC
 android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/ControlChannelTests.kt | Unit and FaultSim tests for ControlChannel loss, dup, reorder, ack-loss, exhaustion, wrap | ControlChannelTests | ControlChannelTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/time/FakeClock.kt | Deterministic pooled IClock test double with advanceMs | FakeClock | StateSenderTests, ScenarioRunnerTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/pad/StateSenderTests.kt | Unit, idle-heartbeat, latch, and 0-alloc tests for StateSender | StateSenderTests | StateSenderTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/pad/PadTouchMathTests.kt | Unit tests for radial clamp, deadzone edges, 8-way d-pad, multitouch | PadTouchMathTests | PadTouchMathTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/session/PhoneSessionTests.kt | Table-driven 9x15 matrix, FakeClock timer, backoff, and auto-reconnect tests | PhoneSessionTests | PhoneSessionTests
 
 ## Android app (android/app)
 android/app/build.gradle.kts | Android app module build (SDK 36, min 31, JVM 17, depends on :core) | - | -
+android/app/src/main/AndroidManifest.xml | App manifest with INTERNET, ACCESS_NETWORK_STATE, ACCESS_LOCAL_NETWORK | - | -
+android/app/src/main/java/io/github/adyan5786/phantompad/MainActivity.kt | Dev Home/Controller screen router and UDP client lifecycle | MainActivity | -
+android/app/src/main/java/io/github/adyan5786/phantompad/net/UdpPadClient.kt | Dedicated UDP HELLO (250 ms/5 s) and StateSender socket driver | UdpPadClient | -
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/HomeScreen.kt | Dev host IP:port input, API 37+ local network check, Connect UI | HomeScreen | -
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerScreen.kt | Landscape immersive Canvas Xbox pad, FLAG_KEEP_SCREEN_ON, 0-alloc touch | ControllerScreen | -
 
 ## Host core (host/src/PhantomPad.Core)
 host/Directory.Build.props | Shared .NET 10 build properties and Debug-only DEV_INSECURE_LINK | - | -
@@ -82,10 +91,11 @@ host/tests/PhantomPad.Core.Tests/Transport/UdpTransportTests.cs | 127.0.0.1 loop
 ## Host windows (host/src/PhantomPad.Windows)
 host/src/PhantomPad.Windows/PhantomPad.Windows.csproj | Windows library (net10.0-windows, references Core & Nefarius.ViGEm.Client) | - | -
 host/src/PhantomPad.Windows/Pad/ViGemPad.cs | ViGEmBus Xbox 360 virtual pad implementation | ViGemPad | ViGemPadDeviceTests, tools/PadSmoke
-host/tests/PhantomPad.Windows.Tests/PhantomPad.Windows.Tests.csproj | Windows xUnit test project | - | -
+host/tests/PhantomPad.Windows.Tests/PhantomPad.Windows.Tests.csproj | Windows xUnit test project referencing Core, Windows, FakePhone, FaultProxy | - | -
 host/tests/PhantomPad.Windows.Tests/Pad/XInputNative.cs | xinput1_4.dll XInputGetState P/Invoke and state mapping | XInputNative, XInputState | ViGemPadDeviceTests
 host/tests/PhantomPad.Windows.Tests/Pad/DeviceFactAttribute.cs | xUnit fact that skips cleanly when ViGEmBus is missing | DeviceFactAttribute, DeviceTestCase | ViGemPadDeviceTests
 host/tests/PhantomPad.Windows.Tests/Pad/ViGemPadDeviceTests.cs | ViGemPad XInput readback, unplug, and latency device tests | ViGemPadDeviceTests | ViGemPadDeviceTests
+host/tests/PhantomPad.Windows.Tests/Pad/FakePhoneFaultProxyDeviceTests.cs | FakePhone/FaultProxy->ViGemPad XInput test | FakePhoneFaultProxyDeviceTests | -
 
 ## Host app (host/src/PhantomPad.App)
 host/src/PhantomPad.App/PhantomPad.App.csproj | WinForms host app (net10.0-windows, references Core & Windows) | - | -
@@ -104,3 +114,9 @@ protocol/scenarios/*.json | 7 deterministic StateReceiver fault and timing scena
 scripts/dev.ps1 | PowerShell dev helpers: Install-Debug, Open-App, Show-Log | - | -
 tools/PadSmoke/PadSmoke.csproj | Standalone Xbox 360 virtual pad smoke tool (not in CI) | - | -
 tools/PadSmoke/Program.cs | Plugs ViGemPad, holds A 2s, sweeps left stick 3s, unplugs | - | -
+tools/FakePhone/FakePhone.csproj | Console scripted phone STATE sender referencing Core | - | FakePhoneFaultProxyDeviceTests
+tools/FakePhone/FakePhoneRunner.cs | Scripted STATE runner (hold-a, sweep, mash, idle) | FakePhoneRunner, FakePhoneScenario | FakePhoneFaultProxyDeviceTests
+tools/FakePhone/Program.cs | CLI entry point for FakePhone scripted UDP sender | - | -
+tools/FaultProxy/FaultProxy.csproj | Console UDP fault proxy referencing Core | - | FakePhoneFaultProxyDeviceTests
+tools/FaultProxy/UdpFaultProxy.cs | Seeded UDP loss/delay/jitter/reorder/dup/blackout proxy | UdpFaultProxy, FaultProxyOptions | FakePhoneFaultProxyDeviceTests
+tools/FaultProxy/Program.cs | CLI entry point for UdpFaultProxy | - | -

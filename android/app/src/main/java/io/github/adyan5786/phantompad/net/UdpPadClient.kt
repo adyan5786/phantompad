@@ -1,0 +1,447 @@
+package io.github.adyan5786.phantompad.net
+
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import android.util.Log
+import io.github.adyan5786.phantompad.core.pad.StateFrameSink
+import io.github.adyan5786.phantompad.core.pad.StateSender
+import io.github.adyan5786.phantompad.core.protocol.ByePayload
+import io.github.adyan5786.phantompad.core.protocol.ByeReason
+import io.github.adyan5786.phantompad.core.protocol.Bytes16
+import io.github.adyan5786.phantompad.core.protocol.FrameFlags
+import io.github.adyan5786.phantompad.core.protocol.FrameHeader
+import io.github.adyan5786.phantompad.core.protocol.FrameReader
+import io.github.adyan5786.phantompad.core.protocol.FrameReaderPayloads
+import io.github.adyan5786.phantompad.core.protocol.FrameWriter
+import io.github.adyan5786.phantompad.core.protocol.HelloPayload
+import io.github.adyan5786.phantompad.core.protocol.MessageType
+import io.github.adyan5786.phantompad.core.protocol.MutableHeaderResult
+import io.github.adyan5786.phantompad.core.protocol.ProtocolCapabilities
+import io.github.adyan5786.phantompad.core.protocol.ProtocolConstants
+import io.github.adyan5786.phantompad.core.protocol.ProtocolErrorCode
+import io.github.adyan5786.phantompad.core.time.IClock
+import io.github.adyan5786.phantompad.core.time.ScheduledTask
+import java.io.Closeable
+import java.io.IOException
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.SocketTimeoutException
+import java.security.SecureRandom
+
+/**
+ * Manages the UDP HELLO handshake (250 ms retry, 5 s timeout) and drives
+ * [StateSender] over a single [DatagramSocket] on a dedicated sender thread.
+ */
+class UdpPadClient : Closeable {
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val random = SecureRandom()
+    private val clientId: Bytes16 = nextRandomBytes16()
+    private val inputLock = Any()
+
+    private var txThread: HandlerThread? = null
+    private var txHandler: Handler? = null
+    private var rxThread: Thread? = null
+
+    @Volatile
+    private var socket: DatagramSocket? = null
+
+    @Volatile
+    private var stateSender: StateSender? = null
+
+    @Volatile
+    private var sessionId: Long = 0L
+
+    @Volatile
+    private var closed: Boolean = false
+
+    private var remoteAddress: InetAddress? = null
+    private var remotePort: Int = ProtocolConstants.DEFAULT_UDP_PORT
+
+    private var inputDirty: Boolean = false
+    private var pendingButtons: Int = 0
+    private var pendingLeftX: Int = 0
+    private var pendingLeftY: Int = 0
+    private var pendingRightX: Int = 0
+    private var pendingRightY: Int = 0
+    private var pendingLeftTrigger: Int = 0
+    private var pendingRightTrigger: Int = 0
+
+    private val submitInputRunnable = Runnable {
+        val sender = stateSender ?: return@Runnable
+        val b: Int
+        val lx: Int
+        val ly: Int
+        val rx: Int
+        val ry: Int
+        val lt: Int
+        val rt: Int
+        synchronized(inputLock) {
+            inputDirty = false
+            b = pendingButtons
+            lx = pendingLeftX
+            ly = pendingLeftY
+            rx = pendingRightX
+            ry = pendingRightY
+            lt = pendingLeftTrigger
+            rt = pendingRightTrigger
+        }
+        sender.submitState(b, lx, ly, rx, ry, lt, rt)
+    }
+
+    fun connect(
+        endpoint: String,
+        onConnected: () -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        close()
+        closed = false
+        sessionId = 0L
+
+        val parsed = parseHostPort(endpoint)
+        if (parsed == null) {
+            onError("Enter host as IP or IP:port")
+            return
+        }
+        val (host, port) = parsed
+
+        val thread = HandlerThread("PhantomPad-UdpTx")
+        thread.start()
+        val handler = Handler(thread.looper)
+        txThread = thread
+        txHandler = handler
+
+        handler.post {
+            runHandshakeAndStart(host, port, handler, onConnected, onError)
+        }
+    }
+
+    fun submitInput(
+        buttons: Int,
+        leftX: Short,
+        leftY: Short,
+        rightX: Short,
+        rightY: Short,
+        leftTrigger: Int,
+        rightTrigger: Int,
+    ) {
+        if (closed) return
+        val handler = txHandler ?: return
+        var shouldPost = false
+        synchronized(inputLock) {
+            pendingButtons = buttons
+            pendingLeftX = leftX.toInt()
+            pendingLeftY = leftY.toInt()
+            pendingRightX = rightX.toInt()
+            pendingRightY = rightY.toInt()
+            pendingLeftTrigger = leftTrigger
+            pendingRightTrigger = rightTrigger
+            if (!inputDirty) {
+                inputDirty = true
+                shouldPost = true
+            }
+        }
+        if (shouldPost) {
+            handler.post(submitInputRunnable)
+        }
+    }
+
+    override fun close() {
+        closed = true
+        val handler = txHandler
+        val thread = txThread
+        val activeSocket = socket
+        val activeSessionId = sessionId
+        val addr = remoteAddress
+        val port = remotePort
+
+        txHandler = null
+        txThread = null
+        sessionId = 0L
+
+        if (handler != null && thread != null && thread.isAlive) {
+            handler.removeCallbacksAndMessages(null)
+            handler.post {
+                if (activeSessionId != 0L && activeSocket != null && !activeSocket.isClosed && addr != null) {
+                    sendByeBestEffort(activeSocket, addr, port, activeSessionId)
+                }
+                stateSender?.close()
+                stateSender = null
+                activeSocket?.close()
+                socket = null
+                thread.quitSafely()
+            }
+        } else {
+            stateSender?.close()
+            stateSender = null
+            activeSocket?.close()
+            socket = null
+        }
+
+        rxThread?.interrupt()
+        rxThread = null
+    }
+
+    private fun runHandshakeAndStart(
+        host: String,
+        port: Int,
+        handler: Handler,
+        onConnected: () -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        var udpSocket: DatagramSocket? = null
+        try {
+            val address = InetAddress.getByName(host)
+            remoteAddress = address
+            remotePort = port
+            udpSocket = DatagramSocket()
+            socket = udpSocket
+
+            Log.i(TAG, "Sending HELLO to $host:$port")
+            val negotiatedSessionId = performHelloHandshake(udpSocket, address, port)
+            if (closed) {
+                udpSocket.close()
+                return
+            }
+            if (negotiatedSessionId == null) {
+                udpSocket.close()
+                socket = null
+                postError(onError, "Connection timed out waiting for host")
+                return
+            }
+
+            sessionId = negotiatedSessionId
+            udpSocket.soTimeout = 0
+            Log.i(TAG, "Connected sessionId=$negotiatedSessionId")
+
+            val txPacket = DatagramPacket(ByteArray(1), 0, address, port)
+            val sink = StateFrameSink { buffer, length ->
+                if (!closed && !udpSocket.isClosed) {
+                    try {
+                        txPacket.setData(buffer, 0, length)
+                        udpSocket.send(txPacket)
+                    } catch (e: IOException) {
+                        if (!closed) {
+                            Log.w(TAG, "UDP send failed: ${e.message}")
+                        }
+                    }
+                }
+            }
+
+            val clock = HandlerClock(handler)
+            val sender = StateSender(clock, negotiatedSessionId, sink)
+            stateSender = sender
+
+            val rx = Thread({ runReceiveLoop(udpSocket, sender, negotiatedSessionId) }, "PhantomPad-UdpRx")
+            rx.isDaemon = true
+            rxThread = rx
+            rx.start()
+
+            sender.start()
+            mainHandler.post {
+                if (!closed) onConnected()
+            }
+        } catch (e: Exception) {
+            udpSocket?.close()
+            socket = null
+            if (!closed) {
+                Log.w(TAG, "Connect failed: ${e.message}")
+                postError(onError, e.message ?: "Connection failed")
+            }
+        }
+    }
+
+    private fun performHelloHandshake(
+        udpSocket: DatagramSocket,
+        address: InetAddress,
+        port: Int,
+    ): Long? {
+        val helloBuf = ByteArray(ProtocolConstants.HEADER_SIZE + ProtocolConstants.HELLO_PAYLOAD_SIZE)
+        val rxBuf = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
+        val headerResult = MutableHeaderResult()
+        val clientNonce = nextRandomBytes16()
+        val helloPayload = HelloPayload(
+            minVersion = ProtocolConstants.VERSION_1,
+            maxVersion = ProtocolConstants.VERSION_1,
+            capabilities = ProtocolCapabilities.NONE,
+            clientId = clientId,
+            clientNonce = clientNonce,
+            preferredTickHz = 125,
+        )
+
+        val startNs = System.nanoTime()
+        val deadlineNs = startNs + HELLO_TIMEOUT_MS * NS_PER_MS
+        var attemptCounter = 1L
+
+        while (!closed) {
+            val nowNs = System.nanoTime()
+            if (nowNs >= deadlineNs) return null
+
+            val helloHeader = FrameHeader(
+                version = ProtocolConstants.VERSION_1,
+                type = MessageType.HELLO,
+                flags = FrameFlags.NONE,
+                sessionId = 0L,
+                counter = attemptCounter++,
+            )
+            val written = FrameWriter.tryWriteHello(helloBuf, 0, helloHeader, helloPayload)
+            if (written > 0) {
+                udpSocket.send(DatagramPacket(helloBuf, written, address, port))
+            }
+
+            val attemptDeadlineNs = minOf(nowNs + HELLO_RETRY_MS * NS_PER_MS, deadlineNs)
+            while (!closed) {
+                val remainingMs = ((attemptDeadlineNs - System.nanoTime()) / NS_PER_MS).toInt()
+                if (remainingMs <= 0) break
+
+                udpSocket.soTimeout = remainingMs.coerceAtLeast(1)
+                val rxPacket = DatagramPacket(rxBuf, rxBuf.size)
+                try {
+                    udpSocket.receive(rxPacket)
+                } catch (_: SocketTimeoutException) {
+                    break
+                }
+
+                val headerErr = FrameReader.tryReadHeader(rxBuf, 0, rxPacket.length, headerResult)
+                if (headerErr != ProtocolErrorCode.NONE) continue
+                if ((headerResult.header.flags and FrameFlags.ENCRYPTED) != 0) continue
+
+                when (headerResult.header.type) {
+                    MessageType.HELLO_ACK -> {
+                        val ack = FrameReaderPayloads.tryReadHelloAck(
+                            rxBuf,
+                            headerResult.payloadOffset,
+                            headerResult.payloadLength,
+                        )
+                        if (ack.isOk && headerResult.header.sessionId != 0L) {
+                            return headerResult.header.sessionId
+                        }
+                    }
+                    MessageType.ERROR -> {
+                        val err = FrameReaderPayloads.tryReadError(
+                            rxBuf,
+                            headerResult.payloadOffset,
+                            headerResult.payloadLength,
+                        )
+                        val code = err.value?.errorCode ?: 0
+                        throw IOException("Host rejected handshake (error=$code)")
+                    }
+                    else -> Unit
+                }
+            }
+        }
+        return null
+    }
+
+    private fun runReceiveLoop(
+        udpSocket: DatagramSocket,
+        sender: StateSender,
+        expectedSessionId: Long,
+    ) {
+        val rxBuf = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
+        val rxPacket = DatagramPacket(rxBuf, rxBuf.size)
+        val headerResult = MutableHeaderResult()
+
+        while (!closed && !udpSocket.isClosed) {
+            try {
+                rxPacket.setData(rxBuf, 0, rxBuf.size)
+                udpSocket.receive(rxPacket)
+            } catch (_: IOException) {
+                break
+            }
+
+            val headerErr = FrameReader.tryReadHeader(rxBuf, 0, rxPacket.length, headerResult)
+            if (headerErr != ProtocolErrorCode.NONE) continue
+            if (headerResult.header.sessionId != expectedSessionId) continue
+
+            if (headerResult.header.type == MessageType.ACK) {
+                val ack = FrameReaderPayloads.tryReadAck(
+                    rxBuf,
+                    headerResult.payloadOffset,
+                    headerResult.payloadLength,
+                )
+                if (ack.isOk) {
+                    sender.onAck(ack.value!!.ackCounter)
+                }
+            }
+        }
+    }
+
+    private fun sendByeBestEffort(
+        udpSocket: DatagramSocket,
+        address: InetAddress,
+        port: Int,
+        activeSessionId: Long,
+    ) {
+        try {
+            val buf = ByteArray(ProtocolConstants.HEADER_SIZE + ProtocolConstants.BYE_BODY_SIZE)
+            val header = FrameHeader(
+                version = ProtocolConstants.VERSION_1,
+                type = MessageType.BYE,
+                flags = FrameFlags.NONE,
+                sessionId = activeSessionId,
+                counter = 0L,
+            )
+            val written = FrameWriter.tryWriteBye(
+                buf,
+                0,
+                header,
+                ByePayload(ByeReason.USER, ProtocolErrorCode.NONE.code),
+                reliable = null,
+            )
+            if (written > 0) {
+                udpSocket.send(DatagramPacket(buf, written, address, port))
+            }
+        } catch (_: IOException) {
+            // Best-effort BYE during teardown.
+        }
+    }
+
+    private fun postError(onError: (String) -> Unit, message: String) {
+        val thread = txThread
+        txThread = null
+        txHandler = null
+        thread?.quitSafely()
+        mainHandler.post { onError(message) }
+    }
+
+    private fun nextRandomBytes16(): Bytes16 {
+        val raw = ByteArray(Bytes16.SIZE)
+        random.nextBytes(raw)
+        return Bytes16.tryFrom(raw, 0, Bytes16.SIZE) ?: Bytes16.ZERO
+    }
+
+    private class HandlerClock(private val handler: Handler) : IClock {
+        override fun nowNs(): Long = System.nanoTime()
+
+        override fun schedule(delayNs: Long, callback: Runnable): ScheduledTask {
+            val delayMs = if (delayNs <= 0L) 0L else (delayNs + NS_PER_MS - 1L) / NS_PER_MS
+            handler.postDelayed(callback, delayMs)
+            return ScheduledTask { handler.removeCallbacks(callback) }
+        }
+    }
+
+    companion object {
+        private const val TAG = "PhantomPad"
+        private const val HELLO_RETRY_MS = 250L
+        private const val HELLO_TIMEOUT_MS = 5_000L
+        private const val NS_PER_MS = 1_000_000L
+
+        fun parseHostPort(input: String): Pair<String, Int>? {
+            val trimmed = input.trim()
+            if (trimmed.isEmpty()) return null
+            val colon = trimmed.lastIndexOf(':')
+            if (colon == -1) {
+                return trimmed to ProtocolConstants.DEFAULT_UDP_PORT
+            }
+            val host = trimmed.substring(0, colon).trim()
+            val portStr = trimmed.substring(colon + 1).trim()
+            if (host.isEmpty()) return null
+            val port = portStr.toIntOrNull() ?: return null
+            if (port !in 1..65535) return null
+            return host to port
+        }
+    }
+}

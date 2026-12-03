@@ -7,41 +7,82 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import io.github.adyan5786.phantompad.net.UdpPadClient
+import io.github.adyan5786.phantompad.ui.ControllerScreen
+import io.github.adyan5786.phantompad.ui.HomeScreen
 import io.github.adyan5786.phantompad.ui.theme.PhantomPadTheme
 
 class MainActivity : ComponentActivity() {
+
+    private val udpClient = UdpPadClient()
+
+    private var hostInput by mutableStateOf("192.168.1.100:45821")
+    private var isConnecting by mutableStateOf(false)
+    private var isConnected by mutableStateOf(false)
+    private var errorMessage by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             PhantomPadTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    Greeting(
-                        name = "Android",
-                        modifier = Modifier.padding(innerPadding)
+                if (isConnected) {
+                    ControllerScreen(
+                        onPadStateChanged = { buttons, lx, ly, rx, ry, lt, rt ->
+                            udpClient.submitInput(buttons, lx, ly, rx, ry, lt, rt)
+                        },
+                        onDisconnect = { disconnectToHome() },
+                        modifier = Modifier.fillMaxSize(),
                     )
+                } else {
+                    Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+                        HomeScreen(
+                            hostInput = hostInput,
+                            onHostInputChange = {
+                                hostInput = it
+                                errorMessage = null
+                            },
+                            isConnecting = isConnecting,
+                            errorMessage = errorMessage,
+                            onConnectRequested = { startConnect() },
+                            onPermissionDenied = { msg -> errorMessage = msg },
+                            modifier = Modifier.padding(innerPadding),
+                        )
+                    }
                 }
             }
         }
     }
-}
 
-@Composable
-fun Greeting(name: String, modifier: Modifier = Modifier) {
-    Text(
-        text = "Hello $name!",
-        modifier = modifier
-    )
-}
+    override fun onDestroy() {
+        udpClient.close()
+        super.onDestroy()
+    }
 
-@Preview(showBackground = true)
-@Composable
-fun GreetingPreview() {
-    PhantomPadTheme {
-        Greeting("Android")
+    private fun startConnect() {
+        isConnecting = true
+        errorMessage = null
+        udpClient.connect(
+            endpoint = hostInput,
+            onConnected = {
+                isConnecting = false
+                isConnected = true
+            },
+            onError = { msg ->
+                isConnecting = false
+                isConnected = false
+                errorMessage = msg
+            },
+        )
+    }
+
+    private fun disconnectToHome() {
+        udpClient.close()
+        isConnecting = false
+        isConnected = false
     }
 }
