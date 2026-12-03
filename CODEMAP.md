@@ -21,12 +21,20 @@ host/src/PhantomPad.Core/Pad/PadLifecycleOptions.cs | Configurable grace duratio
 host/src/PhantomPad.Core/Pad/PadLifecycle.cs | Virtual pad session lifecycle, grace timers, and events | PadLifecycle | PadLifecycleTests
 host/src/PhantomPad.Core/Time/IClock.cs | Injectable clock and one-shot timer interface | IClock | FakeClock
 host/src/PhantomPad.Core/Time/SystemClock.cs | System UTC clock and Threading.Timer scheduler | SystemClock | -
+host/src/PhantomPad.Core/Protocol/ProtocolConstants.cs | Wire v1 constants, enums, and fixed Bytes16/Bytes32 types | ProtocolConstants, MessageType, FrameFlags, ProtocolErrorCode | ProtocolVectorTests
+host/src/PhantomPad.Core/Protocol/ProtocolMessages.cs | FrameHeader, ReliablePrefix, and v1 payload structs | FrameHeader, ReliablePrefix, StatePayload | ProtocolVectorTests
+host/src/PhantomPad.Core/Protocol/FrameWriter.cs | Span-based non-throwing v1 frame and stream encoders | FrameWriter | ProtocolVectorTests, FrameFuzzAndRoundTripTests
+host/src/PhantomPad.Core/Protocol/FrameReader.cs | Span-based non-throwing v1 header, stream, and STATE decoders | FrameReader | ProtocolVectorTests, FrameFuzzAndRoundTripTests
+host/src/PhantomPad.Core/Protocol/FrameReader.Payloads.cs | Span-based non-throwing v1 payload decoders | FrameReader | ProtocolVectorTests, FrameFuzzAndRoundTripTests
 host/tests/PhantomPad.Core.Tests/PhantomPad.Core.Tests.csproj | Core xUnit test project | - | -
 host/tests/PhantomPad.Core.Tests/SmokeTests.cs | Trivial xUnit smoke test | SmokeTests | SmokeTests.TrueIsTrue
 host/tests/PhantomPad.Core.Tests/Pad/FakePad.cs | In-memory IVirtualPad test double | FakePad | PadStateTests
 host/tests/PhantomPad.Core.Tests/Pad/PadStateTests.cs | Unit tests for PadState, Normalize, FakePad | PadStateTests | PadStateTests
 host/tests/PhantomPad.Core.Tests/Pad/PadLifecycleTests.cs | Table-driven unit tests for PadLifecycle | PadLifecycleTests | PadLifecycleTests
 host/tests/PhantomPad.Core.Tests/Time/FakeClock.cs | Deterministic IClock test double with Advance | FakeClock | PadLifecycleTests
+host/tests/PhantomPad.Core.Tests/Protocol/RepoPathHelper.cs | Locates repository root and protocol/vectors files | RepoPathHelper | ProtocolVectorTests
+host/tests/PhantomPad.Core.Tests/Protocol/ProtocolVectorTests.cs | Golden vector, truncation, and malformed frame tests | ProtocolVectorTests | ProtocolVectorTests
+host/tests/PhantomPad.Core.Tests/Protocol/FrameFuzzAndRoundTripTests.cs | Round-trip, 10k random buffer fuzz, and zero-alloc STATE tests | FrameFuzzAndRoundTripTests | FrameFuzzAndRoundTripTests
 
 ## Host windows (host/src/PhantomPad.Windows)
 host/src/PhantomPad.Windows/PhantomPad.Windows.csproj | Windows library (net10.0-windows, references Core & Nefarius.ViGEm.Client) | - | -

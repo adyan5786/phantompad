@@ -1,0 +1,378 @@
+using System.Buffers.Binary;
+using System.Text;
+using System.Text.Unicode;
+
+namespace PhantomPad.Core.Protocol;
+
+public static partial class FrameReader
+{
+    public static bool TryReadAck(
+        ReadOnlySpan<byte> payload,
+        out AckPayload ack,
+        out ProtocolErrorCode error)
+    {
+        if (payload.Length != ProtocolConstants.AckPayloadSize)
+        {
+            ack = default;
+            error = ProtocolErrorCode.MalformedFrame;
+            return false;
+        }
+
+        ack = new AckPayload(
+            BinaryPrimitives.ReadUInt64LittleEndian(payload.Slice(0, 8)),
+            BinaryPrimitives.ReadUInt64LittleEndian(payload.Slice(8, 8)),
+            BinaryPrimitives.ReadUInt32LittleEndian(payload.Slice(16, 4)),
+            BinaryPrimitives.ReadUInt32LittleEndian(payload.Slice(20, 4)),
+            BinaryPrimitives.ReadUInt32LittleEndian(payload.Slice(24, 4)),
+            payload[28],
+            payload[29],
+            BinaryPrimitives.ReadUInt16LittleEndian(payload.Slice(30, 2)));
+        error = ProtocolErrorCode.None;
+        return true;
+    }
+
+    public static bool TryReadPing(
+        ReadOnlySpan<byte> payload,
+        out PingPayload ping,
+        out ProtocolErrorCode error)
+    {
+        if (payload.Length != ProtocolConstants.PingPayloadSize)
+        {
+            ping = default;
+            error = ProtocolErrorCode.MalformedFrame;
+            return false;
+        }
+
+        ping = new PingPayload(BinaryPrimitives.ReadUInt64LittleEndian(payload));
+        error = ProtocolErrorCode.None;
+        return true;
+    }
+
+    public static bool TryReadPong(
+        ReadOnlySpan<byte> payload,
+        out PongPayload pong,
+        out ProtocolErrorCode error)
+    {
+        if (payload.Length != ProtocolConstants.PongPayloadSize)
+        {
+            pong = default;
+            error = ProtocolErrorCode.MalformedFrame;
+            return false;
+        }
+
+        pong = new PongPayload(
+            BinaryPrimitives.ReadUInt64LittleEndian(payload.Slice(0, 8)),
+            BinaryPrimitives.ReadUInt64LittleEndian(payload.Slice(8, 8)));
+        error = ProtocolErrorCode.None;
+        return true;
+    }
+
+    public static bool TryReadBye(
+        ReadOnlySpan<byte> body,
+        out ByePayload bye,
+        out ProtocolErrorCode error)
+    {
+        if (body.Length != ProtocolConstants.ByeBodySize ||
+            body[0] > (byte)ByeReason.Idle)
+        {
+            bye = default;
+            error = ProtocolErrorCode.MalformedFrame;
+            return false;
+        }
+
+        bye = new ByePayload(
+            (ByeReason)body[0],
+            (ProtocolErrorCode)BinaryPrimitives.ReadUInt16LittleEndian(body.Slice(1, 2)),
+            body[3]);
+        error = ProtocolErrorCode.None;
+        return true;
+    }
+
+    public static bool TryReadError(
+        ReadOnlySpan<byte> payload,
+        out ErrorPayload errPayload,
+        out ProtocolErrorCode error)
+    {
+        if (payload.Length != ProtocolConstants.ErrorPayloadSize)
+        {
+            errPayload = default;
+            error = ProtocolErrorCode.MalformedFrame;
+            return false;
+        }
+
+        errPayload = new ErrorPayload(
+            (ProtocolErrorCode)BinaryPrimitives.ReadUInt16LittleEndian(payload.Slice(0, 2)),
+            payload[2],
+            payload[3],
+            payload[4],
+            payload[5],
+            BinaryPrimitives.ReadUInt16LittleEndian(payload.Slice(6, 2)),
+            BinaryPrimitives.ReadUInt32LittleEndian(payload.Slice(8, 4)));
+        error = ProtocolErrorCode.None;
+        return true;
+    }
+
+    public static bool TryReadHello(
+        ReadOnlySpan<byte> payload,
+        out HelloPayload hello,
+        out ProtocolErrorCode error)
+    {
+        if (payload.Length != ProtocolConstants.HelloPayloadSize ||
+            !Bytes16.TryFrom(payload.Slice(4, Bytes16.Size), out Bytes16 clientId) ||
+            !Bytes16.TryFrom(payload.Slice(20, Bytes16.Size), out Bytes16 clientNonce))
+        {
+            hello = default;
+            error = ProtocolErrorCode.MalformedFrame;
+            return false;
+        }
+
+        hello = new HelloPayload(
+            payload[0],
+            payload[1],
+            (ProtocolCapabilities)BinaryPrimitives.ReadUInt16LittleEndian(payload.Slice(2, 2)),
+            clientId,
+            clientNonce,
+            BinaryPrimitives.ReadUInt16LittleEndian(payload.Slice(36, 2)),
+            BinaryPrimitives.ReadUInt16LittleEndian(payload.Slice(38, 2)));
+        error = ProtocolErrorCode.None;
+        return true;
+    }
+
+    public static bool TryReadHelloAck(
+        ReadOnlySpan<byte> payload,
+        out HelloAckPayload helloAck,
+        out ProtocolErrorCode error)
+    {
+        if (payload.Length != ProtocolConstants.HelloAckPayloadSize ||
+            payload[3] > 1 ||
+            !Bytes16.TryFrom(payload.Slice(8, Bytes16.Size), out Bytes16 hostId) ||
+            !Bytes16.TryFrom(payload.Slice(24, Bytes16.Size), out Bytes16 hostNonce))
+        {
+            helloAck = default;
+            error = ProtocolErrorCode.MalformedFrame;
+            return false;
+        }
+
+        helloAck = new HelloAckPayload(
+            payload[0],
+            payload[1],
+            payload[2],
+            payload[3] != 0,
+            (ProtocolCapabilities)BinaryPrimitives.ReadUInt16LittleEndian(payload.Slice(4, 2)),
+            BinaryPrimitives.ReadUInt16LittleEndian(payload.Slice(6, 2)),
+            hostId,
+            hostNonce);
+        error = ProtocolErrorCode.None;
+        return true;
+    }
+
+    public static bool TryReadPairReq(
+        ReadOnlySpan<byte> body,
+        out PairReqPayload pairReq,
+        out ProtocolErrorCode error)
+    {
+        if (body.Length < ProtocolConstants.PairReqFixedBodySize ||
+            body[0] > (byte)PairMethod.Pin)
+        {
+            pairReq = default;
+            error = ProtocolErrorCode.MalformedFrame;
+            return false;
+        }
+
+        int nameLen = body[34];
+        if (nameLen > ProtocolConstants.MaxDeviceNameBytes ||
+            body.Length != ProtocolConstants.PairReqFixedBodySize + nameLen)
+        {
+            pairReq = default;
+            error = ProtocolErrorCode.MalformedFrame;
+            return false;
+        }
+
+        ReadOnlySpan<byte> nameBytes = body.Slice(35, nameLen);
+        if (!Utf8.IsValid(nameBytes) ||
+            !Bytes32.TryFrom(body.Slice(2, Bytes32.Size), out Bytes32 clientPub))
+        {
+            pairReq = default;
+            error = ProtocolErrorCode.MalformedFrame;
+            return false;
+        }
+
+        pairReq = new PairReqPayload(
+            (PairMethod)body[0],
+            body[1],
+            clientPub,
+            Encoding.UTF8.GetString(nameBytes));
+        error = ProtocolErrorCode.None;
+        return true;
+    }
+
+    public static bool TryReadPairResp(
+        ReadOnlySpan<byte> body,
+        out PairRespPayload pairResp,
+        out ProtocolErrorCode error)
+    {
+        if (body.Length != ProtocolConstants.PairRespBodySize ||
+            body[0] > (byte)PairStatus.Rejected ||
+            !Bytes32.TryFrom(body.Slice(1, Bytes32.Size), out Bytes32 hostPub) ||
+            !Bytes32.TryFrom(body.Slice(33, Bytes32.Size), out Bytes32 authProof))
+        {
+            pairResp = default;
+            error = ProtocolErrorCode.MalformedFrame;
+            return false;
+        }
+
+        pairResp = new PairRespPayload((PairStatus)body[0], hostPub, authProof);
+        error = ProtocolErrorCode.None;
+        return true;
+    }
+
+    public static bool TryReadDiscoverReq(
+        ReadOnlySpan<byte> payload,
+        out DiscoverReqPayload discoverReq,
+        out ProtocolErrorCode error)
+    {
+        if (payload.Length != ProtocolConstants.DiscoverReqPayloadSize)
+        {
+            discoverReq = default;
+            error = ProtocolErrorCode.MalformedFrame;
+            return false;
+        }
+
+        discoverReq = new DiscoverReqPayload(
+            payload[0],
+            payload[1],
+            BinaryPrimitives.ReadUInt16LittleEndian(payload.Slice(2, 2)),
+            BinaryPrimitives.ReadUInt32LittleEndian(payload.Slice(4, 4)));
+        error = ProtocolErrorCode.None;
+        return true;
+    }
+
+    public static bool TryReadDiscoverResp(
+        ReadOnlySpan<byte> payload,
+        out DiscoverRespPayload discoverResp,
+        out ProtocolErrorCode error)
+    {
+        if (payload.Length < ProtocolConstants.DiscoverRespFixedPayloadSize ||
+            payload[26] > 1)
+        {
+            discoverResp = default;
+            error = ProtocolErrorCode.MalformedFrame;
+            return false;
+        }
+
+        int nameLen = payload[27];
+        if (nameLen > ProtocolConstants.MaxHostNameBytes ||
+            payload.Length != ProtocolConstants.DiscoverRespFixedPayloadSize + nameLen)
+        {
+            discoverResp = default;
+            error = ProtocolErrorCode.MalformedFrame;
+            return false;
+        }
+
+        ReadOnlySpan<byte> nameBytes = payload.Slice(28, nameLen);
+        if (!Utf8.IsValid(nameBytes) ||
+            !Bytes16.TryFrom(payload.Slice(8, Bytes16.Size), out Bytes16 hostId))
+        {
+            discoverResp = default;
+            error = ProtocolErrorCode.MalformedFrame;
+            return false;
+        }
+
+        discoverResp = new DiscoverRespPayload(
+            payload[0],
+            payload[1],
+            BinaryPrimitives.ReadUInt16LittleEndian(payload.Slice(2, 2)),
+            BinaryPrimitives.ReadUInt32LittleEndian(payload.Slice(4, 4)),
+            hostId,
+            (ProtocolCapabilities)BinaryPrimitives.ReadUInt16LittleEndian(payload.Slice(24, 2)),
+            payload[26] != 0,
+            Encoding.UTF8.GetString(nameBytes));
+        error = ProtocolErrorCode.None;
+        return true;
+    }
+
+    public static bool TryReadConfig(
+        ReadOnlySpan<byte> body,
+        out ConfigPayload config,
+        out ProtocolErrorCode error)
+    {
+        if (body.Length != ProtocolConstants.ConfigBodySize)
+        {
+            config = default;
+            error = ProtocolErrorCode.MalformedFrame;
+            return false;
+        }
+
+        ushort inputRateHz = BinaryPrimitives.ReadUInt16LittleEndian(body.Slice(0, 2));
+        if (inputRateHz < ProtocolConstants.MinInputRateHz ||
+            inputRateHz > ProtocolConstants.MaxInputRateHz)
+        {
+            config = default;
+            error = ProtocolErrorCode.MalformedFrame;
+            return false;
+        }
+
+        config = new ConfigPayload(
+            inputRateHz,
+            BinaryPrimitives.ReadUInt16LittleEndian(body.Slice(2, 2)),
+            (ConfigFeatures)BinaryPrimitives.ReadUInt16LittleEndian(body.Slice(4, 2)),
+            BinaryPrimitives.ReadUInt16LittleEndian(body.Slice(6, 2)));
+        error = ProtocolErrorCode.None;
+        return true;
+    }
+
+    public static bool TryReadLayout(
+        ReadOnlySpan<byte> body,
+        out LayoutPayload layout,
+        out ProtocolErrorCode error)
+    {
+        if (body.Length < ProtocolConstants.LayoutFixedBodySize)
+        {
+            layout = default;
+            error = ProtocolErrorCode.MalformedFrame;
+            return false;
+        }
+
+        ushort chunkIndex = BinaryPrimitives.ReadUInt16LittleEndian(body.Slice(4, 2));
+        ushort totalChunks = BinaryPrimitives.ReadUInt16LittleEndian(body.Slice(6, 2));
+        ushort chunkLen = BinaryPrimitives.ReadUInt16LittleEndian(body.Slice(8, 2));
+
+        if (totalChunks == 0 ||
+            chunkIndex >= totalChunks ||
+            chunkLen > ProtocolConstants.MaxLayoutChunkBytes ||
+            body.Length != ProtocolConstants.LayoutFixedBodySize + chunkLen)
+        {
+            layout = default;
+            error = ProtocolErrorCode.MalformedFrame;
+            return false;
+        }
+
+        layout = new LayoutPayload(
+            BinaryPrimitives.ReadUInt32LittleEndian(body.Slice(0, 4)),
+            chunkIndex,
+            totalChunks,
+            body.Slice(10, chunkLen).ToArray());
+        error = ProtocolErrorCode.None;
+        return true;
+    }
+
+    public static bool TryReadRumble(
+        ReadOnlySpan<byte> payload,
+        out RumblePayload rumble,
+        out ProtocolErrorCode error)
+    {
+        if (payload.Length != ProtocolConstants.RumblePayloadSize)
+        {
+            rumble = default;
+            error = ProtocolErrorCode.MalformedFrame;
+            return false;
+        }
+
+        rumble = new RumblePayload(
+            BinaryPrimitives.ReadUInt16LittleEndian(payload.Slice(0, 2)),
+            BinaryPrimitives.ReadUInt16LittleEndian(payload.Slice(2, 2)),
+            BinaryPrimitives.ReadUInt16LittleEndian(payload.Slice(4, 2)));
+        error = ProtocolErrorCode.None;
+        return true;
+    }
+}
