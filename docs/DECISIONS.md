@@ -20,3 +20,9 @@ D-018 Android local-network: declare ACCESS_LOCAL_NETWORK, request at runtime on
 D-019 minSdk 31; may become 33 if the chosen crypto library requires it (P4.1).
 D-020 Hotspot/USB: phone selects its network interface by subnet, not by interface name.
 D-021 (reserved for the Bluetooth library choice, P6.1)
+D-022 Hardware reality: the reference test PC uses a 2.4 GHz-only Wi-Fi + Bluetooth combo dongle. USB tethering is the reference link for baselines; Wi-Fi and Bluetooth targets are set from measured baselines.
+D-023 DSCP/traffic-class marking of controller UDP traffic is an experiment in P5.6; it ships only if measurements show a benefit.
+D-024 Reference hardware: Realtek RTL8723B Wi-Fi (2.4 GHz, 802.11n) + Realtek Bluetooth 4.0 on one USB dongle. Bluetooth is treated as a first-class transport; USB tether is the baseline; no hardware purchase is assumed.
+D-025 Grace ownership: HostSession owns the link-loss grace; PadLifecycle owns user, error, suspend and idle graces. Wire with PadLifecycleOptions.LinkLost = 0.
+D-026 Protocol amendments queued: HS_MSG (0x44) replaces PAIR_REQ/PAIR_RESP in P4.2; DISCOVER_REQ padded in P5.1; HELLO/HELLO_ACK are dev-link only; AEAD is ChaCha20-Poly1305 only.
+D-027 Allocation tests warm up, measure many iterations, assert a tiny bound, and never skip silently. JVM numbers are checked on the CI Java version too.

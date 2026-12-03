@@ -242,7 +242,7 @@ Starts with 4-byte Reliable Prefix (`[0..3]`), followed by body:
 
 - Applies to any frame with `flags & 0x02` (`RELIABLE`).
 - Sender assigns a monotonically wrapping non-zero `msgId` (`1..65535`, skipping `0`) and buffers the serialized message until an `ACK` arrives with `ackMsgId == msgId`.
-- **Retransmission schedule**: if unacknowledged, retransmit with `attempt` incremented (`1..4`) and a new frame `counter` at **50 ms**, **100 ms**, **200 ms**, and **400 ms** after each preceding send (4 retries max; total retry window 750 ms). If still unacknowledged after the 4th retry timeout, declare reliable delivery failure (`ERR_TIMEOUT`).
+- **Retransmission schedule**: if unacknowledged, retransmit with `attempt` incremented (`1..4`) and a new frame `counter`. Retries are sent **50 ms**, **150 ms**, **350 ms** and **750 ms** after the first send (waits of 50, 100, 200 and 400 ms after each preceding send; 4 retries max). If still unacknowledged **400 ms after the 4th retry** (**1150 ms** after the first send), declare reliable delivery failure (`ERR_TIMEOUT`).
 - **Deduplication window**: receiver maintains a **64-entry sliding window** (`msgId` tracked via modular signed 16-bit difference `(i16)(msgId - highWaterMark)` in `[-63..0]`):
   - If `msgId` is fresh (ahead of window), advance window, deliver body once, and send `ACK` with `ackMsgId = msgId`.
   - If `msgId` is already marked seen inside the 64-ID window, **do not re-deliver** to the application, but **re-send `ACK`** with `ackMsgId = msgId` so lost ACKs recover.
