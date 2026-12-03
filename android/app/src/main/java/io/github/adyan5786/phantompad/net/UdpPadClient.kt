@@ -20,29 +20,48 @@ import io.github.adyan5786.phantompad.core.protocol.MutableHeaderResult
 import io.github.adyan5786.phantompad.core.protocol.ProtocolCapabilities
 import io.github.adyan5786.phantompad.core.protocol.ProtocolConstants
 import io.github.adyan5786.phantompad.core.protocol.ProtocolErrorCode
+import io.github.adyan5786.phantompad.BuildConfig
 import io.github.adyan5786.phantompad.core.stats.LinkStatsCalculator
 import io.github.adyan5786.phantompad.core.stats.LinkStatsSnapshot
+import io.github.adyan5786.phantompad.core.stats.PhoneStatsCsvFormatter
+import io.github.adyan5786.phantompad.core.stats.PhoneStatsCsvLogger
+import io.github.adyan5786.phantompad.core.stats.PhoneStatsSample
 import io.github.adyan5786.phantompad.core.time.IClock
 import io.github.adyan5786.phantompad.core.time.ScheduledTask
 import java.io.Closeable
+import java.io.File
 import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.SocketTimeoutException
 import java.security.SecureRandom
+import java.util.Arrays
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Manages the UDP HELLO handshake (250 ms retry, 5 s timeout) and drives
  * [StateSender] over a single [DatagramSocket] on a dedicated sender thread.
  */
-class UdpPadClient : Closeable {
+class UdpPadClient(private val statsDir: File? = null) : Closeable {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val random = SecureRandom()
     private val clientId: Bytes16 = nextRandomBytes16()
     private val inputLock = Any()
     private val statsCalculator = LinkStatsCalculator()
+    private val statsSampleLock = Any()
+    private val rttRing = DoubleArray(RTT_RING_CAPACITY)
+    private val rttScratch = DoubleArray(RTT_RING_CAPACITY)
+    private var rttRingWriteIdx = 0
+    private var rttRingCount = 0
+    private var latestJitterMs = 0.0
+    private var latestLossPct = 0.0
+    private val framesSentCounter = AtomicLong(0L)
+    private var statsExecutor: ScheduledExecutorService? = null
 
     private var txThread: HandlerThread? = null
     private var txHandler: Handler? = null
@@ -104,6 +123,14 @@ class UdpPadClient : Closeable {
         closed = false
         sessionId = 0L
         statsCalculator.reset()
+        synchronized(statsSampleLock) {
+            rttRingWriteIdx = 0
+            rttRingCount = 0
+            latestJitterMs = 0.0
+            latestLossPct = 0.0
+        }
+        framesSentCounter.set(0L)
+        startStatsLoggerIfDev()
 
         val parsed = parseHostPort(endpoint)
         if (parsed == null) {
@@ -155,6 +182,8 @@ class UdpPadClient : Closeable {
 
     override fun close() {
         closed = true
+        statsExecutor?.shutdownNow()
+        statsExecutor = null
         val handler = txHandler
         val thread = txThread
         val activeSocket = socket
@@ -228,6 +257,7 @@ class UdpPadClient : Closeable {
                     try {
                         txPacket.setData(buffer, 0, length)
                         udpSocket.send(txPacket)
+                        framesSentCounter.incrementAndGet()
                     } catch (e: IOException) {
                         if (!closed) {
                             Log.w(TAG, "UDP send failed: ${e.message}")
@@ -387,6 +417,15 @@ class UdpPadClient : Closeable {
                         hostQueueDepth = ackPayload.hostQueueDepth,
                         ackCounter = ackPayload.ackCounter,
                     )
+                    if (BuildConfig.DEBUG && rttUs >= 0L) {
+                        synchronized(statsSampleLock) {
+                            rttRing[rttRingWriteIdx] = rttUs / 1000.0
+                            rttRingWriteIdx = (rttRingWriteIdx + 1) % RTT_RING_CAPACITY
+                            if (rttRingCount < RTT_RING_CAPACITY) rttRingCount++
+                            latestJitterMs = snapshot.jitterMs
+                            latestLossPct = snapshot.lossPct
+                        }
+                    }
                     if (onStatsUpdated != null &&
                         (lastUiNotifyNs == 0L || nowNs - lastUiNotifyNs >= STATS_UI_NOTIFY_INTERVAL_NS)
                     ) {
@@ -454,6 +493,60 @@ class UdpPadClient : Closeable {
         }
     }
 
+    private fun startStatsLoggerIfDev() {
+        if (!BuildConfig.DEBUG || statsDir == null) return
+        statsExecutor?.shutdownNow()
+        val logger = PhoneStatsCsvLogger(statsDir)
+        val exec = Executors.newSingleThreadScheduledExecutor { r ->
+            Thread(r, "PhantomPad-StatsLog").apply { isDaemon = true }
+        }
+        statsExecutor = exec
+        exec.scheduleAtFixedRate({
+            if (closed) return@scheduleAtFixedRate
+            val count: Int
+            val jitter: Double
+            val loss: Double
+            synchronized(statsSampleLock) {
+                count = rttRingCount
+                if (count > 0) {
+                    System.arraycopy(rttRing, 0, rttScratch, 0, count)
+                    rttRingCount = 0
+                    rttRingWriteIdx = 0
+                }
+                jitter = latestJitterMs
+                loss = latestLossPct
+            }
+            val p50: Double
+            val p95: Double
+            val p99: Double
+            if (count > 0) {
+                Arrays.sort(rttScratch, 0, count)
+                p50 = PhoneStatsCsvFormatter.percentile(rttScratch, count, 50.0)
+                p95 = PhoneStatsCsvFormatter.percentile(rttScratch, count, 95.0)
+                p99 = PhoneStatsCsvFormatter.percentile(rttScratch, count, 99.0)
+            } else {
+                p50 = 0.0
+                p95 = 0.0
+                p99 = 0.0
+            }
+            val fps = framesSentCounter.getAndSet(0L)
+            try {
+                logger.append(
+                    PhoneStatsSample(
+                        timestampUtcMs = System.currentTimeMillis(),
+                        rttP50Ms = p50,
+                        rttP95Ms = p95,
+                        rttP99Ms = p99,
+                        jitterMs = jitter,
+                        lossPct = loss,
+                        framesPerS = fps,
+                    )
+                )
+            } catch (_: Exception) {
+            }
+        }, 1L, 1L, TimeUnit.SECONDS)
+    }
+
     companion object {
         private const val TAG = "PhantomPad"
         private const val HELLO_RETRY_MS = 250L
@@ -461,6 +554,7 @@ class UdpPadClient : Closeable {
         private const val NS_PER_MS = 1_000_000L
         private const val NS_PER_US = 1_000L
         private const val STATS_UI_NOTIFY_INTERVAL_NS = 150L * NS_PER_MS
+        private const val RTT_RING_CAPACITY = 256
 
         fun parseHostPort(input: String): Pair<String, Int>? {
             val trimmed = input.trim()

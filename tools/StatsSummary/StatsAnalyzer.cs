@@ -36,6 +36,7 @@ public static class StatsAnalyzer
             return EmptySummary();
 
         var columns = ParseHeader(headerLine);
+        bool isPhoneCsv = columns.ContainsKey("rtt_p50_ms") && !columns.ContainsKey("rtt_ms");
         var rows = new List<ParsedRow>();
 
         string? line;
@@ -44,7 +45,7 @@ public static class StatsAnalyzer
             if (string.IsNullOrWhiteSpace(line))
                 continue;
 
-            if (TryParseRow(line, columns, watchdogGapThresholdMs, out var row))
+            if (TryParseRow(line, columns, watchdogGapThresholdMs, isPhoneCsv, out var row))
                 rows.Add(row);
         }
 
@@ -54,10 +55,10 @@ public static class StatsAnalyzer
         var perMinute = rows
             .GroupBy(static r => r.MinuteUtc, StringComparer.Ordinal)
             .OrderBy(static g => g.Key, StringComparer.Ordinal)
-            .Select(g => SummarizeGroup(g.Key, g.ToList()))
+            .Select(g => SummarizeGroup(g.Key, g.ToList(), isPhoneCsv))
             .ToList();
 
-        var overall = SummarizeGroup("OVERALL", rows);
+        var overall = SummarizeGroup("OVERALL", rows, isPhoneCsv);
         return new OverallSummary(
             overall.SampleCount,
             overall.P50RttMs,
@@ -85,18 +86,29 @@ public static class StatsAnalyzer
         string line,
         Dictionary<string, int> columns,
         double watchdogGapThresholdMs,
+        bool isPhoneCsv,
         out ParsedRow row)
     {
         string[] parts = line.Split(',');
-        if (!TryGetString(parts, columns, "timestamp_utc", out string tsRaw) ||
-            !DateTimeOffset.TryParse(tsRaw, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var ts))
+        string minuteUtc;
+        if (TryGetString(parts, columns, "timestamp_utc", out string tsRaw) &&
+            DateTimeOffset.TryParse(tsRaw, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var ts))
+        {
+            minuteUtc = ts.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+        }
+        else if (isPhoneCsv)
+        {
+            minuteUtc = "ALL";
+        }
+        else
         {
             row = default;
             return false;
         }
 
-        string minuteUtc = ts.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
-        double rttMs = TryGetDouble(parts, columns, "rtt_ms", out double rtt) ? rtt : 0.0;
+        double rttMs = TryGetDouble(parts, columns, isPhoneCsv ? "rtt_p50_ms" : "rtt_ms", out double rtt) ? rtt : 0.0;
+        double rttP95Ms = isPhoneCsv && TryGetDouble(parts, columns, "rtt_p95_ms", out double p95) ? p95 : rttMs;
+        double rttP99Ms = isPhoneCsv && TryGetDouble(parts, columns, "rtt_p99_ms", out double p99) ? p99 : rttMs;
         double gapMs = TryGetDouble(parts, columns, "longest_gap_ms", out double gap) ? gap : 0.0;
         double lossPct = TryGetDouble(parts, columns, "loss_pct", out double loss) ? loss : 0.0;
 
@@ -104,13 +116,15 @@ public static class StatsAnalyzer
             ? wd
             : (gapMs >= watchdogGapThresholdMs ? 1L : 0L);
 
-        row = new ParsedRow(minuteUtc, rttMs, lossPct, gapMs, watchdog);
+        row = new ParsedRow(minuteUtc, rttMs, rttP95Ms, rttP99Ms, lossPct, gapMs, watchdog);
         return true;
     }
 
-    private static MinuteSummary SummarizeGroup(string minuteUtc, List<ParsedRow> rows)
+    private static MinuteSummary SummarizeGroup(string minuteUtc, List<ParsedRow> rows, bool isPhoneCsv)
     {
         var rtts = new double[rows.Count];
+        var p95s = isPhoneCsv ? new double[rows.Count] : null;
+        var p99s = isPhoneCsv ? new double[rows.Count] : null;
         double lossSum = 0;
         double maxGap = 0;
         long watchdogSum = 0;
@@ -118,6 +132,8 @@ public static class StatsAnalyzer
         for (int i = 0; i < rows.Count; i++)
         {
             rtts[i] = rows[i].RttMs;
+            if (p95s is not null) p95s[i] = rows[i].RttP95Ms;
+            if (p99s is not null) p99s[i] = rows[i].RttP99Ms;
             lossSum += rows[i].LossPct;
             if (rows[i].LongestGapMs > maxGap)
                 maxGap = rows[i].LongestGapMs;
@@ -125,12 +141,14 @@ public static class StatsAnalyzer
         }
 
         Array.Sort(rtts);
+        if (p95s is not null) Array.Sort(p95s);
+        if (p99s is not null) Array.Sort(p99s);
         return new MinuteSummary(
             minuteUtc,
             rows.Count,
             Percentile(rtts, 0.50),
-            Percentile(rtts, 0.95),
-            Percentile(rtts, 0.99),
+            p95s is not null ? Percentile(p95s, 0.95) : Percentile(rtts, 0.95),
+            p99s is not null ? Percentile(p99s, 0.99) : Percentile(rtts, 0.99),
             lossSum / rows.Count,
             maxGap,
             watchdogSum);
@@ -189,6 +207,8 @@ public static class StatsAnalyzer
     private readonly record struct ParsedRow(
         string MinuteUtc,
         double RttMs,
+        double RttP95Ms,
+        double RttP99Ms,
         double LossPct,
         double LongestGapMs,
         long WatchdogEvents);

@@ -21,6 +21,7 @@ android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/ControlC
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/PhoneSessionTypes.kt | PhoneSession states, events, actions, options, and transition result | PhoneSessionState, PhoneSessionEvent, PhoneAction, PhoneSessionOptions | PhoneSessionTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/PhoneSession.kt | Pure phone lifecycle state machine with auto-reconnect guard and IClock timers | PhoneSession | PhoneSessionTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/stats/LinkStatsCalculator.kt | Pure EWMA RTT, RFC 3550 jitter, and sliding loss window calculators | LinkStatsCalculator, RttSmoother, JitterCalculator, LossWindowCalculator | LinkStatsCalculatorTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/stats/PhoneStatsCsvLogger.kt | Daily stats-phone-YYYYMMDD.csv formatter and 7-file rolling logger | PhoneStatsCsvLogger, PhoneStatsCsvFormatter, PhoneStatsSample | PhoneStatsCsvLoggerTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/SmokeTest.kt | Core unit test smoke check | SmokeTest | SmokeTest.instantiatesCoreClass
 android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/MiniJson.kt | Zero-dep JSON parser and vector file loader | MiniJson, TestVectors | ProtocolVectorTests, ScenarioRunnerTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/VectorPayloadVerifier.kt | Golden vector payload assertion and re-encode helper | - | ProtocolVectorTests
@@ -36,12 +37,13 @@ android/core/src/test/java/io/github/adyan5786/phantompad/core/pad/StateSenderTe
 android/core/src/test/java/io/github/adyan5786/phantompad/core/pad/PadTouchMathTests.kt | Unit tests for radial clamp, deadzone edges, 8-way d-pad, multitouch | PadTouchMathTests | PadTouchMathTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/session/PhoneSessionTests.kt | Table-driven 9x15 matrix, FakeClock timer, backoff, and auto-reconnect tests | PhoneSessionTests | PhoneSessionTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/stats/LinkStatsCalculatorTests.kt | Unit tests for RTT smoothing, jitter, loss window eviction/reset | LinkStatsCalculatorTests | LinkStatsCalculatorTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/stats/PhoneStatsCsvLoggerTests.kt | Unit tests for phone CSV formatting, percentiles, and 7-file retention | PhoneStatsCsvLoggerTests | PhoneStatsCsvLoggerTests
 
 ## Android app (android/app)
 android/app/build.gradle.kts | Android app module build (SDK 36, min 31, JVM 17, BuildConfig, :core) | - | -
 android/app/src/main/AndroidManifest.xml | App manifest with INTERNET, ACCESS_NETWORK_STATE, ACCESS_LOCAL_NETWORK | - | -
 android/app/src/main/java/io/github/adyan5786/phantompad/MainActivity.kt | Dev Home/Controller screen router, UDP client, and link stats state | MainActivity | -
-android/app/src/main/java/io/github/adyan5786/phantompad/net/UdpPadClient.kt | Dedicated UDP HELLO/StateSender driver with ACK RTT/jitter/loss stats | UdpPadClient | -
+android/app/src/main/java/io/github/adyan5786/phantompad/net/UdpPadClient.kt | Dedicated UDP HELLO/StateSender driver with ACK stats and dev 1 Hz CSV log | UdpPadClient | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/HomeScreen.kt | Dev host IP:port input, API 37+ local network check, Connect UI | HomeScreen | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerScreen.kt | Landscape Canvas Xbox pad with 1s Start long-press dev stats overlay | ControllerScreen | -
 
@@ -118,7 +120,7 @@ protocol/vectors/control.json | Golden hex vectors for CONFIG, LAYOUT, RUMBLE | 
 protocol/vectors/malformed.json | Malformed, oversize, unknown-type, wrong-version test vectors | - | -
 protocol/scenarios/*.json | 7 deterministic StateReceiver fault and timing scenarios | - | ScenarioRunnerTests
 .github/workflows/ci.yml | GitHub Actions CI for host (.NET 10) and android (JDK 17 / Gradle) | - | -
-scripts/dev.ps1 | PowerShell dev helpers: Install-Debug, Open-App, Show-Log | - | -
+scripts/dev.ps1 | PowerShell dev helpers: Install-Debug, Open-App, Show-Log, Pull-Stats | - | -
 tools/PadSmoke/PadSmoke.csproj | Standalone Xbox 360 virtual pad smoke tool (not in CI) | - | -
 tools/PadSmoke/Program.cs | Plugs ViGemPad, holds A 2s, sweeps left stick 3s, unplugs | - | -
 tools/FakePhone/FakePhone.csproj | Console scripted phone STATE sender referencing Core | - | FakePhoneFaultProxyDeviceTests
@@ -128,7 +130,7 @@ tools/FaultProxy/FaultProxy.csproj | Console UDP fault proxy referencing Core | 
 tools/FaultProxy/UdpFaultProxy.cs | Seeded UDP loss/delay/jitter/reorder/dup/blackout proxy | UdpFaultProxy, FaultProxyOptions | FakePhoneFaultProxyDeviceTests
 tools/FaultProxy/Program.cs | CLI entry point for UdpFaultProxy | - | -
 tools/StatsSummary/StatsSummary.csproj | Console stats CSV summary tool (net10.0) | - | StatsSummaryTests
-tools/StatsSummary/StatsAnalyzer.cs | Pure CSV parser and p50/p95/p99 RTT, loss, gap, watchdog, per-minute summary | StatsAnalyzer, OverallSummary, MinuteSummary | StatsSummaryTests
+tools/StatsSummary/StatsAnalyzer.cs | Pure CSV parser (host & phone) and p50/p95/p99 RTT, loss, gap, watchdog summary | StatsAnalyzer, OverallSummary, MinuteSummary | StatsSummaryTests
 tools/StatsSummary/Program.cs | CLI entry point printing overall and per-minute stats | - | StatsSummaryTests
 host/tests/PhantomPad.Core.Tests/Stats/StatsSummaryTests.cs | Unit and console-run tests for StatsSummary | StatsSummaryTests | StatsSummaryTests
 docs/PERF.md | Performance run table template | - | -

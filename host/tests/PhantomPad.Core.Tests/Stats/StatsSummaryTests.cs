@@ -39,6 +39,24 @@ public sealed class StatsSummaryTests
     }
 
     [Fact]
+    public void AnalyzeCsv_ParsesPhoneStatsCsvRttPercentiles()
+    {
+        string csv = string.Join(
+            '\n',
+            "timestamp_utc,rtt_p50_ms,rtt_p95_ms,rtt_p99_ms,jitter_ms,loss_pct,frames_per_s",
+            "2026-12-04T04:00:01.000Z,4.00,8.00,12.00,0.50,0.00,125",
+            "2026-12-04T04:00:02.000Z,6.00,10.00,16.00,0.75,0.50,125");
+
+        OverallSummary summary = StatsAnalyzer.AnalyzeCsv(csv);
+
+        Assert.Equal(2, summary.SampleCount);
+        Assert.Equal(5.0, summary.P50RttMs, 2);
+        Assert.True(summary.P95RttMs >= 9.5);
+        Assert.True(summary.P99RttMs >= 15.5);
+        Assert.Equal(0.25, summary.LossPct, 2);
+    }
+
+    [Fact]
     public void ConsoleTool_RunsOnGeneratedSampleCsv()
     {
         string tempCsv = Path.Combine(Path.GetTempPath(), $"phantompad-stats-{Guid.NewGuid():N}.csv");

@@ -19,7 +19,7 @@ import io.github.adyan5786.phantompad.ui.theme.PhantomPadTheme
 
 class MainActivity : ComponentActivity() {
 
-    private val udpClient = UdpPadClient()
+    private val udpClient by lazy { UdpPadClient(filesDir) }
 
     private var hostInput by mutableStateOf("192.168.1.100:45821")
     private var isConnecting by mutableStateOf(false)
