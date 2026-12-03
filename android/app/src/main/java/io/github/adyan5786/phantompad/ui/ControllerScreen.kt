@@ -46,8 +46,10 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import io.github.adyan5786.phantompad.BuildConfig
 import io.github.adyan5786.phantompad.core.pad.ControllerTouchTracker
+import io.github.adyan5786.phantompad.core.pad.LayoutId
 import io.github.adyan5786.phantompad.core.pad.PadButtons
 import io.github.adyan5786.phantompad.core.pad.PadTouchMath
+import io.github.adyan5786.phantompad.core.pad.WideControllerLayout
 import io.github.adyan5786.phantompad.core.pad.XboxControllerLayout
 import io.github.adyan5786.phantompad.core.stats.LinkStatsCalculator
 import io.github.adyan5786.phantompad.core.stats.LinkStatsSnapshot
@@ -56,6 +58,7 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun ControllerScreen(
+    layoutId: LayoutId = LayoutId.WIDE,
     onPadStateChanged: (
         buttons: Int,
         leftX: Short,
@@ -98,7 +101,7 @@ fun ControllerScreen(
         }
     }
 
-    val tracker = remember { ControllerTouchTracker() }
+    val tracker = remember(layoutId) { ControllerTouchTracker(layoutId = layoutId) }
     var renderTick by remember { mutableIntStateOf(0) }
     var startPressed by remember { mutableStateOf(false) }
     var showStatsOverlay by remember { mutableStateOf(false) }
@@ -128,7 +131,14 @@ fun ControllerScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .onSizeChanged { size ->
-                    if (tracker.layout.update(size.width.toFloat(), size.height.toFloat())) {
+                    val w = size.width.toFloat()
+                    val h = size.height.toFloat()
+                    val updated = if (layoutId == LayoutId.WIDE) {
+                        tracker.wideLayout.update(w, h)
+                    } else {
+                        tracker.layout.update(w, h)
+                    }
+                    if (updated) {
                         renderTick++
                     }
                 }
@@ -138,6 +148,7 @@ fun ControllerScreen(
                             val event = awaitPointerEvent()
                             val changes = event.changes
                             var changed = false
+                            val prevGyro = tracker.gyroEnabled
                             for (i in 0 until changes.size) {
                                 val c = changes[i]
                                 val id = c.id.value
@@ -154,6 +165,9 @@ fun ControllerScreen(
                                 }
                                 if (didChange) changed = true
                                 c.consume()
+                            }
+                            if (tracker.gyroEnabled != prevGyro) {
+                                renderTick++
                             }
                             if (changed) {
                                 renderTick++
@@ -178,26 +192,30 @@ fun ControllerScreen(
             // Reading renderTick inside DrawScope ensures Canvas redraws only when touch state changes.
             @Suppress("UNUSED_VARIABLE")
             val tick = renderTick
-            val layout = tracker.layout
-            if (layout.width <= 0f || layout.height <= 0f) return@Canvas
+            if (layoutId == LayoutId.WIDE) {
+                drawWideLayout(tracker.wideLayout, tracker, labelPaint)
+            } else {
+                val layout = tracker.layout
+                if (layout.width <= 0f || layout.height <= 0f) return@Canvas
 
-            val buttons = tracker.buttons
-            drawTriggerRect(layout.ltLeft, layout.ltTop, layout.ltRight, layout.ltBottom, "LT", tracker.leftTrigger > 0, labelPaint)
-            drawTriggerRect(layout.lbLeft, layout.lbTop, layout.lbRight, layout.lbBottom, "LB", (buttons and PadButtons.LB) != 0, labelPaint)
-            drawTriggerRect(layout.rtLeft, layout.rtTop, layout.rtRight, layout.rtBottom, "RT", tracker.rightTrigger > 0, labelPaint)
-            drawTriggerRect(layout.rbLeft, layout.rbTop, layout.rbRight, layout.rbBottom, "RB", (buttons and PadButtons.RB) != 0, labelPaint)
+                val buttons = tracker.buttons
+                drawTriggerRect(layout.ltLeft, layout.ltTop, layout.ltRight, layout.ltBottom, "LT", tracker.leftTrigger > 0, labelPaint)
+                drawTriggerRect(layout.lbLeft, layout.lbTop, layout.lbRight, layout.lbBottom, "LB", (buttons and PadButtons.LB) != 0, labelPaint)
+                drawTriggerRect(layout.rtLeft, layout.rtTop, layout.rtRight, layout.rtBottom, "RT", tracker.rightTrigger > 0, labelPaint)
+                drawTriggerRect(layout.rbLeft, layout.rbTop, layout.rbRight, layout.rbBottom, "RB", (buttons and PadButtons.RB) != 0, labelPaint)
 
-            drawTriggerRect(layout.backLeft, layout.backTop, layout.backRight, layout.backBottom, "BACK", (buttons and PadButtons.BACK) != 0, labelPaint)
-            drawTriggerRect(layout.startLeft, layout.startTop, layout.startRight, layout.startBottom, "START", (buttons and PadButtons.START) != 0, labelPaint)
+                drawTriggerRect(layout.backLeft, layout.backTop, layout.backRight, layout.backBottom, "BACK", (buttons and PadButtons.BACK) != 0, labelPaint)
+                drawTriggerRect(layout.startLeft, layout.startTop, layout.startRight, layout.startBottom, "START", (buttons and PadButtons.START) != 0, labelPaint)
 
-            drawStick(layout.leftStickCx, layout.leftStickCy, layout.stickRadius, tracker.leftX, tracker.leftY, "L", labelPaint)
-            drawStick(layout.rightStickCx, layout.rightStickCy, layout.stickRadius, tracker.rightX, tracker.rightY, "R", labelPaint)
-            drawDpad(layout, buttons)
+                drawStick(layout.leftStickCx, layout.leftStickCy, layout.stickRadius, tracker.leftX, tracker.leftY, "L", labelPaint)
+                drawStick(layout.rightStickCx, layout.rightStickCy, layout.stickRadius, tracker.rightX, tracker.rightY, "R", labelPaint)
+                drawDpad(layout, buttons)
 
-            drawFaceButton(layout.aCx, layout.aCy, layout.abxyRadius, "A", ColorA, (buttons and PadButtons.A) != 0, labelPaint)
-            drawFaceButton(layout.bCx, layout.bCy, layout.abxyRadius, "B", ColorB, (buttons and PadButtons.B) != 0, labelPaint)
-            drawFaceButton(layout.xCx, layout.xCy, layout.abxyRadius, "X", ColorX, (buttons and PadButtons.X) != 0, labelPaint)
-            drawFaceButton(layout.yCx, layout.yCy, layout.abxyRadius, "Y", ColorY, (buttons and PadButtons.Y) != 0, labelPaint)
+                drawFaceButton(layout.aCx, layout.aCy, layout.abxyRadius, "A", ColorA, (buttons and PadButtons.A) != 0, labelPaint)
+                drawFaceButton(layout.bCx, layout.bCy, layout.abxyRadius, "B", ColorB, (buttons and PadButtons.B) != 0, labelPaint)
+                drawFaceButton(layout.xCx, layout.xCy, layout.abxyRadius, "X", ColorX, (buttons and PadButtons.X) != 0, labelPaint)
+                drawFaceButton(layout.yCx, layout.yCy, layout.abxyRadius, "Y", ColorY, (buttons and PadButtons.Y) != 0, labelPaint)
+            }
         }
 
         OutlinedButton(
@@ -403,6 +421,69 @@ private fun DrawScope.drawCenteredLabel(
     paint.textSize = textSizePx
     val yOffset = -(paint.descent() + paint.ascent()) * 0.5f
     drawContext.canvas.nativeCanvas.drawText(text, cx, cy + yOffset, paint)
+}
+
+private fun DrawScope.drawWideLayout(
+    wide: WideControllerLayout,
+    tracker: ControllerTouchTracker,
+    paint: Paint,
+) {
+    if (wide.width <= 0f || wide.height <= 0f) return
+    val buttons = tracker.buttons
+    val widgets = wide.widgets
+    for (i in widgets.indices) {
+        val w = widgets[i]
+        val l = wide.leftPx(i)
+        val t = wide.topPx(i)
+        val r = wide.rightPx(i)
+        val b = wide.bottomPx(i)
+        val cx = (l + r) * 0.5f
+        val cy = (t + b) * 0.5f
+        val radius = kotlin.math.min(r - l, b - t) * 0.48f
+
+        when (w.action) {
+            XboxControllerLayout.CONTROL_LT ->
+                drawTriggerRect(l, t, r, b, "LT", tracker.leftTrigger > 0, paint)
+            XboxControllerLayout.CONTROL_LB ->
+                drawTriggerRect(l, t, r, b, "LB", (buttons and PadButtons.LB) != 0, paint)
+            XboxControllerLayout.CONTROL_RB ->
+                drawTriggerRect(l, t, r, b, "RB", (buttons and PadButtons.RB) != 0, paint)
+            XboxControllerLayout.CONTROL_RT ->
+                drawTriggerRect(l, t, r, b, "RT", tracker.rightTrigger > 0, paint)
+            XboxControllerLayout.CONTROL_GYRO_TOGGLE -> {
+                val label = if (tracker.gyroEnabled) "GYRO ON" else "GYRO"
+                drawTriggerRect(l, t, r, b, label, tracker.gyroEnabled, paint)
+            }
+            XboxControllerLayout.CONTROL_DPAD_UP ->
+                drawTriggerRect(l, t, r, b, "▲", (buttons and PadButtons.D_UP) != 0, paint)
+            XboxControllerLayout.CONTROL_DPAD_DOWN ->
+                drawTriggerRect(l, t, r, b, "▼", (buttons and PadButtons.D_DOWN) != 0, paint)
+            XboxControllerLayout.CONTROL_DPAD_LEFT ->
+                drawTriggerRect(l, t, r, b, "◀", (buttons and PadButtons.D_LEFT) != 0, paint)
+            XboxControllerLayout.CONTROL_DPAD_RIGHT ->
+                drawTriggerRect(l, t, r, b, "▶", (buttons and PadButtons.D_RIGHT) != 0, paint)
+            XboxControllerLayout.CONTROL_START ->
+                drawTriggerRect(l, t, r, b, "▶", (buttons and PadButtons.START) != 0, paint)
+            XboxControllerLayout.CONTROL_BACK ->
+                drawTriggerRect(l, t, r, b, "◀", (buttons and PadButtons.BACK) != 0, paint)
+            XboxControllerLayout.CONTROL_LS_CLICK ->
+                drawTriggerRect(l, t, r, b, "LS", (buttons and PadButtons.L_STICK) != 0, paint)
+            XboxControllerLayout.CONTROL_RS_CLICK ->
+                drawTriggerRect(l, t, r, b, "RS", (buttons and PadButtons.R_STICK) != 0, paint)
+            XboxControllerLayout.CONTROL_A ->
+                drawFaceButton(cx, cy, radius, "A", ColorA, (buttons and PadButtons.A) != 0, paint)
+            XboxControllerLayout.CONTROL_B ->
+                drawFaceButton(cx, cy, radius, "B", ColorB, (buttons and PadButtons.B) != 0, paint)
+            XboxControllerLayout.CONTROL_X ->
+                drawFaceButton(cx, cy, radius, "X", ColorX, (buttons and PadButtons.X) != 0, paint)
+            XboxControllerLayout.CONTROL_Y ->
+                drawFaceButton(cx, cy, radius, "Y", ColorY, (buttons and PadButtons.Y) != 0, paint)
+            XboxControllerLayout.CONTROL_LEFT_STICK ->
+                drawStick(wide.leftStickCx, wide.leftStickCy, wide.stickRadius, tracker.leftX, tracker.leftY, "L", paint)
+            XboxControllerLayout.CONTROL_RIGHT_STICK ->
+                drawStick(wide.rightStickCx, wide.rightStickCy, wide.stickRadius, tracker.rightX, tracker.rightY, "R", paint)
+        }
+    }
 }
 
 private val BgColor = Color(0xFF101419)

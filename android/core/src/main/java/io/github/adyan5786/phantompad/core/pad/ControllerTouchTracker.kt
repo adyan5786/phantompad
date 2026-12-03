@@ -6,6 +6,8 @@ package io.github.adyan5786.phantompad.core.pad
  */
 class ControllerTouchTracker(
     val layout: XboxControllerLayout = XboxControllerLayout(),
+    val wideLayout: WideControllerLayout = WideControllerLayout(),
+    val layoutId: LayoutId = LayoutId.XBOX,
     private val stickDeadzone: Float = PadTouchMath.DEFAULT_STICK_DEADZONE,
     private val dpadDeadzoneRatio: Float = PadTouchMath.DEFAULT_DPAD_DEADZONE_RATIO,
 ) {
@@ -29,6 +31,8 @@ class ControllerTouchTracker(
         private set
     var rightTrigger: Int = 0
         private set
+    var gyroEnabled: Boolean = false
+        private set
 
     fun onPointerDown(pointerId: Long, x: Float, y: Float): Boolean {
         var slot = findSlot(pointerId)
@@ -36,8 +40,14 @@ class ControllerTouchTracker(
             slot = findFreeSlot()
             if (slot < 0) return false
         }
-        val control = layout.hitTest(x, y)
+        val control = if (layoutId == LayoutId.WIDE) wideLayout.hitTest(x, y) else layout.hitTest(x, y)
         if (control == XboxControllerLayout.CONTROL_NONE) {
+            pointerActive[slot] = false
+            pointerControl[slot] = XboxControllerLayout.CONTROL_NONE
+            return false
+        }
+        if (control == XboxControllerLayout.CONTROL_GYRO_TOGGLE) {
+            gyroEnabled = !gyroEnabled
             pointerActive[slot] = false
             pointerControl[slot] = XboxControllerLayout.CONTROL_NONE
             return false
@@ -121,18 +131,24 @@ class ControllerTouchTracker(
             if (!pointerActive[i]) continue
             when (pointerControl[i]) {
                 XboxControllerLayout.CONTROL_LEFT_STICK -> {
+                    val cx = if (layoutId == LayoutId.WIDE) wideLayout.leftStickCx else layout.leftStickCx
+                    val cy = if (layoutId == LayoutId.WIDE) wideLayout.leftStickCy else layout.leftStickCy
+                    val r = if (layoutId == LayoutId.WIDE) wideLayout.stickRadius else layout.stickRadius
                     newLeftPacked = PadTouchMath.computeStickPacked(
-                        pointerX[i] - layout.leftStickCx,
-                        pointerY[i] - layout.leftStickCy,
-                        layout.stickRadius,
+                        pointerX[i] - cx,
+                        pointerY[i] - cy,
+                        r,
                         stickDeadzone,
                     )
                 }
                 XboxControllerLayout.CONTROL_RIGHT_STICK -> {
+                    val cx = if (layoutId == LayoutId.WIDE) wideLayout.rightStickCx else layout.rightStickCx
+                    val cy = if (layoutId == LayoutId.WIDE) wideLayout.rightStickCy else layout.rightStickCy
+                    val r = if (layoutId == LayoutId.WIDE) wideLayout.stickRadius else layout.stickRadius
                     newRightPacked = PadTouchMath.computeStickPacked(
-                        pointerX[i] - layout.rightStickCx,
-                        pointerY[i] - layout.rightStickCy,
-                        layout.stickRadius,
+                        pointerX[i] - cx,
+                        pointerY[i] - cy,
+                        r,
                         stickDeadzone,
                     )
                 }
@@ -148,6 +164,12 @@ class ControllerTouchTracker(
                 XboxControllerLayout.CONTROL_X -> newButtons = newButtons or PadButtons.X
                 XboxControllerLayout.CONTROL_Y -> newButtons = newButtons or PadButtons.Y
                 XboxControllerLayout.CONTROL_LB -> newButtons = newButtons or PadButtons.LB
+                XboxControllerLayout.CONTROL_DPAD_UP -> newButtons = newButtons or PadButtons.D_UP
+                XboxControllerLayout.CONTROL_DPAD_DOWN -> newButtons = newButtons or PadButtons.D_DOWN
+                XboxControllerLayout.CONTROL_DPAD_LEFT -> newButtons = newButtons or PadButtons.D_LEFT
+                XboxControllerLayout.CONTROL_DPAD_RIGHT -> newButtons = newButtons or PadButtons.D_RIGHT
+                XboxControllerLayout.CONTROL_LS_CLICK -> newButtons = newButtons or PadButtons.L_STICK
+                XboxControllerLayout.CONTROL_RS_CLICK -> newButtons = newButtons or PadButtons.R_STICK
                 XboxControllerLayout.CONTROL_RB -> newButtons = newButtons or PadButtons.RB
                 XboxControllerLayout.CONTROL_BACK -> newButtons = newButtons or PadButtons.BACK
                 XboxControllerLayout.CONTROL_START -> newButtons = newButtons or PadButtons.START

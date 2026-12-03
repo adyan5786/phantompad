@@ -147,6 +147,13 @@ class XboxControllerLayout {
         const val CONTROL_RT: Int = 10
         const val CONTROL_BACK: Int = 11
         const val CONTROL_START: Int = 12
+        const val CONTROL_DPAD_UP: Int = 13
+        const val CONTROL_DPAD_DOWN: Int = 14
+        const val CONTROL_DPAD_LEFT: Int = 15
+        const val CONTROL_DPAD_RIGHT: Int = 16
+        const val CONTROL_LS_CLICK: Int = 17
+        const val CONTROL_RS_CLICK: Int = 18
+        const val CONTROL_GYRO_TOGGLE: Int = 19
 
         private fun inCircle(px: Float, py: Float, cx: Float, cy: Float, r: Float): Boolean {
             val dx = px - cx

@@ -8,6 +8,7 @@ android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/StateSenderOp
 android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/StateSender.kt | 0-alloc 125 Hz STATE sender, 33 ms heartbeat, tap latch | StateSender, StateFrameSink | StateSenderTests, ScenarioRunnerTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/PadTouchMath.kt | Pure 0-alloc stick radial clamp, deadzone, 8-way d-pad, trigger math | PadTouchMath | PadTouchMathTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/XboxControllerLayout.kt | Hard-coded landscape Xbox control geometry and hit-testing | XboxControllerLayout | PadTouchMathTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/WideControllerLayout.kt | Hard-coded landscape Wide control data list and 0-alloc hit-testing | WideControllerLayout, LayoutId, WideWidgetDef | WideControllerLayoutTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/ControllerTouchTracker.kt | 0-alloc multitouch pointerId tracker producing PadState fields | ControllerTouchTracker | PadTouchMathTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/time/IClock.kt | Injectable monotonic clock and timer scheduling interface | IClock, ScheduledTask | FakeClock
 android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/ProtocolConstants.kt | Wire v1 constants, enums, Bytes16/Bytes32 | ProtocolConstants, MessageType, ProtocolErrorCode | ProtocolVectorTests
@@ -35,6 +36,7 @@ android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/ControlC
 android/core/src/test/java/io/github/adyan5786/phantompad/core/time/FakeClock.kt | Deterministic pooled IClock test double with advanceMs | FakeClock | StateSenderTests, ScenarioRunnerTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/pad/StateSenderTests.kt | Unit, idle-heartbeat, latch, and 0-alloc tests for StateSender | StateSenderTests | StateSenderTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/pad/PadTouchMathTests.kt | Unit tests for radial clamp, deadzone edges, 8-way d-pad, multitouch | PadTouchMathTests | PadTouchMathTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/pad/WideControllerLayoutTests.kt | Bounds, non-overlap, and touch tests for WideControllerLayout | WideControllerLayoutTests | WideControllerLayoutTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/session/PhoneSessionTests.kt | Table-driven 9x15 matrix, FakeClock timer, backoff, and auto-reconnect tests | PhoneSessionTests | PhoneSessionTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/stats/LinkStatsCalculatorTests.kt | Unit tests for RTT smoothing, jitter, loss window eviction/reset | LinkStatsCalculatorTests | LinkStatsCalculatorTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/stats/PhoneStatsCsvLoggerTests.kt | Unit tests for phone CSV formatting, percentiles, and 7-file retention | PhoneStatsCsvLoggerTests | PhoneStatsCsvLoggerTests
@@ -44,8 +46,8 @@ android/app/build.gradle.kts | Android app module build (SDK 36, min 31, JVM 17,
 android/app/src/main/AndroidManifest.xml | App manifest with INTERNET, ACCESS_NETWORK_STATE, ACCESS_LOCAL_NETWORK | - | -
 android/app/src/main/java/io/github/adyan5786/phantompad/MainActivity.kt | Dev Home/Controller screen router, UDP client, and link stats state | MainActivity | -
 android/app/src/main/java/io/github/adyan5786/phantompad/net/UdpPadClient.kt | Dedicated UDP HELLO/StateSender driver with ACK stats and dev 1 Hz CSV log | UdpPadClient | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/HomeScreen.kt | Dev host IP:port input, API 37+ local network check, Connect UI | HomeScreen | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerScreen.kt | Landscape Canvas Xbox pad with 1s Start long-press dev stats overlay | ControllerScreen | -
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/HomeScreen.kt | Dev host IP:port input, Wide/Xbox layout selector, API 37+ check, Connect UI | HomeScreen | -
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerScreen.kt | Landscape Canvas Xbox/Wide pad with 1s Start long-press dev stats overlay | ControllerScreen | -
 
 ## Host core (host/src/PhantomPad.Core)
 host/Directory.Build.props | Shared .NET 10 build properties and Debug-only DEV_INSECURE_LINK | - | -

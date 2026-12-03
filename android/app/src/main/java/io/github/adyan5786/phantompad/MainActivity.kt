@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import io.github.adyan5786.phantompad.core.pad.LayoutId
 import io.github.adyan5786.phantompad.core.stats.LinkStatsSnapshot
 import io.github.adyan5786.phantompad.net.UdpPadClient
 import io.github.adyan5786.phantompad.ui.ControllerScreen
@@ -22,6 +23,7 @@ class MainActivity : ComponentActivity() {
     private val udpClient by lazy { UdpPadClient(filesDir) }
 
     private var hostInput by mutableStateOf("192.168.1.100:45821")
+    private var selectedLayout by mutableStateOf(LayoutId.WIDE)
     private var isConnecting by mutableStateOf(false)
     private var isConnected by mutableStateOf(false)
     private var errorMessage by mutableStateOf<String?>(null)
@@ -34,6 +36,7 @@ class MainActivity : ComponentActivity() {
             PhantomPadTheme {
                 if (isConnected) {
                     ControllerScreen(
+                        layoutId = selectedLayout,
                         onPadStateChanged = { buttons, lx, ly, rx, ry, lt, rt ->
                             udpClient.submitInput(buttons, lx, ly, rx, ry, lt, rt)
                         },
@@ -49,6 +52,8 @@ class MainActivity : ComponentActivity() {
                                 hostInput = it
                                 errorMessage = null
                             },
+                            selectedLayout = selectedLayout,
+                            onLayoutSelected = { selectedLayout = it },
                             isConnecting = isConnecting,
                             errorMessage = errorMessage,
                             onConnectRequested = { startConnect() },
