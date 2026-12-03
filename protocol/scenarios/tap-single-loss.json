@@ -1,0 +1,31 @@
+{
+  "name": "tap-single-loss",
+  "description": "Single lost packet during a latched tap still holds the button for TapHoldMs (30ms)",
+  "options": {
+    "tapHoldMs": 30,
+    "watchdogMs": 250
+  },
+  "faultSim": {
+    "seed": 1
+  },
+  "frames": [
+    { "sendTimeMs": 0, "counter": 1, "buttons": "None", "latch": "None" },
+    { "sendTimeMs": 10, "counter": 2, "buttons": "None", "latch": "A" },
+    { "sendTimeMs": 20, "counter": 3, "buttons": "None", "latch": "None", "drop": true },
+    { "sendTimeMs": 30, "counter": 4, "buttons": "None", "latch": "None" }
+  ],
+  "advanceEndMs": 100,
+  "expect": {
+    "strictlyIncreasingAcks": true,
+    "expectedAcks": [1, 2, 4],
+    "neutralizeCount": 0,
+    "finalButtons": "None",
+    "probes": [
+      { "atMs": 10, "buttons": "A" },
+      { "atMs": 25, "buttons": "A" },
+      { "atMs": 35, "buttons": "A" },
+      { "atMs": 39, "buttons": "A" },
+      { "atMs": 40, "buttons": "None" }
+    ]
+  }
+}

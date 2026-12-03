@@ -21,4 +21,7 @@ internal static class RepoPathHelper
 
     public static string GetVectorFilePath(string fileName) =>
         Path.Combine(FindRepoRoot(), "protocol", "vectors", fileName);
+
+    public static string GetScenariosDirectory() =>
+        Path.Combine(FindRepoRoot(), "protocol", "scenarios");
 }

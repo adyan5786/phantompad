@@ -1,0 +1,34 @@
+{
+  "name": "heavy-reorder",
+  "description": "Heavy reordering drops late frames with counter <= newest seen and keeps acks strictly increasing",
+  "options": {
+    "tapHoldMs": 30,
+    "watchdogMs": 250
+  },
+  "faultSim": {
+    "seed": 1337,
+    "lossRate": 0.0,
+    "duplicateRate": 0.0,
+    "reorderRate": 0.70,
+    "reorderMaxDelayMs": 60
+  },
+  "frameSeries": {
+    "count": 40,
+    "intervalMs": 10,
+    "startTimeMs": 0,
+    "startCounter": 1,
+    "buttons": "RB",
+    "leftXBase": 500,
+    "leftXStep": 200
+  },
+  "advanceEndMs": 500,
+  "expect": {
+    "minAppliedCount": 10,
+    "maxAppliedCount": 39,
+    "strictlyIncreasingAcks": true,
+    "minRxOutOfOrder": 1,
+    "neutralizeCount": 0,
+    "finalButtons": "RB",
+    "finalLeftX": 8300
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "name": "watchdog",
+  "description": "Watchdog emits Neutralize once after WatchdogMs (250ms) of no valid frames, and re-arms on recovery",
+  "options": {
+    "tapHoldMs": 30,
+    "watchdogMs": 250
+  },
+  "faultSim": {
+    "seed": 1
+  },
+  "frames": [
+    { "sendTimeMs": 0, "counter": 1, "buttons": "A", "leftX": 12000 },
+    { "sendTimeMs": 10, "counter": 2, "buttons": "A", "leftX": 12000 },
+    { "sendTimeMs": 600, "counter": 3, "buttons": "B", "leftX": -12000 }
+  ],
+  "advanceEndMs": 1100,
+  "expect": {
+    "minAppliedCount": 3,
+    "maxAppliedCount": 3,
+    "strictlyIncreasingAcks": true,
+    "expectedAcks": [1, 2, 3],
+    "neutralizeCount": 2,
+    "finalButtons": "None",
+    "finalLeftX": 0,
+    "probes": [
+      { "atMs": 259, "neutralizeCount": 0, "buttons": "A", "leftX": 12000 },
+      { "atMs": 260, "neutralizeCount": 1, "buttons": "None", "leftX": 0 },
+      { "atMs": 510, "neutralizeCount": 1, "buttons": "None", "leftX": 0 },
+      { "atMs": 600, "neutralizeCount": 1, "buttons": "B", "leftX": -12000 },
+      { "atMs": 849, "neutralizeCount": 1, "buttons": "B", "leftX": -12000 },
+      { "atMs": 850, "neutralizeCount": 2, "buttons": "None", "leftX": 0 },
+      { "atMs": 1100, "neutralizeCount": 2, "buttons": "None", "leftX": 0 }
+    ]
+  }
+}

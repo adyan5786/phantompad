@@ -1,0 +1,45 @@
+{
+  "name": "stall-then-burst",
+  "description": "2-second stall triggers watchdog neutralize once; subsequent burst applies only the newest frame without queuing/replay",
+  "options": {
+    "tapHoldMs": 30,
+    "watchdogMs": 250
+  },
+  "faultSim": {
+    "seed": 1
+  },
+  "stall": {
+    "startMs": 30,
+    "durationMs": 2000,
+    "newestFirst": true
+  },
+  "frames": [
+    { "sendTimeMs": 0, "counter": 1, "buttons": "A", "leftX": 1000 },
+    { "sendTimeMs": 10, "counter": 2, "buttons": "A", "leftX": 2000 },
+    { "sendTimeMs": 20, "counter": 3, "buttons": "A", "leftX": 3000 },
+    { "sendTimeMs": 30, "counter": 4, "buttons": "X", "leftX": 4000 },
+    { "sendTimeMs": 40, "counter": 5, "buttons": "X", "leftX": 5000 },
+    { "sendTimeMs": 50, "counter": 6, "buttons": "X", "leftX": 6000 },
+    { "sendTimeMs": 60, "counter": 7, "buttons": "X", "leftX": 7000 },
+    { "sendTimeMs": 70, "counter": 8, "buttons": "X", "leftX": 8000 },
+    { "sendTimeMs": 80, "counter": 9, "buttons": "X", "leftX": 9000 },
+    { "sendTimeMs": 90, "counter": 10, "buttons": "Y", "leftX": 30000 }
+  ],
+  "advanceEndMs": 2100,
+  "expect": {
+    "minAppliedCount": 4,
+    "maxAppliedCount": 4,
+    "strictlyIncreasingAcks": true,
+    "expectedAcks": [1, 2, 3, 10],
+    "neutralizeCount": 1,
+    "minRxOutOfOrder": 6,
+    "finalButtons": "Y",
+    "finalLeftX": 30000,
+    "probes": [
+      { "atMs": 269, "neutralizeCount": 0, "buttons": "A", "leftX": 3000 },
+      { "atMs": 270, "neutralizeCount": 1, "buttons": "None", "leftX": 0 },
+      { "atMs": 2029, "neutralizeCount": 1, "buttons": "None", "leftX": 0 },
+      { "atMs": 2030, "neutralizeCount": 1, "buttons": "Y", "leftX": 30000, "newestCounter": 10 }
+    ]
+  }
+}

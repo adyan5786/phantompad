@@ -1,0 +1,33 @@
+{
+  "name": "loss-20pct",
+  "description": "20% deterministic seeded packet loss drops frames without stalling or triggering watchdog",
+  "options": {
+    "tapHoldMs": 30,
+    "watchdogMs": 250
+  },
+  "faultSim": {
+    "seed": 42,
+    "lossRate": 0.20,
+    "duplicateRate": 0.0,
+    "reorderRate": 0.0,
+    "baseDelayMs": 2
+  },
+  "frameSeries": {
+    "count": 50,
+    "intervalMs": 10,
+    "startTimeMs": 0,
+    "startCounter": 1,
+    "buttons": "A",
+    "leftXBase": 100,
+    "leftXStep": 100
+  },
+  "advanceEndMs": 550,
+  "expect": {
+    "minAppliedCount": 30,
+    "maxAppliedCount": 46,
+    "strictlyIncreasingAcks": true,
+    "minRxLost": 4,
+    "neutralizeCount": 0,
+    "finalButtons": "A"
+  }
+}

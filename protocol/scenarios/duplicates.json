@@ -1,0 +1,38 @@
+{
+  "name": "duplicates",
+  "description": "Heavy duplicate delivery never re-applies or re-acks frames with counter <= newest seen",
+  "options": {
+    "tapHoldMs": 30,
+    "watchdogMs": 250
+  },
+  "faultSim": {
+    "seed": 99,
+    "lossRate": 0.0,
+    "duplicateRate": 0.80,
+    "reorderRate": 0.0,
+    "duplicateMaxDelayMs": 15
+  },
+  "frameSeries": {
+    "count": 30,
+    "intervalMs": 10,
+    "startTimeMs": 0,
+    "startCounter": 1,
+    "buttons": "X",
+    "leftXBase": 0,
+    "leftXStep": 250
+  },
+  "advanceEndMs": 350,
+  "expect": {
+    "minAppliedCount": 30,
+    "maxAppliedCount": 30,
+    "strictlyIncreasingAcks": true,
+    "expectedAcks": [
+      1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+      11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+      21, 22, 23, 24, 25, 26, 27, 28, 29, 30
+    ],
+    "neutralizeCount": 0,
+    "finalButtons": "X",
+    "finalLeftX": 7250
+  }
+}

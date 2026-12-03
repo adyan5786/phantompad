@@ -30,6 +30,8 @@ host/src/PhantomPad.Core/Pad/IVirtualPad.cs | Virtual gamepad interface | IVirtu
 host/src/PhantomPad.Core/Pad/SessionEndReason.cs | Session termination reasons for pad grace policy | SessionEndReason | PadLifecycleTests
 host/src/PhantomPad.Core/Pad/PadLifecycleOptions.cs | Configurable grace durations per session end reason | PadLifecycleOptions | PadLifecycleTests
 host/src/PhantomPad.Core/Pad/PadLifecycle.cs | Virtual pad session lifecycle, grace timers, and events | PadLifecycle | PadLifecycleTests
+host/src/PhantomPad.Core/Pad/StateReceiverOptions.cs | Configurable TapHoldMs and WatchdogMs options | StateReceiverOptions | StateReceiverTests
+host/src/PhantomPad.Core/Pad/StateReceiver.cs | 0-alloc STATE receiver with tap latch and watchdog | StateReceiver | StateReceiverTests, ScenarioRunnerTests
 host/src/PhantomPad.Core/Time/IClock.cs | Injectable clock and one-shot timer interface | IClock | FakeClock
 host/src/PhantomPad.Core/Time/SystemClock.cs | System UTC clock and Threading.Timer scheduler | SystemClock | -
 host/src/PhantomPad.Core/Protocol/ProtocolConstants.cs | Wire v1 constants, enums, and fixed Bytes16/Bytes32 types | ProtocolConstants, MessageType, FrameFlags, ProtocolErrorCode | ProtocolVectorTests
@@ -37,13 +39,18 @@ host/src/PhantomPad.Core/Protocol/ProtocolMessages.cs | FrameHeader, ReliablePre
 host/src/PhantomPad.Core/Protocol/FrameWriter.cs | Span-based non-throwing v1 frame and stream encoders | FrameWriter | ProtocolVectorTests, FrameFuzzAndRoundTripTests
 host/src/PhantomPad.Core/Protocol/FrameReader.cs | Span-based non-throwing v1 header, stream, and STATE decoders | FrameReader | ProtocolVectorTests, FrameFuzzAndRoundTripTests
 host/src/PhantomPad.Core/Protocol/FrameReader.Payloads.cs | Span-based non-throwing v1 payload decoders | FrameReader | ProtocolVectorTests, FrameFuzzAndRoundTripTests
+host/src/PhantomPad.Core/Protocol/FaultSim.cs | Deterministic seeded loss, duplicate, reorder, delay sim | FaultSim, FaultSimOptions | FaultSimTests, ScenarioRunnerTests
 host/tests/PhantomPad.Core.Tests/PhantomPad.Core.Tests.csproj | Core xUnit test project | - | -
 host/tests/PhantomPad.Core.Tests/SmokeTests.cs | Trivial xUnit smoke test | SmokeTests | SmokeTests.TrueIsTrue
 host/tests/PhantomPad.Core.Tests/Pad/FakePad.cs | In-memory IVirtualPad test double | FakePad | PadStateTests
 host/tests/PhantomPad.Core.Tests/Pad/PadStateTests.cs | Unit tests for PadState, Normalize, FakePad | PadStateTests | PadStateTests
 host/tests/PhantomPad.Core.Tests/Pad/PadLifecycleTests.cs | Table-driven unit tests for PadLifecycle | PadLifecycleTests | PadLifecycleTests
+host/tests/PhantomPad.Core.Tests/Pad/StateReceiverTests.cs | Unit and 0-alloc tests for StateReceiver | StateReceiverTests | StateReceiverTests
 host/tests/PhantomPad.Core.Tests/Time/FakeClock.cs | Deterministic IClock test double with Advance | FakeClock | PadLifecycleTests
-host/tests/PhantomPad.Core.Tests/Protocol/RepoPathHelper.cs | Locates repository root and protocol/vectors files | RepoPathHelper | ProtocolVectorTests
+host/tests/PhantomPad.Core.Tests/Protocol/RepoPathHelper.cs | Locates repo root, vectors, and scenarios directories | RepoPathHelper | ProtocolVectorTests, ScenarioRunnerTests
+host/tests/PhantomPad.Core.Tests/Protocol/FaultSimTests.cs | Unit tests for deterministic FaultSim | FaultSimTests | FaultSimTests
+host/tests/PhantomPad.Core.Tests/Protocol/ScenarioRunner.cs | JSON scenario runner driving FakeClock and StateReceiver | ScenarioRunner | ScenarioRunnerTests
+host/tests/PhantomPad.Core.Tests/Protocol/ScenarioRunnerTests.cs | Runs all protocol/scenarios/*.json tests | ScenarioRunnerTests | ScenarioRunnerTests
 host/tests/PhantomPad.Core.Tests/Protocol/ProtocolVectorTests.cs | Golden vector, truncation, and malformed frame tests | ProtocolVectorTests | ProtocolVectorTests
 host/tests/PhantomPad.Core.Tests/Protocol/FrameFuzzAndRoundTripTests.cs | Round-trip, 10k random buffer fuzz, and zero-alloc STATE tests | FrameFuzzAndRoundTripTests | FrameFuzzAndRoundTripTests
 
@@ -67,6 +74,7 @@ protocol/vectors/handshake.json | Golden hex vectors for HELLO, HELLO_ACK, PAIR_
 protocol/vectors/discovery.json | Golden hex vectors for DISCOVER_REQ, DISCOVER_RESP | - | -
 protocol/vectors/control.json | Golden hex vectors for CONFIG, LAYOUT, RUMBLE | - | -
 protocol/vectors/malformed.json | Malformed, oversize, unknown-type, wrong-version test vectors | - | -
+protocol/scenarios/*.json | 7 deterministic StateReceiver fault and timing scenarios | - | ScenarioRunnerTests
 .github/workflows/ci.yml | GitHub Actions CI for host (.NET 10) and android (JDK 17 / Gradle) | - | -
 scripts/dev.ps1 | PowerShell dev helpers: Install-Debug, Open-App, Show-Log | - | -
 tools/PadSmoke/PadSmoke.csproj | Standalone Xbox 360 virtual pad smoke tool (not in CI) | - | -

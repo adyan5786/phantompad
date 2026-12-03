@@ -1,0 +1,35 @@
+{
+  "name": "in-order",
+  "description": "In-order STATE frames apply cleanly with matching acks and zero neutralize",
+  "options": {
+    "tapHoldMs": 30,
+    "watchdogMs": 250
+  },
+  "faultSim": {
+    "seed": 1,
+    "lossRate": 0.0,
+    "duplicateRate": 0.0,
+    "reorderRate": 0.0
+  },
+  "frames": [
+    { "sendTimeMs": 0, "counter": 1, "buttons": "A", "leftX": 0 },
+    { "sendTimeMs": 10, "counter": 2, "buttons": "A, B", "leftX": 10000 },
+    { "sendTimeMs": 20, "counter": 3, "buttons": "B", "leftX": 20000 },
+    { "sendTimeMs": 30, "counter": 4, "buttons": "X", "leftX": -15000 },
+    { "sendTimeMs": 40, "counter": 5, "buttons": "None", "leftX": 0 }
+  ],
+  "advanceEndMs": 100,
+  "expect": {
+    "minAppliedCount": 5,
+    "maxAppliedCount": 5,
+    "strictlyIncreasingAcks": true,
+    "expectedAcks": [1, 2, 3, 4, 5],
+    "neutralizeCount": 0,
+    "finalButtons": "None",
+    "finalLeftX": 0,
+    "probes": [
+      { "atMs": 10, "buttons": "A, B", "leftX": 10000, "newestCounter": 2 },
+      { "atMs": 30, "buttons": "X", "leftX": -15000, "newestCounter": 4 }
+    ]
+  }
+}
