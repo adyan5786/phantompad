@@ -23,8 +23,11 @@ host/tests/PhantomPad.Core.Tests/Pad/PadStateTests.cs | Unit tests for PadState,
 
 ## Host windows (host/src/PhantomPad.Windows)
 host/src/PhantomPad.Windows/PhantomPad.Windows.csproj | Windows library (net10.0-windows, references Core & Nefarius.ViGEm.Client) | - | -
-host/src/PhantomPad.Windows/Pad/ViGemPad.cs | ViGEmBus Xbox 360 virtual pad implementation | ViGemPad | tools/PadSmoke
+host/src/PhantomPad.Windows/Pad/ViGemPad.cs | ViGEmBus Xbox 360 virtual pad implementation | ViGemPad | ViGemPadDeviceTests, tools/PadSmoke
 host/tests/PhantomPad.Windows.Tests/PhantomPad.Windows.Tests.csproj | Windows xUnit test project | - | -
+host/tests/PhantomPad.Windows.Tests/Pad/XInputNative.cs | xinput1_4.dll XInputGetState P/Invoke and state mapping | XInputNative, XInputState | ViGemPadDeviceTests
+host/tests/PhantomPad.Windows.Tests/Pad/DeviceFactAttribute.cs | xUnit fact that skips cleanly when ViGEmBus is missing | DeviceFactAttribute, DeviceTestCase | ViGemPadDeviceTests
+host/tests/PhantomPad.Windows.Tests/Pad/ViGemPadDeviceTests.cs | ViGemPad XInput readback, unplug, and latency device tests | ViGemPadDeviceTests | ViGemPadDeviceTests
 
 ## Host app (host/src/PhantomPad.App)
 host/src/PhantomPad.App/PhantomPad.App.csproj | WinForms host app (net10.0-windows, references Core & Windows) | - | -
