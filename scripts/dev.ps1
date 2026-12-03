@@ -10,7 +10,7 @@ function Install-Debug {
 }
 
 function Open-App {
-    adb shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p io.github.adyan5786.phantompad
+    adb shell am start -n io.github.adyan5786.phantompad/.MainActivity
 }
 
 function Show-Log {
