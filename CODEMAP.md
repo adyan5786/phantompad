@@ -12,8 +12,14 @@ android/app/build.gradle.kts | Android app module build (SDK 36, min 31, JVM 17,
 host/Directory.Build.props | Shared .NET 10 build properties (Nullable, ImplicitUsings, LangVersion) | - | -
 host/PhantomPad.sln | .NET 10 solution for host projects and tests | - | -
 host/src/PhantomPad.Core/PhantomPad.Core.csproj | Platform-neutral core class library (net10.0) | - | SmokeTests
+host/src/PhantomPad.Core/Pad/PadButtons.cs | Xbox 360 button flags enum (ushort) | PadButtons | PadStateTests
+host/src/PhantomPad.Core/Pad/PadState.cs | Immutable pad state, Neutral, Normalize | PadState | PadStateTests
+host/src/PhantomPad.Core/Pad/PadResult.cs | Virtual pad result and error codes | PadResult, PadError | PadStateTests
+host/src/PhantomPad.Core/Pad/IVirtualPad.cs | Virtual gamepad interface | IVirtualPad | FakePad
 host/tests/PhantomPad.Core.Tests/PhantomPad.Core.Tests.csproj | Core xUnit test project | - | -
 host/tests/PhantomPad.Core.Tests/SmokeTests.cs | Trivial xUnit smoke test | SmokeTests | SmokeTests.TrueIsTrue
+host/tests/PhantomPad.Core.Tests/Pad/FakePad.cs | In-memory IVirtualPad test double | FakePad | PadStateTests
+host/tests/PhantomPad.Core.Tests/Pad/PadStateTests.cs | Unit tests for PadState, Normalize, FakePad | PadStateTests | PadStateTests
 
 ## Host windows (host/src/PhantomPad.Windows)
 host/src/PhantomPad.Windows/PhantomPad.Windows.csproj | Windows library (net10.0-windows, references Core) | - | -
