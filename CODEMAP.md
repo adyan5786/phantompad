@@ -2,8 +2,11 @@
 One line per file or module: path | purpose | key types | tests. Under 160 characters per line. Update only entries you touched.
 
 ## Android core (android/core)
-android/core/build.gradle.kts | Pure Kotlin/JVM module build (JVM 17, JUnit, vectorsDir sysprop) | - | SmokeTest, ProtocolVectorTests
+android/core/build.gradle.kts | Pure Kotlin/JVM module build (JVM 17, JUnit, vectors/scenarios sysprops) | - | SmokeTest, ProtocolVectorTests, ScenarioRunnerTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/PadState.kt | Xbox 360 button flags and normalized pad state | PadButtons, PadState | FrameFuzzAndRoundTripTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/StateSenderOptions.kt | Configurable 8 ms min interval and 33 ms heartbeat options | StateSenderOptions | StateSenderTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/StateSender.kt | 0-alloc 125 Hz STATE sender, 33 ms heartbeat, tap latch | StateSender, StateFrameSink | StateSenderTests, ScenarioRunnerTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/time/IClock.kt | Injectable monotonic clock and timer scheduling interface | IClock, ScheduledTask | FakeClock
 android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/ProtocolConstants.kt | Wire v1 constants, enums, Bytes16/Bytes32 | ProtocolConstants, MessageType, ProtocolErrorCode | ProtocolVectorTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/ProtocolMessages.kt | Immutable and mutable v1 header and payload types | FrameHeader, MutableStatePayload, StatePayload | ProtocolVectorTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/LittleEndian.kt | Bounds-checked LE primitives and strict UTF-8 decoder | - | ProtocolVectorTests
@@ -11,10 +14,15 @@ android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/FrameWri
 android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/FrameReader.kt | Non-throwing stream/header/STATE decoders (0-alloc) | FrameReader, MutableHeaderResult, MutableStreamResult | ProtocolVectorTests, FrameFuzzAndRoundTripTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/FrameReaderPayloads.kt | Non-throwing v1 payload decoders for link/handshake/control | FrameReaderPayloads, ReadResult | ProtocolVectorTests, FrameFuzzAndRoundTripTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/SmokeTest.kt | Core unit test smoke check | SmokeTest | SmokeTest.instantiatesCoreClass
-android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/MiniJson.kt | Zero-dep JSON parser and vector file loader | TestVectors | ProtocolVectorTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/MiniJson.kt | Zero-dep JSON parser and vector file loader | MiniJson, TestVectors | ProtocolVectorTests, ScenarioRunnerTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/VectorPayloadVerifier.kt | Golden vector payload assertion and re-encode helper | - | ProtocolVectorTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/ProtocolVectorTests.kt | Golden vector, truncation, and malformed frame tests | ProtocolVectorTests | ProtocolVectorTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/FrameFuzzAndRoundTripTests.kt | Round-trip, 10k fuzz, 0-alloc STATE, bounds tests | FrameFuzzAndRoundTripTests | FrameFuzzAndRoundTripTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/FaultSim.kt | Deterministic seeded loss, duplicate, reorder, delay sim | FaultSim, FaultSimOptions | ScenarioRunnerTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/ScenarioRunner.kt | JSON scenario runner driving FakeClock and StateSender | ScenarioRunner | ScenarioRunnerTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/ScenarioRunnerTests.kt | Runs all protocol/scenarios/*.json tests against StateSender | ScenarioRunnerTests | ScenarioRunnerTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/time/FakeClock.kt | Deterministic pooled IClock test double with advanceMs | FakeClock | StateSenderTests, ScenarioRunnerTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/pad/StateSenderTests.kt | Unit, idle-heartbeat, latch, and 0-alloc tests for StateSender | StateSenderTests | StateSenderTests
 
 ## Android app (android/app)
 android/app/build.gradle.kts | Android app module build (SDK 36, min 31, JVM 17, depends on :core) | - | -

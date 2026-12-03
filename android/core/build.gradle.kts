@@ -21,4 +21,8 @@ tasks.withType<Test>().configureEach {
         "phantompad.vectorsDir",
         rootProject.projectDir.parentFile.resolve("protocol/vectors").absolutePath,
     )
+    systemProperty(
+        "phantompad.scenariosDir",
+        rootProject.projectDir.parentFile.resolve("protocol/scenarios").absolutePath,
+    )
 }

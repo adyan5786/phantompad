@@ -16,12 +16,18 @@ internal fun JsonVal.asArr(): List<JsonVal> = (this as JsonVal.Arr).list
 internal fun JsonVal.asStr(): String = (this as JsonVal.Str).value
 internal fun JsonVal.asInt(): Int = (this as JsonVal.Num).raw.toInt()
 internal fun JsonVal.asLong(): Long = (this as JsonVal.Num).raw.toLong()
+internal fun JsonVal.asDouble(): Double = (this as JsonVal.Num).raw.toDouble()
+internal fun JsonVal.asBool(): Boolean = (this as JsonVal.Bool).value
 internal fun JsonVal.asU64Long(): Long = java.lang.Long.parseUnsignedLong((this as JsonVal.Num).raw)
 
 internal fun Map<String, JsonVal>.str(k: String): String = getValue(k).asStr()
 internal fun Map<String, JsonVal>.int(k: String): Int = getValue(k).asInt()
 internal fun Map<String, JsonVal>.u32(k: String): Long = getValue(k).asLong()
 internal fun Map<String, JsonVal>.u64(k: String): Long = getValue(k).asU64Long()
+
+internal object MiniJson {
+    fun parseObj(text: String): Map<String, JsonVal> = MiniJsonParser(text).parse().asObj()
+}
 
 internal object TestVectors {
     fun vectorsDir(): File {
@@ -125,6 +131,15 @@ private class MiniJsonParser(private val src: String) {
         val start = i
         if (src[i] == '-') i++
         while (i < src.length && src[i] in '0'..'9') i++
+        if (i < src.length && src[i] == '.') {
+            i++
+            while (i < src.length && src[i] in '0'..'9') i++
+        }
+        if (i < src.length && (src[i] == 'e' || src[i] == 'E')) {
+            i++
+            if (i < src.length && (src[i] == '+' || src[i] == '-')) i++
+            while (i < src.length && src[i] in '0'..'9') i++
+        }
         return JsonVal.Num(src.substring(start, i))
     }
 
