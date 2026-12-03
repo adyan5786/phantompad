@@ -1,0 +1,79 @@
+using System.Diagnostics;
+using StatsSummary;
+using Xunit;
+
+namespace PhantomPad.Core.Tests.Stats;
+
+public sealed class StatsSummaryTests
+{
+    [Fact]
+    public void AnalyzeCsv_ComputesPercentilesLossGapWatchdogAndPerMinute()
+    {
+        string csv = string.Join(
+            '\n',
+            "timestamp_utc,frames_per_sec,stale_drops,longest_gap_ms,rx_received,rx_lost,rx_out_of_order,loss_pct,host_load_pct,rtt_ms,watchdog_events",
+            "2026-12-04T04:00:01.000Z,125,0,10.00,125,0,0,0.00,5,4.00,0",
+            "2026-12-04T04:00:30.000Z,125,0,12.00,125,1,0,0.80,6,8.00,0",
+            "2026-12-04T04:01:05.000Z,120,1,300.00,120,2,0,1.64,7,20.00,1",
+            "2026-12-04T04:01:45.000Z,125,0,15.00,125,0,0,0.00,5,12.00,0");
+
+        OverallSummary summary = StatsAnalyzer.AnalyzeCsv(csv);
+
+        Assert.Equal(4, summary.SampleCount);
+        Assert.Equal(10.0, summary.P50RttMs, 2);
+        Assert.True(summary.P95RttMs >= 18.0);
+        Assert.True(summary.P99RttMs >= 19.0);
+        Assert.Equal(0.61, summary.LossPct, 2);
+        Assert.Equal(300.0, summary.LongestGapMs, 2);
+        Assert.Equal(1, summary.WatchdogEvents);
+
+        Assert.Equal(2, summary.PerMinute.Count);
+        Assert.Equal("2026-12-04 04:00", summary.PerMinute[0].MinuteUtc);
+        Assert.Equal(2, summary.PerMinute[0].SampleCount);
+        Assert.Equal(0, summary.PerMinute[0].WatchdogEvents);
+
+        Assert.Equal("2026-12-04 04:01", summary.PerMinute[1].MinuteUtc);
+        Assert.Equal(2, summary.PerMinute[1].SampleCount);
+        Assert.Equal(300.0, summary.PerMinute[1].LongestGapMs, 2);
+        Assert.Equal(1, summary.PerMinute[1].WatchdogEvents);
+    }
+
+    [Fact]
+    public void ConsoleTool_RunsOnGeneratedSampleCsv()
+    {
+        string tempCsv = Path.Combine(Path.GetTempPath(), $"phantompad-stats-{Guid.NewGuid():N}.csv");
+        try
+        {
+            File.WriteAllText(
+                tempCsv,
+                string.Join(
+                    Environment.NewLine,
+                    "timestamp_utc,frames_per_sec,stale_drops,longest_gap_ms,rx_received,rx_lost,rx_out_of_order,loss_pct,host_load_pct,rtt_ms,watchdog_events",
+                    "2026-12-04T04:00:01.000Z,125,0,10.00,125,0,0,0.00,5,5.00,0",
+                    "2026-12-04T04:00:10.000Z,125,0,260.00,124,1,0,0.80,6,15.00,1"));
+
+            string exePath = Path.Combine(AppContext.BaseDirectory, "StatsSummary.dll");
+            var psi = new ProcessStartInfo("dotnet", $"\"{exePath}\" \"{tempCsv}\"")
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false
+            };
+
+            using Process proc = Process.Start(psi)!;
+            string stdout = proc.StandardOutput.ReadToEnd();
+            string stderr = proc.StandardError.ReadToEnd();
+            proc.WaitForExit(10_000);
+
+            Assert.True(proc.ExitCode == 0, $"StatsSummary failed ({proc.ExitCode}): {stderr}");
+            Assert.Contains("Overall:", stdout);
+            Assert.Contains("Per-minute (UTC):", stdout);
+            Assert.Contains("watchdog=1", stdout);
+        }
+        finally
+        {
+            if (File.Exists(tempCsv))
+                File.Delete(tempCsv);
+        }
+    }
+}

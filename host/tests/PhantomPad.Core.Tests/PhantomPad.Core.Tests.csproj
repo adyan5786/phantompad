@@ -10,5 +10,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\PhantomPad.Core\PhantomPad.Core.csproj" />
+    <ProjectReference Include="..\..\..\tools\StatsSummary\StatsSummary.csproj" />
   </ItemGroup>
 </Project>

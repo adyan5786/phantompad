@@ -127,3 +127,8 @@ tools/FakePhone/Program.cs | CLI entry point for FakePhone scripted UDP sender |
 tools/FaultProxy/FaultProxy.csproj | Console UDP fault proxy referencing Core | - | FakePhoneFaultProxyDeviceTests
 tools/FaultProxy/UdpFaultProxy.cs | Seeded UDP loss/delay/jitter/reorder/dup/blackout proxy | UdpFaultProxy, FaultProxyOptions | FakePhoneFaultProxyDeviceTests
 tools/FaultProxy/Program.cs | CLI entry point for UdpFaultProxy | - | -
+tools/StatsSummary/StatsSummary.csproj | Console stats CSV summary tool (net10.0) | - | StatsSummaryTests
+tools/StatsSummary/StatsAnalyzer.cs | Pure CSV parser and p50/p95/p99 RTT, loss, gap, watchdog, per-minute summary | StatsAnalyzer, OverallSummary, MinuteSummary | StatsSummaryTests
+tools/StatsSummary/Program.cs | CLI entry point printing overall and per-minute stats | - | StatsSummaryTests
+host/tests/PhantomPad.Core.Tests/Stats/StatsSummaryTests.cs | Unit and console-run tests for StatsSummary | StatsSummaryTests | StatsSummaryTests
+docs/PERF.md | Performance run table template | - | -
