@@ -24,4 +24,5 @@ host/src/PhantomPad.App/PhantomPad.App.csproj | WinForms host app (net10.0-windo
 host/src/PhantomPad.App/Program.cs | Entry point (starts and exits cleanly) | Program | -
 
 ## Tools, protocol, scripts
-(none yet)
+.github/workflows/ci.yml | GitHub Actions CI for host (.NET 10) and android (JDK 17 / Gradle) | - | -
+scripts/dev.ps1 | PowerShell dev helpers: Install-Debug, Open-App, Show-Log | - | -
