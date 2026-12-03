@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import io.github.adyan5786.phantompad.core.stats.LinkStatsSnapshot
 import io.github.adyan5786.phantompad.net.UdpPadClient
 import io.github.adyan5786.phantompad.ui.ControllerScreen
 import io.github.adyan5786.phantompad.ui.HomeScreen
@@ -24,6 +25,7 @@ class MainActivity : ComponentActivity() {
     private var isConnecting by mutableStateOf(false)
     private var isConnected by mutableStateOf(false)
     private var errorMessage by mutableStateOf<String?>(null)
+    private var linkStats by mutableStateOf(LinkStatsSnapshot.EMPTY)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,6 +38,7 @@ class MainActivity : ComponentActivity() {
                             udpClient.submitInput(buttons, lx, ly, rx, ry, lt, rt)
                         },
                         onDisconnect = { disconnectToHome() },
+                        linkStats = linkStats,
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else {
@@ -66,6 +69,7 @@ class MainActivity : ComponentActivity() {
     private fun startConnect() {
         isConnecting = true
         errorMessage = null
+        linkStats = LinkStatsSnapshot.EMPTY
         udpClient.connect(
             endpoint = hostInput,
             onConnected = {
@@ -77,6 +81,9 @@ class MainActivity : ComponentActivity() {
                 isConnected = false
                 errorMessage = msg
             },
+            onStatsUpdated = { snapshot ->
+                linkStats = snapshot
+            },
         )
     }
 
@@ -84,5 +91,6 @@ class MainActivity : ComponentActivity() {
         udpClient.close()
         isConnecting = false
         isConnected = false
+        linkStats = LinkStatsSnapshot.EMPTY
     }
 }

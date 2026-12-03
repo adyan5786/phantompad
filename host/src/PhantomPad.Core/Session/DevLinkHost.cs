@@ -4,6 +4,7 @@ using System.Net;
 using System.Security.Cryptography;
 using PhantomPad.Core.Pad;
 using PhantomPad.Core.Protocol;
+using PhantomPad.Core.Stats;
 using PhantomPad.Core.Time;
 using PhantomPad.Core.Transport;
 
@@ -13,13 +14,19 @@ public readonly record struct DevLinkStats(long FramesPerSec, long StaleDrops, d
 
 public sealed class DevLinkHost : IDisposable
 {
+    private const long NoAckSentTicks = long.MinValue;
+    private static readonly TimeSpan DefaultAckInterval = TimeSpan.FromMilliseconds(50);
+
     private readonly ITransport _transport;
     private readonly IVirtualPad _pad;
     private readonly IClock _clock;
     private readonly PadLifecycle _padLifecycle;
     private readonly StateReceiverOptions _receiverOptions;
+    private readonly IHostLoadMonitor _hostLoadMonitor;
+    private readonly long _ackIntervalTicks;
     private readonly TimeSpan _linkLostGrace;
     private readonly Bytes16 _hostId;
+    private readonly LossWindowCalculator _lossWindow = new(10);
     private readonly object _gate = new();
 
     private HostSession _hostSession;
@@ -32,6 +39,7 @@ public sealed class DevLinkHost : IDisposable
     private ProtocolCapabilities _capabilities;
     private ushort _negotiatedTickHz;
     private long _hostTxCounter;
+    private long _lastStateAckTicks = NoAckSentTicks;
     private bool _disposed;
 
     private long _intervalFrames;
@@ -44,16 +52,24 @@ public sealed class DevLinkHost : IDisposable
         IVirtualPad pad,
         IClock clock,
         StateReceiverOptions? receiverOptions = null,
-        PadLifecycleOptions? lifecycleOptions = null)
+        PadLifecycleOptions? lifecycleOptions = null,
+        IHostLoadMonitor? hostLoadMonitor = null,
+        TimeSpan? ackInterval = null)
     {
         ArgumentNullException.ThrowIfNull(transport);
         ArgumentNullException.ThrowIfNull(pad);
         ArgumentNullException.ThrowIfNull(clock);
 
+        TimeSpan effectiveAckInterval = ackInterval ?? DefaultAckInterval;
+        if (effectiveAckInterval < TimeSpan.Zero)
+            throw new ArgumentOutOfRangeException(nameof(ackInterval), effectiveAckInterval, "Ack interval cannot be negative.");
+
         _transport = transport;
         _pad = pad;
         _clock = clock;
         _receiverOptions = receiverOptions ?? new StateReceiverOptions();
+        _hostLoadMonitor = hostLoadMonitor ?? new ProcessHostLoadMonitor(clock);
+        _ackIntervalTicks = effectiveAckInterval.Ticks;
 
         PadLifecycleOptions effectiveLifecycle = lifecycleOptions ?? new PadLifecycleOptions();
         _linkLostGrace = effectiveLifecycle.LinkLostGrace;
@@ -86,6 +102,34 @@ public sealed class DevLinkHost : IDisposable
         long stale = Interlocked.Exchange(ref _intervalStaleDrops, 0);
         long maxGapTicks = Interlocked.Exchange(ref _intervalMaxGapTicks, 0);
         return new DevLinkStats(frames, stale, (double)maxGapTicks / TimeSpan.TicksPerMillisecond);
+    }
+
+    public HostStatsSample TakeStatsSample()
+    {
+        DevLinkStats baseStats = TakeStatsSnapshot();
+
+        StateReceiver? receiver;
+        lock (_gate)
+            receiver = _stateReceiver;
+
+        uint rxReceived = receiver?.RxReceived ?? 0;
+        uint rxLost = receiver?.RxLost ?? 0;
+        uint rxOutOfOrder = receiver?.RxOutOfOrder ?? 0;
+        double lossPct;
+        lock (_lossWindow)
+            lossPct = _lossWindow.UpdateCumulative(rxReceived, rxLost);
+
+        byte hostLoadPct = _hostLoadMonitor.SampleLoadPct();
+        return new HostStatsSample(
+            _clock.UtcNow,
+            baseStats.FramesPerSec,
+            baseStats.StaleDrops,
+            baseStats.LongestGapMs,
+            rxReceived,
+            rxLost,
+            rxOutOfOrder,
+            lossPct,
+            hostLoadPct);
     }
 
     public void OnDatagramReceived(ReadOnlySpan<byte> frame, EndPoint remoteEndPoint, int interfaceIndex)
@@ -218,6 +262,7 @@ public sealed class DevLinkHost : IDisposable
                 _hostTxCounter = 1;
                 counter = 1;
                 Interlocked.Exchange(ref _lastFrameTicks, 0);
+                Interlocked.Exchange(ref _lastStateAckTicks, NoAckSentTicks);
             }
         }
 
@@ -264,7 +309,8 @@ public sealed class DevLinkHost : IDisposable
         }
 
         RecordAcceptedFrameTiming();
-        SendAck(activeSessionId, header.Counter, statePayload.PhoneTimestampUs, receiver, 0, remoteEndPoint);
+        if (ShouldSendStateAck(_clock.UtcNow.UtcTicks))
+            SendAck(activeSessionId, header.Counter, statePayload.PhoneTimestampUs, receiver, 0, remoteEndPoint);
     }
 
     private void HandlePing(in FrameHeader header, ReadOnlySpan<byte> payload, EndPoint remoteEndPoint)
@@ -439,6 +485,22 @@ public sealed class DevLinkHost : IDisposable
             _transport.Send(tx.Slice(0, written), remoteEndPoint);
     }
 
+    private bool ShouldSendStateAck(long nowTicks)
+    {
+        if (_ackIntervalTicks <= 0)
+            return true;
+
+        while (true)
+        {
+            long last = Interlocked.Read(ref _lastStateAckTicks);
+            if (last != NoAckSentTicks && nowTicks - last < _ackIntervalTicks)
+                return false;
+
+            if (Interlocked.CompareExchange(ref _lastStateAckTicks, nowTicks, last) == last)
+                return true;
+        }
+    }
+
     private void SendAck(
         uint sessionId,
         ulong ackCounter,
@@ -449,6 +511,7 @@ public sealed class DevLinkHost : IDisposable
     {
         Span<byte> tx = stackalloc byte[ProtocolConstants.HeaderSize + ProtocolConstants.AckPayloadSize];
         ulong counter = (ulong)Interlocked.Increment(ref _hostTxCounter);
+        byte hostLoadPct = _hostLoadMonitor.SampleLoadPct();
         var ackHeader = new FrameHeader(ProtocolConstants.Version1, MessageType.Ack, FrameFlags.None, sessionId, counter);
         var ackPayload = new AckPayload(
             ackCounter,
@@ -456,7 +519,7 @@ public sealed class DevLinkHost : IDisposable
             receiver?.RxReceived ?? 0,
             receiver?.RxLost ?? 0,
             receiver?.RxOutOfOrder ?? 0,
-            255,
+            hostLoadPct,
             0,
             ackMsgId);
 

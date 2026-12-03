@@ -20,6 +20,7 @@ android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/ControlC
 android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/ControlChannel.kt | Reliable mini-channel with 50/100/200/400 ms retries, 64-ID window, ordered delivery | ControlChannel | ControlChannelTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/PhoneSessionTypes.kt | PhoneSession states, events, actions, options, and transition result | PhoneSessionState, PhoneSessionEvent, PhoneAction, PhoneSessionOptions | PhoneSessionTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/PhoneSession.kt | Pure phone lifecycle state machine with auto-reconnect guard and IClock timers | PhoneSession | PhoneSessionTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/stats/LinkStatsCalculator.kt | Pure EWMA RTT, RFC 3550 jitter, and sliding loss window calculators | LinkStatsCalculator, RttSmoother, JitterCalculator, LossWindowCalculator | LinkStatsCalculatorTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/SmokeTest.kt | Core unit test smoke check | SmokeTest | SmokeTest.instantiatesCoreClass
 android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/MiniJson.kt | Zero-dep JSON parser and vector file loader | MiniJson, TestVectors | ProtocolVectorTests, ScenarioRunnerTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/VectorPayloadVerifier.kt | Golden vector payload assertion and re-encode helper | - | ProtocolVectorTests
@@ -34,14 +35,15 @@ android/core/src/test/java/io/github/adyan5786/phantompad/core/time/FakeClock.kt
 android/core/src/test/java/io/github/adyan5786/phantompad/core/pad/StateSenderTests.kt | Unit, idle-heartbeat, latch, and 0-alloc tests for StateSender | StateSenderTests | StateSenderTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/pad/PadTouchMathTests.kt | Unit tests for radial clamp, deadzone edges, 8-way d-pad, multitouch | PadTouchMathTests | PadTouchMathTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/session/PhoneSessionTests.kt | Table-driven 9x15 matrix, FakeClock timer, backoff, and auto-reconnect tests | PhoneSessionTests | PhoneSessionTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/stats/LinkStatsCalculatorTests.kt | Unit tests for RTT smoothing, jitter, loss window eviction/reset | LinkStatsCalculatorTests | LinkStatsCalculatorTests
 
 ## Android app (android/app)
-android/app/build.gradle.kts | Android app module build (SDK 36, min 31, JVM 17, depends on :core) | - | -
+android/app/build.gradle.kts | Android app module build (SDK 36, min 31, JVM 17, BuildConfig, :core) | - | -
 android/app/src/main/AndroidManifest.xml | App manifest with INTERNET, ACCESS_NETWORK_STATE, ACCESS_LOCAL_NETWORK | - | -
-android/app/src/main/java/io/github/adyan5786/phantompad/MainActivity.kt | Dev Home/Controller screen router and UDP client lifecycle | MainActivity | -
-android/app/src/main/java/io/github/adyan5786/phantompad/net/UdpPadClient.kt | Dedicated UDP HELLO (250 ms/5 s) and StateSender socket driver | UdpPadClient | -
+android/app/src/main/java/io/github/adyan5786/phantompad/MainActivity.kt | Dev Home/Controller screen router, UDP client, and link stats state | MainActivity | -
+android/app/src/main/java/io/github/adyan5786/phantompad/net/UdpPadClient.kt | Dedicated UDP HELLO/StateSender driver with ACK RTT/jitter/loss stats | UdpPadClient | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/HomeScreen.kt | Dev host IP:port input, API 37+ local network check, Connect UI | HomeScreen | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerScreen.kt | Landscape immersive Canvas Xbox pad, FLAG_KEEP_SCREEN_ON, 0-alloc touch | ControllerScreen | -
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerScreen.kt | Landscape Canvas Xbox pad with 1s Start long-press dev stats overlay | ControllerScreen | -
 
 ## Host core (host/src/PhantomPad.Core)
 host/Directory.Build.props | Shared .NET 10 build properties and Debug-only DEV_INSECURE_LINK | - | -
@@ -67,7 +69,10 @@ host/src/PhantomPad.Core/Protocol/FaultSim.cs | Deterministic seeded loss, dupli
 host/src/PhantomPad.Core/Protocol/ControlChannel.cs | Reliable mini-channel with 50/100/200/400 ms retries, 64-ID window, ordered delivery | ControlChannel, ControlChannelOptions | ControlChannelTests
 host/src/PhantomPad.Core/Session/HostSessionTypes.cs | HostSession states, events, PadOutput, and transition result types | SessionState, SessionEvent, PadOutput, SessionTransition | HostSessionTests
 host/src/PhantomPad.Core/Session/HostSession.cs | Pure host session state machine dispatching outputs to PadLifecycle | HostSession | HostSessionTests
-host/src/PhantomPad.Core/Session/DevLinkHost.cs | Debug-only plaintext dev-link host session pipeline | DevLinkHost, DevLinkStats | DevLinkHostTests
+host/src/PhantomPad.Core/Session/DevLinkHost.cs | Debug dev-link host with ~20 Hz paced ACK, host load, and stats | DevLinkHost, DevLinkStats | DevLinkHostTests
+host/src/PhantomPad.Core/Stats/HostLoadMonitor.cs | Pure CPU load calculator and cached Environment.CpuUsage monitor | HostLoadCalculator, IHostLoadMonitor, ProcessHostLoadMonitor | LinkStatsCalculatorTests
+host/src/PhantomPad.Core/Stats/LinkStatsCalculator.cs | Pure EWMA RTT, RFC 3550 jitter, and sliding loss window calculators | LinkStatsCalculator, RttSmoother, JitterCalculator, LossWindowCalculator | LinkStatsCalculatorTests
+host/src/PhantomPad.Core/Stats/RollingStatsCsvLogger.cs | Daily stats-YYYYMMDD.csv formatter and 7-file rolling logger | RollingStatsCsvLogger, StatsCsvFormatter, HostStatsSample | RollingStatsCsvLoggerTests
 host/src/PhantomPad.Core/Transport/ITransport.cs | Datagram transport interface with endpoint and ifIndex | ITransport | UdpTransportTests
 host/src/PhantomPad.Core/Transport/UdpTransport.cs | Single-socket UDP transport using ReceiveMessageFromAsync | UdpTransport | UdpTransportTests
 host/tests/PhantomPad.Core.Tests/PhantomPad.Core.Tests.csproj | Core xUnit test project | - | -
@@ -85,7 +90,9 @@ host/tests/PhantomPad.Core.Tests/Protocol/ProtocolVectorTests.cs | Golden vector
 host/tests/PhantomPad.Core.Tests/Protocol/FrameFuzzAndRoundTripTests.cs | Round-trip, 10k random buffer fuzz, and zero-alloc STATE tests | FrameFuzzAndRoundTripTests | FrameFuzzAndRoundTripTests
 host/tests/PhantomPad.Core.Tests/Protocol/ControlChannelTests.cs | FaultSim and unit tests for ControlChannel retries, dedup, reorder, wrap | ControlChannelTests | ControlChannelTests
 host/tests/PhantomPad.Core.Tests/Session/HostSessionTests.cs | Table-driven state x event matrix and link-lost/resume HostSession tests | HostSessionTests | HostSessionTests
-host/tests/PhantomPad.Core.Tests/Session/DevLinkHostTests.cs | Debug-only dev-link loopback, lifecycle, 0-alloc tests | DevLinkHostTests | DevLinkHostTests
+host/tests/PhantomPad.Core.Tests/Session/DevLinkHostTests.cs | Debug dev-link loopback, lifecycle, 20 Hz ACK, 0-alloc tests | DevLinkHostTests | DevLinkHostTests
+host/tests/PhantomPad.Core.Tests/Stats/LinkStatsCalculatorTests.cs | Unit tests for RTT, jitter, loss window, and host load calculators | LinkStatsCalculatorTests | LinkStatsCalculatorTests
+host/tests/PhantomPad.Core.Tests/Stats/RollingStatsCsvLoggerTests.cs | Unit tests for CSV formatting, daily rollover, and 7-file retention | RollingStatsCsvLoggerTests | RollingStatsCsvLoggerTests
 host/tests/PhantomPad.Core.Tests/Transport/UdpTransportTests.cs | 127.0.0.1 loopback, ifIndex, oversize tests | UdpTransportTests | UdpTransportTests
 
 ## Host windows (host/src/PhantomPad.Windows)
@@ -99,7 +106,7 @@ host/tests/PhantomPad.Windows.Tests/Pad/FakePhoneFaultProxyDeviceTests.cs | Fake
 
 ## Host app (host/src/PhantomPad.App)
 host/src/PhantomPad.App/PhantomPad.App.csproj | WinForms host app (net10.0-windows, references Core & Windows) | - | -
-host/src/PhantomPad.App/Program.cs | Entry point and Debug --dev-link headless console host | Program | -
+host/src/PhantomPad.App/Program.cs | Entry point, Debug --dev-link host, and 1 Hz rolling CSV stats log | Program | -
 
 ## Tools, protocol, scripts
 docs/PROTOCOL.md | Normative PhantomPad v1 wire protocol specification | - | -

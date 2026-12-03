@@ -20,6 +20,8 @@ import io.github.adyan5786.phantompad.core.protocol.MutableHeaderResult
 import io.github.adyan5786.phantompad.core.protocol.ProtocolCapabilities
 import io.github.adyan5786.phantompad.core.protocol.ProtocolConstants
 import io.github.adyan5786.phantompad.core.protocol.ProtocolErrorCode
+import io.github.adyan5786.phantompad.core.stats.LinkStatsCalculator
+import io.github.adyan5786.phantompad.core.stats.LinkStatsSnapshot
 import io.github.adyan5786.phantompad.core.time.IClock
 import io.github.adyan5786.phantompad.core.time.ScheduledTask
 import java.io.Closeable
@@ -40,6 +42,7 @@ class UdpPadClient : Closeable {
     private val random = SecureRandom()
     private val clientId: Bytes16 = nextRandomBytes16()
     private val inputLock = Any()
+    private val statsCalculator = LinkStatsCalculator()
 
     private var txThread: HandlerThread? = null
     private var txHandler: Handler? = null
@@ -95,10 +98,12 @@ class UdpPadClient : Closeable {
         endpoint: String,
         onConnected: () -> Unit,
         onError: (String) -> Unit,
+        onStatsUpdated: ((LinkStatsSnapshot) -> Unit)? = null,
     ) {
         close()
         closed = false
         sessionId = 0L
+        statsCalculator.reset()
 
         val parsed = parseHostPort(endpoint)
         if (parsed == null) {
@@ -114,7 +119,7 @@ class UdpPadClient : Closeable {
         txHandler = handler
 
         handler.post {
-            runHandshakeAndStart(host, port, handler, onConnected, onError)
+            runHandshakeAndStart(host, port, handler, onConnected, onError, onStatsUpdated)
         }
     }
 
@@ -190,6 +195,7 @@ class UdpPadClient : Closeable {
         handler: Handler,
         onConnected: () -> Unit,
         onError: (String) -> Unit,
+        onStatsUpdated: ((LinkStatsSnapshot) -> Unit)?,
     ) {
         var udpSocket: DatagramSocket? = null
         try {
@@ -234,7 +240,10 @@ class UdpPadClient : Closeable {
             val sender = StateSender(clock, negotiatedSessionId, sink)
             stateSender = sender
 
-            val rx = Thread({ runReceiveLoop(udpSocket, sender, negotiatedSessionId) }, "PhantomPad-UdpRx")
+            val rx = Thread(
+                { runReceiveLoop(udpSocket, sender, negotiatedSessionId, onStatsUpdated) },
+                "PhantomPad-UdpRx",
+            )
             rx.isDaemon = true
             rxThread = rx
             rx.start()
@@ -339,10 +348,12 @@ class UdpPadClient : Closeable {
         udpSocket: DatagramSocket,
         sender: StateSender,
         expectedSessionId: Long,
+        onStatsUpdated: ((LinkStatsSnapshot) -> Unit)?,
     ) {
         val rxBuf = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
         val rxPacket = DatagramPacket(rxBuf, rxBuf.size)
         val headerResult = MutableHeaderResult()
+        var lastUiNotifyNs = 0L
 
         while (!closed && !udpSocket.isClosed) {
             try {
@@ -363,7 +374,27 @@ class UdpPadClient : Closeable {
                     headerResult.payloadLength,
                 )
                 if (ack.isOk) {
-                    sender.onAck(ack.value!!.ackCounter)
+                    val ackPayload = ack.value!!
+                    sender.onAck(ackPayload.ackCounter)
+                    val nowNs = System.nanoTime()
+                    val rttUs = LinkStatsCalculator.computeRttUs(nowNs / NS_PER_US, ackPayload.echoedPhoneTimestampUs)
+                    val snapshot = statsCalculator.recordAck(
+                        rttUs = rttUs,
+                        rxReceived = ackPayload.rxReceived,
+                        rxLost = ackPayload.rxLost,
+                        rxOutOfOrder = ackPayload.rxOutOfOrder,
+                        hostLoadPct = ackPayload.hostLoadPct,
+                        hostQueueDepth = ackPayload.hostQueueDepth,
+                        ackCounter = ackPayload.ackCounter,
+                    )
+                    if (onStatsUpdated != null &&
+                        (lastUiNotifyNs == 0L || nowNs - lastUiNotifyNs >= STATS_UI_NOTIFY_INTERVAL_NS)
+                    ) {
+                        lastUiNotifyNs = nowNs
+                        mainHandler.post {
+                            if (!closed) onStatsUpdated(snapshot)
+                        }
+                    }
                 }
             }
         }
@@ -428,6 +459,8 @@ class UdpPadClient : Closeable {
         private const val HELLO_RETRY_MS = 250L
         private const val HELLO_TIMEOUT_MS = 5_000L
         private const val NS_PER_MS = 1_000_000L
+        private const val NS_PER_US = 1_000L
+        private const val STATS_UI_NOTIFY_INTERVAL_NS = 150L * NS_PER_MS
 
         fun parseHostPort(input: String): Pair<String, Int>? {
             val trimmed = input.trim()

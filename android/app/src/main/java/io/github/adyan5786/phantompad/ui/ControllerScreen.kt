@@ -9,16 +9,20 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -34,15 +38,21 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import io.github.adyan5786.phantompad.BuildConfig
 import io.github.adyan5786.phantompad.core.pad.ControllerTouchTracker
 import io.github.adyan5786.phantompad.core.pad.PadButtons
 import io.github.adyan5786.phantompad.core.pad.PadTouchMath
 import io.github.adyan5786.phantompad.core.pad.XboxControllerLayout
+import io.github.adyan5786.phantompad.core.stats.LinkStatsCalculator
+import io.github.adyan5786.phantompad.core.stats.LinkStatsSnapshot
+import io.github.adyan5786.phantompad.core.stats.UNKNOWN_HOST_LOAD
+import kotlinx.coroutines.delay
 
 @Composable
 fun ControllerScreen(
@@ -56,6 +66,8 @@ fun ControllerScreen(
         rightTrigger: Int,
     ) -> Unit,
     onDisconnect: () -> Unit,
+    linkStats: LinkStatsSnapshot = LinkStatsSnapshot.EMPTY,
+    isDevBuild: Boolean = BuildConfig.DEBUG,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -88,11 +100,22 @@ fun ControllerScreen(
 
     val tracker = remember { ControllerTouchTracker() }
     var renderTick by remember { mutableIntStateOf(0) }
+    var startPressed by remember { mutableStateOf(false) }
+    var showStatsOverlay by remember { mutableStateOf(false) }
     val labelPaint = remember {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.WHITE
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+    }
+
+    if (isDevBuild) {
+        LaunchedEffect(startPressed) {
+            if (startPressed) {
+                delay(1_000L)
+                showStatsOverlay = !showStatsOverlay
+            }
         }
     }
 
@@ -134,6 +157,10 @@ fun ControllerScreen(
                             }
                             if (changed) {
                                 renderTick++
+                                val nowStartPressed = (tracker.buttons and PadButtons.START) != 0
+                                if (nowStartPressed != startPressed) {
+                                    startPressed = nowStartPressed
+                                }
                                 onPadStateChanged(
                                     tracker.buttons,
                                     tracker.leftX,
@@ -183,6 +210,47 @@ fun ControllerScreen(
         ) {
             Text(text = "Disconnect", fontSize = 11.sp)
         }
+
+        if (isDevBuild && showStatsOverlay) {
+            DevStatsOverlay(
+                stats = linkStats,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 56.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun DevStatsOverlay(
+    stats: LinkStatsSnapshot,
+    modifier: Modifier = Modifier,
+) {
+    val rttStr = LinkStatsCalculator.formatTenthsMs(stats.smoothedRttMs)
+    val rawRttStr = LinkStatsCalculator.formatTenthsMs(stats.latestRttMs)
+    val jitterStr = LinkStatsCalculator.formatTenthsMs(stats.jitterMs)
+    val lossStr = LinkStatsCalculator.formatTenthsMs(stats.lossPct)
+    val loadStr = if (stats.hostLoadPct == UNKNOWN_HOST_LOAD) "--" else "${stats.hostLoadPct}%"
+    val totalWindow = stats.windowReceived + stats.windowLost
+
+    Column(
+        modifier = modifier
+            .background(color = Color(0xB80D1117), shape = RoundedCornerShape(8.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    ) {
+        Text(
+            text = "RTT $rttStr ms (raw $rawRttStr) | Jit $jitterStr ms",
+            color = Color(0xFF80CBC4),
+            fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace,
+        )
+        Text(
+            text = "Loss $lossStr% (${stats.windowLost}/$totalWindow) | OOO ${stats.rxOutOfOrder} | Load $loadStr",
+            color = Color(0xFFB0BEC5),
+            fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace,
+        )
     }
 }
 

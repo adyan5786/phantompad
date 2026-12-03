@@ -2,6 +2,7 @@ using System.Net;
 using System.Runtime.InteropServices;
 using PhantomPad.Core.Protocol;
 using PhantomPad.Core.Session;
+using PhantomPad.Core.Stats;
 using PhantomPad.Core.Time;
 using PhantomPad.Core.Transport;
 using PhantomPad.Windows.Pad;
@@ -80,6 +81,7 @@ internal static class Program
         using var pad = new ViGemPad();
         using var transport = new UdpTransport(new IPEndPoint(IPAddress.Any, port));
         using var host = new DevLinkHost(transport, pad, SystemClock.Instance);
+        using var csvLogger = new RollingStatsCsvLogger(RollingStatsCsvLogger.GetDefaultLogDirectory(), SystemClock.Instance);
         using var cts = new CancellationTokenSource();
 
         ConsoleCancelEventHandler cancelHandler = (_, e) =>
@@ -99,8 +101,9 @@ internal static class Program
             {
                 while (await timer.WaitForNextTickAsync(cts.Token).ConfigureAwait(false))
                 {
-                    DevLinkStats stats = host.TakeStatsSnapshot();
-                    Console.WriteLine($"frames/s={stats.FramesPerSec} stale_drops={stats.StaleDrops} longest_gap_ms={stats.LongestGapMs:F1}");
+                    HostStatsSample sample = host.TakeStatsSample();
+                    csvLogger.WriteSample(in sample);
+                    Console.WriteLine($"frames/s={sample.FramesPerSec} stale_drops={sample.StaleDrops} longest_gap_ms={sample.LongestGapMs:F1} loss={sample.LossPct:F1}% load={sample.HostLoadPct}%");
                 }
             }
             catch (OperationCanceledException)

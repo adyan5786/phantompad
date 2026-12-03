@@ -3,6 +3,7 @@ using System.Net;
 using PhantomPad.Core.Pad;
 using PhantomPad.Core.Protocol;
 using PhantomPad.Core.Session;
+using PhantomPad.Core.Stats;
 using PhantomPad.Core.Tests.Pad;
 using PhantomPad.Core.Tests.Time;
 using PhantomPad.Core.Time;
@@ -184,6 +185,68 @@ public sealed class DevLinkHostTests
         Assert.Equal(0, after - before);
     }
 
+    [Fact]
+    public void StateAck_PacedAt20Hz_EchoesTimestampStatsAndHostLoad()
+    {
+        var transport = new CountingTransport();
+        var pad = new FakePad();
+        var clock = new FakeClock();
+        var loadMonitor = new FixedLoadMonitor(37);
+        using var host = new DevLinkHost(
+            transport,
+            pad,
+            clock,
+            hostLoadMonitor: loadMonitor,
+            ackInterval: TimeSpan.FromMilliseconds(50));
+
+        Span<byte> tx = stackalloc byte[ProtocolConstants.MaxFrameSize];
+        var clientEndpoint = new IPEndPoint(IPAddress.Loopback, 50002);
+
+        WriteHello(tx, MakeClientId(9), out int len);
+        host.OnDatagramReceived(tx.Slice(0, len), clientEndpoint, 1);
+        uint sid = host.SessionId;
+        transport.SentFrames.Clear();
+
+        // Send 10 frames spaced by 10 ms (t = 0..90 ms), skipping counter 4 to simulate 1 lost frame.
+        ulong[] counters = [1, 2, 3, 5, 6, 7, 8, 9, 10, 11];
+        for (int i = 0; i < counters.Length; i++)
+        {
+            if (i > 0)
+                clock.Advance(TimeSpan.FromMilliseconds(10));
+
+            WriteStateWithTimestamp(tx, sid, counters[i], PadButtons.A, phoneTimestampUs: 10_000UL + (ulong)i * 1000UL, out len);
+            host.OnDatagramReceived(tx.Slice(0, len), clientEndpoint, 1);
+        }
+
+        // Expect ACKs only at t=0ms (counter 1) and t=50ms (counter 7).
+        Assert.Equal(2, transport.SentFrames.Count);
+
+        Assert.True(FrameReader.TryReadHeader(transport.SentFrames[0], out FrameHeader h0, out ReadOnlySpan<byte> b0, out _));
+        Assert.Equal(MessageType.Ack, h0.Type);
+        Assert.True(FrameReader.TryReadAck(b0, out AckPayload ack0, out _));
+        Assert.Equal(1ul, ack0.AckCounter);
+        Assert.Equal(10_000ul, ack0.EchoedPhoneTimestampUs);
+        Assert.Equal(1u, ack0.RxReceived);
+        Assert.Equal(0u, ack0.RxLost);
+        Assert.Equal((byte)37, ack0.HostLoadPct);
+
+        Assert.True(FrameReader.TryReadHeader(transport.SentFrames[1], out FrameHeader h1, out ReadOnlySpan<byte> b1, out _));
+        Assert.Equal(MessageType.Ack, h1.Type);
+        Assert.True(FrameReader.TryReadAck(b1, out AckPayload ack1, out _));
+        Assert.Equal(7ul, ack1.AckCounter);
+        Assert.Equal(15_000ul, ack1.EchoedPhoneTimestampUs);
+        Assert.Equal(6u, ack1.RxReceived);
+        Assert.Equal(1u, ack1.RxLost);
+        Assert.Equal((byte)37, ack1.HostLoadPct);
+
+        HostStatsSample sample = host.TakeStatsSample();
+        Assert.Equal(10, sample.FramesPerSec);
+        Assert.Equal(10u, sample.RxReceived);
+        Assert.Equal(1u, sample.RxLost);
+        Assert.Equal((byte)37, sample.HostLoadPct);
+        Assert.True(sample.LossPct > 0.0);
+    }
+
     private static void SendHello(ITransport transport, EndPoint target, Bytes16 clientId)
     {
         Span<byte> buf = stackalloc byte[ProtocolConstants.HeaderSize + ProtocolConstants.HelloPayloadSize];
@@ -205,10 +268,13 @@ public sealed class DevLinkHostTests
         Assert.True(FrameWriter.TryWriteHello(dest, in header, in payload, out written));
     }
 
-    private static void WriteState(Span<byte> dest, uint sessionId, ulong counter, PadButtons buttons, out int written)
+    private static void WriteState(Span<byte> dest, uint sessionId, ulong counter, PadButtons buttons, out int written) =>
+        WriteStateWithTimestamp(dest, sessionId, counter, buttons, counter * 8000, out written);
+
+    private static void WriteStateWithTimestamp(Span<byte> dest, uint sessionId, ulong counter, PadButtons buttons, ulong phoneTimestampUs, out int written)
     {
         var header = new FrameHeader(ProtocolConstants.Version1, MessageType.State, FrameFlags.None, sessionId, counter);
-        var state = StatePayload.FromPadState(PadState.Neutral with { Buttons = buttons }, PadButtons.None, counter * 8000);
+        var state = StatePayload.FromPadState(PadState.Neutral with { Buttons = buttons }, PadButtons.None, phoneTimestampUs);
         Assert.True(FrameWriter.TryWriteState(dest, in header, in state, out written));
     }
 
@@ -260,6 +326,24 @@ public sealed class DevLinkHostTests
         public PadResult Submit(in PadState state) => IsPlugged ? PadResult.Ok() : PadResult.Fail(PadError.NotPlugged);
         public void Unplug() => IsPlugged = false;
         public void Dispose() => Unplug();
+    }
+
+    private sealed class CountingTransport : ITransport
+    {
+        public List<byte[]> SentFrames { get; } = new();
+        public EndPoint LocalEndPoint { get; } = new IPEndPoint(IPAddress.Loopback, 45821);
+        public int Send(ReadOnlySpan<byte> frame, EndPoint remoteEndPoint)
+        {
+            SentFrames.Add(frame.ToArray());
+            return frame.Length;
+        }
+        public Task RunAsync(DatagramReceiveHandler onReceive, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public void Dispose() { }
+    }
+
+    private sealed class FixedLoadMonitor(byte loadPct) : IHostLoadMonitor
+    {
+        public byte SampleLoadPct() => loadPct;
     }
 }
 #endif
