@@ -22,7 +22,8 @@ host/tests/PhantomPad.Core.Tests/Pad/FakePad.cs | In-memory IVirtualPad test dou
 host/tests/PhantomPad.Core.Tests/Pad/PadStateTests.cs | Unit tests for PadState, Normalize, FakePad | PadStateTests | PadStateTests
 
 ## Host windows (host/src/PhantomPad.Windows)
-host/src/PhantomPad.Windows/PhantomPad.Windows.csproj | Windows library (net10.0-windows, references Core) | - | -
+host/src/PhantomPad.Windows/PhantomPad.Windows.csproj | Windows library (net10.0-windows, references Core & Nefarius.ViGEm.Client) | - | -
+host/src/PhantomPad.Windows/Pad/ViGemPad.cs | ViGEmBus Xbox 360 virtual pad implementation | ViGemPad | tools/PadSmoke
 host/tests/PhantomPad.Windows.Tests/PhantomPad.Windows.Tests.csproj | Windows xUnit test project | - | -
 
 ## Host app (host/src/PhantomPad.App)
@@ -32,3 +33,5 @@ host/src/PhantomPad.App/Program.cs | Entry point (starts and exits cleanly) | Pr
 ## Tools, protocol, scripts
 .github/workflows/ci.yml | GitHub Actions CI for host (.NET 10) and android (JDK 17 / Gradle) | - | -
 scripts/dev.ps1 | PowerShell dev helpers: Install-Debug, Open-App, Show-Log | - | -
+tools/PadSmoke/PadSmoke.csproj | Standalone Xbox 360 virtual pad smoke tool (not in CI) | - | -
+tools/PadSmoke/Program.cs | Plugs ViGemPad, holds A 2s, sweeps left stick 3s, unplugs | - | -

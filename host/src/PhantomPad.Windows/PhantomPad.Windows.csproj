@@ -5,4 +5,7 @@
   <ItemGroup>
     <ProjectReference Include="..\PhantomPad.Core\PhantomPad.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Nefarius.ViGEm.Client" Version="1.21.256" />
+  </ItemGroup>
 </Project>
