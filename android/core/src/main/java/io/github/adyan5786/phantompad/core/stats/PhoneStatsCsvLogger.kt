@@ -21,14 +21,18 @@ object PhoneStatsCsvFormatter {
 
     fun formatRow(sample: PhoneStatsSample): String {
         val ts = formatUtcIso(sample.timestampUtcMs)
+        val p50 = if (sample.rttP50Ms.isNaN()) "" else String.format(Locale.US, "%.2f", sample.rttP50Ms)
+        val p95 = if (sample.rttP95Ms.isNaN()) "" else String.format(Locale.US, "%.2f", sample.rttP95Ms)
+        val p99 = if (sample.rttP99Ms.isNaN()) "" else String.format(Locale.US, "%.2f", sample.rttP99Ms)
+        val jit = if (sample.jitterMs.isNaN()) "" else String.format(Locale.US, "%.2f", sample.jitterMs)
         return String.format(
             Locale.US,
-            "%s,%.2f,%.2f,%.2f,%.2f,%.2f,%d",
+            "%s,%s,%s,%s,%s,%.2f,%d",
             ts,
-            sample.rttP50Ms,
-            sample.rttP95Ms,
-            sample.rttP99Ms,
-            sample.jitterMs,
+            p50,
+            p95,
+            p99,
+            jit,
             sample.lossPct,
             sample.framesPerS,
         )

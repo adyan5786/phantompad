@@ -8,19 +8,20 @@ import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,7 +78,38 @@ fun ControllerScreen(
     val view = LocalView.current
     val activity = context as? Activity
 
-    BackHandler(onBack = onDisconnect)
+    var backHintVisible by remember { mutableStateOf(false) }
+    var exitHolding by remember { mutableStateOf(false) }
+    var exitProgress by remember { mutableFloatStateOf(0f) }
+
+    BackHandler {
+        backHintVisible = true
+    }
+
+    LaunchedEffect(backHintVisible) {
+        if (backHintVisible) {
+            delay(2_000L)
+            backHintVisible = false
+        }
+    }
+
+    LaunchedEffect(exitHolding) {
+        if (!exitHolding) {
+            exitProgress = 0f
+            return@LaunchedEffect
+        }
+        val startMs = System.currentTimeMillis()
+        while (exitHolding) {
+            val elapsed = System.currentTimeMillis() - startMs
+            exitProgress = (elapsed / 1_000f).coerceIn(0f, 1f)
+            if (elapsed >= 1_000L) {
+                exitHolding = false
+                onDisconnect()
+                break
+            }
+            delay(16L)
+        }
+    }
 
     DisposableEffect(activity, view) {
         val window = activity?.window
@@ -218,15 +250,49 @@ fun ControllerScreen(
             }
         }
 
-        OutlinedButton(
-            onClick = onDisconnect,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFB0BEC5)),
+        if (backHintVisible) {
+            Text(
+                text = "Hold Exit to leave",
+                color = Color(0xFFE0E6ED),
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 64.dp)
+                    .background(color = Color(0xCC0D1117), shape = RoundedCornerShape(6.dp))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
+
+        Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 12.dp),
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 12.dp)
+                .background(
+                    color = if (exitHolding) ActiveFill else ControlFill,
+                    shape = RoundedCornerShape(20.dp),
+                )
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onPress = {
+                            exitHolding = true
+                            tryAwaitRelease()
+                            exitHolding = false
+                        },
+                    )
+                }
+                .padding(horizontal = 14.dp, vertical = 8.dp),
         ) {
-            Text(text = "Disconnect", fontSize = 11.sp)
+            if (exitHolding) {
+                CircularProgressIndicator(
+                    progress = { exitProgress },
+                    color = ActiveStroke,
+                    strokeWidth = 2.5.dp,
+                    modifier = Modifier.size(22.dp),
+                )
+            } else {
+                Text(text = "Exit", color = Color(0xFFB0BEC5), fontSize = 11.sp)
+            }
         }
 
         if (isDevBuild && showStatsOverlay) {

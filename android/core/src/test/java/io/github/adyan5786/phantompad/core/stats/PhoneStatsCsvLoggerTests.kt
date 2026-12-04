@@ -24,6 +24,22 @@ class PhoneStatsCsvLoggerTests {
     }
 
     @Test
+    fun formatRow_writesEmptyCellsWhenRttAndJitterAreNaN() {
+        val sample = PhoneStatsSample(
+            timestampUtcMs = 1796356801000L,
+            rttP50Ms = Double.NaN,
+            rttP95Ms = Double.NaN,
+            rttP99Ms = Double.NaN,
+            jitterMs = Double.NaN,
+            lossPct = 0.0,
+            framesPerS = 0L,
+        )
+
+        val row = PhoneStatsCsvFormatter.formatRow(sample)
+        assertEquals("2026-12-04T04:00:01.000Z,,,,,0.00,0", row)
+    }
+
+    @Test
     fun percentile_computesExpectedValues() {
         val sorted = doubleArrayOf(2.0, 4.0, 6.0, 8.0, 10.0)
         assertEquals(6.0, PhoneStatsCsvFormatter.percentile(sorted, 5, 50.0), 0.001)

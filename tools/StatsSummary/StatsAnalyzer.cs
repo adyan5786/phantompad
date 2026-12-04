@@ -5,6 +5,7 @@ namespace StatsSummary;
 public sealed record MinuteSummary(
     string MinuteUtc,
     int SampleCount,
+    int RttSampleCount,
     double P50RttMs,
     double P95RttMs,
     double P99RttMs,
@@ -14,6 +15,7 @@ public sealed record MinuteSummary(
 
 public sealed record OverallSummary(
     int SampleCount,
+    int RttSampleCount,
     double P50RttMs,
     double P95RttMs,
     double P99RttMs,
@@ -61,6 +63,7 @@ public static class StatsAnalyzer
         var overall = SummarizeGroup("OVERALL", rows, isPhoneCsv);
         return new OverallSummary(
             overall.SampleCount,
+            overall.RttSampleCount,
             overall.P50RttMs,
             overall.P95RttMs,
             overall.P99RttMs,
@@ -71,7 +74,7 @@ public static class StatsAnalyzer
     }
 
     private static OverallSummary EmptySummary() =>
-        new(0, 0, 0, 0, 0, 0, 0, Array.Empty<MinuteSummary>());
+        new(0, 0, 0, 0, 0, 0, 0, 0, Array.Empty<MinuteSummary>());
 
     private static Dictionary<string, int> ParseHeader(string headerLine)
     {
@@ -106,9 +109,13 @@ public static class StatsAnalyzer
             return false;
         }
 
-        double rttMs = TryGetDouble(parts, columns, isPhoneCsv ? "rtt_p50_ms" : "rtt_ms", out double rtt) ? rtt : 0.0;
-        double rttP95Ms = isPhoneCsv && TryGetDouble(parts, columns, "rtt_p95_ms", out double p95) ? p95 : rttMs;
-        double rttP99Ms = isPhoneCsv && TryGetDouble(parts, columns, "rtt_p99_ms", out double p99) ? p99 : rttMs;
+        double? rttMs = TryGetDouble(parts, columns, isPhoneCsv ? "rtt_p50_ms" : "rtt_ms", out double rtt) ? rtt : null;
+        double? rttP95Ms = isPhoneCsv
+            ? (TryGetDouble(parts, columns, "rtt_p95_ms", out double p95) ? p95 : rttMs)
+            : rttMs;
+        double? rttP99Ms = isPhoneCsv
+            ? (TryGetDouble(parts, columns, "rtt_p99_ms", out double p99) ? p99 : rttMs)
+            : rttMs;
         double gapMs = TryGetDouble(parts, columns, "longest_gap_ms", out double gap) ? gap : 0.0;
         double lossPct = TryGetDouble(parts, columns, "loss_pct", out double loss) ? loss : 0.0;
 
@@ -122,33 +129,37 @@ public static class StatsAnalyzer
 
     private static MinuteSummary SummarizeGroup(string minuteUtc, List<ParsedRow> rows, bool isPhoneCsv)
     {
-        var rtts = new double[rows.Count];
-        var p95s = isPhoneCsv ? new double[rows.Count] : null;
-        var p99s = isPhoneCsv ? new double[rows.Count] : null;
+        var rtts = new List<double>(rows.Count);
+        var p95s = isPhoneCsv ? new List<double>(rows.Count) : null;
+        var p99s = isPhoneCsv ? new List<double>(rows.Count) : null;
         double lossSum = 0;
         double maxGap = 0;
         long watchdogSum = 0;
 
         for (int i = 0; i < rows.Count; i++)
         {
-            rtts[i] = rows[i].RttMs;
-            if (p95s is not null) p95s[i] = rows[i].RttP95Ms;
-            if (p99s is not null) p99s[i] = rows[i].RttP99Ms;
+            if (rows[i].RttMs.HasValue) rtts.Add(rows[i].RttMs!.Value);
+            if (p95s is not null && rows[i].RttP95Ms.HasValue) p95s.Add(rows[i].RttP95Ms!.Value);
+            if (p99s is not null && rows[i].RttP99Ms.HasValue) p99s.Add(rows[i].RttP99Ms!.Value);
             lossSum += rows[i].LossPct;
             if (rows[i].LongestGapMs > maxGap)
                 maxGap = rows[i].LongestGapMs;
             watchdogSum += rows[i].WatchdogEvents;
         }
 
-        Array.Sort(rtts);
-        if (p95s is not null) Array.Sort(p95s);
-        if (p99s is not null) Array.Sort(p99s);
+        double[] rttArr = rtts.ToArray();
+        double[]? p95Arr = p95s?.ToArray();
+        double[]? p99Arr = p99s?.ToArray();
+        Array.Sort(rttArr);
+        if (p95Arr is not null) Array.Sort(p95Arr);
+        if (p99Arr is not null) Array.Sort(p99Arr);
         return new MinuteSummary(
             minuteUtc,
             rows.Count,
-            Percentile(rtts, 0.50),
-            p95s is not null ? Percentile(p95s, 0.95) : Percentile(rtts, 0.95),
-            p99s is not null ? Percentile(p99s, 0.99) : Percentile(rtts, 0.99),
+            rttArr.Length,
+            Percentile(rttArr, 0.50),
+            p95Arr is not null ? Percentile(p95Arr, 0.95) : Percentile(rttArr, 0.95),
+            p99Arr is not null ? Percentile(p99Arr, 0.99) : Percentile(rttArr, 0.99),
             lossSum / rows.Count,
             maxGap,
             watchdogSum);
@@ -206,9 +217,9 @@ public static class StatsAnalyzer
 
     private readonly record struct ParsedRow(
         string MinuteUtc,
-        double RttMs,
-        double RttP95Ms,
-        double RttP99Ms,
+        double? RttMs,
+        double? RttP95Ms,
+        double? RttP99Ms,
         double LossPct,
         double LongestGapMs,
         long WatchdogEvents);

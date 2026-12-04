@@ -129,6 +129,7 @@ class WideControllerLayout {
 
             WideWidgetDef("left_stick", WideWidgetType.STICK, 0.297f, 0.779f, STICK_W_NORM, STICK_DIAMETER_H, XboxControllerLayout.CONTROL_LEFT_STICK),
             WideWidgetDef("right_stick", WideWidgetType.STICK, 0.684f, 0.779f, STICK_W_NORM, STICK_DIAMETER_H, XboxControllerLayout.CONTROL_RIGHT_STICK),
+            WideWidgetDef("disconnect", WideWidgetType.BUTTON, 0.500f, 0.930f, 0.100f, 0.120f, XboxControllerLayout.CONTROL_NONE),
         )
     }
 }

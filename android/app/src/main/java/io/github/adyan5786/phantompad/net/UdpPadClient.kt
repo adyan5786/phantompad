@@ -502,7 +502,7 @@ class UdpPadClient(private val statsDir: File? = null) : Closeable {
         }
         statsExecutor = exec
         exec.scheduleAtFixedRate({
-            if (closed) return@scheduleAtFixedRate
+            if (closed || sessionId == 0L) return@scheduleAtFixedRate
             val count: Int
             val jitter: Double
             val loss: Double
@@ -513,7 +513,7 @@ class UdpPadClient(private val statsDir: File? = null) : Closeable {
                     rttRingCount = 0
                     rttRingWriteIdx = 0
                 }
-                jitter = latestJitterMs
+                jitter = if (count > 0) latestJitterMs else Double.NaN
                 loss = latestLossPct
             }
             val p50: Double
@@ -525,9 +525,9 @@ class UdpPadClient(private val statsDir: File? = null) : Closeable {
                 p95 = PhoneStatsCsvFormatter.percentile(rttScratch, count, 95.0)
                 p99 = PhoneStatsCsvFormatter.percentile(rttScratch, count, 99.0)
             } else {
-                p50 = 0.0
-                p95 = 0.0
-                p99 = 0.0
+                p50 = Double.NaN
+                p95 = Double.NaN
+                p99 = Double.NaN
             }
             val fps = framesSentCounter.getAndSet(0L)
             try {
