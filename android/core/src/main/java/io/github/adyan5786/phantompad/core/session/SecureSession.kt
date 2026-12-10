@@ -11,6 +11,7 @@ import io.github.adyan5786.phantompad.core.protocol.HsPattern
 import io.github.adyan5786.phantompad.core.protocol.MutableHeaderResult
 import io.github.adyan5786.phantompad.core.protocol.ProtocolConstants
 import io.github.adyan5786.phantompad.core.protocol.ProtocolErrorCode
+import io.github.adyan5786.phantompad.core.protocol.ProtocolVersionRange
 import java.lang.reflect.Field
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
@@ -26,6 +27,7 @@ class SecureSession internal constructor(
     internal var handshake: HandshakeState?,
     initialSessionId: Long,
     internal val peerStaticValidator: PeerStaticValidator?,
+    internal val localVersionRange: ProtocolVersionRange? = null,
 ) : ISession {
     internal val hsGate = Any()
     private val sendGate = Any()
@@ -38,6 +40,8 @@ class SecureSession internal constructor(
     internal var recvCipher: Any? = null
     internal var internalHandshakeHash: ByteArray? = null
     internal var internalRemoteStaticPublicKey: ByteArray? = null
+    internal var internalPeerVersionRange: ProtocolVersionRange? = null
+    internal var internalNegotiatedVersion: Int = 0
     private val replayWindow = ReplayWindow()
     private var lastTxCounter: Long = 0L
     internal var msgIndex: Int = 0
@@ -72,6 +76,12 @@ class SecureSession internal constructor(
 
     val remoteStaticPublicKey: ByteArray
         get() = synchronized(hsGate) { internalRemoteStaticPublicKey?.copyOf() ?: EMPTY_BYTES }
+
+    val negotiatedVersion: Int
+        get() = synchronized(hsGate) { internalNegotiatedVersion }
+
+    val peerVersionRange: ProtocolVersionRange?
+        get() = synchronized(hsGate) { internalPeerVersionRange }
 
     val comparisonCode: String?
         get() = synchronized(hsGate) {
@@ -280,6 +290,8 @@ class SecureSession internal constructor(
         const val STATIC_KEY_SIZE = 32
         const val HANDSHAKE_HASH_SIZE = 32
         const val SESSION_ID_PAYLOAD_SIZE = 4
+        const val VERSION_RANGE_PAYLOAD_SIZE = 2
+        const val VERSIONED_SESSION_ID_PAYLOAD_SIZE = 7
 
         private val EMPTY_BYTES = ByteArray(0)
         internal val xxProtocol: NoiseProtocol = NoiseProtocol.parse(XX_PROTOCOL_NAME)
@@ -353,25 +365,29 @@ class SecureSession internal constructor(
             localStatic: KeyPair,
             remoteStaticPublicKey: ByteArray,
             prologue: ByteArray = EMPTY_BYTES,
-        ): SecureSession = createReconnectInitiatorSession(localStatic, remoteStaticPublicKey, prologue)
+            versionRange: ProtocolVersionRange? = null,
+        ): SecureSession = createReconnectInitiatorSession(localStatic, remoteStaticPublicKey, prologue, versionRange)
 
         fun createReconnectResponder(
             localStatic: KeyPair,
             peerStaticValidator: PeerStaticValidator? = null,
             sessionId: Long = 0L,
             prologue: ByteArray = EMPTY_BYTES,
-        ): SecureSession = createReconnectResponderSession(localStatic, peerStaticValidator, sessionId, prologue)
+            versionRange: ProtocolVersionRange? = null,
+        ): SecureSession = createReconnectResponderSession(localStatic, peerStaticValidator, sessionId, prologue, versionRange)
 
         fun createReconnectResponder(
             localStatic: KeyPair,
             expectedRemoteStaticPublicKey: ByteArray,
             sessionId: Long = 0L,
             prologue: ByteArray = EMPTY_BYTES,
+            versionRange: ProtocolVersionRange? = null,
         ): SecureSession = createReconnectResponderExpectedSession(
             localStatic,
             expectedRemoteStaticPublicKey,
             sessionId,
             prologue,
+            versionRange,
         )
 
         private fun hasRange(buf: ByteArray, offset: Int, length: Int): Boolean =

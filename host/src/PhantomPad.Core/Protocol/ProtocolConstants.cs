@@ -121,6 +121,33 @@ public enum HsPattern : byte
     IK = 2,
 }
 
+public readonly record struct ProtocolVersionRange(byte MinVersion, byte MaxVersion)
+{
+    public static readonly ProtocolVersionRange Current = new(ProtocolConstants.Version1, ProtocolConstants.Version1);
+
+    public bool IsValid => MinVersion >= 1 && MinVersion <= MaxVersion;
+
+    public bool TryNegotiate(ProtocolVersionRange peer, out byte selectedVersion)
+    {
+        if (!IsValid || !peer.IsValid)
+        {
+            selectedVersion = 0;
+            return false;
+        }
+
+        byte lo = Math.Max(MinVersion, peer.MinVersion);
+        byte hi = Math.Min(MaxVersion, peer.MaxVersion);
+        if (lo > hi)
+        {
+            selectedVersion = 0;
+            return false;
+        }
+
+        selectedVersion = hi;
+        return true;
+    }
+}
+
 [Flags]
 public enum ProtocolCapabilities : ushort
 {

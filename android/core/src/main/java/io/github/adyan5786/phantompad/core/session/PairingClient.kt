@@ -123,7 +123,22 @@ class PairingClient(
 
     fun onDatagramReceived(frame: ByteArray, length: Int = frame.size) {
         val headerResult = MutableHeaderResult()
-        if (FrameReader.tryReadHeader(frame, 0, length, headerResult) != ProtocolErrorCode.NONE) return
+        val headerErr = FrameReader.tryReadHeader(frame, 0, length, headerResult)
+        if (headerErr == ProtocolErrorCode.UNSUPPORTED_VERSION) {
+            val peerVer = headerResult.header.version
+            var notify = false
+            synchronized(gate) {
+                if (!closed && (stage == Stage.AWAITING_MSG1 || stage == Stage.AWAITING_DECISION)) {
+                    failAndCleanupLocked()
+                    notify = true
+                }
+            }
+            if (notify) {
+                onFailed("Protocol version mismatch: phone supports v${ProtocolConstants.VERSION_1}, host uses v$peerVer.")
+            }
+            return
+        }
+        if (headerErr != ProtocolErrorCode.NONE) return
         val header = headerResult.header
 
         if ((header.flags and FrameFlags.ENCRYPTED) != 0) {
@@ -191,8 +206,11 @@ class PairingClient(
     private fun handleUnencryptedError(frame: ByteArray, headerResult: MutableHeaderResult) {
         val err = FrameReaderPayloads.tryReadError(frame, headerResult.payloadOffset, headerResult.payloadLength)
         if (!err.isOk) return
-        val errorCode = err.value!!.errorCode
+        val errVal = err.value!!
+        val errorCode = errVal.errorCode
         val message = when (errorCode) {
+            ProtocolErrorCode.UNSUPPORTED_VERSION.code ->
+                "Protocol version mismatch: phone supports v${ProtocolConstants.VERSION_1}, host supports v${errVal.minVersion}..v${errVal.maxVersion}."
             ProtocolErrorCode.BUSY.code -> "Host is busy with another pairing request."
             ProtocolErrorCode.INVALID_SESSION.code -> "Host pairing window is closed."
             ProtocolErrorCode.TIMEOUT.code -> "Pairing timed out."

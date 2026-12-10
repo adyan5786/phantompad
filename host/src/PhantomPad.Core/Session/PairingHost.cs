@@ -26,6 +26,7 @@ public sealed class PairingHost : IDisposable
     private readonly ITrustedStore _trustedStore;
     private readonly PairingWindow _window;
     private readonly IClock _clock;
+    private readonly HandshakeRateLimiter _rateLimiter;
     private readonly string _hostName;
     private readonly object _gate = new();
 
@@ -52,7 +53,8 @@ public sealed class PairingHost : IDisposable
         ITrustedStore trustedStore,
         PairingWindow window,
         IClock clock,
-        string? hostName = null)
+        string? hostName = null,
+        HandshakeRateLimiter? rateLimiter = null)
     {
         ArgumentNullException.ThrowIfNull(transport);
         ArgumentNullException.ThrowIfNull(trustedStore);
@@ -63,6 +65,7 @@ public sealed class PairingHost : IDisposable
         _trustedStore = trustedStore;
         _window = window;
         _clock = clock;
+        _rateLimiter = rateLimiter ?? new HandshakeRateLimiter(clock);
         _hostName = string.IsNullOrWhiteSpace(hostName) ? Environment.MachineName : hostName.Trim();
 
         _window.RequestConfirmed += OnWindowConfirmed;
@@ -142,6 +145,9 @@ public sealed class PairingHost : IDisposable
 
     private void HandleHsMsg0(in FrameHeader header, ReadOnlySpan<byte> noiseBytes, EndPoint remoteEndPoint)
     {
+        if (!_rateLimiter.AllowHandshake(remoteEndPoint))
+            return;
+
         byte[]? msg1ToResend = null;
         bool rejectClosed = false;
         bool rejectBusy = false;

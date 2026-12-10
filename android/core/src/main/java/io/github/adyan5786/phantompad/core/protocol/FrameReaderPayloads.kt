@@ -67,6 +67,9 @@ object FrameReaderPayloads {
     }
 
     fun tryReadHello(payload: ByteArray, offset: Int, length: Int): ReadResult<HelloPayload> {
+        if (!ProtocolConstants.devLinkEnabled) {
+            return ReadResult.err(ProtocolErrorCode.UNKNOWN_TYPE)
+        }
         if (length != ProtocolConstants.HELLO_PAYLOAD_SIZE || !hasRange(payload, offset, length)) {
             return ReadResult.err(ProtocolErrorCode.MALFORMED_FRAME)
         }
@@ -88,6 +91,9 @@ object FrameReaderPayloads {
     }
 
     fun tryReadHelloAck(payload: ByteArray, offset: Int, length: Int): ReadResult<HelloAckPayload> {
+        if (!ProtocolConstants.devLinkEnabled) {
+            return ReadResult.err(ProtocolErrorCode.UNKNOWN_TYPE)
+        }
         if (length != ProtocolConstants.HELLO_ACK_PAYLOAD_SIZE || !hasRange(payload, offset, length)) {
             return ReadResult.err(ProtocolErrorCode.MALFORMED_FRAME)
         }

@@ -16,22 +16,27 @@ internal static class Program
     private const int AttachParentProcess = -1;
 
     [STAThread]
-    private static int Main(string[] args)
+    private static int Main(string[] args) => Execute(args);
+
+    internal static int Execute(string[] args)
     {
-        if (!TryParseArgs(args, out bool devLink, out bool pairMode, out int port, out string? hostName, out string? error))
+        if (!TryParseArgs(args, out bool devLink, out bool pairMode, out bool listenMode, out int port, out string? hostName, out string? error))
         {
             AttachParentConsoleIfNeeded();
             Console.Error.WriteLine(error);
             return 1;
         }
 
-        if (!devLink && !pairMode)
+        if (!devLink && !pairMode && !listenMode)
             return 0;
 
         AttachParentConsoleIfNeeded();
 
         if (pairMode)
             return RunPairingConsoleAsync(port, hostName).GetAwaiter().GetResult();
+
+        if (listenMode)
+            return RunSecureLinkAsync(port, hostName).GetAwaiter().GetResult();
 
 #if DEV_INSECURE_LINK
         return RunDevLinkAsync(port).GetAwaiter().GetResult();
@@ -41,16 +46,18 @@ internal static class Program
 #endif
     }
 
-    private static bool TryParseArgs(
+    internal static bool TryParseArgs(
         string[] args,
         out bool devLink,
         out bool pairMode,
+        out bool listenMode,
         out int port,
         out string? hostName,
         out string? error)
     {
         devLink = false;
         pairMode = false;
+        listenMode = false;
         port = ProtocolConstants.DefaultUdpPort;
         hostName = null;
         error = null;
@@ -67,6 +74,13 @@ internal static class Program
             if (string.Equals(arg, "--pair", StringComparison.Ordinal))
             {
                 pairMode = true;
+                continue;
+            }
+
+            if (string.Equals(arg, "--listen", StringComparison.Ordinal) ||
+                string.Equals(arg, "--serve", StringComparison.Ordinal))
+            {
+                listenMode = true;
                 continue;
             }
 
@@ -214,6 +228,60 @@ internal static class Program
         }
         catch (OperationCanceledException)
         {
+            return 0;
+        }
+        finally
+        {
+            Console.CancelKeyPress -= cancelHandler;
+        }
+    }
+
+    private static async Task<int> RunSecureLinkAsync(int port, string? hostName)
+    {
+        var store = new WindowsTrustedStore();
+        _ = store.GetOrCreateHostIdentity();
+
+        using var pad = new ViGemPad();
+        using var transport = new UdpTransport(new IPEndPoint(IPAddress.Any, port));
+        var options = new SecureLinkHostOptions
+        {
+            HostName = hostName,
+            UdpPort = (ushort)port,
+        };
+        using var host = new SecureLinkHost(transport, store, pad, SystemClock.Instance, options);
+        using var csvLogger = new RollingStatsCsvLogger(RollingStatsCsvLogger.GetDefaultLogDirectory(), SystemClock.Instance);
+        using var cts = new CancellationTokenSource();
+
+        ConsoleCancelEventHandler cancelHandler = (_, e) =>
+        {
+            e.Cancel = true;
+            cts.Cancel();
+        };
+        Console.CancelKeyPress += cancelHandler;
+
+        host.DeviceConnected += name => Console.WriteLine($"Device authenticated (Noise IK): {name}");
+        host.VersionMismatch += msg => Console.Error.WriteLine(msg);
+
+        try
+        {
+            Console.WriteLine($"PhantomPad secure host listening on UDP {transport.LocalEndPoint} (Noise IK)");
+            Task rxTask = transport.RunAsync(host.OnDatagramReceived, cts.Token);
+
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+            try
+            {
+                while (await timer.WaitForNextTickAsync(cts.Token).ConfigureAwait(false))
+                {
+                    HostStatsSample sample = host.TakeStatsSample();
+                    csvLogger.WriteSample(in sample);
+                    Console.WriteLine($"frames/s={sample.FramesPerSec} stale_drops={sample.StaleDrops} longest_gap_ms={sample.LongestGapMs:F1} loss={sample.LossPct:F1}% load={sample.HostLoadPct}%");
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+
+            await rxTask.ConfigureAwait(false);
             return 0;
         }
         finally

@@ -1,0 +1,658 @@
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using PhantomPad.Core.Pad;
+using PhantomPad.Core.Protocol;
+using PhantomPad.Core.Stats;
+using PhantomPad.Core.Time;
+using PhantomPad.Core.Transport;
+using PhantomPad.Core.Trust;
+using Torann;
+
+namespace PhantomPad.Core.Session;
+
+public sealed record SecureLinkHostOptions
+{
+    public string? HostName { get; init; }
+    public ushort UdpPort { get; init; } = ProtocolConstants.DefaultUdpPort;
+    public ProtocolVersionRange VersionRange { get; init; } = ProtocolVersionRange.Current;
+    public StateReceiverOptions? ReceiverOptions { get; init; }
+    public PadLifecycleOptions? LifecycleOptions { get; init; }
+    public IHostLoadMonitor? HostLoadMonitor { get; init; }
+    public TimeSpan AckInterval { get; init; } = TimeSpan.FromMilliseconds(50);
+    public HandshakeRateLimiter? RateLimiter { get; init; }
+}
+
+public sealed class SecureLinkHost : IDisposable
+{
+    private const long NoAckSentTicks = long.MinValue;
+
+    private readonly ITransport _transport;
+    private readonly ITrustedStore _trustedStore;
+    private readonly IClock _clock;
+    private readonly PadLifecycle _padLifecycle;
+    private readonly StateReceiverOptions _receiverOptions;
+    private readonly IHostLoadMonitor _hostLoadMonitor;
+    private readonly HandshakeRateLimiter _rateLimiter;
+    private readonly ProtocolVersionRange _versionRange;
+    private readonly string _hostName;
+    private readonly ushort _udpPort;
+    private readonly long _ackIntervalTicks;
+    private readonly TimeSpan _linkLostGrace;
+    private readonly Bytes16 _fallbackHostId;
+    private readonly LossWindowCalculator _lossWindow = new(10);
+    private readonly object _gate = new();
+
+    private HostSession _hostSession;
+    private SecureSession? _session;
+    private StateReceiver? _stateReceiver;
+    private IDisposable? _linkLossTimer;
+    private EndPoint? _activeEndPoint;
+    private string? _activeDeviceId;
+    private byte[]? _cachedMsg0Bytes;
+    private byte[]? _cachedMsg1Frame;
+    private int _awaitingFirstEncryptedFrame;
+    private long _generation;
+    private uint _sessionId;
+    private long _hostTxCounter;
+    private long _lastStateAckTicks = NoAckSentTicks;
+    private bool _disposed;
+
+    private long _intervalFrames;
+    private long _intervalStaleDrops;
+    private long _intervalMaxGapTicks;
+    private long _lastFrameTicks;
+
+    public SecureLinkHost(
+        ITransport transport,
+        ITrustedStore trustedStore,
+        IVirtualPad pad,
+        IClock clock,
+        SecureLinkHostOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(transport);
+        ArgumentNullException.ThrowIfNull(trustedStore);
+        ArgumentNullException.ThrowIfNull(pad);
+        ArgumentNullException.ThrowIfNull(clock);
+
+        options ??= new SecureLinkHostOptions();
+        if (!options.VersionRange.IsValid)
+            throw new ArgumentException("Invalid protocol version range.", nameof(options));
+        if (options.AckInterval < TimeSpan.Zero)
+            throw new ArgumentOutOfRangeException(nameof(options), options.AckInterval, "Ack interval cannot be negative.");
+
+        _transport = transport;
+        _trustedStore = trustedStore;
+        _clock = clock;
+        _versionRange = options.VersionRange;
+        _udpPort = options.UdpPort;
+        _hostName = ClampHostName(options.HostName);
+        _receiverOptions = options.ReceiverOptions ?? new StateReceiverOptions();
+        _hostLoadMonitor = options.HostLoadMonitor ?? new ProcessHostLoadMonitor(clock);
+        _rateLimiter = options.RateLimiter ?? new HandshakeRateLimiter(clock);
+        _ackIntervalTicks = options.AckInterval.Ticks;
+
+        PadLifecycleOptions effectiveLifecycle = options.LifecycleOptions ?? new PadLifecycleOptions();
+        _linkLostGrace = effectiveLifecycle.LinkLostGrace;
+        _padLifecycle = new PadLifecycle(pad, clock, effectiveLifecycle with { LinkLostGrace = TimeSpan.Zero });
+        _hostSession = new HostSession(_padLifecycle);
+
+        Span<byte> idBytes = stackalloc byte[Bytes16.Size];
+        RandomNumberGenerator.Fill(idBytes);
+        Bytes16.TryFrom(idBytes, out _fallbackHostId);
+    }
+
+    public event Action<string>? DeviceConnected;
+    public event Action<string>? VersionMismatch;
+
+    public PadLifecycle PadLifecycle => _padLifecycle;
+    public SessionState SessionState => _hostSession.State;
+    public uint SessionId { get { lock (_gate) return _sessionId; } }
+    public byte NegotiatedVersion { get { lock (_gate) return _session?.NegotiatedVersion ?? 0; } }
+    public bool IsPlugged => _padLifecycle.IsPlugged;
+
+    public HostStatsSample TakeStatsSample()
+    {
+        long frames = Interlocked.Exchange(ref _intervalFrames, 0);
+        long stale = Interlocked.Exchange(ref _intervalStaleDrops, 0);
+        long maxGapTicks = Interlocked.Exchange(ref _intervalMaxGapTicks, 0);
+        StateReceiver? receiver;
+        lock (_gate) receiver = _stateReceiver;
+
+        uint rxReceived = receiver?.RxReceived ?? 0;
+        uint rxLost = receiver?.RxLost ?? 0;
+        uint rxOutOfOrder = receiver?.RxOutOfOrder ?? 0;
+        double lossPct;
+        lock (_lossWindow) lossPct = _lossWindow.UpdateCumulative(rxReceived, rxLost);
+
+        return new HostStatsSample(
+            _clock.UtcNow,
+            frames,
+            stale,
+            (double)maxGapTicks / TimeSpan.TicksPerMillisecond,
+            rxReceived,
+            rxLost,
+            rxOutOfOrder,
+            lossPct,
+            _hostLoadMonitor.SampleLoadPct());
+    }
+
+    public void OnDatagramReceived(ReadOnlySpan<byte> frame, EndPoint remoteEndPoint, int interfaceIndex)
+    {
+        if (_disposed)
+            return;
+
+        if (!FrameReader.TryReadHeader(frame, out FrameHeader header, out ReadOnlySpan<byte> payload, out ProtocolErrorCode headerErr))
+        {
+            if (headerErr == ProtocolErrorCode.UnsupportedVersion)
+                HandleVersionMismatch(header.Type, header.Version, header.Counter, remoteEndPoint, "header");
+            return;
+        }
+
+        if ((header.Flags & FrameFlags.Encrypted) != 0)
+        {
+            HandleEncryptedDatagram(frame, in header, remoteEndPoint);
+            return;
+        }
+
+        if (header.Type == MessageType.DiscoverReq)
+        {
+            HandleDiscoverReq(in header, payload, remoteEndPoint);
+            return;
+        }
+
+        if (header.Type == MessageType.HsMsg &&
+            header.SessionId == 0 &&
+            FrameReader.TryUnwrapReliable(in header, payload, out bool hasReliable, out ReliablePrefix reliable, out ReadOnlySpan<byte> body, out _) &&
+            hasReliable &&
+            FrameReader.TryReadHsMsgSpan(body, out HsPattern pattern, out byte msgIndex, out ReadOnlySpan<byte> noiseBytes, out _) &&
+            pattern == HsPattern.IK &&
+            msgIndex == 0)
+        {
+            HandleReconnectHsMsg0(in header, in reliable, noiseBytes, remoteEndPoint);
+        }
+    }
+
+    public void Dispose()
+    {
+        SecureSession? sessionToDispose;
+        StateReceiver? receiverToDispose;
+        IDisposable? timerToDispose;
+
+        lock (_gate)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            _generation++;
+            sessionToDispose = _session;
+            _session = null;
+            receiverToDispose = _stateReceiver;
+            _stateReceiver = null;
+            timerToDispose = _linkLossTimer;
+            _linkLossTimer = null;
+        }
+
+        timerToDispose?.Dispose();
+        receiverToDispose?.Dispose();
+        sessionToDispose?.Dispose();
+        _padLifecycle.Dispose();
+    }
+
+    private void HandleDiscoverReq(in FrameHeader header, ReadOnlySpan<byte> payload, EndPoint remoteEndPoint)
+    {
+        if (header.SessionId != 0 ||
+            (header.Flags & FrameFlags.Reliable) != 0 ||
+            !FrameReader.TryReadDiscoverReq(payload, out DiscoverReqPayload req, out _))
+        {
+            return;
+        }
+
+        var peerRange = new ProtocolVersionRange(req.MinVersion, req.MaxVersion);
+        if (!_versionRange.TryNegotiate(peerRange, out _))
+        {
+            HandleVersionMismatch(MessageType.DiscoverReq, req.MaxVersion, header.Counter, remoteEndPoint, "discovery");
+            return;
+        }
+
+        if (!_rateLimiter.AllowDiscovery(remoteEndPoint))
+            return;
+
+        bool busy;
+        lock (_gate) busy = !_disposed && _hostSession.State == SessionState.Active;
+
+        Span<byte> tx = stackalloc byte[ProtocolConstants.HeaderSize + ProtocolConstants.DiscoverRespFixedPayloadSize + ProtocolConstants.MaxHostNameBytes];
+        var respHeader = new FrameHeader(ProtocolConstants.Version1, MessageType.DiscoverResp, FrameFlags.None, 0, 0);
+        var respPayload = new DiscoverRespPayload(
+            _versionRange.MinVersion,
+            _versionRange.MaxVersion,
+            _udpPort,
+            req.ProbeTag,
+            ResolveHostId(),
+            ProtocolCapabilities.Encrypt | ProtocolCapabilities.Rumble,
+            busy,
+            _hostName);
+
+        if (FrameWriter.TryWriteDiscoverResp(tx, in respHeader, in respPayload, out int written))
+            _transport.Send(tx[..written], remoteEndPoint);
+    }
+
+    private void HandleReconnectHsMsg0(
+        in FrameHeader header,
+        in ReliablePrefix reliable,
+        ReadOnlySpan<byte> noiseBytes,
+        EndPoint remoteEndPoint)
+    {
+        if (!_rateLimiter.AllowHandshake(remoteEndPoint))
+            return;
+
+        byte[]? cachedReply = null;
+        lock (_gate)
+        {
+            if (_disposed) return;
+            if (Volatile.Read(ref _awaitingFirstEncryptedFrame) == 1 &&
+                _activeEndPoint is not null &&
+                _activeEndPoint.Equals(remoteEndPoint) &&
+                _cachedMsg0Bytes is not null &&
+                _cachedMsg1Frame is not null &&
+                noiseBytes.SequenceEqual(_cachedMsg0Bytes))
+            {
+                cachedReply = _cachedMsg1Frame;
+            }
+        }
+
+        if (cachedReply is not null)
+        {
+            _transport.Send(cachedReply, remoteEndPoint);
+            return;
+        }
+
+        HostIdentityKeyPair? identity = _trustedStore.GetHostIdentity();
+        if (identity is null)
+            return;
+
+        TrustedDeviceRecord? matchedDevice = null;
+        using KeyPair hostKp = SecureSession.CreateStaticKeyPair(identity.PrivateKey);
+        SecureSession candidate = SecureSession.CreateReconnectResponder(
+            hostKp,
+            peerKey =>
+            {
+                if (_trustedStore.TryFindDeviceByPublicKey(peerKey, out TrustedDeviceRecord? rec) &&
+                    rec is not null &&
+                    !rec.Revoked)
+                {
+                    matchedDevice = rec;
+                    return true;
+                }
+                return false;
+            },
+            versionRange: _versionRange);
+
+        if (!candidate.TryReadHandshakeMessage(HsPattern.IK, 0, noiseBytes, out ProtocolErrorCode hsErr))
+        {
+            ProtocolVersionRange? peerVer = candidate.PeerVersionRange;
+            candidate.Dispose();
+            if (hsErr == ProtocolErrorCode.UnsupportedVersion && peerVer is { } pv)
+            {
+                string who = matchedDevice?.Name ?? "device";
+                VersionMismatch?.Invoke(
+                    $"Protocol version mismatch with '{who}': peer supports v{pv.MinVersion}..v{pv.MaxVersion}, host supports v{_versionRange.MinVersion}..v{_versionRange.MaxVersion}.");
+                if (_rateLimiter.TryClaimVersionMismatchReply(remoteEndPoint))
+                    SendError(ProtocolErrorCode.UnsupportedVersion, MessageType.HsMsg, pv.MaxVersion, header.Counter, remoteEndPoint);
+            }
+            return;
+        }
+
+        if (matchedDevice is null)
+        {
+            candidate.Dispose();
+            return;
+        }
+
+        bool isBusy;
+        lock (_gate)
+        {
+            if (_disposed) { candidate.Dispose(); return; }
+            isBusy = _hostSession.State == SessionState.Active &&
+                     !string.Equals(_activeDeviceId, matchedDevice.DeviceId, StringComparison.Ordinal);
+        }
+
+        if (isBusy)
+        {
+            candidate.Dispose();
+            SendError(ProtocolErrorCode.Busy, MessageType.HsMsg, candidate.NegotiatedVersion, header.Counter, remoteEndPoint);
+            return;
+        }
+
+        Span<byte> msg1Buf = stackalloc byte[ProtocolConstants.MaxFrameSize];
+        if (!candidate.TryWriteHandshakeFrame(new ReliablePrefix(reliable.MsgId, 0), 1, msg1Buf, out int msg1Len, out _))
+        {
+            candidate.Dispose();
+            return;
+        }
+
+        byte[] msg1Bytes = msg1Buf[..msg1Len].ToArray();
+        byte[] msg0Copy = noiseBytes.ToArray();
+
+        HostSession? oldHostSession = null;
+        SecureSession? oldSession;
+        StateReceiver? oldReceiver;
+        IDisposable? oldTimer;
+
+        lock (_gate)
+        {
+            if (_disposed) { candidate.Dispose(); return; }
+
+            if (_hostSession.State is SessionState.Active or SessionState.LinkLost)
+                oldHostSession = _hostSession;
+
+            oldSession = _session;
+            oldReceiver = _stateReceiver;
+            oldTimer = _linkLossTimer;
+            _linkLossTimer = null;
+
+            long gen = ++_generation;
+            var receiver = new StateReceiver(_clock, _receiverOptions);
+            var hostSession = new HostSession(_padLifecycle);
+            hostSession.BeginHandshake();
+
+            string deviceId = matchedDevice.DeviceId;
+            receiver.StateReady += state => OnStateReady(gen, hostSession, deviceId, in state);
+            receiver.Neutralize += () => OnWatchdogNeutralize(gen, hostSession);
+
+            _session = candidate;
+            _stateReceiver = receiver;
+            _hostSession = hostSession;
+            _sessionId = candidate.SessionId;
+            _activeDeviceId = deviceId;
+            _activeEndPoint = remoteEndPoint;
+            _cachedMsg0Bytes = msg0Copy;
+            _cachedMsg1Frame = msg1Bytes;
+            Volatile.Write(ref _awaitingFirstEncryptedFrame, 1);
+            _hostTxCounter = 1;
+            Interlocked.Exchange(ref _lastFrameTicks, 0);
+            Interlocked.Exchange(ref _lastStateAckTicks, NoAckSentTicks);
+        }
+
+        oldTimer?.Dispose();
+        oldReceiver?.Dispose();
+        oldSession?.Dispose();
+        oldHostSession?.OnUserDisconnect();
+
+        _transport.Send(msg1Bytes, remoteEndPoint);
+        DeviceConnected?.Invoke(matchedDevice.Name);
+    }
+
+    private void HandleEncryptedDatagram(ReadOnlySpan<byte> frame, in FrameHeader header, EndPoint remoteEndPoint)
+    {
+        SecureSession? session;
+        StateReceiver? receiver;
+        HostSession hostSession;
+        uint activeSid;
+
+        lock (_gate)
+        {
+            if (_disposed || _session is null || !_session.IsEstablished || header.SessionId != _session.SessionId)
+                return;
+
+            session = _session;
+            receiver = _stateReceiver;
+            hostSession = _hostSession;
+            activeSid = _sessionId;
+        }
+
+        Span<byte> plainBuf = stackalloc byte[ProtocolConstants.MaxFrameSize];
+        if (!session.TryDecrypt(frame, plainBuf, out int plainLen, out _))
+            return;
+
+        if (Volatile.Read(ref _awaitingFirstEncryptedFrame) == 1)
+        {
+            lock (_gate)
+            {
+                if (_session == session)
+                {
+                    _activeEndPoint = remoteEndPoint;
+                    Volatile.Write(ref _awaitingFirstEncryptedFrame, 0);
+                }
+            }
+        }
+
+        if (!FrameReader.TryReadHeader(plainBuf[..plainLen], out FrameHeader innerHeader, out ReadOnlySpan<byte> innerPayload, out _) ||
+            !FrameReader.TryUnwrapReliable(in innerHeader, innerPayload, out bool hasReliable, out ReliablePrefix reliable, out ReadOnlySpan<byte> body, out _))
+        {
+            return;
+        }
+
+        switch (innerHeader.Type)
+        {
+            case MessageType.State when !hasReliable && receiver is not null && FrameReader.TryReadState(body, out StatePayload statePayload, out _):
+                if (!receiver.Receive(in innerHeader, in statePayload))
+                {
+                    Interlocked.Increment(ref _intervalStaleDrops);
+                    return;
+                }
+
+                RecordAcceptedFrameTiming();
+                if (ShouldSendStateAck(_clock.UtcNow.UtcTicks))
+                    SendEncryptedAck(session, activeSid, innerHeader.Counter, statePayload.PhoneTimestampUs, receiver, 0, remoteEndPoint);
+                break;
+
+            case MessageType.Ping when !hasReliable && FrameReader.TryReadPing(body, out PingPayload ping, out _):
+                SendEncryptedPong(session, activeSid, ping.SenderTimestampUs, remoteEndPoint);
+                break;
+
+            case MessageType.Bye when FrameReader.TryReadBye(body, out ByePayload bye, out _):
+                EndSessionOnBye(session, hostSession, hasReliable ? reliable.MsgId : (ushort)0, bye.Reason, remoteEndPoint);
+                break;
+        }
+    }
+
+    private void EndSessionOnBye(SecureSession session, HostSession hostSession, ushort ackMsgId, ByeReason reason, EndPoint remoteEndPoint)
+    {
+        if (ackMsgId != 0)
+            SendEncryptedAck(session, session.SessionId, 0, 0, null, ackMsgId, remoteEndPoint);
+
+        StateReceiver? receiverToDispose = null;
+        IDisposable? timerToDispose = null;
+        SecureSession? sessionToDispose = null;
+
+        lock (_gate)
+        {
+            if (_disposed || _session != session)
+                return;
+
+            _generation++;
+            sessionToDispose = _session;
+            _session = null;
+            _sessionId = 0;
+            _activeDeviceId = null;
+            _activeEndPoint = null;
+            _cachedMsg0Bytes = null;
+            _cachedMsg1Frame = null;
+            Volatile.Write(ref _awaitingFirstEncryptedFrame, 0);
+            receiverToDispose = _stateReceiver;
+            _stateReceiver = null;
+            timerToDispose = _linkLossTimer;
+            _linkLossTimer = null;
+        }
+
+        timerToDispose?.Dispose();
+        receiverToDispose?.Dispose();
+        sessionToDispose?.Dispose();
+        hostSession.OnByeReceived(reason);
+    }
+
+    private void OnStateReady(long generation, HostSession session, string deviceId, in PadState state)
+    {
+        IDisposable? timerToCancel = null;
+        SessionState current = session.State;
+
+        if (current == SessionState.Handshaking)
+        {
+            session.OnHandshakeOk(deviceId);
+        }
+        else if (current == SessionState.LinkLost)
+        {
+            lock (_gate)
+            {
+                if (generation == _generation)
+                {
+                    timerToCancel = _linkLossTimer;
+                    _linkLossTimer = null;
+                }
+            }
+
+            timerToCancel?.Dispose();
+            session.OnResume(deviceId);
+        }
+
+        session.OnFrameValid(in state);
+    }
+
+    private void OnWatchdogNeutralize(long generation, HostSession session)
+    {
+        IDisposable? oldTimer;
+        lock (_gate)
+        {
+            if (_disposed || generation != _generation || session.State != SessionState.Active)
+                return;
+
+            oldTimer = _linkLossTimer;
+            _linkLossTimer = _clock.Schedule(_linkLostGrace, () => OnLinkLossGraceElapsed(generation, session));
+        }
+
+        oldTimer?.Dispose();
+        session.OnWatchdogTimeout();
+    }
+
+    private void OnLinkLossGraceElapsed(long generation, HostSession session)
+    {
+        lock (_gate)
+        {
+            if (_disposed || generation != _generation)
+                return;
+
+            _linkLossTimer?.Dispose();
+            _linkLossTimer = null;
+        }
+
+        session.OnGraceExpired();
+    }
+
+    private void HandleVersionMismatch(MessageType offendingType, byte offendingVersion, ulong counter, EndPoint remoteEndPoint, string source)
+    {
+        VersionMismatch?.Invoke(
+            $"Protocol version mismatch in {source}: peer sent v{offendingVersion}, host supports v{_versionRange.MinVersion}..v{_versionRange.MaxVersion}.");
+        if (_rateLimiter.TryClaimVersionMismatchReply(remoteEndPoint))
+            SendError(ProtocolErrorCode.UnsupportedVersion, offendingType, offendingVersion, counter, remoteEndPoint);
+    }
+
+    private void SendEncryptedAck(
+        SecureSession session,
+        uint sessionId,
+        ulong ackCounter,
+        ulong phoneTimestampUs,
+        StateReceiver? receiver,
+        ushort ackMsgId,
+        EndPoint remoteEndPoint)
+    {
+        Span<byte> plain = stackalloc byte[ProtocolConstants.HeaderSize + ProtocolConstants.AckPayloadSize];
+        Span<byte> enc = stackalloc byte[ProtocolConstants.HeaderSize + ProtocolConstants.AckPayloadSize + ProtocolConstants.AeadTagSize];
+        ulong counter = (ulong)Interlocked.Increment(ref _hostTxCounter);
+        var hdr = new FrameHeader(ProtocolConstants.Version1, MessageType.Ack, FrameFlags.None, sessionId, counter);
+        var ack = new AckPayload(
+            ackCounter,
+            phoneTimestampUs,
+            receiver?.RxReceived ?? 0,
+            receiver?.RxLost ?? 0,
+            receiver?.RxOutOfOrder ?? 0,
+            _hostLoadMonitor.SampleLoadPct(),
+            0,
+            ackMsgId);
+
+        if (FrameWriter.TryWriteAck(plain, in hdr, in ack, out int plainLen) &&
+            session.Encrypt(plain[..plainLen], enc, out int encLen, out _))
+        {
+            _transport.Send(enc[..encLen], remoteEndPoint);
+        }
+    }
+
+    private void SendEncryptedPong(SecureSession session, uint sessionId, ulong senderTsUs, EndPoint remoteEndPoint)
+    {
+        Span<byte> plain = stackalloc byte[ProtocolConstants.HeaderSize + ProtocolConstants.PongPayloadSize];
+        Span<byte> enc = stackalloc byte[ProtocolConstants.HeaderSize + ProtocolConstants.PongPayloadSize + ProtocolConstants.AeadTagSize];
+        ulong counter = (ulong)Interlocked.Increment(ref _hostTxCounter);
+        var hdr = new FrameHeader(ProtocolConstants.Version1, MessageType.Pong, FrameFlags.None, sessionId, counter);
+        var pong = new PongPayload(senderTsUs, (ulong)(_clock.UtcNow.UtcTicks / 10));
+
+        if (FrameWriter.TryWritePong(plain, in hdr, in pong, out int plainLen) &&
+            session.Encrypt(plain[..plainLen], enc, out int encLen, out _))
+        {
+            _transport.Send(enc[..encLen], remoteEndPoint);
+        }
+    }
+
+    private void SendError(ProtocolErrorCode code, MessageType offendingType, byte offendingVersion, ulong counter, EndPoint remoteEndPoint)
+    {
+        Span<byte> tx = stackalloc byte[ProtocolConstants.HeaderSize + ProtocolConstants.ErrorPayloadSize];
+        var errHeader = new FrameHeader(ProtocolConstants.Version1, MessageType.Error, FrameFlags.None, 0, 0);
+        var errPayload = new ErrorPayload(
+            code,
+            (byte)offendingType,
+            offendingVersion,
+            _versionRange.MinVersion,
+            _versionRange.MaxVersion,
+            0,
+            (uint)counter);
+
+        if (FrameWriter.TryWriteError(tx, in errHeader, in errPayload, out int written))
+            _transport.Send(tx[..written], remoteEndPoint);
+    }
+
+    private Bytes16 ResolveHostId()
+    {
+        HostIdentityKeyPair? id = _trustedStore.GetHostIdentity();
+        if (id is not null && Bytes16.TryFrom(id.PublicKey.AsSpan(0, Bytes16.Size), out Bytes16 hostId))
+            return hostId;
+        return _fallbackHostId;
+    }
+
+    private void RecordAcceptedFrameTiming()
+    {
+        Interlocked.Increment(ref _intervalFrames);
+        long nowTicks = _clock.UtcNow.UtcTicks;
+        long prevTicks = Interlocked.Exchange(ref _lastFrameTicks, nowTicks);
+        if (prevTicks == 0) return;
+        long gapTicks = nowTicks - prevTicks;
+        if (gapTicks <= 0) return;
+
+        while (true)
+        {
+            long currentMax = Interlocked.Read(ref _intervalMaxGapTicks);
+            if (gapTicks <= currentMax) break;
+            if (Interlocked.CompareExchange(ref _intervalMaxGapTicks, gapTicks, currentMax) == currentMax) break;
+        }
+    }
+
+    private bool ShouldSendStateAck(long nowTicks)
+    {
+        if (_ackIntervalTicks <= 0) return true;
+        while (true)
+        {
+            long last = Interlocked.Read(ref _lastStateAckTicks);
+            if (last != NoAckSentTicks && nowTicks - last < _ackIntervalTicks) return false;
+            if (Interlocked.CompareExchange(ref _lastStateAckTicks, nowTicks, last) == last) return true;
+        }
+    }
+
+    private static string ClampHostName(string? name)
+    {
+        string raw = string.IsNullOrWhiteSpace(name) ? Environment.MachineName : name.Trim();
+        if (Encoding.UTF8.GetByteCount(raw) <= ProtocolConstants.MaxHostNameBytes)
+            return raw;
+
+        int len = raw.Length;
+        while (len > 0 && Encoding.UTF8.GetByteCount(raw.AsSpan(0, len)) > ProtocolConstants.MaxHostNameBytes)
+            len--;
+        return raw[..len];
+    }
+}

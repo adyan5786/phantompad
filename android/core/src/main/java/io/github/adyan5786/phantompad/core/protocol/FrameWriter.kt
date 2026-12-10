@@ -152,6 +152,7 @@ object FrameWriter {
     }
 
     fun tryWriteHello(destination: ByteArray, destOffset: Int, header: FrameHeader, payload: HelloPayload): Int {
+        if (!ProtocolConstants.devLinkEnabled) return -1
         val bodyOffset = beginUnreliable(destination, destOffset, header, MessageType.HELLO, ProtocolConstants.HELLO_PAYLOAD_SIZE)
         if (bodyOffset < 0) return -1
         writeU8(destination, bodyOffset, payload.minVersion)
@@ -165,6 +166,7 @@ object FrameWriter {
     }
 
     fun tryWriteHelloAck(destination: ByteArray, destOffset: Int, header: FrameHeader, payload: HelloAckPayload): Int {
+        if (!ProtocolConstants.devLinkEnabled) return -1
         val bodyOffset = beginUnreliable(destination, destOffset, header, MessageType.HELLO_ACK, ProtocolConstants.HELLO_ACK_PAYLOAD_SIZE)
         if (bodyOffset < 0) return -1
         writeU8(destination, bodyOffset, payload.selectedVersion)

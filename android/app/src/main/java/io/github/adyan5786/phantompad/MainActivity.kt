@@ -32,6 +32,7 @@ class MainActivity : ComponentActivity() {
     private var isConnecting by mutableStateOf(false)
     private var isConnected by mutableStateOf(false)
     private var isPairing by mutableStateOf(false)
+    private var devLinkSelected by mutableStateOf(false)
     private var pairingCode by mutableStateOf<String?>(null)
     private var pairingConfirmSent by mutableStateOf(false)
     private var errorMessage by mutableStateOf<String?>(null)
@@ -40,6 +41,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent?.getBooleanExtra("dev_link", false) == true) {
+            if (BuildConfig.DEBUG) {
+                devLinkSelected = true
+            } else {
+                errorMessage = "Plaintext dev-link is disabled in Release builds."
+            }
+        }
         enableEdgeToEdge()
         setContent {
             PhantomPadTheme {
@@ -86,6 +94,11 @@ class MainActivity : ComponentActivity() {
                             isConnecting = isConnecting,
                             errorMessage = errorMessage,
                             statusMessage = statusMessage,
+                            showDevLinkOption = BuildConfig.DEBUG,
+                            devLinkSelected = BuildConfig.DEBUG && devLinkSelected,
+                            onDevLinkToggled = { enabled ->
+                                devLinkSelected = BuildConfig.DEBUG && enabled
+                            },
                             onConnectRequested = { startConnect() },
                             onPairRequested = { startPairing() },
                             onPermissionDenied = { msg -> errorMessage = msg },
@@ -109,6 +122,7 @@ class MainActivity : ComponentActivity() {
         linkStats = LinkStatsSnapshot.EMPTY
         udpClient.connect(
             endpoint = hostInput,
+            keyStore = keyStore,
             onConnected = {
                 isConnecting = false
                 isConnected = true
@@ -121,6 +135,7 @@ class MainActivity : ComponentActivity() {
             onStatsUpdated = { snapshot ->
                 linkStats = snapshot
             },
+            devLink = BuildConfig.DEBUG && devLinkSelected,
         )
     }
 

@@ -33,36 +33,48 @@ public sealed partial class SecureSession
     public static SecureSession CreateReconnectInitiator(
         KeyPair localStatic,
         ReadOnlySpan<byte> remoteStaticPublicKey,
-        ReadOnlySpan<byte> prologue = default)
+        ReadOnlySpan<byte> prologue = default,
+        ProtocolVersionRange? versionRange = null)
     {
         ArgumentNullException.ThrowIfNull(localStatic);
         if (remoteStaticPublicKey.Length != StaticKeySize)
         {
             throw new ArgumentException("Remote static public key must be 32 bytes.", nameof(remoteStaticPublicKey));
         }
+        if (versionRange is { } vr && !vr.IsValid)
+        {
+            throw new ArgumentException("Invalid protocol version range.", nameof(versionRange));
+        }
 
         byte[] remoteCopy = remoteStaticPublicKey.ToArray();
         HandshakeState hs = IkProtocol.CreateHandshake(initiator: true, prologue: prologue, s: localStatic, remoteStatic: remoteCopy);
-        return new SecureSession(HsPattern.IK, initiator: true, hs, sessionId: 0, peerStaticValidator: null);
+        return new SecureSession(HsPattern.IK, initiator: true, hs, sessionId: 0, peerStaticValidator: null, versionRange);
     }
 
     public static SecureSession CreateReconnectResponder(
         KeyPair localStatic,
         PeerStaticValidator? peerStaticValidator = null,
         uint sessionId = 0,
-        ReadOnlySpan<byte> prologue = default)
+        ReadOnlySpan<byte> prologue = default,
+        ProtocolVersionRange? versionRange = null)
     {
         ArgumentNullException.ThrowIfNull(localStatic);
+        if (versionRange is { } vr && !vr.IsValid)
+        {
+            throw new ArgumentException("Invalid protocol version range.", nameof(versionRange));
+        }
+
         uint sid = sessionId == 0 ? NextNonZeroSessionId() : sessionId;
         HandshakeState hs = IkProtocol.CreateHandshake(initiator: false, prologue: prologue, s: localStatic);
-        return new SecureSession(HsPattern.IK, initiator: false, hs, sid, peerStaticValidator);
+        return new SecureSession(HsPattern.IK, initiator: false, hs, sid, peerStaticValidator, versionRange);
     }
 
     public static SecureSession CreateReconnectResponder(
         KeyPair localStatic,
         ReadOnlyMemory<byte> expectedRemoteStaticPublicKey,
         uint sessionId = 0,
-        ReadOnlySpan<byte> prologue = default)
+        ReadOnlySpan<byte> prologue = default,
+        ProtocolVersionRange? versionRange = null)
     {
         if (expectedRemoteStaticPublicKey.Length != StaticKeySize)
         {
@@ -73,7 +85,8 @@ public sealed partial class SecureSession
             localStatic,
             peerKey => peerKey.SequenceEqual(expectedRemoteStaticPublicKey.Span),
             sessionId,
-            prologue);
+            prologue,
+            versionRange);
     }
 
     public bool TryWriteHandshakeMessage(
@@ -95,10 +108,31 @@ public sealed partial class SecureSession
 
             msgIndex = _msgIndex;
             bool isFinal = msgIndex == _expectedMessages - 1;
-            Span<byte> finalPayload = stackalloc byte[SessionIdPayloadSize];
-            if (isFinal)
+            bool isVersionedIk = Pattern == HsPattern.IK && _localVersionRange is not null;
+            Span<byte> payloadBuf = stackalloc byte[VersionedSessionIdPayloadSize];
+            int payloadLen = 0;
+            if (isVersionedIk)
             {
-                BinaryPrimitives.WriteUInt32LittleEndian(finalPayload, _sessionId);
+                ProtocolVersionRange localRange = _localVersionRange!.Value;
+                if (!isFinal)
+                {
+                    payloadBuf[0] = localRange.MinVersion;
+                    payloadBuf[1] = localRange.MaxVersion;
+                    payloadLen = VersionRangePayloadSize;
+                }
+                else
+                {
+                    BinaryPrimitives.WriteUInt32LittleEndian(payloadBuf[..SessionIdPayloadSize], _sessionId);
+                    payloadBuf[4] = _negotiatedVersion;
+                    payloadBuf[5] = localRange.MinVersion;
+                    payloadBuf[6] = localRange.MaxVersion;
+                    payloadLen = VersionedSessionIdPayloadSize;
+                }
+            }
+            else if (isFinal)
+            {
+                BinaryPrimitives.WriteUInt32LittleEndian(payloadBuf[..SessionIdPayloadSize], _sessionId);
+                payloadLen = SessionIdPayloadSize;
             }
 
             int written;
@@ -106,9 +140,7 @@ public sealed partial class SecureSession
             NoiseTransport? transport;
             try
             {
-                (written, hash, transport) = _handshake.WriteMessage(
-                    isFinal ? finalPayload : ReadOnlySpan<byte>.Empty,
-                    noiseBuffer);
+                (written, hash, transport) = _handshake.WriteMessage(payloadBuf[..payloadLen], noiseBuffer);
             }
             catch (Exception ex) when (ex is CryptographicException or ArgumentException or InvalidOperationException)
             {
@@ -189,15 +221,51 @@ public sealed partial class SecureSession
 
             if (transport is not null)
             {
-                if (payloadLen != SessionIdPayloadSize)
+                uint negotiatedSessionId;
+                if (Pattern == HsPattern.IK && _localVersionRange is { } localRange)
                 {
-                    transport.Dispose();
-                    FailLocked();
-                    error = ProtocolErrorCode.MalformedFrame;
-                    return false;
+                    if (payloadLen != VersionedSessionIdPayloadSize)
+                    {
+                        transport.Dispose();
+                        FailLocked();
+                        error = ProtocolErrorCode.MalformedFrame;
+                        return false;
+                    }
+
+                    negotiatedSessionId = BinaryPrimitives.ReadUInt32LittleEndian(payloadBuf[..SessionIdPayloadSize]);
+                    byte selectedVersion = payloadBuf[4];
+                    var peerRange = new ProtocolVersionRange(payloadBuf[5], payloadBuf[6]);
+                    _peerVersionRange = peerRange;
+                    if (!peerRange.IsValid ||
+                        selectedVersion == 0 ||
+                        selectedVersion < localRange.MinVersion ||
+                        selectedVersion > localRange.MaxVersion ||
+                        selectedVersion < peerRange.MinVersion ||
+                        selectedVersion > peerRange.MaxVersion)
+                    {
+                        transport.Dispose();
+                        FailLocked();
+                        error = ProtocolErrorCode.UnsupportedVersion;
+                        return false;
+                    }
+
+                    _negotiatedVersion = selectedVersion;
+                }
+                else
+                {
+                    if (payloadLen != SessionIdPayloadSize)
+                    {
+                        transport.Dispose();
+                        FailLocked();
+                        error = ProtocolErrorCode.MalformedFrame;
+                        return false;
+                    }
+
+                    negotiatedSessionId = BinaryPrimitives.ReadUInt32LittleEndian(payloadBuf[..SessionIdPayloadSize]);
+                    if (_negotiatedVersion == 0)
+                        _negotiatedVersion = ProtocolConstants.Version1;
                 }
 
-                uint negotiatedSessionId = BinaryPrimitives.ReadUInt32LittleEndian(payloadBuf[..SessionIdPayloadSize]);
                 if (negotiatedSessionId == 0)
                 {
                     transport.Dispose();
@@ -212,7 +280,34 @@ public sealed partial class SecureSession
             }
             else
             {
-                if (payloadLen != 0)
+                if (Pattern == HsPattern.IK && _localVersionRange is { } localRange)
+                {
+                    if (payloadLen != VersionRangePayloadSize)
+                    {
+                        FailLocked();
+                        error = ProtocolErrorCode.MalformedFrame;
+                        return false;
+                    }
+
+                    var peerRange = new ProtocolVersionRange(payloadBuf[0], payloadBuf[1]);
+                    if (!peerRange.IsValid)
+                    {
+                        FailLocked();
+                        error = ProtocolErrorCode.MalformedFrame;
+                        return false;
+                    }
+
+                    _peerVersionRange = peerRange;
+                    if (!localRange.TryNegotiate(peerRange, out byte selected))
+                    {
+                        FailLocked();
+                        error = ProtocolErrorCode.UnsupportedVersion;
+                        return false;
+                    }
+
+                    _negotiatedVersion = selected;
+                }
+                else if (payloadLen != 0)
                 {
                     FailLocked();
                     error = ProtocolErrorCode.MalformedFrame;
@@ -303,6 +398,8 @@ public sealed partial class SecureSession
             _remoteStaticPublicKey ??= rs;
         }
 
+        if (_negotiatedVersion == 0)
+            _negotiatedVersion = ProtocolConstants.Version1;
         _sessionId = sessionId;
         _handshakeHash = handshakeHash;
         _transport = transport;

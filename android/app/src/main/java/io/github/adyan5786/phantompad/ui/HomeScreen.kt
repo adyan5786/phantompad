@@ -45,6 +45,9 @@ fun HomeScreen(
     isConnecting: Boolean,
     errorMessage: String?,
     statusMessage: String? = null,
+    showDevLinkOption: Boolean = false,
+    devLinkSelected: Boolean = false,
+    onDevLinkToggled: (Boolean) -> Unit = {},
     onConnectRequested: () -> Unit,
     onPairRequested: () -> Unit = {},
     onPermissionDenied: (String) -> Unit,
@@ -90,7 +93,7 @@ fun HomeScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = "PhantomPad (Dev)",
+            text = if (showDevLinkOption) "PhantomPad (Debug)" else "PhantomPad",
             style = MaterialTheme.typography.headlineMedium,
         )
         Spacer(modifier = Modifier.height(8.dp))
@@ -137,6 +140,15 @@ fun HomeScreen(
                 onClick = { onLayoutSelected(LayoutId.XBOX) },
                 enabled = !isConnecting,
                 label = { Text("Xbox") },
+            )
+        }
+        if (showDevLinkOption) {
+            Spacer(modifier = Modifier.height(8.dp))
+            FilterChip(
+                selected = devLinkSelected,
+                onClick = { onDevLinkToggled(!devLinkSelected) },
+                enabled = !isConnecting,
+                label = { Text("Dev Link (insecure)") },
             )
         }
         Spacer(modifier = Modifier.height(16.dp))

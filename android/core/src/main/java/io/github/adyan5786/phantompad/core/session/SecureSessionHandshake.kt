@@ -17,6 +17,7 @@ import io.github.adyan5786.phantompad.core.protocol.MessageType
 import io.github.adyan5786.phantompad.core.protocol.MutableHeaderResult
 import io.github.adyan5786.phantompad.core.protocol.ProtocolConstants
 import io.github.adyan5786.phantompad.core.protocol.ProtocolErrorCode
+import io.github.adyan5786.phantompad.core.protocol.ProtocolVersionRange
 import io.github.adyan5786.phantompad.core.protocol.ReliablePrefix
 import java.security.GeneralSecurityException
 import java.security.SecureRandom
@@ -58,9 +59,13 @@ internal fun createReconnectInitiatorSession(
     localStatic: KeyPair,
     remoteStaticPublicKey: ByteArray,
     prologue: ByteArray,
+    versionRange: ProtocolVersionRange? = null,
 ): SecureSession {
     require(remoteStaticPublicKey.size == SecureSession.STATIC_KEY_SIZE) {
         "Remote static public key must be 32 bytes."
+    }
+    if (versionRange != null) {
+        require(versionRange.isValid) { "Invalid protocol version range." }
     }
     val hs = SecureSession.ikProtocol.createHandshake(
         initiator = true,
@@ -68,7 +73,7 @@ internal fun createReconnectInitiatorSession(
         localStatic = localStatic,
         remoteStatic = remoteStaticPublicKey.copyOf(),
     )
-    return SecureSession(HsPattern.IK, isInitiator = true, handshake = hs, initialSessionId = 0L, peerStaticValidator = null)
+    return SecureSession(HsPattern.IK, isInitiator = true, handshake = hs, initialSessionId = 0L, peerStaticValidator = null, localVersionRange = versionRange)
 }
 
 internal fun createReconnectResponderSession(
@@ -76,10 +81,14 @@ internal fun createReconnectResponderSession(
     peerStaticValidator: PeerStaticValidator?,
     sessionId: Long,
     prologue: ByteArray,
+    versionRange: ProtocolVersionRange? = null,
 ): SecureSession {
+    if (versionRange != null) {
+        require(versionRange.isValid) { "Invalid protocol version range." }
+    }
     val sid = if (sessionId == 0L) nextNonZeroSessionId() else (sessionId and 0xFFFF_FFFFL)
     val hs = SecureSession.ikProtocol.createHandshake(initiator = false, prologue = prologue, localStatic = localStatic)
-    return SecureSession(HsPattern.IK, isInitiator = false, handshake = hs, initialSessionId = sid, peerStaticValidator = peerStaticValidator)
+    return SecureSession(HsPattern.IK, isInitiator = false, handshake = hs, initialSessionId = sid, peerStaticValidator = peerStaticValidator, localVersionRange = versionRange)
 }
 
 internal fun createReconnectResponderExpectedSession(
@@ -87,6 +96,7 @@ internal fun createReconnectResponderExpectedSession(
     expectedRemoteStaticPublicKey: ByteArray,
     sessionId: Long,
     prologue: ByteArray,
+    versionRange: ProtocolVersionRange? = null,
 ): SecureSession {
     require(expectedRemoteStaticPublicKey.size == SecureSession.STATIC_KEY_SIZE) {
         "Expected remote static public key must be 32 bytes."
@@ -97,6 +107,7 @@ internal fun createReconnectResponderExpectedSession(
         peerStaticValidator = { peerKey -> peerKey.contentEquals(expectedCopy) },
         sessionId = sessionId,
         prologue = prologue,
+        versionRange = versionRange,
     )
 }
 
@@ -114,7 +125,19 @@ fun SecureSession.tryWriteHandshakeMessage(outResult: HandshakeWriteMessageResul
 
         val currentIdx = msgIndex
         val isFinal = currentIdx == expectedMessages - 1
-        val payload = if (isFinal) {
+        val localRange = localVersionRange
+        val payload = if (pattern == HsPattern.IK && localRange != null) {
+            if (!isFinal) {
+                byteArrayOf(localRange.minVersion.toByte(), localRange.maxVersion.toByte())
+            } else {
+                ByteArray(SecureSession.VERSIONED_SESSION_ID_PAYLOAD_SIZE).also {
+                    writeSessionIdLE(it, internalSessionId)
+                    it[4] = internalNegotiatedVersion.toByte()
+                    it[5] = localRange.minVersion.toByte()
+                    it[6] = localRange.maxVersion.toByte()
+                }
+            }
+        } else if (isFinal) {
             ByteArray(SecureSession.SESSION_ID_PAYLOAD_SIZE).also { writeSessionIdLE(it, internalSessionId) }
         } else {
             EMPTY_PAYLOAD
@@ -204,14 +227,44 @@ fun SecureSession.tryReadHandshakeMessage(
         }
 
         val tx = readRes.transport
+        val localRange = localVersionRange
         if (tx != null) {
-            if (readRes.payload.size != SecureSession.SESSION_ID_PAYLOAD_SIZE) {
-                tx.close()
-                failLocked()
-                return ProtocolErrorCode.MALFORMED_FRAME
+            val negotiatedSessionId: Long
+            if (pattern == HsPattern.IK && localRange != null) {
+                if (readRes.payload.size != SecureSession.VERSIONED_SESSION_ID_PAYLOAD_SIZE) {
+                    tx.close()
+                    failLocked()
+                    return ProtocolErrorCode.MALFORMED_FRAME
+                }
+                negotiatedSessionId = readSessionIdLE(readRes.payload)
+                val selectedVersion = readRes.payload[4].toInt() and 0xFF
+                val peerRange = ProtocolVersionRange(
+                    readRes.payload[5].toInt() and 0xFF,
+                    readRes.payload[6].toInt() and 0xFF,
+                )
+                internalPeerVersionRange = peerRange
+                if (!peerRange.isValid ||
+                    selectedVersion == 0 ||
+                    selectedVersion !in localRange.minVersion..localRange.maxVersion ||
+                    selectedVersion !in peerRange.minVersion..peerRange.maxVersion
+                ) {
+                    tx.close()
+                    failLocked()
+                    return ProtocolErrorCode.UNSUPPORTED_VERSION
+                }
+                internalNegotiatedVersion = selectedVersion
+            } else {
+                if (readRes.payload.size != SecureSession.SESSION_ID_PAYLOAD_SIZE) {
+                    tx.close()
+                    failLocked()
+                    return ProtocolErrorCode.MALFORMED_FRAME
+                }
+                negotiatedSessionId = readSessionIdLE(readRes.payload)
+                if (internalNegotiatedVersion == 0) {
+                    internalNegotiatedVersion = ProtocolConstants.VERSION_1
+                }
             }
 
-            val negotiatedSessionId = readSessionIdLE(readRes.payload)
             if (negotiatedSessionId == 0L) {
                 tx.close()
                 failLocked()
@@ -222,7 +275,27 @@ fun SecureSession.tryReadHandshakeMessage(
             isMyTurn = false
             completeHandshakeLocked(readRes.handshakeHash!!, tx, negotiatedSessionId)
         } else {
-            if (readRes.payload.isNotEmpty()) {
+            if (pattern == HsPattern.IK && localRange != null) {
+                if (readRes.payload.size != SecureSession.VERSION_RANGE_PAYLOAD_SIZE) {
+                    failLocked()
+                    return ProtocolErrorCode.MALFORMED_FRAME
+                }
+                val peerRange = ProtocolVersionRange(
+                    readRes.payload[0].toInt() and 0xFF,
+                    readRes.payload[1].toInt() and 0xFF,
+                )
+                if (!peerRange.isValid) {
+                    failLocked()
+                    return ProtocolErrorCode.MALFORMED_FRAME
+                }
+                internalPeerVersionRange = peerRange
+                val selected = localRange.negotiate(peerRange)
+                if (selected == null) {
+                    failLocked()
+                    return ProtocolErrorCode.UNSUPPORTED_VERSION
+                }
+                internalNegotiatedVersion = selected
+            } else if (readRes.payload.isNotEmpty()) {
                 failLocked()
                 return ProtocolErrorCode.MALFORMED_FRAME
             }
@@ -326,6 +399,9 @@ private fun SecureSession.completeHandshakeLocked(handshakeHash: ByteArray, tx: 
         }
     }
 
+    if (internalNegotiatedVersion == 0) {
+        internalNegotiatedVersion = ProtocolConstants.VERSION_1
+    }
     internalSessionId = sid
     internalHandshakeHash = handshakeHash
     transport = tx

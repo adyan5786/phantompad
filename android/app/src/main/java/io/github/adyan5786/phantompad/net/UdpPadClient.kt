@@ -21,7 +21,9 @@ import io.github.adyan5786.phantompad.core.protocol.ProtocolCapabilities
 import io.github.adyan5786.phantompad.core.protocol.ProtocolConstants
 import io.github.adyan5786.phantompad.core.protocol.ProtocolErrorCode
 import io.github.adyan5786.phantompad.BuildConfig
+import io.github.adyan5786.phantompad.core.protocol.AckPayload
 import io.github.adyan5786.phantompad.core.session.PairingClient
+import io.github.adyan5786.phantompad.core.session.ReconnectClient
 import io.github.adyan5786.phantompad.core.stats.LinkStatsCalculator
 import io.github.adyan5786.phantompad.core.stats.LinkStatsSnapshot
 import io.github.adyan5786.phantompad.core.stats.PhoneStatsCsvFormatter
@@ -49,7 +51,14 @@ import java.util.concurrent.atomic.AtomicLong
  * Manages the UDP HELLO handshake (250 ms retry, 5 s timeout) and drives
  * [StateSender] over a single [DatagramSocket] on a dedicated sender thread.
  */
-class UdpPadClient(private val statsDir: File? = null) : Closeable {
+class UdpPadClient(
+    private val statsDir: File? = null,
+    private val isDebugBuild: Boolean = BuildConfig.DEBUG,
+) : Closeable {
+
+    init {
+        ProtocolConstants.devLinkEnabled = isDebugBuild
+    }
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val random = SecureRandom()
@@ -77,6 +86,9 @@ class UdpPadClient(private val statsDir: File? = null) : Closeable {
     private var stateSender: StateSender? = null
 
     @Volatile
+    private var reconnectClient: ReconnectClient? = null
+
+    @Volatile
     private var pairingClient: PairingClient? = null
 
     @Volatile
@@ -98,7 +110,9 @@ class UdpPadClient(private val statsDir: File? = null) : Closeable {
     private var pendingRightTrigger: Int = 0
 
     private val submitInputRunnable = Runnable {
-        val sender = stateSender ?: return@Runnable
+        val rc = reconnectClient
+        val sender = stateSender
+        if (rc == null && sender == null) return@Runnable
         val b: Int
         val lx: Int
         val ly: Int
@@ -116,14 +130,20 @@ class UdpPadClient(private val statsDir: File? = null) : Closeable {
             lt = pendingLeftTrigger
             rt = pendingRightTrigger
         }
-        sender.submitState(b, lx, ly, rx, ry, lt, rt)
+        if (rc != null) {
+            rc.submitState(b, lx.toShort(), ly.toShort(), rx.toShort(), ry.toShort(), lt, rt)
+        } else {
+            sender?.submitState(b, lx, ly, rx, ry, lt, rt)
+        }
     }
 
     fun connect(
         endpoint: String,
+        keyStore: IKeyStore? = null,
         onConnected: () -> Unit,
         onError: (String) -> Unit,
         onStatsUpdated: ((LinkStatsSnapshot) -> Unit)? = null,
+        devLink: Boolean = false,
     ) {
         close()
         closed = false
@@ -138,12 +158,39 @@ class UdpPadClient(private val statsDir: File? = null) : Closeable {
         framesSentCounter.set(0L)
         startStatsLoggerIfDev()
 
+        if (devLink && !isDebugBuild) {
+            onError("Plaintext dev-link is disabled in Release builds.")
+            return
+        }
+
         val parsed = parseHostPort(endpoint)
         if (parsed == null) {
             onError("Enter host as IP or IP:port")
             return
         }
         val (host, port) = parsed
+
+        if (!devLink) {
+            val hostRecord = findPairedHost(keyStore, host, port)
+            if (hostRecord == null) {
+                onError("Host is not paired. Tap Pair Host first.")
+                return
+            }
+            if (hostRecord.revoked) {
+                onError("Host key is revoked. Pair again.")
+                return
+            }
+
+            val thread = HandlerThread("PhantomPad-UdpTx")
+            thread.start()
+            val handler = Handler(thread.looper)
+            txThread = thread
+            txHandler = handler
+            handler.post {
+                runSecureReconnect(host, port, keyStore!!, hostRecord, handler, onConnected, onError, onStatsUpdated)
+            }
+            return
+        }
 
         val thread = HandlerThread("PhantomPad-UdpTx")
         thread.start()
@@ -251,6 +298,8 @@ class UdpPadClient(private val statsDir: File? = null) : Closeable {
                 if (activeSessionId != 0L && activeSocket != null && !activeSocket.isClosed && addr != null) {
                     sendByeBestEffort(activeSocket, addr, port, activeSessionId)
                 }
+                reconnectClient?.close()
+                reconnectClient = null
                 pairingClient?.close()
                 pairingClient = null
                 stateSender?.close()
@@ -260,6 +309,8 @@ class UdpPadClient(private val statsDir: File? = null) : Closeable {
                 thread.quitSafely()
             }
         } else {
+            reconnectClient?.close()
+            reconnectClient = null
             pairingClient?.close()
             pairingClient = null
             stateSender?.close()
@@ -270,6 +321,138 @@ class UdpPadClient(private val statsDir: File? = null) : Closeable {
 
         rxThread?.interrupt()
         rxThread = null
+    }
+
+    private fun runSecureReconnect(
+        host: String,
+        port: Int,
+        keyStore: IKeyStore,
+        hostRecord: PairedHostRecord,
+        handler: Handler,
+        onConnected: () -> Unit,
+        onError: (String) -> Unit,
+        onStatsUpdated: ((LinkStatsSnapshot) -> Unit)?,
+    ) {
+        var udpSocket: DatagramSocket? = null
+        var lastUiNotifyNs = 0L
+        try {
+            val address = InetAddress.getByName(host)
+            remoteAddress = address
+            remotePort = port
+            udpSocket = DatagramSocket()
+            socket = udpSocket
+
+            val txPacket = DatagramPacket(ByteArray(1), 0, address, port)
+            val clock = HandlerClock(handler)
+            lateinit var client: ReconnectClient
+            client = ReconnectClient(
+                keyStore = keyStore,
+                clock = clock,
+                hostRecord = hostRecord,
+                onTransmit = { bytes, len ->
+                    if (!closed && !udpSocket.isClosed) {
+                        try {
+                            txPacket.setData(bytes, 0, len)
+                            udpSocket.send(txPacket)
+                            if (client.isEstablished) framesSentCounter.incrementAndGet()
+                        } catch (e: IOException) {
+                            if (!closed) Log.w(TAG, "Reconnect UDP send failed: ${e.message}")
+                        }
+                    }
+                },
+                onConnected = {
+                    sessionId = client.sessionId
+                    mainHandler.post { if (!closed) onConnected() }
+                },
+                onFailed = { message ->
+                    reconnectClient = null
+                    sessionId = 0L
+                    udpSocket.close()
+                    socket = null
+                    if (!closed) postError(onError, message)
+                },
+                onAckReceived = { ackPayload ->
+                    lastUiNotifyNs = recordAckStats(ackPayload, lastUiNotifyNs, onStatsUpdated)
+                },
+            )
+            reconnectClient = client
+
+            val rx = Thread(
+                {
+                    val rxBuf = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
+                    val rxPacket = DatagramPacket(rxBuf, rxBuf.size)
+                    while (!closed && !udpSocket.isClosed) {
+                        try {
+                            rxPacket.setData(rxBuf, 0, rxBuf.size)
+                            udpSocket.receive(rxPacket)
+                        } catch (_: IOException) {
+                            break
+                        }
+                        val copy = rxBuf.copyOf(rxPacket.length)
+                        handler.post { client.onDatagramReceived(copy, copy.size) }
+                    }
+                },
+                "PhantomPad-UdpSecureRx",
+            )
+            rx.isDaemon = true
+            rxThread = rx
+            rx.start()
+
+            client.start()
+        } catch (e: Exception) {
+            udpSocket?.close()
+            socket = null
+            reconnectClient = null
+            if (!closed) {
+                Log.w(TAG, "Reconnect failed: ${e.message}")
+                postError(onError, e.message ?: "Connection failed")
+            }
+        }
+    }
+
+    private fun recordAckStats(
+        ackPayload: AckPayload,
+        prevUiNotifyNs: Long,
+        onStatsUpdated: ((LinkStatsSnapshot) -> Unit)?,
+    ): Long {
+        val nowNs = System.nanoTime()
+        val rttUs = LinkStatsCalculator.computeRttUs(nowNs / NS_PER_US, ackPayload.echoedPhoneTimestampUs)
+        val snapshot = statsCalculator.recordAck(
+            rttUs = rttUs,
+            rxReceived = ackPayload.rxReceived,
+            rxLost = ackPayload.rxLost,
+            rxOutOfOrder = ackPayload.rxOutOfOrder,
+            hostLoadPct = ackPayload.hostLoadPct,
+            hostQueueDepth = ackPayload.hostQueueDepth,
+            ackCounter = ackPayload.ackCounter,
+        )
+        if (isDebugBuild && rttUs >= 0L) {
+            synchronized(statsSampleLock) {
+                rttRing[rttRingWriteIdx] = rttUs / 1000.0
+                rttRingWriteIdx = (rttRingWriteIdx + 1) % RTT_RING_CAPACITY
+                if (rttRingCount < RTT_RING_CAPACITY) rttRingCount++
+                latestJitterMs = snapshot.jitterMs
+                latestLossPct = snapshot.lossPct
+            }
+        }
+        var lastNotify = prevUiNotifyNs
+        if (onStatsUpdated != null && (lastNotify == 0L || nowNs - lastNotify >= STATS_UI_NOTIFY_INTERVAL_NS)) {
+            lastNotify = nowNs
+            mainHandler.post { if (!closed) onStatsUpdated(snapshot) }
+        }
+        return lastNotify
+    }
+
+    private fun findPairedHost(keyStore: IKeyStore?, host: String, port: Int): PairedHostRecord? {
+        if (keyStore == null) return null
+        val hosts = keyStore.getPairedHosts()
+        for (record in hosts) {
+            val parsed = parseHostPort(record.lastAddress)
+            if (parsed != null && parsed.first.equals(host, ignoreCase = true) && parsed.second == port) {
+                return record
+            }
+        }
+        return hosts.singleOrNull { it.lastAddress.isBlank() }
     }
 
     private fun runPairing(
@@ -442,6 +625,9 @@ class UdpPadClient(private val statsDir: File? = null) : Closeable {
         address: InetAddress,
         port: Int,
     ): Long? {
+        if (!isDebugBuild) {
+            throw IllegalStateException("Plaintext dev-link is disabled in Release builds.")
+        }
         val helloBuf = ByteArray(ProtocolConstants.HEADER_SIZE + ProtocolConstants.HELLO_PAYLOAD_SIZE)
         val rxBuf = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
         val headerResult = MutableHeaderResult()
@@ -551,34 +737,7 @@ class UdpPadClient(private val statsDir: File? = null) : Closeable {
                 if (ack.isOk) {
                     val ackPayload = ack.value!!
                     sender.onAck(ackPayload.ackCounter)
-                    val nowNs = System.nanoTime()
-                    val rttUs = LinkStatsCalculator.computeRttUs(nowNs / NS_PER_US, ackPayload.echoedPhoneTimestampUs)
-                    val snapshot = statsCalculator.recordAck(
-                        rttUs = rttUs,
-                        rxReceived = ackPayload.rxReceived,
-                        rxLost = ackPayload.rxLost,
-                        rxOutOfOrder = ackPayload.rxOutOfOrder,
-                        hostLoadPct = ackPayload.hostLoadPct,
-                        hostQueueDepth = ackPayload.hostQueueDepth,
-                        ackCounter = ackPayload.ackCounter,
-                    )
-                    if (BuildConfig.DEBUG && rttUs >= 0L) {
-                        synchronized(statsSampleLock) {
-                            rttRing[rttRingWriteIdx] = rttUs / 1000.0
-                            rttRingWriteIdx = (rttRingWriteIdx + 1) % RTT_RING_CAPACITY
-                            if (rttRingCount < RTT_RING_CAPACITY) rttRingCount++
-                            latestJitterMs = snapshot.jitterMs
-                            latestLossPct = snapshot.lossPct
-                        }
-                    }
-                    if (onStatsUpdated != null &&
-                        (lastUiNotifyNs == 0L || nowNs - lastUiNotifyNs >= STATS_UI_NOTIFY_INTERVAL_NS)
-                    ) {
-                        lastUiNotifyNs = nowNs
-                        mainHandler.post {
-                            if (!closed) onStatsUpdated(snapshot)
-                        }
-                    }
+                    lastUiNotifyNs = recordAckStats(ackPayload, lastUiNotifyNs, onStatsUpdated)
                 }
             }
         }
@@ -639,7 +798,7 @@ class UdpPadClient(private val statsDir: File? = null) : Closeable {
     }
 
     private fun startStatsLoggerIfDev() {
-        if (!BuildConfig.DEBUG || statsDir == null) return
+        if (!isDebugBuild || statsDir == null) return
         statsExecutor?.shutdownNow()
         val logger = PhoneStatsCsvLogger(statsDir)
         val exec = Executors.newSingleThreadScheduledExecutor { r ->

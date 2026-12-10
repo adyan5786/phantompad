@@ -5,6 +5,9 @@
     <UseWindowsForms>true</UseWindowsForms>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="PhantomPad.Windows.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\PhantomPad.Core\PhantomPad.Core.csproj" />
     <ProjectReference Include="..\PhantomPad.Windows\PhantomPad.Windows.csproj" />
   </ItemGroup>

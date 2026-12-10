@@ -11,7 +11,7 @@ android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/XboxControlle
 android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/WideControllerLayout.kt | Hard-coded landscape Wide control data list and 0-alloc hit-testing | WideControllerLayout, LayoutId, WideWidgetDef | WideControllerLayoutTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/ControllerTouchTracker.kt | 0-alloc multitouch pointerId tracker producing PadState fields | ControllerTouchTracker | PadTouchMathTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/time/IClock.kt | Injectable monotonic clock and timer scheduling interface | IClock, ScheduledTask | FakeClock
-android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/ProtocolConstants.kt | Wire v1 constants, enums (HS_MSG, HsPattern, dev-link HELLO), Bytes16/Bytes32 | ProtocolConstants, MessageType, HsPattern, ProtocolErrorCode | ProtocolVectorTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/ProtocolConstants.kt | Wire v1 constants, enums, ProtocolVersionRange, devLinkEnabled=false default | ProtocolConstants, MessageType, HsPattern, ProtocolVersionRange, ProtocolErrorCode | ProtocolVectorTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/ProtocolMessages.kt | Immutable and mutable v1 header and payload types (incl. HsMsgPayload) | FrameHeader, MutableStatePayload, StatePayload, HsMsgPayload | ProtocolVectorTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/LittleEndian.kt | Bounds-checked LE primitives and strict UTF-8 decoder | - | ProtocolVectorTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/FrameWriter.kt | Non-throwing v1 frame/stream encoders (0-alloc STATE) | FrameWriter | ProtocolVectorTests, FrameFuzzAndRoundTripTests
@@ -24,9 +24,10 @@ android/core/src/main/java/io/github/adyan5786/phantompad/core/session/PhoneSess
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/ISession.kt | Session encryption seam and mutable result holder | ISession, MutableSessionResult | SecureSessionTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/ReplayWindow.kt | 64-entry anti-replay sliding window over u64 frame counters | ReplayWindow | SecureSessionTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/SecureSession.kt | ChaCha20-Poly1305 AEAD transport (counter nonce, header AAD, 64-entry replay) | SecureSession, PeerStaticValidator | SecureSessionTests
-android/core/src/main/java/io/github/adyan5786/phantompad/core/session/SecureSessionHandshake.kt | Noise XX pairing (6-digit code) and Noise IK reconnect over HS_MSG | HandshakeWriteMessageResult, HandshakeFrameReadResult | SecureSessionTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/session/SecureSessionHandshake.kt | Noise XX pairing and version-negotiated Noise IK reconnect over HS_MSG | HandshakeWriteMessageResult, HandshakeFrameReadResult | SecureSessionTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/PairingCodec.kt | Non-throwing pairing op codec over encrypted Layout frames | PairingOp, DecodedPairingOp, PairingCodec | PairingClientTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/PairingClient.kt | Pure Noise XX pairing initiator with IClock retries, code6 confirm, IKeyStore save | PairingClient | PairingClientTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/session/ReconnectClient.kt | Pure Noise IK reconnect client with encrypted StateSender and version check | ReconnectClient | ReconnectClientTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/stats/LinkStatsCalculator.kt | Pure EWMA RTT, RFC 3550 jitter, and sliding loss window calculators | LinkStatsCalculator, RttSmoother, JitterCalculator, LossWindowCalculator | LinkStatsCalculatorTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/stats/PhoneStatsCsvLogger.kt | Daily stats-phone-YYYYMMDD.csv formatter and 7-file rolling logger | PhoneStatsCsvLogger, PhoneStatsCsvFormatter, PhoneStatsSample | PhoneStatsCsvLoggerTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/trust/KeyStoreModels.kt | Identity & host trust models | IdentityKeyPair, PairedHostRecord | TrustModelsTests
@@ -46,8 +47,9 @@ android/core/src/test/java/io/github/adyan5786/phantompad/core/pad/StateSenderTe
 android/core/src/test/java/io/github/adyan5786/phantompad/core/pad/PadTouchMathTests.kt | Unit tests for radial clamp, deadzone edges, 8-way d-pad, multitouch | PadTouchMathTests | PadTouchMathTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/pad/WideControllerLayoutTests.kt | Bounds, non-overlap, and touch tests for WideControllerLayout | WideControllerLayoutTests | WideControllerLayoutTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/session/PhoneSessionTests.kt | Table-driven 9x15 matrix, FakeClock timer, backoff, and auto-reconnect tests | PhoneSessionTests | PhoneSessionTests
-android/core/src/test/java/io/github/adyan5786/phantompad/core/session/SecureSessionTests.kt | XX/IK handshake, vector interop, tamper/replay/window/exhaustion tests | SecureSessionTests | SecureSessionTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/session/SecureSessionTests.kt | XX/IK handshake, version nego, vector interop, tamper/replay/exhaustion tests | SecureSessionTests | SecureSessionTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/session/PairingClientTests.kt | PairingClient tests: accept, decline, 120s timeout, 3-attempt, MITM, busy | PairingClientTests | PairingClientTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/session/ReconnectClientTests.kt | ReconnectClient tests: IK reconnect, revoked host, version mismatch, devLink off | ReconnectClientTests | ReconnectClientTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/stats/LinkStatsCalculatorTests.kt | Unit tests for RTT smoothing, jitter, loss window eviction/reset | LinkStatsCalculatorTests | LinkStatsCalculatorTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/stats/PhoneStatsCsvLoggerTests.kt | Unit tests for phone CSV formatting, percentiles, and 7-file retention | PhoneStatsCsvLoggerTests | PhoneStatsCsvLoggerTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/trust/TrustModelsTests.kt | Unit tests for phone trust models | TrustModelsTests | TrustModelsTests
@@ -55,9 +57,9 @@ android/core/src/test/java/io/github/adyan5786/phantompad/core/trust/TrustModels
 ## Android app (android/app)
 android/app/build.gradle.kts | Android app module build (SDK 36, min 31, JVM 17, BuildConfig, :core) | - | -
 android/app/src/main/AndroidManifest.xml | App manifest with INTERNET, ACCESS_NETWORK_STATE, ACCESS_LOCAL_NETWORK | - | -
-android/app/src/main/java/io/github/adyan5786/phantompad/MainActivity.kt | Home/Pairing/Controller router, UDP client, AndroidKeyStore, and link stats | MainActivity | -
-android/app/src/main/java/io/github/adyan5786/phantompad/net/UdpPadClient.kt | Dedicated UDP HELLO/StateSender and Noise XX PairingClient driver | UdpPadClient | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/HomeScreen.kt | Host IP:port input, Wide/Xbox selector, API 37+ check, Connect and Pair UI | HomeScreen | -
+android/app/src/main/java/io/github/adyan5786/phantompad/MainActivity.kt | Home/Pairing/Controller router, IK reconnect & Debug-only dev-link, AndroidKeyStore | MainActivity | -
+android/app/src/main/java/io/github/adyan5786/phantompad/net/UdpPadClient.kt | UDP Noise IK ReconnectClient, PairingClient, and Debug-only dev-link driver | UdpPadClient | -
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/HomeScreen.kt | Host IP:port input, Wide/Xbox selector, Debug-only dev-link toggle, Connect/Pair UI | HomeScreen | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/PairingScreen.kt | 6-digit pairing verification screen with Confirm and Cancel actions | PairingScreen | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerScreen.kt | Landscape Canvas Xbox/Wide pad with 1s Start long-press dev stats overlay | ControllerScreen | -
 android/app/src/main/java/io/github/adyan5786/phantompad/trust/KeyWrapper.kt | AndroidKeyStore AES-GCM key wrapper | KeyWrapper, AndroidKeystoreAesGcmWrapper | -
@@ -80,7 +82,7 @@ host/src/PhantomPad.Core/Pad/StateReceiverOptions.cs | Configurable TapHoldMs an
 host/src/PhantomPad.Core/Pad/StateReceiver.cs | 0-alloc STATE receiver with tap latch and watchdog | StateReceiver | StateReceiverTests, ScenarioRunnerTests
 host/src/PhantomPad.Core/Time/IClock.cs | Injectable clock and one-shot timer interface | IClock | FakeClock
 host/src/PhantomPad.Core/Time/SystemClock.cs | System UTC clock and Threading.Timer scheduler | SystemClock | -
-host/src/PhantomPad.Core/Protocol/ProtocolConstants.cs | Wire v1 constants, enums (HS_MSG, HsPattern, dev-link HELLO), Bytes16/Bytes32 | ProtocolConstants, MessageType, HsPattern, FrameFlags, ProtocolErrorCode | ProtocolVectorTests
+host/src/PhantomPad.Core/Protocol/ProtocolConstants.cs | Wire v1 constants, enums, ProtocolVersionRange, Debug-only dev-link HELLO | ProtocolConstants, MessageType, HsPattern, ProtocolVersionRange, ProtocolErrorCode | ProtocolVectorTests
 host/src/PhantomPad.Core/Protocol/ProtocolMessages.cs | FrameHeader, ReliablePrefix, and v1 payload structs | FrameHeader, ReliablePrefix, StatePayload | ProtocolVectorTests
 host/src/PhantomPad.Core/Protocol/FrameWriter.cs | Span-based non-throwing v1 frame and stream encoders | FrameWriter | ProtocolVectorTests, FrameFuzzAndRoundTripTests
 host/src/PhantomPad.Core/Protocol/FrameReader.cs | Span-based non-throwing v1 header, stream, and STATE decoders | FrameReader | ProtocolVectorTests, FrameFuzzAndRoundTripTests
@@ -93,10 +95,12 @@ host/src/PhantomPad.Core/Session/DevLinkHost.cs | Debug dev-link host with ~20 H
 host/src/PhantomPad.Core/Session/ISession.cs | Session encryption seam (Encrypt / TryDecrypt) | ISession | SecureSessionTests
 host/src/PhantomPad.Core/Session/ReplayWindow.cs | 64-entry anti-replay sliding window over u64 frame counters | ReplayWindow | SecureSessionTests
 host/src/PhantomPad.Core/Session/SecureSession.cs | ChaCha20-Poly1305 AEAD transport (counter nonce, header AAD, 64-entry replay) | SecureSession, PeerStaticValidator | SecureSessionTests
-host/src/PhantomPad.Core/Session/SecureSession.Handshake.cs | Noise XX pairing (6-digit hash code) and Noise IK reconnect over HS_MSG | SecureSession | SecureSessionTests
+host/src/PhantomPad.Core/Session/SecureSession.Handshake.cs | Noise XX pairing and version-negotiated Noise IK reconnect over HS_MSG | SecureSession | SecureSessionTests
+host/src/PhantomPad.Core/Session/HandshakeRateLimiter.cs | IClock handshake (10/s global, 3/s source), discovery, and 1-shot version limiter | HandshakeRateLimiter | SecureLinkHostTests
+host/src/PhantomPad.Core/Session/SecureLinkHost.cs | Noise IK reconnect host, silent-drop unauth/revoked/unknown, encrypted STATE/ACK | SecureLinkHost, SecureLinkHostOptions | SecureLinkHostTests
 host/src/PhantomPad.Core/Session/PairingCodec.cs | Non-throwing pairing op codec over encrypted Layout frames | PairingOp, PairingCodec | PairingTests
 host/src/PhantomPad.Core/Session/PairingWindow.cs | 120s pairing window, 3-attempt limit, single active request, RequestReceived | PairingWindow, PairingWindowCloseReason | PairingTests
-host/src/PhantomPad.Core/Session/PairingHost.cs | Noise XX pairing responder persisting peers to ITrustedStore on mutual confirm | PairingHost | PairingTests
+host/src/PhantomPad.Core/Session/PairingHost.cs | Rate-limited Noise XX pairing responder persisting peers to ITrustedStore | PairingHost | PairingTests
 host/src/PhantomPad.Core/Stats/HostLoadMonitor.cs | Pure CPU load calculator and cached Environment.CpuUsage monitor | HostLoadCalculator, IHostLoadMonitor, ProcessHostLoadMonitor | LinkStatsCalculatorTests
 host/src/PhantomPad.Core/Stats/LinkStatsCalculator.cs | Pure EWMA RTT, RFC 3550 jitter, and sliding loss window calculators | LinkStatsCalculator, RttSmoother, JitterCalculator, LossWindowCalculator | LinkStatsCalculatorTests
 host/src/PhantomPad.Core/Stats/RollingStatsCsvLogger.cs | Daily stats-YYYYMMDD.csv formatter and 7-file rolling logger | RollingStatsCsvLogger, StatsCsvFormatter, HostStatsSample | RollingStatsCsvLoggerTests
@@ -120,7 +124,8 @@ host/tests/PhantomPad.Core.Tests/Protocol/FrameFuzzAndRoundTripTests.cs | Round-
 host/tests/PhantomPad.Core.Tests/Protocol/ControlChannelTests.cs | FaultSim and unit tests for ControlChannel retries, dedup, reorder, wrap | ControlChannelTests | ControlChannelTests
 host/tests/PhantomPad.Core.Tests/Session/HostSessionTests.cs | Table-driven state x event matrix and link-lost/resume HostSession tests | HostSessionTests | HostSessionTests
 host/tests/PhantomPad.Core.Tests/Session/DevLinkHostTests.cs | Debug dev-link loopback, lifecycle, 20 Hz ACK, 0-alloc tests | DevLinkHostTests | DevLinkHostTests
-host/tests/PhantomPad.Core.Tests/Session/SecureSessionTests.cs | XX/IK handshake, vector interop, tamper/replay/window/exhaustion, 0-alloc tests | SecureSessionTests | SecureSessionTests
+host/tests/PhantomPad.Core.Tests/Session/SecureSessionTests.cs | XX/IK handshake, version nego, vector interop, tamper/replay/exhaustion tests | SecureSessionTests | SecureSessionTests
+host/tests/PhantomPad.Core.Tests/Session/SecureLinkHostTests.cs | IK reconnect, revoked/unknown silent drop, rate limit, version mismatch, 0-alloc | SecureLinkHostTests | SecureLinkHostTests
 host/tests/PhantomPad.Core.Tests/Session/PairingTests.cs | PairingWindow/Host tests: accept, decline, 120s, 3-attempt, MITM, concurrent | PairingTests | PairingTests
 host/tests/PhantomPad.Core.Tests/Stats/LinkStatsCalculatorTests.cs | Unit tests for RTT, jitter, loss window, and host load calculators | LinkStatsCalculatorTests | LinkStatsCalculatorTests
 host/tests/PhantomPad.Core.Tests/Stats/RollingStatsCsvLoggerTests.cs | Unit tests for CSV formatting, daily rollover, and 7-file retention | RollingStatsCsvLoggerTests | RollingStatsCsvLoggerTests
@@ -133,7 +138,8 @@ host/src/PhantomPad.Windows/Trust/DpapiDataProtector.cs | CurrentUser Windows DP
 host/src/PhantomPad.Windows/Trust/TrustedStoreCodec.cs | Non-throwing JSON codec for trusted devices and host identity | TrustedStoreCodec | WindowsTrustedStoreTests
 host/src/PhantomPad.Windows/Trust/WindowsTrustedStore.cs | Atomic DPAPI ITrustedStore with corrupt recovery | WindowsTrustedStore | WindowsTrustedStoreTests
 host/tests/PhantomPad.Windows.Tests/Trust/WindowsTrustedStoreTests.cs | WindowsTrustedStore unit tests | WindowsTrustedStoreTests | WindowsTrustedStoreTests
-host/tests/PhantomPad.Windows.Tests/PhantomPad.Windows.Tests.csproj | Windows xUnit test project referencing Core, Windows, FakePhone, FaultProxy | - | -
+host/tests/PhantomPad.Windows.Tests/PhantomPad.Windows.Tests.csproj | Windows xUnit test project referencing Core, Windows, App, FakePhone, FaultProxy | - | -
+host/tests/PhantomPad.Windows.Tests/ProgramArgsTests.cs | Host CLI --listen parsing and Release --dev-link refusal tests | ProgramArgsTests | ProgramArgsTests
 host/tests/PhantomPad.Windows.Tests/Pad/XInputNative.cs | xinput1_4.dll XInputGetState P/Invoke and state mapping | XInputNative, XInputState | ViGemPadDeviceTests
 host/tests/PhantomPad.Windows.Tests/Pad/DeviceFactAttribute.cs | xUnit fact that skips cleanly when ViGEmBus is missing | DeviceFactAttribute, DeviceTestCase | ViGemPadDeviceTests
 host/tests/PhantomPad.Windows.Tests/Pad/ViGemPadDeviceTests.cs | ViGemPad XInput readback, unplug, and latency device tests | ViGemPadDeviceTests | ViGemPadDeviceTests
@@ -141,7 +147,7 @@ host/tests/PhantomPad.Windows.Tests/Pad/FakePhoneFaultProxyDeviceTests.cs | Fake
 
 ## Host app (host/src/PhantomPad.App)
 host/src/PhantomPad.App/PhantomPad.App.csproj | WinForms host app (net10.0-windows, references Core & Windows) | - | -
-host/src/PhantomPad.App/Program.cs | Entry point, headless --pair console (y/n), Debug --dev-link, 1 Hz CSV log | Program | -
+host/src/PhantomPad.App/Program.cs | Entry point, --listen Noise IK host, --pair console (y/n), Debug --dev-link, CSV | Program | ProgramArgsTests
 
 ## Tools, protocol, scripts
 docs/PROTOCOL.md | Normative PhantomPad v1 wire protocol specification | - | -

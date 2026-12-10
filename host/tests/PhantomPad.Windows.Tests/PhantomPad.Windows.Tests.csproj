@@ -11,7 +11,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\PhantomPad.Core\PhantomPad.Core.csproj" />
     <ProjectReference Include="..\..\src\PhantomPad.Windows\PhantomPad.Windows.csproj" />
-    <ProjectReference Include="..\..\..\tools\FakePhone\FakePhone.csproj" />
+    <ProjectReference Include="..\..\src\PhantomPad.App\PhantomPad.App.csproj" />
+    <ProjectReference Include="..\..\..\tools\FakePhone\FakePhone.csproj" Condition="'$(Configuration)' == 'Debug'" />
     <ProjectReference Include="..\..\..\tools\FaultProxy\FaultProxy.csproj" />
   </ItemGroup>
 </Project>

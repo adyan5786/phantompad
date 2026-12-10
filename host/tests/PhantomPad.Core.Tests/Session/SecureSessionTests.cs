@@ -66,6 +66,31 @@ public sealed class SecureSessionTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Handshake_IK_VersionNegotiation_SelectsHighestOverlap_AndRejectsMismatch()
+    {
+        using KeyPair phoneStatic = SecureSession.GenerateStaticKeyPair();
+        using KeyPair hostStatic = SecureSession.GenerateStaticKeyPair();
+
+        using (SecureSession phone = SecureSession.CreateReconnectInitiator(phoneStatic, hostStatic.PublicKey, versionRange: new ProtocolVersionRange(1, 2)))
+        using (SecureSession host = SecureSession.CreateReconnectResponder(hostStatic, new ReadOnlyMemory<byte>(phoneStatic.PublicKey), sessionId: 0x55667788u, versionRange: new ProtocolVersionRange(1, 1)))
+        {
+            CompleteHandshake(phone, host);
+            Assert.Equal((byte)1, phone.NegotiatedVersion);
+            Assert.Equal((byte)1, host.NegotiatedVersion);
+        }
+
+        using (SecureSession v2Phone = SecureSession.CreateReconnectInitiator(phoneStatic, hostStatic.PublicKey, versionRange: new ProtocolVersionRange(2, 3)))
+        using (SecureSession v1Host = SecureSession.CreateReconnectResponder(hostStatic, new ReadOnlyMemory<byte>(phoneStatic.PublicKey), sessionId: 12u, versionRange: new ProtocolVersionRange(1, 1)))
+        {
+            Span<byte> frame = stackalloc byte[ProtocolConstants.MaxFrameSize];
+            Assert.True(v2Phone.TryWriteHandshakeFrame(new ReliablePrefix(1, 0), 1, frame, out int written, out _));
+            Assert.False(v1Host.TryReadHandshakeFrame(frame[..written], out _, out ProtocolErrorCode err));
+            Assert.Equal(ProtocolErrorCode.UnsupportedVersion, err);
+            Assert.Equal(new ProtocolVersionRange(2, 3), v1Host.PeerVersionRange);
+        }
+    }
+
+    [Fact]
     public void NoiseHandshakeVector_ReproducesXxAndIkAndTransportBytesExactly()
     {
         using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(RepoPathHelper.GetVectorFilePath("noise-handshake.json")));

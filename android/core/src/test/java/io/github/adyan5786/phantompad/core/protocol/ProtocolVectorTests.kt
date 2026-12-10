@@ -16,7 +16,10 @@ class ProtocolVectorTests {
 
     @Test
     fun validVectors_decodeMatchFields_andReencodeIdentically() {
-        val headerRes = MutableHeaderResult()
+        val prevDevLink = ProtocolConstants.devLinkEnabled
+        ProtocolConstants.devLinkEnabled = true
+        try {
+            val headerRes = MutableHeaderResult()
         val streamRes = MutableStreamResult()
         val reencoded = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
         val reencodedStream = ByteArray(ProtocolConstants.MAX_FRAME_SIZE + 2)
@@ -69,11 +72,17 @@ class ProtocolVectorTests {
                 }
             }
         }
+        } finally {
+            ProtocolConstants.devLinkEnabled = prevDevLink
+        }
     }
 
     @Test
     fun validVectors_truncatedCopies_areAllRejected() {
-        val streamRes = MutableStreamResult()
+        val prevDevLink = ProtocolConstants.devLinkEnabled
+        ProtocolConstants.devLinkEnabled = true
+        try {
+            val streamRes = MutableStreamResult()
         for (file in validVectorFiles) {
             val root = TestVectors.readJsonFile(file)
             for (vecVal in root.getValue("vectors").asArr()) {
@@ -93,6 +102,23 @@ class ProtocolVectorTests {
                         assertEquals("$file/$name stream truncated $len", ProtocolErrorCode.MALFORMED_FRAME, err)
                     }
                 }
+            }
+        }
+        } finally {
+            ProtocolConstants.devLinkEnabled = prevDevLink
+        }
+    }
+
+    @Test
+    fun devLinkDisabledByDefault_refusesHelloAndHelloAck() {
+        val root = TestVectors.readJsonFile("handshake.json")
+        val headerRes = MutableHeaderResult()
+        for (vecVal in root.getValue("vectors").asArr()) {
+            val vec = vecVal.asObj()
+            val type = vec.str("type")
+            if (type == "HELLO" || type == "HELLO_ACK") {
+                val frameBytes = TestVectors.hexToBytes(vec.str("frameHex"))
+                assertEquals(ProtocolErrorCode.UNKNOWN_TYPE, FrameReader.tryReadHeader(frameBytes, 0, frameBytes.size, headerRes))
             }
         }
     }

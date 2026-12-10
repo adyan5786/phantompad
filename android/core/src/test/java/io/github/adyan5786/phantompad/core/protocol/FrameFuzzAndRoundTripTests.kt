@@ -68,14 +68,25 @@ class FrameFuzzAndRoundTripTests {
         assertEquals(errIn, FrameReaderPayloads.tryReadError(buf, hr.payloadOffset, hr.payloadLength).value)
 
         val helloIn = HelloPayload(1, 1, ProtocolCapabilities.ENCRYPT or ProtocolCapabilities.RUMBLE, b16a, b16b, 120)
-        n = FrameWriter.tryWriteHello(buf, 0, h(MessageType.HELLO, FrameFlags.ACK_REQ), helloIn)
-        assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadHeader(buf, 0, n, hr))
-        assertEquals(helloIn, FrameReaderPayloads.tryReadHello(buf, hr.payloadOffset, hr.payloadLength).value)
-
         val helloAckIn = HelloAckPayload(1, 1, 1, true, ProtocolCapabilities.RUMBLE, 120, b16b, b16a)
-        n = FrameWriter.tryWriteHelloAck(buf, 0, h(MessageType.HELLO_ACK), helloAckIn)
-        assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadHeader(buf, 0, n, hr))
-        assertEquals(helloAckIn, FrameReaderPayloads.tryReadHelloAck(buf, hr.payloadOffset, hr.payloadLength).value)
+        assertEquals(-1, FrameWriter.tryWriteHello(buf, 0, h(MessageType.HELLO, FrameFlags.ACK_REQ), helloIn))
+        assertEquals(-1, FrameWriter.tryWriteHelloAck(buf, 0, h(MessageType.HELLO_ACK), helloAckIn))
+        assertEquals(ProtocolErrorCode.UNKNOWN_TYPE, FrameReaderPayloads.tryReadHello(buf, 0, ProtocolConstants.HELLO_PAYLOAD_SIZE).error)
+        assertEquals(ProtocolErrorCode.UNKNOWN_TYPE, FrameReaderPayloads.tryReadHelloAck(buf, 0, ProtocolConstants.HELLO_ACK_PAYLOAD_SIZE).error)
+
+        val prevDevLink = ProtocolConstants.devLinkEnabled
+        ProtocolConstants.devLinkEnabled = true
+        try {
+            n = FrameWriter.tryWriteHello(buf, 0, h(MessageType.HELLO, FrameFlags.ACK_REQ), helloIn)
+            assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadHeader(buf, 0, n, hr))
+            assertEquals(helloIn, FrameReaderPayloads.tryReadHello(buf, hr.payloadOffset, hr.payloadLength).value)
+
+            n = FrameWriter.tryWriteHelloAck(buf, 0, h(MessageType.HELLO_ACK), helloAckIn)
+            assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadHeader(buf, 0, n, hr))
+            assertEquals(helloAckIn, FrameReaderPayloads.tryReadHelloAck(buf, hr.payloadOffset, hr.payloadLength).value)
+        } finally {
+            ProtocolConstants.devLinkEnabled = prevDevLink
+        }
 
         val hsMsgIn = HsMsgPayload(HsPattern.XX, 2, ByteArray(32) { it.toByte() })
         n = FrameWriter.tryWriteHsMsg(buf, 0, h(MessageType.HS_MSG, FrameFlags.RELIABLE), rel, hsMsgIn)

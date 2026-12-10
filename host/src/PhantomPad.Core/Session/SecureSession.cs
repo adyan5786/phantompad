@@ -17,6 +17,8 @@ public sealed partial class SecureSession : ISession
     public const int StaticKeySize = 32;
     public const int HandshakeHashSize = 32;
     public const int SessionIdPayloadSize = 4;
+    public const int VersionRangePayloadSize = 2;
+    public const int VersionedSessionIdPayloadSize = 7;
 
     private static readonly NoiseProtocol XxProtocol = NoiseProtocol.Parse(XxProtocolName);
     private static readonly NoiseProtocol IkProtocol = NoiseProtocol.Parse(IkProtocolName);
@@ -25,6 +27,7 @@ public sealed partial class SecureSession : ISession
     private readonly object _sendGate = new();
     private readonly object _recvGate = new();
     private readonly PeerStaticValidator? _peerStaticValidator;
+    private readonly ProtocolVersionRange? _localVersionRange;
     private readonly byte _expectedMessages;
 
     private uint _sessionId;
@@ -34,6 +37,8 @@ public sealed partial class SecureSession : ISession
     private object? _recvCipher;
     private byte[]? _handshakeHash;
     private byte[]? _remoteStaticPublicKey;
+    private ProtocolVersionRange? _peerVersionRange;
+    private byte _negotiatedVersion;
     private ReplayWindow _replayWindow;
     private ulong _lastTxCounter;
     private byte _msgIndex;
@@ -48,7 +53,8 @@ public sealed partial class SecureSession : ISession
         bool initiator,
         HandshakeState handshake,
         uint sessionId,
-        PeerStaticValidator? peerStaticValidator)
+        PeerStaticValidator? peerStaticValidator,
+        ProtocolVersionRange? versionRange = null)
     {
         Pattern = pattern;
         IsInitiator = initiator;
@@ -56,6 +62,7 @@ public sealed partial class SecureSession : ISession
         _expectedMessages = pattern == HsPattern.XX ? (byte)3 : (byte)2;
         _sessionId = sessionId;
         _peerStaticValidator = peerStaticValidator;
+        _localVersionRange = versionRange;
         _isMyTurn = initiator;
     }
 
@@ -95,6 +102,16 @@ public sealed partial class SecureSession : ISession
     public ReadOnlySpan<byte> RemoteStaticPublicKey
     {
         get { lock (_hsGate) return _remoteStaticPublicKey ?? ReadOnlySpan<byte>.Empty; }
+    }
+
+    public byte NegotiatedVersion
+    {
+        get { lock (_hsGate) return _negotiatedVersion; }
+    }
+
+    public ProtocolVersionRange? PeerVersionRange
+    {
+        get { lock (_hsGate) return _peerVersionRange; }
     }
 
     public string? ComparisonCode

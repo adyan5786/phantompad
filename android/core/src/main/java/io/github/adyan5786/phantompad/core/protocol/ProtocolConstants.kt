@@ -43,7 +43,7 @@ object ProtocolConstants {
     const val VALID_FLAGS_MASK: Int = 0x07
 
     @Volatile
-    var devLinkEnabled: Boolean = true
+    var devLinkEnabled: Boolean = false
 
     fun isDefinedV1Type(code: Int, allowDevLink: Boolean = devLinkEnabled): Boolean = when (code) {
         MessageType.STATE.code,
@@ -134,6 +134,25 @@ enum class HsPattern(val code: Int) {
 
     companion object {
         fun fromCode(code: Int): HsPattern? = entries.firstOrNull { it.code == code }
+    }
+}
+
+data class ProtocolVersionRange(
+    val minVersion: Int,
+    val maxVersion: Int,
+) {
+    val isValid: Boolean
+        get() = minVersion in 1..255 && maxVersion in minVersion..255
+
+    fun negotiate(peer: ProtocolVersionRange): Int? {
+        if (!isValid || !peer.isValid) return null
+        val lo = maxOf(minVersion, peer.minVersion)
+        val hi = minOf(maxVersion, peer.maxVersion)
+        return if (lo <= hi) hi else null
+    }
+
+    companion object {
+        val CURRENT = ProtocolVersionRange(ProtocolConstants.VERSION_1, ProtocolConstants.VERSION_1)
     }
 }
 

@@ -13,6 +13,7 @@ import io.github.adyan5786.phantompad.core.protocol.MutableFrameHeader
 import io.github.adyan5786.phantompad.core.protocol.MutableStatePayload
 import io.github.adyan5786.phantompad.core.protocol.ProtocolConstants
 import io.github.adyan5786.phantompad.core.protocol.ProtocolErrorCode
+import io.github.adyan5786.phantompad.core.protocol.ProtocolVersionRange
 import io.github.adyan5786.phantompad.core.protocol.ReliablePrefix
 import io.github.adyan5786.phantompad.core.protocol.StatePayload
 import io.github.adyan5786.phantompad.core.protocol.TestVectors
@@ -82,6 +83,51 @@ class SecureSessionTests {
                         assertArrayEquals(phoneStatic.publicKey, host.remoteStaticPublicKey)
 
                         assertRoundTripStateAndAck(phone, host)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun handshake_IK_versionNegotiation_selectsHighestOverlap_andRejectsMismatch() {
+        SecureSession.generateStaticKeyPair().use { phoneStatic ->
+            SecureSession.generateStaticKeyPair().use { hostStatic ->
+                SecureSession.createReconnectInitiator(
+                    phoneStatic,
+                    hostStatic.publicKey,
+                    versionRange = ProtocolVersionRange(1, 2),
+                ).use { phone ->
+                    SecureSession.createReconnectResponder(
+                        hostStatic,
+                        expectedRemoteStaticPublicKey = phoneStatic.publicKey,
+                        sessionId = 0x55667788L,
+                        versionRange = ProtocolVersionRange(1, 1),
+                    ).use { host ->
+                        completeHandshake(phone, host)
+                        assertEquals(1, phone.negotiatedVersion)
+                        assertEquals(1, host.negotiatedVersion)
+                    }
+                }
+
+                SecureSession.createReconnectInitiator(
+                    phoneStatic,
+                    hostStatic.publicKey,
+                    versionRange = ProtocolVersionRange(2, 3),
+                ).use { v2Phone ->
+                    SecureSession.createReconnectResponder(
+                        hostStatic,
+                        expectedRemoteStaticPublicKey = phoneStatic.publicKey,
+                        sessionId = 12L,
+                        versionRange = ProtocolVersionRange(1, 1),
+                    ).use { v1Host ->
+                        val frame = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
+                        val sRes = MutableSessionResult()
+                        val rRes = HandshakeFrameReadResult()
+                        assertTrue(v2Phone.tryWriteHandshakeFrame(ReliablePrefix(1, 0), 1L, frame, 0, sRes))
+                        assertFalse(v1Host.tryReadHandshakeFrame(frame, 0, sRes.bytesWritten, rRes))
+                        assertEquals(ProtocolErrorCode.UNSUPPORTED_VERSION, rRes.error)
+                        assertEquals(ProtocolVersionRange(2, 3), v1Host.peerVersionRange)
                     }
                 }
             }
