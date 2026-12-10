@@ -22,7 +22,8 @@ public sealed record OverallSummary(
     double LossPct,
     double LongestGapMs,
     long WatchdogEvents,
-    IReadOnlyList<MinuteSummary> PerMinute);
+    IReadOnlyList<MinuteSummary> PerMinute,
+    bool IsPhoneCsv = false);
 
 public static class StatsAnalyzer
 {
@@ -70,7 +71,8 @@ public static class StatsAnalyzer
             overall.LossPct,
             overall.LongestGapMs,
             overall.WatchdogEvents,
-            perMinute);
+            perMinute,
+            isPhoneCsv);
     }
 
     private static OverallSummary EmptySummary() =>
@@ -109,12 +111,14 @@ public static class StatsAnalyzer
             return false;
         }
 
-        double? rttMs = TryGetDouble(parts, columns, isPhoneCsv ? "rtt_p50_ms" : "rtt_ms", out double rtt) ? rtt : null;
+        double? rttMs = TryGetDouble(parts, columns, isPhoneCsv ? "rtt_p50_ms" : "rtt_ms", out double rtt) && rtt > 0.0
+            ? rtt
+            : null;
         double? rttP95Ms = isPhoneCsv
-            ? (TryGetDouble(parts, columns, "rtt_p95_ms", out double p95) ? p95 : rttMs)
+            ? (TryGetDouble(parts, columns, "rtt_p95_ms", out double p95) && p95 > 0.0 ? p95 : rttMs)
             : rttMs;
         double? rttP99Ms = isPhoneCsv
-            ? (TryGetDouble(parts, columns, "rtt_p99_ms", out double p99) ? p99 : rttMs)
+            ? (TryGetDouble(parts, columns, "rtt_p99_ms", out double p99) && p99 > 0.0 ? p99 : rttMs)
             : rttMs;
         double gapMs = TryGetDouble(parts, columns, "longest_gap_ms", out double gap) ? gap : 0.0;
         double lossPct = TryGetDouble(parts, columns, "loss_pct", out double loss) ? loss : 0.0;

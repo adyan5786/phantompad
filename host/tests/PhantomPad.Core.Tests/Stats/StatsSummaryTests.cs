@@ -116,4 +116,60 @@ public sealed class StatsSummaryTests
                 File.Delete(tempCsv);
         }
     }
+
+    [Fact]
+    public void AnalyzeCsv_TreatsZeroOrNegativeRttAsNoSample()
+    {
+        string csv = string.Join(
+            '\n',
+            "timestamp_utc,frames_per_sec,stale_drops,longest_gap_ms,rx_received,rx_lost,rx_out_of_order,loss_pct,host_load_pct,rtt_ms,watchdog_events",
+            "2026-12-04T04:00:01.000Z,125,0,10.00,125,0,0,0.00,5,0.00,0",
+            "2026-12-04T04:00:02.000Z,125,0,10.00,125,0,0,0.00,5,-2.50,0",
+            "2026-12-04T04:00:03.000Z,125,0,10.00,125,0,0,0.00,5,6.00,0");
+
+        OverallSummary summary = StatsAnalyzer.AnalyzeCsv(csv);
+
+        Assert.Equal(3, summary.SampleCount);
+        Assert.Equal(1, summary.RttSampleCount);
+        Assert.Equal(6.0, summary.P50RttMs, 2);
+        Assert.Equal(6.0, summary.P95RttMs, 2);
+        Assert.Equal(6.0, summary.P99RttMs, 2);
+    }
+
+    [Fact]
+    public void ConsoleTool_PhoneCsvPrintsNaForHostOnlyFields()
+    {
+        string tempCsv = Path.Combine(Path.GetTempPath(), $"phantompad-phone-stats-{Guid.NewGuid():N}.csv");
+        try
+        {
+            File.WriteAllText(
+                tempCsv,
+                string.Join(
+                    Environment.NewLine,
+                    "timestamp_utc,rtt_p50_ms,rtt_p95_ms,rtt_p99_ms,jitter_ms,loss_pct,frames_per_s",
+                    "2026-12-04T04:00:01.000Z,4.00,8.00,12.00,0.50,0.00,125"));
+
+            string exePath = Path.Combine(AppContext.BaseDirectory, "StatsSummary.dll");
+            var psi = new ProcessStartInfo("dotnet", $"\"{exePath}\" \"{tempCsv}\"")
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false
+            };
+
+            using Process proc = Process.Start(psi)!;
+            string stdout = proc.StandardOutput.ReadToEnd();
+            string stderr = proc.StandardError.ReadToEnd();
+            proc.WaitForExit(10_000);
+
+            Assert.True(proc.ExitCode == 0, $"StatsSummary failed ({proc.ExitCode}): {stderr}");
+            Assert.Contains("longest_gap=n/a watchdog=n/a", stdout);
+            Assert.DoesNotContain("longest_gap=0.00ms", stdout);
+        }
+        finally
+        {
+            if (File.Exists(tempCsv))
+                File.Delete(tempCsv);
+        }
+    }
 }
