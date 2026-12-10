@@ -112,6 +112,7 @@ public static partial class FrameReader
         return true;
     }
 
+#if DEV_INSECURE_LINK
     public static bool TryReadHello(
         ReadOnlySpan<byte> payload,
         out HelloPayload hello,
@@ -165,63 +166,68 @@ public static partial class FrameReader
         error = ProtocolErrorCode.None;
         return true;
     }
+#endif
 
-    public static bool TryReadPairReq(
+    public static bool TryReadHsMsg(
         ReadOnlySpan<byte> body,
-        out PairReqPayload pairReq,
+        out HsMsgPayload hsMsg,
         out ProtocolErrorCode error)
     {
-        if (body.Length < ProtocolConstants.PairReqFixedBodySize ||
-            body[0] > (byte)PairMethod.Pin)
+        if (!TryReadHsMsgSpan(body, out HsPattern pattern, out byte msgIndex, out ReadOnlySpan<byte> noiseBytes, out error))
         {
-            pairReq = default;
-            error = ProtocolErrorCode.MalformedFrame;
+            hsMsg = default;
             return false;
         }
 
-        int nameLen = body[34];
-        if (nameLen > ProtocolConstants.MaxDeviceNameBytes ||
-            body.Length != ProtocolConstants.PairReqFixedBodySize + nameLen)
-        {
-            pairReq = default;
-            error = ProtocolErrorCode.MalformedFrame;
-            return false;
-        }
-
-        ReadOnlySpan<byte> nameBytes = body.Slice(35, nameLen);
-        if (!Utf8.IsValid(nameBytes) ||
-            !Bytes32.TryFrom(body.Slice(2, Bytes32.Size), out Bytes32 clientPub))
-        {
-            pairReq = default;
-            error = ProtocolErrorCode.MalformedFrame;
-            return false;
-        }
-
-        pairReq = new PairReqPayload(
-            (PairMethod)body[0],
-            body[1],
-            clientPub,
-            Encoding.UTF8.GetString(nameBytes));
-        error = ProtocolErrorCode.None;
+        hsMsg = new HsMsgPayload(pattern, msgIndex, noiseBytes.ToArray());
         return true;
     }
 
-    public static bool TryReadPairResp(
+    public static bool TryReadHsMsgSpan(
         ReadOnlySpan<byte> body,
-        out PairRespPayload pairResp,
+        out HsPattern pattern,
+        out byte msgIndex,
+        out ReadOnlySpan<byte> noiseBytes,
         out ProtocolErrorCode error)
     {
-        if (body.Length != ProtocolConstants.PairRespBodySize ||
-            body[0] > (byte)PairStatus.Rejected ||
-            !Bytes32.TryFrom(body.Slice(1, Bytes32.Size), out Bytes32 hostPub) ||
-            !Bytes32.TryFrom(body.Slice(33, Bytes32.Size), out Bytes32 authProof))
+        if (body.Length < ProtocolConstants.HsMsgFixedBodySize)
         {
-            pairResp = default;
+            pattern = default;
+            msgIndex = 0;
+            noiseBytes = default;
             error = ProtocolErrorCode.MalformedFrame;
             return false;
         }
 
-        pairResp = new PairRespPayload((PairStatus)body[0], hostPub, authProof);
+        pattern = (HsPattern)body[0];
+        msgIndex = body[1];
+        bool validMeta = pattern switch
+        {
+            HsPattern.XX => msgIndex < 3,
+            HsPattern.IK => msgIndex < 2,
+            _ => false,
+        };
+        if (!validMeta)
+        {
+            pattern = default;
+            msgIndex = 0;
+            noiseBytes = default;
+            error = ProtocolErrorCode.MalformedFrame;
+            return false;
+        }
+
+        ushort noiseLen = BinaryPrimitives.ReadUInt16LittleEndian(body.Slice(2, 2));
+        if (noiseLen > ProtocolConstants.MaxHsMsgNoiseBytes ||
+            body.Length != ProtocolConstants.HsMsgFixedBodySize + noiseLen)
+        {
+            pattern = default;
+            msgIndex = 0;
+            noiseBytes = default;
+            error = ProtocolErrorCode.MalformedFrame;
+            return false;
+        }
+
+        noiseBytes = body.Slice(ProtocolConstants.HsMsgFixedBodySize, noiseLen);
         error = ProtocolErrorCode.None;
         return true;
     }

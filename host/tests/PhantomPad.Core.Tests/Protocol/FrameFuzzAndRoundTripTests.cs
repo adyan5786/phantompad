@@ -13,8 +13,6 @@ public sealed class FrameFuzzAndRoundTripTests
         Span<byte> buf = stackalloc byte[ProtocolConstants.MaxFrameSize];
         Assert.True(Bytes16.TryFrom([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], out Bytes16 b16a));
         Assert.True(Bytes16.TryFrom([16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1], out Bytes16 b16b));
-        Assert.True(Bytes32.TryFrom(Enumerable.Range(0, 32).Select(i => (byte)i).ToArray(), out Bytes32 b32a));
-        Assert.True(Bytes32.TryFrom(Enumerable.Range(100, 32).Select(i => (byte)i).ToArray(), out Bytes32 b32b));
 
         FrameHeader h(MessageType t, FrameFlags f = FrameFlags.None) => new(1, t, f, 0xCAFEBABE, 99);
         ReliablePrefix rel = new(42, 2, 0);
@@ -68,6 +66,7 @@ public sealed class FrameFuzzAndRoundTripTests
         Assert.True(FrameReader.TryReadError(p, out ErrorPayload errOut, out _));
         Assert.Equal(errIn, errOut);
 
+#if DEV_INSECURE_LINK
         HelloPayload helloIn = new(1, 1, ProtocolCapabilities.Encrypt | ProtocolCapabilities.Rumble, b16a, b16b, 120);
         Assert.True(FrameWriter.TryWriteHello(buf, h(MessageType.Hello, FrameFlags.AckReq), helloIn, out n));
         Assert.True(FrameReader.TryReadHeader(buf[..n], out _, out p, out _));
@@ -79,22 +78,15 @@ public sealed class FrameFuzzAndRoundTripTests
         Assert.True(FrameReader.TryReadHeader(buf[..n], out _, out p, out _));
         Assert.True(FrameReader.TryReadHelloAck(p, out HelloAckPayload helloAckOut, out _));
         Assert.Equal(helloAckIn, helloAckOut);
+#endif
 
-        PairReqPayload pairReqIn = new(PairMethod.Pin, 0, b32a, "MyPhone-UTF8-\u00E9");
-        Assert.True(FrameWriter.TryWritePairReq(buf, h(MessageType.PairReq, FrameFlags.Reliable), rel, pairReqIn, out n));
+        HsMsgPayload hsMsgIn = new(HsPattern.XX, 2, Enumerable.Range(0, 32).Select(i => (byte)i).ToArray());
+        Assert.True(FrameWriter.TryWriteHsMsg(buf, h(MessageType.HsMsg, FrameFlags.Reliable), rel, hsMsgIn, out n));
         Assert.True(FrameReader.TryReadHeader(buf[..n], out FrameHeader prh, out p, out _));
         Assert.True(FrameReader.TryUnwrapReliable(prh, p, out _, out relOut, out body, out _));
         Assert.Equal(rel, relOut);
-        Assert.True(FrameReader.TryReadPairReq(body, out PairReqPayload pairReqOut, out _));
-        Assert.Equal(pairReqIn, pairReqOut);
-
-        PairRespPayload pairRespIn = new(PairStatus.Paired, b32a, b32b);
-        Assert.True(FrameWriter.TryWritePairResp(buf, h(MessageType.PairResp, FrameFlags.Reliable), rel, pairRespIn, out n));
-        Assert.True(FrameReader.TryReadHeader(buf[..n], out prh, out p, out _));
-        Assert.True(FrameReader.TryUnwrapReliable(prh, p, out _, out relOut, out body, out _));
-        Assert.Equal(rel, relOut);
-        Assert.True(FrameReader.TryReadPairResp(body, out PairRespPayload pairRespOut, out _));
-        Assert.Equal(pairRespIn, pairRespOut);
+        Assert.True(FrameReader.TryReadHsMsg(body, out HsMsgPayload hsMsgOut, out _));
+        Assert.Equal(hsMsgIn, hsMsgOut);
 
         DiscoverReqPayload dReqIn = new(1, 1, 0, 0xDEADBEEF);
         Assert.True(FrameWriter.TryWriteDiscoverReq(buf, h(MessageType.DiscoverReq), dReqIn, out n));

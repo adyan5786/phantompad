@@ -24,17 +24,16 @@ object ProtocolConstants {
     const val PONG_PAYLOAD_SIZE: Int = 16
     const val BYE_BODY_SIZE: Int = 4
     const val ERROR_PAYLOAD_SIZE: Int = 12
-    const val HELLO_PAYLOAD_SIZE: Int = 40
-    const val HELLO_ACK_PAYLOAD_SIZE: Int = 40
-    const val PAIR_REQ_FIXED_BODY_SIZE: Int = 35
-    const val PAIR_RESP_BODY_SIZE: Int = 65
+    const val HELLO_PAYLOAD_SIZE: Int = 40 // Dev-link builds only
+    const val HELLO_ACK_PAYLOAD_SIZE: Int = 40 // Dev-link builds only
+    const val HS_MSG_FIXED_BODY_SIZE: Int = 4
     const val DISCOVER_REQ_PAYLOAD_SIZE: Int = 8
     const val DISCOVER_RESP_FIXED_PAYLOAD_SIZE: Int = 28
     const val CONFIG_BODY_SIZE: Int = 8
     const val LAYOUT_FIXED_BODY_SIZE: Int = 10
     const val RUMBLE_PAYLOAD_SIZE: Int = 6
 
-    const val MAX_DEVICE_NAME_BYTES: Int = 32
+    const val MAX_HS_MSG_NOISE_BYTES: Int = MAX_PAYLOAD_SIZE - RELIABLE_PREFIX_SIZE - HS_MSG_FIXED_BODY_SIZE
     const val MAX_HOST_NAME_BYTES: Int = 64
     const val MAX_LAYOUT_CHUNK_BYTES: Int = 400
     const val MIN_INPUT_RATE_HZ: Int = 1
@@ -43,22 +42,24 @@ object ProtocolConstants {
     const val VALID_BUTTON_MASK: Int = 0x7FFF
     const val VALID_FLAGS_MASK: Int = 0x07
 
-    fun isDefinedV1Type(code: Int): Boolean = when (code) {
+    @Volatile
+    var devLinkEnabled: Boolean = true
+
+    fun isDefinedV1Type(code: Int, allowDevLink: Boolean = devLinkEnabled): Boolean = when (code) {
         MessageType.STATE.code,
         MessageType.ACK.code,
         MessageType.PING.code,
         MessageType.PONG.code,
         MessageType.BYE.code,
         MessageType.ERROR.code,
-        MessageType.HELLO.code,
-        MessageType.HELLO_ACK.code,
-        MessageType.PAIR_REQ.code,
-        MessageType.PAIR_RESP.code,
+        MessageType.HS_MSG.code,
         MessageType.DISCOVER_REQ.code,
         MessageType.DISCOVER_RESP.code,
         MessageType.CONFIG.code,
         MessageType.LAYOUT.code,
         MessageType.RUMBLE.code -> true
+        MessageType.HELLO.code,
+        MessageType.HELLO_ACK.code -> allowDevLink
         else -> false
     }
 }
@@ -73,8 +74,7 @@ enum class MessageType(val code: Int) {
     ERROR(0x24),
     HELLO(0x40),
     HELLO_ACK(0x41),
-    PAIR_REQ(0x42),
-    PAIR_RESP(0x43),
+    HS_MSG(0x44),
     DISCOVER_REQ(0x60),
     DISCOVER_RESP(0x61),
     CONFIG(0x80),
@@ -123,22 +123,17 @@ enum class ByeReason(val code: Int) {
     }
 }
 
-enum class PairMethod(val code: Int) {
-    STORED_KEY(0),
-    PIN(1);
+enum class HsPattern(val code: Int) {
+    XX(1),
+    IK(2);
 
-    companion object {
-        fun fromCode(code: Int): PairMethod? = entries.firstOrNull { it.code == code }
+    fun isValidMsgIndex(msgIndex: Int): Boolean = when (this) {
+        XX -> msgIndex in 0..2
+        IK -> msgIndex in 0..1
     }
-}
-
-enum class PairStatus(val code: Int) {
-    PAIRED(0),
-    PIN_REQUIRED(1),
-    REJECTED(2);
 
     companion object {
-        fun fromCode(code: Int): PairStatus? = entries.firstOrNull { it.code == code }
+        fun fromCode(code: Int): HsPattern? = entries.firstOrNull { it.code == code }
     }
 }
 

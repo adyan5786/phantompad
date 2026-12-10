@@ -31,7 +31,7 @@ Phase 3
 - [x] GATE 3 (tag v0.3.0-alpha.1)
 Phase 4
 - [x] P4.1
-- [ ] P4.2
+- [x] P4.2
 - [ ] P4.3
 - [ ] P4.4
 - [ ] P4.5

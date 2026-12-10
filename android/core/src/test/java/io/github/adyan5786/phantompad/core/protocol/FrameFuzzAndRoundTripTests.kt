@@ -15,8 +15,6 @@ class FrameFuzzAndRoundTripTests {
         val buf = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
         val b16a = Bytes16.tryFrom(ByteArray(16) { (it + 1).toByte() })!!
         val b16b = Bytes16.tryFrom(ByteArray(16) { (16 - it).toByte() })!!
-        val b32a = Bytes32.tryFrom(ByteArray(32) { it.toByte() })!!
-        val b32b = Bytes32.tryFrom(ByteArray(32) { (100 + it).toByte() })!!
 
         fun h(t: MessageType, f: Int = FrameFlags.NONE) = FrameHeader(1, t, f, 0xCAFEBABEL, 99L)
         val rel = ReliablePrefix(42, 2, 0)
@@ -79,17 +77,11 @@ class FrameFuzzAndRoundTripTests {
         assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadHeader(buf, 0, n, hr))
         assertEquals(helloAckIn, FrameReaderPayloads.tryReadHelloAck(buf, hr.payloadOffset, hr.payloadLength).value)
 
-        val pairReqIn = PairReqPayload(PairMethod.PIN, 0, b32a, "MyPhone-UTF8-\u00E9")
-        n = FrameWriter.tryWritePairReq(buf, 0, h(MessageType.PAIR_REQ, FrameFlags.RELIABLE), rel, pairReqIn)
+        val hsMsgIn = HsMsgPayload(HsPattern.XX, 2, ByteArray(32) { it.toByte() })
+        n = FrameWriter.tryWriteHsMsg(buf, 0, h(MessageType.HS_MSG, FrameFlags.RELIABLE), rel, hsMsgIn)
         assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadHeader(buf, 0, n, hr))
         assertEquals(ProtocolErrorCode.NONE, FrameReader.tryUnwrapReliable(buf, hr))
-        assertEquals(pairReqIn, FrameReaderPayloads.tryReadPairReq(buf, hr.bodyOffset, hr.bodyLength).value)
-
-        val pairRespIn = PairRespPayload(PairStatus.PAIRED, b32a, b32b)
-        n = FrameWriter.tryWritePairResp(buf, 0, h(MessageType.PAIR_RESP, FrameFlags.RELIABLE), rel, pairRespIn)
-        assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadHeader(buf, 0, n, hr))
-        assertEquals(ProtocolErrorCode.NONE, FrameReader.tryUnwrapReliable(buf, hr))
-        assertEquals(pairRespIn, FrameReaderPayloads.tryReadPairResp(buf, hr.bodyOffset, hr.bodyLength).value)
+        assertEquals(hsMsgIn, FrameReaderPayloads.tryReadHsMsg(buf, hr.bodyOffset, hr.bodyLength).value)
 
         val dReqIn = DiscoverReqPayload(1, 1, 0, 0xDEADBEEFL)
         n = FrameWriter.tryWriteDiscoverReq(buf, 0, h(MessageType.DISCOVER_REQ), dReqIn)

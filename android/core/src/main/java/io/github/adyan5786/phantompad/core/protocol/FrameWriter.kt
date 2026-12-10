@@ -178,40 +178,28 @@ object FrameWriter {
         return ProtocolConstants.HEADER_SIZE + ProtocolConstants.HELLO_ACK_PAYLOAD_SIZE
     }
 
-    fun tryWritePairReq(
+    fun tryWriteHsMsg(
         destination: ByteArray,
         destOffset: Int,
         header: FrameHeader,
         reliable: ReliablePrefix,
-        payload: PairReqPayload,
+        payload: HsMsgPayload,
     ): Int {
-        val nameBytes = payload.deviceName.toByteArray(Charsets.UTF_8)
-        if (nameBytes.size > ProtocolConstants.MAX_DEVICE_NAME_BYTES) return -1
-        val bodySize = ProtocolConstants.PAIR_REQ_FIXED_BODY_SIZE + nameBytes.size
-        val bodyOffset = beginReliable(destination, destOffset, header, MessageType.PAIR_REQ, reliable, bodySize)
+        val noiseLen = payload.noiseBytes.size
+        if (!payload.hsPattern.isValidMsgIndex(payload.msgIndex) ||
+            noiseLen > ProtocolConstants.MAX_HS_MSG_NOISE_BYTES
+        ) {
+            return -1
+        }
+        val bodySize = ProtocolConstants.HS_MSG_FIXED_BODY_SIZE + noiseLen
+        val bodyOffset = beginReliable(destination, destOffset, header, MessageType.HS_MSG, reliable, bodySize)
         if (bodyOffset < 0) return -1
 
-        writeU8(destination, bodyOffset, payload.pairMethod.code)
-        writeU8(destination, bodyOffset + 1, 0)
-        payload.clientEphemeralPub.writeTo(destination, bodyOffset + 2)
-        writeU8(destination, bodyOffset + 34, nameBytes.size)
-        System.arraycopy(nameBytes, 0, destination, bodyOffset + 35, nameBytes.size)
+        writeU8(destination, bodyOffset, payload.hsPattern.code)
+        writeU8(destination, bodyOffset + 1, payload.msgIndex)
+        writeU16LE(destination, bodyOffset + 2, noiseLen)
+        System.arraycopy(payload.noiseBytes, 0, destination, bodyOffset + 4, noiseLen)
         return ProtocolConstants.HEADER_SIZE + ProtocolConstants.RELIABLE_PREFIX_SIZE + bodySize
-    }
-
-    fun tryWritePairResp(
-        destination: ByteArray,
-        destOffset: Int,
-        header: FrameHeader,
-        reliable: ReliablePrefix,
-        payload: PairRespPayload,
-    ): Int {
-        val bodyOffset = beginReliable(destination, destOffset, header, MessageType.PAIR_RESP, reliable, ProtocolConstants.PAIR_RESP_BODY_SIZE)
-        if (bodyOffset < 0) return -1
-        writeU8(destination, bodyOffset, payload.status.code)
-        payload.hostEphemeralPub.writeTo(destination, bodyOffset + 1)
-        payload.authProof.writeTo(destination, bodyOffset + 33)
-        return ProtocolConstants.HEADER_SIZE + ProtocolConstants.RELIABLE_PREFIX_SIZE + ProtocolConstants.PAIR_RESP_BODY_SIZE
     }
 
     fun tryWriteDiscoverReq(destination: ByteArray, destOffset: Int, header: FrameHeader, payload: DiscoverReqPayload): Int {

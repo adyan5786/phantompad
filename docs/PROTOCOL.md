@@ -30,20 +30,19 @@ Status: Normative specification for Phase 1–4 implementations in C# (.NET 10) 
 | `2` | 1 | `version` | `u8` | Protocol version. `0x01` in v1. |
 | `3` | 1 | `type` | `u8` | Message type ID (see Section 3). |
 | `4` | 1 | `flags` | `u8` | Bitmask: `0x01` `ENC`, `0x02` `RELIABLE`, `0x04` `ACKREQ`. Bits `3..7` MUST be `0` on send and ignored on receive. |
-| `5` | 4 | `sessionId` | `u32` | Session identifier assigned by host in `HELLO_ACK`. `0x00000000` for discovery, `HELLO`, and pre-session `ERROR`. |
+| `5` | 4 | `sessionId` | `u32` | Session identifier carried inside the final encrypted handshake message (or assigned in dev-link `HELLO_ACK`). `0x00000000` for discovery, handshake (`HS_MSG` / `HELLO`), and pre-session `ERROR`. |
 | `9` | 8 | `counter` | `u64` | Per-direction strictly increasing frame counter (starts at `1` for session frames; `0` allowed only in discovery and stateless `ERROR`). |
 
 ### 2.2 Encryption and Authentication (Phase 4, `ENC = 0x01`)
 
 - When `flags & 0x01` (`ENC`) is set:
   - The 17-byte `Header` is transmitted in plaintext and serves as the **AAD (Additional Authenticated Data)** (17 bytes).
-  - The `Payload` bytes are encrypted in place (cipher: ChaCha20-Poly1305 or AES-256-GCM, 16-byte tag), and the **16-byte AEAD tag** is appended immediately after the ciphertext payload.
+  - The `Payload` bytes are encrypted in place (cipher: **ChaCha20-Poly1305** only, 16-byte tag), and the **16-byte AEAD tag** is appended immediately after the ciphertext payload.
   - Maximum plaintext payload when `ENC` is set: `512 - 17 - 16 = 479` bytes.
-  - **12-byte AEAD Nonce**: constructed deterministically from direction and `counter` so nonces never collide across directions:
-    - Byte `0`: direction byte (`0x01` = phone → host, `0x02` = host → phone)
-    - Bytes `1..3`: `0x00 0x00 0x00`
+  - **12-byte AEAD Nonce** (Noise §12.3 / Torann `ChaChaPolyCipher`): each direction uses its own Noise `Split()` transport key, and the nonce is:
+    - Bytes `0..3`: `0x00 0x00 0x00 0x00` (4 zero bytes)
     - Bytes `4..11`: `counter` (`u64` LE)
-  - Receivers MUST reject `counter == 0` on encrypted frames and enforce a strictly increasing / anti-replay sliding window per direction before or alongside AEAD verification. Failures return `ERR_REPLAY_DETECTED` or `ERR_AUTH_FAILED` (never log keys or full packets).
+  - Receivers MUST reject `counter == 0` and `counter == 0xFFFFFFFFFFFFFFFF` (counter exhaustion) on encrypted frames, and enforce a **64-entry anti-replay sliding window** per receive direction (`counter` in `(highWaterMark - 63 .. highWaterMark]` unseen, or `counter > highWaterMark`). Replay window state MUST ONLY advance after AEAD tag verification succeeds. Failures return `ERR_REPLAY_DETECTED` or `ERR_AUTH_FAILED` (never log keys or full packets).
 
 ## 3. Message Type Ranges
 
@@ -52,7 +51,7 @@ Status: Normative specification for Phase 1–4 implementations in C# (.NET 10) 
 | `0x00` | Invalid | Reserved (never valid on wire) |
 | `0x01–0x1F` | Input | `0x01` `STATE`; reserved: `0x02` `TOUCHPAD`, `0x03` `KEYBOARD`, `0x04` `MOUSE`, `0x05` `MOTION_RAW`, `0x06–0x1F` reserved |
 | `0x20–0x3F` | Link | `0x20` `ACK`, `0x21` `PING`, `0x22` `PONG`, `0x23` `BYE`, `0x24` `ERROR`, `0x25–0x3F` reserved |
-| `0x40–0x5F` | Handshake & Pairing | `0x40` `HELLO`, `0x41` `HELLO_ACK`, `0x42` `PAIR_REQ`, `0x43` `PAIR_RESP`, `0x44–0x5F` reserved |
+| `0x40–0x5F` | Handshake & Pairing | `0x44` `HS_MSG`; dev-link builds only (`DEV_INSECURE_LINK`): `0x40` `HELLO`, `0x41` `HELLO_ACK`; reserved: `0x42–0x43`, `0x45–0x5F` |
 | `0x60–0x7F` | Discovery | `0x60` `DISCOVER_REQ`, `0x61` `DISCOVER_RESP`, `0x62–0x7F` reserved |
 | `0x80–0xBF` | Config / Layout / Rumble | `0x80` `CONFIG`, `0x81` `LAYOUT`, `0x82` `RUMBLE`, `0x83–0xBF` reserved |
 | `0xC0–0xFF` | Reserved | Future extension |
@@ -144,9 +143,11 @@ Button bitmask (`buttons` and `latch`):
 | `6` | 2 | `detail` | `u16` | Context-specific detail (`0` if unused). |
 | `8` | 4 | `offendingCounterLow` | `u32` | Low 32 bits of offending frame's `counter` (`0` if N/A). |
 
-### 4.4 Handshake & Pairing (`0x40–0x43`)
+### 4.4 Handshake & Pairing (`0x40–0x44`)
 
-#### `HELLO` (`0x40`) — 40 bytes fixed (`sessionId = 0`)
+`HELLO` (`0x40`) and `HELLO_ACK` (`0x41`) exist in **dev-link builds only** (`DEV_INSECURE_LINK` / Debug builds) and MUST be rejected as `ERR_UNKNOWN_TYPE` in release builds. Production pairing and reconnect use Noise Protocol Framework (`Noise_XX_25519_ChaChaPoly_SHA256` and `Noise_IK_25519_ChaChaPoly_SHA256`) carried over `HS_MSG` (`0x44`).
+
+#### `HELLO` (`0x40`, dev-link only) — 40 bytes fixed (`sessionId = 0`)
 | Offset | Size | Field | Type | Description |
 | --- | --- | --- | --- | --- |
 | `0` | 1 | `minVersion` | `u8` | Minimum protocol version supported by client (`1`). |
@@ -157,7 +158,7 @@ Button bitmask (`buttons` and `latch`):
 | `36` | 2 | `preferredTickHz` | `u16` | Preferred phone input rate (e.g., `120`). |
 | `38` | 2 | `reserved` | `u16` | `0x0000` in v1. |
 
-#### `HELLO_ACK` (`0x41`) — 40 bytes fixed (`sessionId = assigned non-zero u32`)
+#### `HELLO_ACK` (`0x41`, dev-link only) — 40 bytes fixed (`sessionId = assigned non-zero u32`)
 | Offset | Size | Field | Type | Description |
 | --- | --- | --- | --- | --- |
 | `0` | 1 | `selectedVersion` | `u8` | Negotiated version (`min(clientMax, hostMax)`). |
@@ -169,23 +170,17 @@ Button bitmask (`buttons` and `latch`):
 | `8` | 16 | `hostId` | bytes | 16-byte stable host identifier. |
 | `24` | 16 | `hostNonce` | bytes | 16-byte random challenge nonce. |
 
-#### `PAIR_REQ` (`0x42`, `RELIABLE = 1`) — `4 + 35 + nameLen` bytes
+#### `HS_MSG` (`0x44`, `RELIABLE = 1`) — `4 + 4 + noiseLen` bytes (`sessionId = 0`)
 Starts with 4-byte Reliable Prefix (`[0..3]`), followed by body:
 | Body Offset | Size | Field | Type | Description |
 | --- | --- | --- | --- | --- |
-| `0` | 1 | `pairMethod` | `u8` | `0` = stored key/token, `1` = 6-digit PIN pairing. |
-| `1` | 1 | `reserved` | `u8` | `0x00` in v1. |
-| `2` | 32 | `clientEphemeralPub` | bytes | 32-byte X25519 ephemeral public key (or `0` in unencrypted test mode). |
-| `34` | 1 | `nameLen` | `u8` | Byte length of `deviceName` (`0..32`). Reject if `> 32` or length mismatch. |
-| `35` | `nameLen` | `deviceName` | UTF-8 | Human-readable device name. |
+| `0` | 1 | `hsPattern` | `u8` | `1` = `XX` (`Noise_XX_25519_ChaChaPoly_SHA256`), `2` = `IK` (`Noise_IK_25519_ChaChaPoly_SHA256`). Reject any other value. |
+| `1` | 1 | `msgIndex` | `u8` | `0`-based Noise message index (`0..2` for `XX`, `0..1` for `IK`). Reject out-of-range values. |
+| `2` | 2 | `noiseLen` | `u16` | Byte length of `noiseBytes` (`0..487`). Reject if `> 487` or body length `!= 4 + noiseLen`. |
+| `4` | `noiseLen` | `noiseBytes` | bytes | Raw Noise handshake message bytes. |
 
-#### `PAIR_RESP` (`0x43`, `RELIABLE = 1`) — `4 + 65 = 69` bytes fixed
-Starts with 4-byte Reliable Prefix (`[0..3]`), followed by body:
-| Body Offset | Size | Field | Type | Description |
-| --- | --- | --- | --- | --- |
-| `0` | 1 | `status` | `u8` | `0` = `PAIRED`, `1` = `PIN_REQUIRED`, `2` = `REJECTED`. |
-| `1` | 32 | `hostEphemeralPub` | bytes | 32-byte X25519 ephemeral public key (zeros if `status != 0`). |
-| `33` | 32 | `authProof` | bytes | 32-byte key confirmation / HMAC tag (zeros if `status != 0`). |
+- **Session ID assignment**: The final encrypted Noise handshake message (`XX` `msgIndex = 2` phone → host; `IK` `msgIndex = 1` host → phone) carries a 4-byte `u32` LE non-zero `sessionId` inside its encrypted Noise payload. Non-final handshake messages carry an empty Noise payload (`0` bytes).
+- **6-digit comparison code (pairing)**: Upon completing `Noise_XX`, both sides derive the 6-digit visual confirmation code from the 32-byte Noise `handshakeHash` (`h`) as `u32_le(h[0..3]) % 1_000_000`, zero-padded to 6 decimal digits (`"000000".."999999"`).
 
 ### 4.5 Discovery (`0x60–0x61`)
 
@@ -250,7 +245,7 @@ Starts with 4-byte Reliable Prefix (`[0..3]`), followed by body:
 
 ## 6. Version Negotiation and Mismatch Handling
 
-1. **Handshake negotiation (`HELLO` / `HELLO_ACK`)**:
+1. **Dev-link handshake negotiation (`HELLO` / `HELLO_ACK`, dev-link builds only)**:
    - Client sends `HELLO` with `[clientMin, clientMax]`.
    - Host computes `selected = min(clientMax, hostMax)`. If `max(clientMin, hostMin) <= selected`, host responds with `HELLO_ACK` containing `selectedVersion`, `hostMin`, and `hostMax`.
    - Otherwise, host responds with a fixed 29-byte `ERROR` frame (`type = 0x24`, `errorCode = ERR_UNSUPPORTED_VERSION`, `minVersion = hostMin`, `maxVersion = hostMax`, `offendingVersion = clientMax`) and does not allocate a session.
@@ -282,7 +277,8 @@ Starts with 4-byte Reliable Prefix (`[0..3]`), followed by body:
 Normative byte-level test vectors for every v1 message type and malformed/error case reside in `protocol/vectors/*.json`:
 - `protocol/vectors/input.json` (`STATE`)
 - `protocol/vectors/link.json` (`ACK`, `PING`, `PONG`, `BYE`, `ERROR`)
-- `protocol/vectors/handshake.json` (`HELLO`, `HELLO_ACK`, `PAIR_REQ`, `PAIR_RESP`)
+- `protocol/vectors/handshake.json` (`HELLO`, `HELLO_ACK` dev-link; `HS_MSG`)
+- `protocol/vectors/noise-handshake.json` (deterministic Noise `XX`/`IK` `HS_MSG` handshake & ChaCha20-Poly1305 transport vectors)
 - `protocol/vectors/discovery.json` (`DISCOVER_REQ`, `DISCOVER_RESP`)
 - `protocol/vectors/control.json` (`CONFIG`, `LAYOUT`, `RUMBLE`)
 - `protocol/vectors/malformed.json` (truncated, bad magic, oversize, unknown type, wrong version)

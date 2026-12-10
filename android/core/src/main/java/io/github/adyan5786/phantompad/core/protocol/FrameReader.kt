@@ -182,8 +182,7 @@ object FrameReader {
         val typeCode = headerResult.header.typeCode
 
         val requiresReliable = when (typeCode) {
-            MessageType.PAIR_REQ.code,
-            MessageType.PAIR_RESP.code,
+            MessageType.HS_MSG.code,
             MessageType.CONFIG.code,
             MessageType.LAYOUT.code -> true
             else -> false

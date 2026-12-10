@@ -310,7 +310,7 @@ public sealed class ControlChannel
 
     private static bool IsSupportedReliableType(MessageType type) => type switch
     {
-        MessageType.Bye or MessageType.PairReq or MessageType.PairResp or MessageType.Config or MessageType.Layout => true,
+        MessageType.Bye or MessageType.HsMsg or MessageType.Config or MessageType.Layout => true,
         _ => false,
     };
 

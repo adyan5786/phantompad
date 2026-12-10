@@ -183,8 +183,7 @@ public static partial class FrameReader
         bool isReliable = (header.Flags & FrameFlags.Reliable) != 0;
         switch (header.Type)
         {
-            case MessageType.PairReq:
-            case MessageType.PairResp:
+            case MessageType.HsMsg:
             case MessageType.Config:
             case MessageType.Layout:
                 if (!isReliable)

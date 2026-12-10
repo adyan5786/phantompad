@@ -328,8 +328,7 @@ class ControlChannel(
 
         private fun isSupportedReliableType(type: MessageType): Boolean = when (type) {
             MessageType.BYE,
-            MessageType.PAIR_REQ,
-            MessageType.PAIR_RESP,
+            MessageType.HS_MSG,
             MessageType.CONFIG,
             MessageType.LAYOUT -> true
             else -> false

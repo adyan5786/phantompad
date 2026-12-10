@@ -52,16 +52,16 @@
       "frameHex": "505001410078563412010000000000000001010101030078001112131415161718191a1b1c1d1e1f20b0b1b2b3b4b5b6b7b8b9babbbcbdbebf"
     },
     {
-      "name": "pair_req_pin_reliable",
-      "type": "PAIR_REQ",
-      "typeId": "0x42",
+      "name": "hs_msg_xx_0_reliable",
+      "type": "HS_MSG",
+      "typeId": "0x44",
       "header": {
         "magic": "5050",
         "version": 1,
-        "type": 66,
+        "type": 68,
         "flags": 2,
-        "sessionId": 305419896,
-        "counter": 2
+        "sessionId": 0,
+        "counter": 1
       },
       "reliablePrefix": {
         "msgId": 1,
@@ -69,39 +69,39 @@
         "reserved": 0
       },
       "payload": {
-        "pairMethod": 1,
-        "reserved": 0,
-        "clientEphemeralPubHex": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
-        "nameLen": 7,
-        "deviceName": "Pixel-8"
+        "hsPattern": 1,
+        "msgIndex": 0,
+        "noiseLen": 32,
+        "noiseBytesHex": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf"
       },
-      "frameBytes": 63,
-      "frameHex": "5050014202785634120200000000000000010000000100c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf07506978656c2d38"
+      "frameBytes": 57,
+      "frameHex": "50500144020000000001000000000000000100000001002000c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf"
     },
     {
-      "name": "pair_resp_paired_reliable",
-      "type": "PAIR_RESP",
-      "typeId": "0x43",
+      "name": "hs_msg_ik_1_reliable",
+      "type": "HS_MSG",
+      "typeId": "0x44",
       "header": {
         "magic": "5050",
         "version": 1,
-        "type": 67,
+        "type": 68,
         "flags": 2,
-        "sessionId": 305419896,
+        "sessionId": 0,
         "counter": 2
       },
       "reliablePrefix": {
-        "msgId": 1,
-        "attempt": 0,
+        "msgId": 2,
+        "attempt": 1,
         "reserved": 0
       },
       "payload": {
-        "status": 0,
-        "hostEphemeralPubHex": "d0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeef",
-        "authProofHex": "e0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"
+        "hsPattern": 2,
+        "msgIndex": 1,
+        "noiseLen": 16,
+        "noiseBytesHex": "00112233445566778899aabbccddeeff"
       },
-      "frameBytes": 86,
-      "frameHex": "50500143027856341202000000000000000100000000d0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeefe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"
+      "frameBytes": 41,
+      "frameHex": "5050014402000000000200000000000000020001000201100000112233445566778899aabbccddeeff"
     }
   ]
 }

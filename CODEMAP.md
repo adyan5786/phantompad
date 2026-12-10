@@ -11,8 +11,8 @@ android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/XboxControlle
 android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/WideControllerLayout.kt | Hard-coded landscape Wide control data list and 0-alloc hit-testing | WideControllerLayout, LayoutId, WideWidgetDef | WideControllerLayoutTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/ControllerTouchTracker.kt | 0-alloc multitouch pointerId tracker producing PadState fields | ControllerTouchTracker | PadTouchMathTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/time/IClock.kt | Injectable monotonic clock and timer scheduling interface | IClock, ScheduledTask | FakeClock
-android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/ProtocolConstants.kt | Wire v1 constants, enums, Bytes16/Bytes32 | ProtocolConstants, MessageType, ProtocolErrorCode | ProtocolVectorTests
-android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/ProtocolMessages.kt | Immutable and mutable v1 header and payload types | FrameHeader, MutableStatePayload, StatePayload | ProtocolVectorTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/ProtocolConstants.kt | Wire v1 constants, enums (HS_MSG, HsPattern, dev-link HELLO), Bytes16/Bytes32 | ProtocolConstants, MessageType, HsPattern, ProtocolErrorCode | ProtocolVectorTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/ProtocolMessages.kt | Immutable and mutable v1 header and payload types (incl. HsMsgPayload) | FrameHeader, MutableStatePayload, StatePayload, HsMsgPayload | ProtocolVectorTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/LittleEndian.kt | Bounds-checked LE primitives and strict UTF-8 decoder | - | ProtocolVectorTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/FrameWriter.kt | Non-throwing v1 frame/stream encoders (0-alloc STATE) | FrameWriter | ProtocolVectorTests, FrameFuzzAndRoundTripTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/FrameReader.kt | Non-throwing stream/header/STATE decoders (0-alloc) | FrameReader, MutableHeaderResult, MutableStreamResult | ProtocolVectorTests, FrameFuzzAndRoundTripTests
@@ -52,7 +52,7 @@ android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerScreen.kt 
 ## Host core (host/src/PhantomPad.Core)
 host/Directory.Build.props | Shared .NET 10 build properties and Debug-only DEV_INSECURE_LINK | - | -
 host/PhantomPad.sln | .NET 10 solution for host projects and tests | - | -
-host/src/PhantomPad.Core/PhantomPad.Core.csproj | Platform-neutral core class library (net10.0, Torann 0.3.2) | - | SmokeTests
+host/src/PhantomPad.Core/PhantomPad.Core.csproj | Platform-neutral core class library (net10.0, Torann 0.3.2, InternalsVisibleTo) | - | SmokeTests
 host/src/PhantomPad.Core/Pad/PadButtons.cs | Xbox 360 button flags enum (ushort) | PadButtons | PadStateTests
 host/src/PhantomPad.Core/Pad/PadState.cs | Immutable pad state, Neutral, Normalize | PadState | PadStateTests
 host/src/PhantomPad.Core/Pad/PadResult.cs | Virtual pad result and error codes | PadResult, PadError | PadStateTests
@@ -64,7 +64,7 @@ host/src/PhantomPad.Core/Pad/StateReceiverOptions.cs | Configurable TapHoldMs an
 host/src/PhantomPad.Core/Pad/StateReceiver.cs | 0-alloc STATE receiver with tap latch and watchdog | StateReceiver | StateReceiverTests, ScenarioRunnerTests
 host/src/PhantomPad.Core/Time/IClock.cs | Injectable clock and one-shot timer interface | IClock | FakeClock
 host/src/PhantomPad.Core/Time/SystemClock.cs | System UTC clock and Threading.Timer scheduler | SystemClock | -
-host/src/PhantomPad.Core/Protocol/ProtocolConstants.cs | Wire v1 constants, enums, and fixed Bytes16/Bytes32 types | ProtocolConstants, MessageType, FrameFlags, ProtocolErrorCode | ProtocolVectorTests
+host/src/PhantomPad.Core/Protocol/ProtocolConstants.cs | Wire v1 constants, enums (HS_MSG, HsPattern, dev-link HELLO), Bytes16/Bytes32 | ProtocolConstants, MessageType, HsPattern, FrameFlags, ProtocolErrorCode | ProtocolVectorTests
 host/src/PhantomPad.Core/Protocol/ProtocolMessages.cs | FrameHeader, ReliablePrefix, and v1 payload structs | FrameHeader, ReliablePrefix, StatePayload | ProtocolVectorTests
 host/src/PhantomPad.Core/Protocol/FrameWriter.cs | Span-based non-throwing v1 frame and stream encoders | FrameWriter | ProtocolVectorTests, FrameFuzzAndRoundTripTests
 host/src/PhantomPad.Core/Protocol/FrameReader.cs | Span-based non-throwing v1 header, stream, and STATE decoders | FrameReader | ProtocolVectorTests, FrameFuzzAndRoundTripTests
@@ -74,6 +74,10 @@ host/src/PhantomPad.Core/Protocol/ControlChannel.cs | Reliable mini-channel with
 host/src/PhantomPad.Core/Session/HostSessionTypes.cs | HostSession states, events, PadOutput, and transition result types | SessionState, SessionEvent, PadOutput, SessionTransition | HostSessionTests
 host/src/PhantomPad.Core/Session/HostSession.cs | Pure host session state machine dispatching outputs to PadLifecycle | HostSession | HostSessionTests
 host/src/PhantomPad.Core/Session/DevLinkHost.cs | Debug dev-link host with ~20 Hz paced ACK, host load, and stats | DevLinkHost, DevLinkStats | DevLinkHostTests
+host/src/PhantomPad.Core/Session/ISession.cs | Session encryption seam (Encrypt / TryDecrypt) | ISession | SecureSessionTests
+host/src/PhantomPad.Core/Session/ReplayWindow.cs | 64-entry anti-replay sliding window over u64 frame counters | ReplayWindow | SecureSessionTests
+host/src/PhantomPad.Core/Session/SecureSession.cs | ChaCha20-Poly1305 AEAD transport (counter nonce, header AAD, 64-entry replay) | SecureSession, PeerStaticValidator | SecureSessionTests
+host/src/PhantomPad.Core/Session/SecureSession.Handshake.cs | Noise XX pairing (6-digit hash code) and Noise IK reconnect over HS_MSG | SecureSession | SecureSessionTests
 host/src/PhantomPad.Core/Stats/HostLoadMonitor.cs | Pure CPU load calculator and cached Environment.CpuUsage monitor | HostLoadCalculator, IHostLoadMonitor, ProcessHostLoadMonitor | LinkStatsCalculatorTests
 host/src/PhantomPad.Core/Stats/LinkStatsCalculator.cs | Pure EWMA RTT, RFC 3550 jitter, and sliding loss window calculators | LinkStatsCalculator, RttSmoother, JitterCalculator, LossWindowCalculator | LinkStatsCalculatorTests
 host/src/PhantomPad.Core/Stats/RollingStatsCsvLogger.cs | Daily stats-YYYYMMDD.csv formatter and 7-file rolling logger | RollingStatsCsvLogger, StatsCsvFormatter, HostStatsSample | RollingStatsCsvLoggerTests
@@ -95,6 +99,7 @@ host/tests/PhantomPad.Core.Tests/Protocol/FrameFuzzAndRoundTripTests.cs | Round-
 host/tests/PhantomPad.Core.Tests/Protocol/ControlChannelTests.cs | FaultSim and unit tests for ControlChannel retries, dedup, reorder, wrap | ControlChannelTests | ControlChannelTests
 host/tests/PhantomPad.Core.Tests/Session/HostSessionTests.cs | Table-driven state x event matrix and link-lost/resume HostSession tests | HostSessionTests | HostSessionTests
 host/tests/PhantomPad.Core.Tests/Session/DevLinkHostTests.cs | Debug dev-link loopback, lifecycle, 20 Hz ACK, 0-alloc tests | DevLinkHostTests | DevLinkHostTests
+host/tests/PhantomPad.Core.Tests/Session/SecureSessionTests.cs | XX/IK handshake, vector interop, tamper/replay/window/exhaustion, 0-alloc tests | SecureSessionTests | SecureSessionTests
 host/tests/PhantomPad.Core.Tests/Stats/LinkStatsCalculatorTests.cs | Unit tests for RTT, jitter, loss window, and host load calculators | LinkStatsCalculatorTests | LinkStatsCalculatorTests
 host/tests/PhantomPad.Core.Tests/Stats/RollingStatsCsvLoggerTests.cs | Unit tests for CSV formatting, daily rollover, and 7-file retention | RollingStatsCsvLoggerTests | RollingStatsCsvLoggerTests
 host/tests/PhantomPad.Core.Tests/Transport/UdpTransportTests.cs | 127.0.0.1 loopback, ifIndex, oversize tests | UdpTransportTests | UdpTransportTests
@@ -116,7 +121,8 @@ host/src/PhantomPad.App/Program.cs | Entry point, Debug --dev-link host, and 1 H
 docs/PROTOCOL.md | Normative PhantomPad v1 wire protocol specification | - | -
 protocol/vectors/input.json | Golden hex vector for STATE input frame | - | -
 protocol/vectors/link.json | Golden hex vectors for ACK, PING, PONG, BYE, ERROR | - | -
-protocol/vectors/handshake.json | Golden hex vectors for HELLO, HELLO_ACK, PAIR_REQ, PAIR_RESP | - | -
+protocol/vectors/handshake.json | Golden hex vectors for dev-link HELLO, HELLO_ACK, and HS_MSG | - | -
+protocol/vectors/noise-handshake.json | Deterministic fixed-ephemeral Noise XX/IK HS_MSG and AEAD transport vectors | - | -
 protocol/vectors/discovery.json | Golden hex vectors for DISCOVER_REQ, DISCOVER_RESP | - | -
 protocol/vectors/control.json | Golden hex vectors for CONFIG, LAYOUT, RUMBLE | - | -
 protocol/vectors/malformed.json | Malformed, oversize, unknown-type, wrong-version test vectors | - | -

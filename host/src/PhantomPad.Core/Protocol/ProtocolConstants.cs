@@ -27,17 +27,18 @@ public static class ProtocolConstants
     public const int PongPayloadSize = 16;
     public const int ByeBodySize = 4;
     public const int ErrorPayloadSize = 12;
+#if DEV_INSECURE_LINK
     public const int HelloPayloadSize = 40;
     public const int HelloAckPayloadSize = 40;
-    public const int PairReqFixedBodySize = 35;
-    public const int PairRespBodySize = 65;
+#endif
+    public const int HsMsgFixedBodySize = 4;
     public const int DiscoverReqPayloadSize = 8;
     public const int DiscoverRespFixedPayloadSize = 28;
     public const int ConfigBodySize = 8;
     public const int LayoutFixedBodySize = 10;
     public const int RumblePayloadSize = 6;
 
-    public const int MaxDeviceNameBytes = 32;
+    public const int MaxHsMsgNoiseBytes = MaxPayloadSize - ReliablePrefixSize - HsMsgFixedBodySize;
     public const int MaxHostNameBytes = 64;
     public const int MaxLayoutChunkBytes = 400;
     public const int MinInputRateHz = 1;
@@ -50,7 +51,10 @@ public static class ProtocolConstants
     {
         MessageType.State => true,
         MessageType.Ack or MessageType.Ping or MessageType.Pong or MessageType.Bye or MessageType.Error => true,
-        MessageType.Hello or MessageType.HelloAck or MessageType.PairReq or MessageType.PairResp => true,
+#if DEV_INSECURE_LINK
+        MessageType.Hello or MessageType.HelloAck or
+#endif
+        MessageType.HsMsg => true,
         MessageType.DiscoverReq or MessageType.DiscoverResp => true,
         MessageType.Config or MessageType.Layout or MessageType.Rumble => true,
         _ => false,
@@ -66,10 +70,11 @@ public enum MessageType : byte
     Pong = 0x22,
     Bye = 0x23,
     Error = 0x24,
+#if DEV_INSECURE_LINK
     Hello = 0x40,
     HelloAck = 0x41,
-    PairReq = 0x42,
-    PairResp = 0x43,
+#endif
+    HsMsg = 0x44,
     DiscoverReq = 0x60,
     DiscoverResp = 0x61,
     Config = 0x80,
@@ -110,17 +115,10 @@ public enum ByeReason : byte
     Idle = 3,
 }
 
-public enum PairMethod : byte
+public enum HsPattern : byte
 {
-    StoredKey = 0,
-    Pin = 1,
-}
-
-public enum PairStatus : byte
-{
-    Paired = 0,
-    PinRequired = 1,
-    Rejected = 2,
+    XX = 1,
+    IK = 2,
 }
 
 [Flags]

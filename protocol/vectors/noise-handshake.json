@@ -1,0 +1,123 @@
+{
+  "cipher": "ChaCha20-Poly1305",
+  "endianness": "little",
+  "ik": {
+    "handshakeHashHex": "a8b34b6fdf727c1db06a3a976480738639a226b7c4430c03d227f1f90dc279af",
+    "hsPattern": 2,
+    "messages": [
+      {
+        "direction": "initiator_to_responder",
+        "frameCounter": 1,
+        "frameHex": "5050014402000000000100000000000000010000000200600079a631eede1bf9c98f12032cdeadd0e7a079398fc786b88cc846ec89af85a51a7e9232488899909b08d1fa72a80e3d522f7bf021397325c4e2fb1e9593dd7da14e47a542985d3261b3c8fef1a11bbd3572ec67b761be5f3e669e4e7ba9ab3847",
+        "msgIndex": 0,
+        "noiseBytesHex": "79a631eede1bf9c98f12032cdeadd0e7a079398fc786b88cc846ec89af85a51a7e9232488899909b08d1fa72a80e3d522f7bf021397325c4e2fb1e9593dd7da14e47a542985d3261b3c8fef1a11bbd3572ec67b761be5f3e669e4e7ba9ab3847",
+        "reliablePrefix": {
+          "attempt": 0,
+          "msgId": 1,
+          "reserved": 0
+        }
+      },
+      {
+        "direction": "responder_to_initiator",
+        "frameCounter": 1,
+        "frameHex": "50500144020000000001000000000000000100000002013400675dd574ed7789310b3d2e7681f3790b466c773b1521fecf36577958371ea52f8bf5159a8ca0711266047f8aa5b646448b9270e3",
+        "msgIndex": 1,
+        "noiseBytesHex": "675dd574ed7789310b3d2e7681f3790b466c773b1521fecf36577958371ea52f8bf5159a8ca0711266047f8aa5b646448b9270e3",
+        "reliablePrefix": {
+          "attempt": 0,
+          "msgId": 1,
+          "reserved": 0
+        }
+      }
+    ],
+    "protocolName": "Noise_IK_25519_ChaChaPoly_SHA256",
+    "sessionId": 2271560481,
+    "transportFrames": [
+      {
+        "counter": 1,
+        "direction": "initiator_to_responder",
+        "encryptedFrameHex": "505001010521436587010000000000000022d283335232eb6775e81a6e81463326f8ed0fc953cb2151b4958c3d1abb74351ff736bac70376a396bc8d884f7605b4e610272a",
+        "name": "ik_state_i2r_1",
+        "plaintextFrameHex": "505001010421436587010000000000000021000100c7cfff7ff4010080ff01000000000000000000000000000020a1070000000000"
+      },
+      {
+        "counter": 1,
+        "direction": "responder_to_initiator",
+        "encryptedFrameHex": "5050012001214365870100000000000000f4540bb206d679b4eeae8470a98c87c2298fb7e237ada21a40c7878cc5435a09b421c1c311beb3a3933609764c7fa800",
+        "name": "ik_ack_r2i_1",
+        "plaintextFrameHex": "5050012000214365870100000000000000010000000000000020a10700000000000100000000000000000000000c000000"
+      }
+    ]
+  },
+  "keys": {
+    "initiatorEphemeralPrivateHex": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+    "initiatorStaticPrivateHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "initiatorStaticPublicHex": "8f40c5adb68f25624ae5b214ea767a6ec94d829d3d7b5e1ad1ba6f3e2138285f",
+    "responderEphemeralPrivateHex": "606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+    "responderStaticPrivateHex": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+    "responderStaticPublicHex": "358072d6365880d1aeea329adf9121383851ed21a28e3b75e965d0d2cd166254"
+  },
+  "nonceLayout": "4_zero_bytes_then_u64_le_counter",
+  "protocolVersion": 1,
+  "xx": {
+    "comparisonCode": "516795",
+    "handshakeHashHex": "fb0c25288630d69935beace5554cbcd3526c95e859f4c76ec43dc5a8eab1f082",
+    "hsPattern": 1,
+    "messages": [
+      {
+        "direction": "initiator_to_responder",
+        "frameCounter": 1,
+        "frameHex": "5050014402000000000100000000000000010000000100200079a631eede1bf9c98f12032cdeadd0e7a079398fc786b88cc846ec89af85a51a",
+        "msgIndex": 0,
+        "noiseBytesHex": "79a631eede1bf9c98f12032cdeadd0e7a079398fc786b88cc846ec89af85a51a",
+        "reliablePrefix": {
+          "attempt": 0,
+          "msgId": 1,
+          "reserved": 0
+        }
+      },
+      {
+        "direction": "responder_to_initiator",
+        "frameCounter": 1,
+        "frameHex": "50500144020000000001000000000000000100000001016000675dd574ed7789310b3d2e7681f3790b466c773b1521fecf36577958371ea52ff8fbbd167814c44b0bb328d5e48aaa31dfd99f21b507a9124257638ff45516cccefe81977430a7f922647bee133fff95375b80182cb48745a21c758d0351994e",
+        "msgIndex": 1,
+        "noiseBytesHex": "675dd574ed7789310b3d2e7681f3790b466c773b1521fecf36577958371ea52ff8fbbd167814c44b0bb328d5e48aaa31dfd99f21b507a9124257638ff45516cccefe81977430a7f922647bee133fff95375b80182cb48745a21c758d0351994e",
+        "reliablePrefix": {
+          "attempt": 0,
+          "msgId": 1,
+          "reserved": 0
+        }
+      },
+      {
+        "direction": "initiator_to_responder",
+        "frameCounter": 2,
+        "frameHex": "505001440200000000020000000000000002000000010244000e9eb889e33411638c7b00a161b3ad9460a27b9c7abb509b53cb745363f938a49121adc19d2507079e6aacb146fb197286004b001f20c56b943ce1120332392fed52b4ed",
+        "msgIndex": 2,
+        "noiseBytesHex": "0e9eb889e33411638c7b00a161b3ad9460a27b9c7abb509b53cb745363f938a49121adc19d2507079e6aacb146fb197286004b001f20c56b943ce1120332392fed52b4ed",
+        "reliablePrefix": {
+          "attempt": 0,
+          "msgId": 2,
+          "reserved": 0
+        }
+      }
+    ],
+    "protocolName": "Noise_XX_25519_ChaChaPoly_SHA256",
+    "sessionId": 305419896,
+    "transportFrames": [
+      {
+        "counter": 1,
+        "direction": "initiator_to_responder",
+        "encryptedFrameHex": "50500101057856341201000000000000003c616b9354965919bc658d4412d962e6481b356aafddc619539c47f303b3e7ec1b7cf73d839a48c24e25828d03e9c00bfb95fc25",
+        "name": "xx_state_i2r_1",
+        "plaintextFrameHex": "505001010478563412010000000000000021000100c7cfff7ff4010080ff01000000000000000000000000000020a1070000000000"
+      },
+      {
+        "counter": 1,
+        "direction": "responder_to_initiator",
+        "encryptedFrameHex": "50500120017856341201000000000000002b43ee4aaaa12de00204e9e6918552b5705e24a72ba136111e82050bf028c589d080284da3c7241da74266241a6e951b",
+        "name": "xx_ack_r2i_1",
+        "plaintextFrameHex": "5050012000785634120100000000000000010000000000000020a10700000000000100000000000000000000000c000000"
+      }
+    ]
+  }
+}

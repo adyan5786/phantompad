@@ -111,36 +111,24 @@ object FrameReaderPayloads {
         )
     }
 
-    fun tryReadPairReq(body: ByteArray, offset: Int, length: Int): ReadResult<PairReqPayload> {
-        if (length < ProtocolConstants.PAIR_REQ_FIXED_BODY_SIZE || !hasRange(body, offset, length)) {
+    fun tryReadHsMsg(body: ByteArray, offset: Int, length: Int): ReadResult<HsMsgPayload> {
+        if (length < ProtocolConstants.HS_MSG_FIXED_BODY_SIZE || !hasRange(body, offset, length)) {
             return ReadResult.err(ProtocolErrorCode.MALFORMED_FRAME)
         }
-        val pairMethod = PairMethod.fromCode(readU8(body, offset))
+        val hsPattern = HsPattern.fromCode(readU8(body, offset))
             ?: return ReadResult.err(ProtocolErrorCode.MALFORMED_FRAME)
-        val nameLen = readU8(body, offset + 34)
-        if (nameLen > ProtocolConstants.MAX_DEVICE_NAME_BYTES ||
-            length != ProtocolConstants.PAIR_REQ_FIXED_BODY_SIZE + nameLen
+        val msgIndex = readU8(body, offset + 1)
+        if (!hsPattern.isValidMsgIndex(msgIndex)) {
+            return ReadResult.err(ProtocolErrorCode.MALFORMED_FRAME)
+        }
+        val noiseLen = readU16LE(body, offset + 2)
+        if (noiseLen > ProtocolConstants.MAX_HS_MSG_NOISE_BYTES ||
+            length != ProtocolConstants.HS_MSG_FIXED_BODY_SIZE + noiseLen
         ) {
             return ReadResult.err(ProtocolErrorCode.MALFORMED_FRAME)
         }
-        val clientPub = Bytes32.tryFrom(body, offset + 2, Bytes32.SIZE)
-            ?: return ReadResult.err(ProtocolErrorCode.MALFORMED_FRAME)
-        val deviceName = decodeStrictUtf8(body, offset + 35, nameLen)
-            ?: return ReadResult.err(ProtocolErrorCode.MALFORMED_FRAME)
-        return ReadResult.ok(PairReqPayload(pairMethod, readU8(body, offset + 1), clientPub, deviceName))
-    }
-
-    fun tryReadPairResp(body: ByteArray, offset: Int, length: Int): ReadResult<PairRespPayload> {
-        if (length != ProtocolConstants.PAIR_RESP_BODY_SIZE || !hasRange(body, offset, length)) {
-            return ReadResult.err(ProtocolErrorCode.MALFORMED_FRAME)
-        }
-        val status = PairStatus.fromCode(readU8(body, offset))
-            ?: return ReadResult.err(ProtocolErrorCode.MALFORMED_FRAME)
-        val hostPub = Bytes32.tryFrom(body, offset + 1, Bytes32.SIZE)
-            ?: return ReadResult.err(ProtocolErrorCode.MALFORMED_FRAME)
-        val authProof = Bytes32.tryFrom(body, offset + 33, Bytes32.SIZE)
-            ?: return ReadResult.err(ProtocolErrorCode.MALFORMED_FRAME)
-        return ReadResult.ok(PairRespPayload(status, hostPub, authProof))
+        val noiseBytes = body.copyOfRange(offset + 4, offset + 4 + noiseLen)
+        return ReadResult.ok(HsMsgPayload(hsPattern, msgIndex, noiseBytes))
     }
 
     fun tryReadDiscoverReq(payload: ByteArray, offset: Int, length: Int): ReadResult<DiscoverReqPayload> {

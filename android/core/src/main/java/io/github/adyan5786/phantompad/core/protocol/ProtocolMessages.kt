@@ -226,18 +226,24 @@ data class HelloAckPayload(
     val hostNonce: Bytes16,
 )
 
-data class PairReqPayload(
-    val pairMethod: PairMethod,
-    val reserved: Int,
-    val clientEphemeralPub: Bytes32,
-    val deviceName: String,
-)
+data class HsMsgPayload(
+    val hsPattern: HsPattern,
+    val msgIndex: Int,
+    val noiseBytes: ByteArray,
+) {
+    override fun equals(other: Any?): Boolean =
+        this === other || (other is HsMsgPayload &&
+            hsPattern == other.hsPattern &&
+            msgIndex == other.msgIndex &&
+            noiseBytes.contentEquals(other.noiseBytes))
 
-data class PairRespPayload(
-    val status: PairStatus,
-    val hostEphemeralPub: Bytes32,
-    val authProof: Bytes32,
-)
+    override fun hashCode(): Int {
+        var result = hsPattern.hashCode()
+        result = 31 * result + msgIndex
+        result = 31 * result + noiseBytes.contentHashCode()
+        return result
+    }
+}
 
 data class DiscoverReqPayload(
     val minVersion: Int,

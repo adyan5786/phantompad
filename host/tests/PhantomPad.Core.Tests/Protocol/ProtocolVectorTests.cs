@@ -24,6 +24,11 @@ public sealed class ProtocolVectorTests
             using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(RepoPathHelper.GetVectorFilePath(file)));
             foreach (JsonElement vector in doc.RootElement.GetProperty("vectors").EnumerateArray())
             {
+#if !DEV_INSECURE_LINK
+                string? type = vector.GetProperty("type").GetString();
+                if (type is "HELLO" or "HELLO_ACK")
+                    continue;
+#endif
                 yield return [file, vector.GetProperty("name").GetString()!, vector.GetRawText()];
             }
         }
@@ -195,10 +200,11 @@ public sealed class ProtocolVectorTests
             MessageType.Pong => FrameReader.TryReadPong(body, out _, out error),
             MessageType.Bye => FrameReader.TryReadBye(body, out _, out error),
             MessageType.Error => FrameReader.TryReadError(body, out _, out error),
+#if DEV_INSECURE_LINK
             MessageType.Hello => FrameReader.TryReadHello(body, out _, out error),
             MessageType.HelloAck => FrameReader.TryReadHelloAck(body, out _, out error),
-            MessageType.PairReq => FrameReader.TryReadPairReq(body, out _, out error),
-            MessageType.PairResp => FrameReader.TryReadPairResp(body, out _, out error),
+#endif
+            MessageType.HsMsg => FrameReader.TryReadHsMsg(body, out _, out error),
             MessageType.DiscoverReq => FrameReader.TryReadDiscoverReq(body, out _, out error),
             MessageType.DiscoverResp => FrameReader.TryReadDiscoverResp(body, out _, out error),
             MessageType.Config => FrameReader.TryReadConfig(body, out _, out error),
@@ -294,6 +300,7 @@ public sealed class ProtocolVectorTests
                 Assert.True(FrameWriter.TryWriteError(destination, header, errPayload, out written));
                 return written;
 
+#if DEV_INSECURE_LINK
             case MessageType.Hello:
                 Assert.True(FrameReader.TryReadHello(body, out HelloPayload hello, out _));
                 Assert.Equal(expected.GetProperty("minVersion").GetByte(), hello.MinVersion);
@@ -318,23 +325,15 @@ public sealed class ProtocolVectorTests
                 Assert.Equal(ParseBytes16(expected.GetProperty("hostNonceHex").GetString()!), helloAck.HostNonce);
                 Assert.True(FrameWriter.TryWriteHelloAck(destination, header, helloAck, out written));
                 return written;
+#endif
 
-            case MessageType.PairReq:
-                Assert.True(FrameReader.TryReadPairReq(body, out PairReqPayload pairReq, out _));
-                Assert.Equal((PairMethod)expected.GetProperty("pairMethod").GetByte(), pairReq.PairMethod);
-                Assert.Equal(expected.GetProperty("reserved").GetByte(), pairReq.Reserved);
-                Assert.Equal(ParseBytes32(expected.GetProperty("clientEphemeralPubHex").GetString()!), pairReq.ClientEphemeralPub);
-                Assert.Equal(expected.GetProperty("deviceName").GetString(), pairReq.DeviceName);
-                Assert.Equal(expected.GetProperty("nameLen").GetInt32(), Encoding.UTF8.GetByteCount(pairReq.DeviceName));
-                Assert.True(FrameWriter.TryWritePairReq(destination, header, reliable!.Value, pairReq, out written));
-                return written;
-
-            case MessageType.PairResp:
-                Assert.True(FrameReader.TryReadPairResp(body, out PairRespPayload pairResp, out _));
-                Assert.Equal((PairStatus)expected.GetProperty("status").GetByte(), pairResp.Status);
-                Assert.Equal(ParseBytes32(expected.GetProperty("hostEphemeralPubHex").GetString()!), pairResp.HostEphemeralPub);
-                Assert.Equal(ParseBytes32(expected.GetProperty("authProofHex").GetString()!), pairResp.AuthProof);
-                Assert.True(FrameWriter.TryWritePairResp(destination, header, reliable!.Value, pairResp, out written));
+            case MessageType.HsMsg:
+                Assert.True(FrameReader.TryReadHsMsg(body, out HsMsgPayload hsMsg, out _));
+                Assert.Equal((HsPattern)expected.GetProperty("hsPattern").GetByte(), hsMsg.HsPattern);
+                Assert.Equal(expected.GetProperty("msgIndex").GetByte(), hsMsg.MsgIndex);
+                Assert.Equal(expected.GetProperty("noiseLen").GetInt32(), hsMsg.NoiseBytes.Length);
+                Assert.Equal(Convert.FromHexString(expected.GetProperty("noiseBytesHex").GetString()!), hsMsg.NoiseBytes.ToArray());
+                Assert.True(FrameWriter.TryWriteHsMsg(destination, header, reliable!.Value, hsMsg, out written));
                 return written;
 
             case MessageType.DiscoverReq:

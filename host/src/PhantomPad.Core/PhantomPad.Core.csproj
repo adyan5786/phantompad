@@ -4,5 +4,6 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Torann" Version="0.3.2" />
+    <InternalsVisibleTo Include="PhantomPad.Core.Tests" />
   </ItemGroup>
 </Project>

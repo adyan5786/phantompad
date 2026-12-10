@@ -28,8 +28,7 @@ internal fun tryParsePayload(frame: ByteArray, headerRes: MutableHeaderResult): 
         MessageType.ERROR -> FrameReaderPayloads.tryReadError(frame, bOff, bLen).error
         MessageType.HELLO -> FrameReaderPayloads.tryReadHello(frame, bOff, bLen).error
         MessageType.HELLO_ACK -> FrameReaderPayloads.tryReadHelloAck(frame, bOff, bLen).error
-        MessageType.PAIR_REQ -> FrameReaderPayloads.tryReadPairReq(frame, bOff, bLen).error
-        MessageType.PAIR_RESP -> FrameReaderPayloads.tryReadPairResp(frame, bOff, bLen).error
+        MessageType.HS_MSG -> FrameReaderPayloads.tryReadHsMsg(frame, bOff, bLen).error
         MessageType.DISCOVER_REQ -> FrameReaderPayloads.tryReadDiscoverReq(frame, bOff, bLen).error
         MessageType.DISCOVER_RESP -> FrameReaderPayloads.tryReadDiscoverResp(frame, bOff, bLen).error
         MessageType.CONFIG -> FrameReaderPayloads.tryReadConfig(frame, bOff, bLen).error
@@ -137,21 +136,13 @@ internal fun assertPayloadAndReencode(
             assertEquals(parseBytes16(expected.str("hostNonceHex")), ha.hostNonce)
             FrameWriter.tryWriteHelloAck(destination, 0, header, ha)
         }
-        MessageType.PAIR_REQ -> {
-            val pr = FrameReaderPayloads.tryReadPairReq(frame, bodyOffset, bodyLength).value!!
-            assertEquals(expected.int("pairMethod"), pr.pairMethod.code)
-            assertEquals(expected.int("reserved"), pr.reserved)
-            assertEquals(parseBytes32(expected.str("clientEphemeralPubHex")), pr.clientEphemeralPub)
-            assertEquals(expected.str("deviceName"), pr.deviceName)
-            assertEquals(expected.int("nameLen"), pr.deviceName.toByteArray(Charsets.UTF_8).size)
-            FrameWriter.tryWritePairReq(destination, 0, header, reliable!!, pr)
-        }
-        MessageType.PAIR_RESP -> {
-            val pr = FrameReaderPayloads.tryReadPairResp(frame, bodyOffset, bodyLength).value!!
-            assertEquals(expected.int("status"), pr.status.code)
-            assertEquals(parseBytes32(expected.str("hostEphemeralPubHex")), pr.hostEphemeralPub)
-            assertEquals(parseBytes32(expected.str("authProofHex")), pr.authProof)
-            FrameWriter.tryWritePairResp(destination, 0, header, reliable!!, pr)
+        MessageType.HS_MSG -> {
+            val hs = FrameReaderPayloads.tryReadHsMsg(frame, bodyOffset, bodyLength).value!!
+            assertEquals(expected.int("hsPattern"), hs.hsPattern.code)
+            assertEquals(expected.int("msgIndex"), hs.msgIndex)
+            assertEquals(expected.int("noiseLen"), hs.noiseBytes.size)
+            assertTrue(TestVectors.hexToBytes(expected.str("noiseBytesHex")).contentEquals(hs.noiseBytes))
+            FrameWriter.tryWriteHsMsg(destination, 0, header, reliable!!, hs)
         }
         MessageType.DISCOVER_REQ -> {
             val dr = FrameReaderPayloads.tryReadDiscoverReq(frame, bodyOffset, bodyLength).value!!
@@ -203,4 +194,3 @@ internal fun assertPayloadAndReencode(
 }
 
 private fun parseBytes16(hex: String): Bytes16 = Bytes16.tryFrom(TestVectors.hexToBytes(hex))!!
-private fun parseBytes32(hex: String): Bytes32 = Bytes32.tryFrom(TestVectors.hexToBytes(hex))!!

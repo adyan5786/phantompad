@@ -80,6 +80,7 @@ public readonly record struct ErrorPayload(
     ushort Detail,
     uint OffendingCounterLow);
 
+#if DEV_INSECURE_LINK
 public readonly record struct HelloPayload(
     byte MinVersion,
     byte MaxVersion,
@@ -98,17 +99,27 @@ public readonly record struct HelloAckPayload(
     ushort NegotiatedTickHz,
     Bytes16 HostId,
     Bytes16 HostNonce);
+#endif
 
-public readonly record struct PairReqPayload(
-    PairMethod PairMethod,
-    byte Reserved,
-    Bytes32 ClientEphemeralPub,
-    string DeviceName);
+public readonly record struct HsMsgPayload(
+    HsPattern HsPattern,
+    byte MsgIndex,
+    ReadOnlyMemory<byte> NoiseBytes) : IEquatable<HsMsgPayload>
+{
+    public bool Equals(HsMsgPayload other) =>
+        HsPattern == other.HsPattern &&
+        MsgIndex == other.MsgIndex &&
+        NoiseBytes.Span.SequenceEqual(other.NoiseBytes.Span);
 
-public readonly record struct PairRespPayload(
-    PairStatus Status,
-    Bytes32 HostEphemeralPub,
-    Bytes32 AuthProof);
+    public override int GetHashCode()
+    {
+        HashCode hash = new();
+        hash.Add(HsPattern);
+        hash.Add(MsgIndex);
+        hash.AddBytes(NoiseBytes.Span);
+        return hash.ToHashCode();
+    }
+}
 
 public readonly record struct DiscoverReqPayload(
     byte MinVersion,

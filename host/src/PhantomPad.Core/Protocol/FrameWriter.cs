@@ -203,6 +203,7 @@ public static class FrameWriter
         return true;
     }
 
+#if DEV_INSECURE_LINK
     public static bool TryWriteHello(
         Span<byte> destination,
         in FrameHeader header,
@@ -245,62 +246,50 @@ public static class FrameWriter
         payload.HostNonce.TryWriteTo(body.Slice(24, Bytes16.Size));
         return true;
     }
+#endif
 
-    public static bool TryWritePairReq(
+    public static bool TryWriteHsMsg(
         Span<byte> destination,
         in FrameHeader header,
         in ReliablePrefix reliable,
-        in PairReqPayload payload,
-        out int bytesWritten)
-    {
-        bytesWritten = 0;
-        if ((byte)payload.PairMethod > (byte)PairMethod.Pin || payload.DeviceName is null)
-        {
-            return false;
-        }
+        in HsMsgPayload payload,
+        out int bytesWritten) =>
+        TryWriteHsMsg(destination, header, reliable, payload.HsPattern, payload.MsgIndex, payload.NoiseBytes.Span, out bytesWritten);
 
-        int nameLen = Encoding.UTF8.GetByteCount(payload.DeviceName);
-        if (nameLen > ProtocolConstants.MaxDeviceNameBytes)
-        {
-            return false;
-        }
-
-        if (!TryBeginReliable(destination, header, MessageType.PairReq, reliable, ProtocolConstants.PairReqFixedBodySize + nameLen, out Span<byte> body, out bytesWritten))
-        {
-            return false;
-        }
-
-        body[0] = (byte)payload.PairMethod;
-        body[1] = 0;
-        payload.ClientEphemeralPub.TryWriteTo(body.Slice(2, Bytes32.Size));
-        body[34] = (byte)nameLen;
-        Encoding.UTF8.GetBytes(payload.DeviceName, body.Slice(35, nameLen));
-        return true;
-    }
-
-    public static bool TryWritePairResp(
+    public static bool TryWriteHsMsg(
         Span<byte> destination,
         in FrameHeader header,
         in ReliablePrefix reliable,
-        in PairRespPayload payload,
+        HsPattern hsPattern,
+        byte msgIndex,
+        ReadOnlySpan<byte> noiseBytes,
         out int bytesWritten)
     {
         bytesWritten = 0;
-        if ((byte)payload.Status > (byte)PairStatus.Rejected)
+        if (!IsValidHsMsgMeta(hsPattern, msgIndex) ||
+            noiseBytes.Length > ProtocolConstants.MaxHsMsgNoiseBytes)
         {
             return false;
         }
 
-        if (!TryBeginReliable(destination, header, MessageType.PairResp, reliable, ProtocolConstants.PairRespBodySize, out Span<byte> body, out bytesWritten))
+        if (!TryBeginReliable(destination, header, MessageType.HsMsg, reliable, ProtocolConstants.HsMsgFixedBodySize + noiseBytes.Length, out Span<byte> body, out bytesWritten))
         {
             return false;
         }
 
-        body[0] = (byte)payload.Status;
-        payload.HostEphemeralPub.TryWriteTo(body.Slice(1, Bytes32.Size));
-        payload.AuthProof.TryWriteTo(body.Slice(33, Bytes32.Size));
+        body[0] = (byte)hsPattern;
+        body[1] = msgIndex;
+        BinaryPrimitives.WriteUInt16LittleEndian(body.Slice(2, 2), (ushort)noiseBytes.Length);
+        noiseBytes.CopyTo(body.Slice(4));
         return true;
     }
+
+    private static bool IsValidHsMsgMeta(HsPattern hsPattern, byte msgIndex) => hsPattern switch
+    {
+        HsPattern.XX => msgIndex < 3,
+        HsPattern.IK => msgIndex < 2,
+        _ => false,
+    };
 
     public static bool TryWriteDiscoverReq(
         Span<byte> destination,
