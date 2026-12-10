@@ -507,3 +507,7 @@ lint/reports/
 
 # Android Profiling
 *.hprof
+
+local-logs/
+stats-phone-*.csv
+*-run.csv
