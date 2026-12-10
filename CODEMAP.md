@@ -36,7 +36,7 @@ android/core/src/test/java/io/github/adyan5786/phantompad/core/SmokeTest.kt | Co
 android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/MiniJson.kt | Zero-dep JSON parser and vector file loader | MiniJson, TestVectors | ProtocolVectorTests, ScenarioRunnerTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/VectorPayloadVerifier.kt | Golden vector payload assertion and re-encode helper | - | ProtocolVectorTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/ProtocolVectorTests.kt | Golden vector, truncation, and malformed frame tests | ProtocolVectorTests | ProtocolVectorTests
-android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/FrameFuzzAndRoundTripTests.kt | Round-trip, 10k fuzz, 0-alloc STATE, bounds tests | FrameFuzzAndRoundTripTests | FrameFuzzAndRoundTripTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/FrameFuzzAndRoundTripTests.kt | Round-trip, 10k random + mutated fuzz, 0-alloc/bounded tests | FrameFuzzAndRoundTripTests | FrameFuzzAndRoundTripTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/FaultSim.kt | Deterministic seeded loss, duplicate, reorder, delay sim | FaultSim, FaultSimOptions | ScenarioRunnerTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/ScenarioRunner.kt | JSON scenario runner driving FakeClock and StateSender | ScenarioRunner | ScenarioRunnerTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/ScenarioRunnerTests.kt | Runs all protocol/scenarios/*.json tests against StateSender | ScenarioRunnerTests | ScenarioRunnerTests
@@ -48,6 +48,7 @@ android/core/src/test/java/io/github/adyan5786/phantompad/core/pad/PadTouchMathT
 android/core/src/test/java/io/github/adyan5786/phantompad/core/pad/WideControllerLayoutTests.kt | Bounds, non-overlap, and touch tests for WideControllerLayout | WideControllerLayoutTests | WideControllerLayoutTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/session/PhoneSessionTests.kt | Table-driven 9x15 matrix, FakeClock timer, backoff, and auto-reconnect tests | PhoneSessionTests | PhoneSessionTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/session/SecureSessionTests.kt | XX/IK handshake, version nego, vector interop, tamper/replay/exhaustion tests | SecureSessionTests | SecureSessionTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/session/SecureSessionFuzzTests.kt | Seeded time/alloc-bounded fuzz tests for handshake parsing and TryDecrypt | SecureSessionFuzzTests | SecureSessionFuzzTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/session/PairingClientTests.kt | PairingClient tests: accept, decline, 120s timeout, 3-attempt, MITM, busy | PairingClientTests | PairingClientTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/session/ReconnectClientTests.kt | ReconnectClient tests: IK reconnect, revoked host, version mismatch, devLink off | ReconnectClientTests | ReconnectClientTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/stats/LinkStatsCalculatorTests.kt | Unit tests for RTT smoothing, jitter, loss window eviction/reset | LinkStatsCalculatorTests | LinkStatsCalculatorTests
@@ -120,11 +121,12 @@ host/tests/PhantomPad.Core.Tests/Protocol/FaultSimTests.cs | Unit tests for dete
 host/tests/PhantomPad.Core.Tests/Protocol/ScenarioRunner.cs | JSON scenario runner driving FakeClock and StateReceiver | ScenarioRunner | ScenarioRunnerTests
 host/tests/PhantomPad.Core.Tests/Protocol/ScenarioRunnerTests.cs | Runs all protocol/scenarios/*.json tests | ScenarioRunnerTests | ScenarioRunnerTests
 host/tests/PhantomPad.Core.Tests/Protocol/ProtocolVectorTests.cs | Golden vector, truncation, and malformed frame tests | ProtocolVectorTests | ProtocolVectorTests
-host/tests/PhantomPad.Core.Tests/Protocol/FrameFuzzAndRoundTripTests.cs | Round-trip, 10k random buffer fuzz, and zero-alloc STATE tests | FrameFuzzAndRoundTripTests | FrameFuzzAndRoundTripTests
+host/tests/PhantomPad.Core.Tests/Protocol/FrameFuzzAndRoundTripTests.cs | Round-trip, 10k random + mutated fuzz, 0-alloc/bounded tests | FrameFuzzAndRoundTripTests | FrameFuzzAndRoundTripTests
 host/tests/PhantomPad.Core.Tests/Protocol/ControlChannelTests.cs | FaultSim and unit tests for ControlChannel retries, dedup, reorder, wrap | ControlChannelTests | ControlChannelTests
 host/tests/PhantomPad.Core.Tests/Session/HostSessionTests.cs | Table-driven state x event matrix and link-lost/resume HostSession tests | HostSessionTests | HostSessionTests
 host/tests/PhantomPad.Core.Tests/Session/DevLinkHostTests.cs | Debug dev-link loopback, lifecycle, 20 Hz ACK, 0-alloc tests | DevLinkHostTests | DevLinkHostTests
 host/tests/PhantomPad.Core.Tests/Session/SecureSessionTests.cs | XX/IK handshake, version nego, vector interop, tamper/replay/exhaustion tests | SecureSessionTests | SecureSessionTests
+host/tests/PhantomPad.Core.Tests/Session/SecureSessionFuzzTests.cs | Seeded time/alloc-bounded fuzz tests for handshake parsing and TryDecrypt | SecureSessionFuzzTests | SecureSessionFuzzTests
 host/tests/PhantomPad.Core.Tests/Session/SecureLinkHostTests.cs | IK reconnect, revoked/unknown silent drop, rate limit, version mismatch, 0-alloc | SecureLinkHostTests | SecureLinkHostTests
 host/tests/PhantomPad.Core.Tests/Session/PairingTests.cs | PairingWindow/Host tests: accept, decline, 120s, 3-attempt, MITM, concurrent | PairingTests | PairingTests
 host/tests/PhantomPad.Core.Tests/Stats/LinkStatsCalculatorTests.cs | Unit tests for RTT, jitter, loss window, and host load calculators | LinkStatsCalculatorTests | LinkStatsCalculatorTests
@@ -151,6 +153,7 @@ host/src/PhantomPad.App/Program.cs | Entry point, --listen Noise IK host, --pair
 
 ## Tools, protocol, scripts
 docs/PROTOCOL.md | Normative PhantomPad v1 wire protocol specification | - | -
+docs/THREAT_MODEL.md | Assets, attackers, defended vs non-defended scope, and section 5 test map | - | -
 protocol/vectors/input.json | Golden hex vector for STATE input frame | - | -
 protocol/vectors/link.json | Golden hex vectors for ACK, PING, PONG, BYE, ERROR | - | -
 protocol/vectors/handshake.json | Golden hex vectors for dev-link HELLO, HELLO_ACK, and HS_MSG | - | -

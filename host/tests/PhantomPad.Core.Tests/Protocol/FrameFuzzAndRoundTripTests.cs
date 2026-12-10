@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using PhantomPad.Core.Pad;
 using PhantomPad.Core.Protocol;
@@ -208,5 +209,111 @@ public sealed class FrameFuzzAndRoundTripTests
         Assert.True(FrameWriter.TryWriteHeader(buf, encZeroCounter, out _));
         Assert.False(FrameReader.TryReadEncryptedHeader(buf[..(ProtocolConstants.HeaderSize + ProtocolConstants.AeadTagSize)], out _, out _, out _, out ProtocolErrorCode encErr));
         Assert.Equal(ProtocolErrorCode.ReplayDetected, encErr);
+    }
+
+    [Fact]
+    public void MutatedValidFramesAndHsMsg_BoundedTimeAndAllocation_NeverThrow()
+    {
+        byte[][] corpus = BuildValidFrameCorpus();
+        Random rng = new(20261211);
+        byte[] work = new byte[2048];
+        const int iterations = 5_000;
+
+        // Warm up JIT.
+        for (int i = 0; i < 100; i++)
+        {
+            int len = PrepareMutatedInput(rng, corpus, work);
+            ExerciseZeroAllocReaders(work.AsSpan(0, len));
+            _ = ProtocolVectorTests.TryParseFullFrame(work.AsSpan(0, len), out _);
+        }
+
+        Stopwatch sw = Stopwatch.StartNew();
+        long beforeZero = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < iterations; i++)
+        {
+            int len = PrepareMutatedInput(rng, corpus, work);
+            ExerciseZeroAllocReaders(work.AsSpan(0, len));
+        }
+        long zeroAlloc = GC.GetAllocatedBytesForCurrentThread() - beforeZero;
+
+        long beforeFull = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < iterations; i++)
+        {
+            int len = PrepareMutatedInput(rng, corpus, work);
+            _ = ProtocolVectorTests.TryParseFullFrame(work.AsSpan(0, len), out _);
+        }
+        long fullAlloc = GC.GetAllocatedBytesForCurrentThread() - beforeFull;
+        sw.Stop();
+
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(5), $"Fuzz took {sw.Elapsed.TotalMilliseconds:F1} ms");
+        Assert.Equal(0L, zeroAlloc);
+        Assert.InRange(fullAlloc, 0L, iterations * 512L);
+    }
+
+    private static void ExerciseZeroAllocReaders(ReadOnlySpan<byte> slice)
+    {
+        _ = FrameReader.TryReadStreamLength(slice, out _, out _);
+        _ = FrameReader.TryReadStreamFrame(slice, out _, out _, out _);
+        _ = FrameReader.TryReadStateFrame(slice, out _, out _, out _);
+        _ = FrameReader.TryReadEncryptedHeader(slice, out _, out _, out _, out _);
+        if (FrameReader.TryReadHeader(slice, out FrameHeader hdr, out ReadOnlySpan<byte> payload, out _) &&
+            FrameReader.TryUnwrapReliable(in hdr, payload, out _, out _, out ReadOnlySpan<byte> body, out _) &&
+            hdr.Type == MessageType.HsMsg)
+        {
+            _ = FrameReader.TryReadHsMsgSpan(body, out _, out _, out _, out _);
+        }
+        _ = FrameReader.TryReadHsMsgSpan(slice, out _, out _, out _, out _);
+    }
+
+    private static int PrepareMutatedInput(Random rng, byte[][] corpus, byte[] work)
+    {
+        byte[] seed = corpus[rng.Next(corpus.Length)];
+        int mode = rng.Next(4);
+        if (mode == 0)
+        {
+            int len = rng.Next(0, work.Length + 1);
+            rng.NextBytes(work.AsSpan(0, len));
+            return len;
+        }
+
+        seed.CopyTo(work, 0);
+        int lenOut = seed.Length;
+        int flips = rng.Next(1, 5);
+        for (int f = 0; f < flips; f++)
+            work[rng.Next(lenOut)] ^= (byte)(1 << rng.Next(8));
+
+        if (mode == 2)
+            lenOut = rng.Next(0, lenOut);
+        else if (mode == 3)
+        {
+            int extra = rng.Next(1, work.Length - lenOut + 1);
+            rng.NextBytes(work.AsSpan(lenOut, extra));
+            lenOut += extra;
+        }
+
+        return lenOut;
+    }
+
+    private static byte[][] BuildValidFrameCorpus()
+    {
+        Span<byte> buf = stackalloc byte[ProtocolConstants.MaxFrameSize + 2];
+        var list = new List<byte[]>();
+        FrameHeader H(MessageType t, FrameFlags f = FrameFlags.None) => new(1, t, f, 0x12345678, 7);
+        var rel = new ReliablePrefix(1, 0);
+
+        if (FrameWriter.TryWriteState(buf, H(MessageType.State), StatePayload.FromPadState(PadState.Neutral, PadButtons.None, 1), out int n)) list.Add(buf[..n].ToArray());
+        if (FrameWriter.TryWriteAck(buf, H(MessageType.Ack), new AckPayload(1, 1, 1, 0, 0, 5, 0, 0), out n)) list.Add(buf[..n].ToArray());
+        if (FrameWriter.TryWritePing(buf, H(MessageType.Ping), new PingPayload(42), out n)) list.Add(buf[..n].ToArray());
+        if (FrameWriter.TryWritePong(buf, H(MessageType.Pong), new PongPayload(42, 43), out n)) list.Add(buf[..n].ToArray());
+        if (FrameWriter.TryWriteBye(buf, H(MessageType.Bye, FrameFlags.Reliable), new ByePayload(ByeReason.User, ProtocolErrorCode.None), rel, out n)) list.Add(buf[..n].ToArray());
+        if (FrameWriter.TryWriteError(buf, H(MessageType.Error), new ErrorPayload(ProtocolErrorCode.Busy, 1, 1, 1, 1, 0, 0), out n)) list.Add(buf[..n].ToArray());
+        if (FrameWriter.TryWriteHsMsg(buf, H(MessageType.HsMsg, FrameFlags.Reliable), rel, new HsMsgPayload(HsPattern.XX, 0, new byte[32]), out n)) list.Add(buf[..n].ToArray());
+        if (FrameWriter.TryWriteHsMsg(buf, H(MessageType.HsMsg, FrameFlags.Reliable), rel, new HsMsgPayload(HsPattern.IK, 1, new byte[48]), out n)) list.Add(buf[..n].ToArray());
+        if (FrameWriter.TryWriteDiscoverReq(buf, H(MessageType.DiscoverReq), new DiscoverReqPayload(1, 1, 0, 99), out n)) list.Add(buf[..n].ToArray());
+        if (Bytes16.TryFrom(new byte[16], out Bytes16 id) && FrameWriter.TryWriteDiscoverResp(buf, H(MessageType.DiscoverResp), new DiscoverRespPayload(1, 1, 45821, 99, id, ProtocolCapabilities.Encrypt, false, "Host"), out n)) list.Add(buf[..n].ToArray());
+        if (FrameWriter.TryWriteConfig(buf, H(MessageType.Config, FrameFlags.Reliable), rel, new ConfigPayload(125, 300, ConfigFeatures.Rumble), out n)) list.Add(buf[..n].ToArray());
+        if (FrameWriter.TryWriteLayout(buf, H(MessageType.Layout, FrameFlags.Reliable), rel, new LayoutPayload(1, 0, 1, new byte[] { 1, 2, 3 }), out n)) list.Add(buf[..n].ToArray());
+        if (FrameWriter.TryWriteRumble(buf, H(MessageType.Rumble), new RumblePayload(100, 200, 50), out n)) list.Add(buf[..n].ToArray());
+        return list.ToArray();
     }
 }

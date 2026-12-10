@@ -1,4 +1,4 @@
-package io.github.adyan5786.phantompad.core.protocol
+﻿package io.github.adyan5786.phantompad.core.protocol
 
 import io.github.adyan5786.phantompad.core.pad.PadButtons
 import io.github.adyan5786.phantompad.core.pad.PadState
@@ -160,7 +160,7 @@ class FrameFuzzAndRoundTripTests {
         val rxState = MutableStatePayload()
 
         // Warm up JIT before measuring allocations.
-        for (i in 0 until 200) {
+        for (i in 0 until 2_000) {
             val written = FrameWriter.tryWriteState(buffer, 0, txHeader, txState)
             assertTrue(written > 0)
             assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadStateFrame(buffer, 0, written, rxHeader, rxState))
@@ -226,6 +226,112 @@ class FrameFuzzAndRoundTripTests {
         val encErr = FrameReader.tryReadEncryptedHeader(buf, 0, ProtocolConstants.HEADER_SIZE + ProtocolConstants.AEAD_TAG_SIZE, hr)
         assertEquals(ProtocolErrorCode.REPLAY_DETECTED, encErr)
     }
+
+    @Test
+    fun mutatedValidFramesAndHsMsg_boundedTimeAndAllocation_neverThrow() {
+        val corpus = buildValidFrameCorpus()
+        val rng = Random(20261211L)
+        val work = ByteArray(2048)
+        val streamRes = MutableStreamResult()
+        val headerRes = MutableHeaderResult()
+        val mutH = MutableFrameHeader()
+        val mutS = MutableStatePayload()
+        val iterations = 5_000
+
+        for (i in 0 until 2_000) {
+            val off = rng.nextInt(16)
+            val len = prepareMutatedInput(rng, corpus, work, off)
+            exerciseZeroAllocReaders(work, off, len, streamRes, headerRes, mutH, mutS)
+            tryParseFullFrame(work, off, len)
+        }
+
+        val mxBean = ManagementFactory.getThreadMXBean() as? com.sun.management.ThreadMXBean
+        val measureAlloc = mxBean != null && mxBean.isThreadAllocatedMemorySupported
+        val t0 = System.nanoTime()
+        val beforeZero = if (measureAlloc) mxBean!!.currentThreadAllocatedBytes else 0L
+        for (i in 0 until iterations) {
+            val off = rng.nextInt(16)
+            val len = prepareMutatedInput(rng, corpus, work, off)
+            exerciseZeroAllocReaders(work, off, len, streamRes, headerRes, mutH, mutS)
+        }
+        val zeroAlloc = if (measureAlloc) mxBean!!.currentThreadAllocatedBytes - beforeZero else 0L
+
+        val beforeFull = if (measureAlloc) mxBean!!.currentThreadAllocatedBytes else 0L
+        for (i in 0 until iterations) {
+            val off = rng.nextInt(16)
+            val len = prepareMutatedInput(rng, corpus, work, off)
+            tryParseFullFrame(work, off, len)
+        }
+        val fullAlloc = if (measureAlloc) mxBean!!.currentThreadAllocatedBytes - beforeFull else 0L
+        val elapsedNs = System.nanoTime() - t0
+
+        assertTrue("Fuzz took ${elapsedNs / 1_000_000} ms", elapsedNs < 5_000_000_000L)
+        if (measureAlloc) {
+            assertTrue("Zero-alloc reader allocated $zeroAlloc", zeroAlloc <= 1024L)
+            assertTrue("Full reader allocated $fullAlloc", fullAlloc <= iterations * 512L)
+        }
+    }
+
+    private fun exerciseZeroAllocReaders(
+        work: ByteArray, off: Int, len: Int,
+        sr: MutableStreamResult, hr: MutableHeaderResult, mh: MutableFrameHeader, ms: MutableStatePayload,
+    ) {
+        FrameReader.tryReadStreamLength(work, off, len, sr)
+        FrameReader.tryReadStreamFrame(work, off, len, sr)
+        FrameReader.tryReadStateFrame(work, off, len, mh, ms)
+        FrameReader.tryReadEncryptedHeader(work, off, len, hr)
+        if (FrameReader.tryReadHeader(work, off, len, hr) == ProtocolErrorCode.NONE) {
+            FrameReader.tryUnwrapReliable(work, hr)
+        }
+    }
+
+    private fun prepareMutatedInput(rng: Random, corpus: Array<ByteArray>, work: ByteArray, off: Int): Int {
+        val maxLen = work.size - off
+        val mode = rng.nextInt(4)
+        if (mode == 0) {
+            val len = rng.nextInt(maxLen + 1)
+            for (i in off until off + len) work[i] = rng.nextInt(256).toByte()
+            return len
+        }
+        val seed = corpus[rng.nextInt(corpus.size)]
+        System.arraycopy(seed, 0, work, off, seed.size)
+        var lenOut = seed.size
+        repeat(rng.nextInt(4) + 1) {
+            val idx = off + rng.nextInt(lenOut)
+            work[idx] = (work[idx].toInt() xor (1 shl rng.nextInt(8))).toByte()
+        }
+        if (mode == 2) lenOut = rng.nextInt(lenOut)
+        else if (mode == 3) {
+            val extra = rng.nextInt(maxLen - lenOut) + 1
+            for (i in off + lenOut until off + lenOut + extra) work[i] = rng.nextInt(256).toByte()
+            lenOut += extra
+        }
+        return lenOut
+    }
+
+    private fun buildValidFrameCorpus(): Array<ByteArray> {
+        val buf = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
+        fun h(t: MessageType, f: Int = FrameFlags.NONE) = FrameHeader(1, t, f, 0x12345678L, 7L)
+        val rel = ReliablePrefix(1, 0)
+        val out = ArrayList<ByteArray>()
+        fun add(n: Int) { if (n > 0) out.add(buf.copyOf(n)) }
+        add(FrameWriter.tryWriteState(buf, 0, h(MessageType.STATE), StatePayload.fromPadState(PadState.NEUTRAL, 0, 1L)))
+        add(FrameWriter.tryWriteAck(buf, 0, h(MessageType.ACK), AckPayload(1, 1, 1, 0, 0, 5, 0, 0)))
+        add(FrameWriter.TryWritePingSafe(buf, h(MessageType.PING)))
+        add(FrameWriter.tryWritePong(buf, 0, h(MessageType.PONG), PongPayload(42, 43)))
+        add(FrameWriter.tryWriteBye(buf, 0, h(MessageType.BYE, FrameFlags.RELIABLE), ByePayload(ByeReason.USER, 0), rel))
+        add(FrameWriter.tryWriteError(buf, 0, h(MessageType.ERROR), ErrorPayload(ProtocolErrorCode.BUSY.code, 1, 1, 1, 1, 0, 0)))
+        add(FrameWriter.tryWriteHsMsg(buf, 0, h(MessageType.HS_MSG, FrameFlags.RELIABLE), rel, HsMsgPayload(HsPattern.XX, 0, ByteArray(32))))
+        add(FrameWriter.tryWriteHsMsg(buf, 0, h(MessageType.HS_MSG, FrameFlags.RELIABLE), rel, HsMsgPayload(HsPattern.IK, 1, ByteArray(48))))
+        add(FrameWriter.tryWriteDiscoverReq(buf, 0, h(MessageType.DISCOVER_REQ), DiscoverReqPayload(1, 1, 0, 99L)))
+        add(FrameWriter.tryWriteDiscoverResp(buf, 0, h(MessageType.DISCOVER_RESP), DiscoverRespPayload(1, 1, 45821, 99L, Bytes16.tryFrom(ByteArray(16))!!, ProtocolCapabilities.ENCRYPT, false, "Host")))
+        add(FrameWriter.tryWriteConfig(buf, 0, h(MessageType.CONFIG, FrameFlags.RELIABLE), rel, ConfigPayload(125, 300, ConfigFeatures.RUMBLE)))
+        add(FrameWriter.tryWriteLayout(buf, 0, h(MessageType.LAYOUT, FrameFlags.RELIABLE), rel, LayoutPayload(1L, 0, 1, byteArrayOf(1, 2, 3))))
+        add(FrameWriter.tryWriteRumble(buf, 0, h(MessageType.RUMBLE), RumblePayload(100, 200, 50)))
+        return out.toTypedArray()
+    }
+
+    private fun FrameWriter.TryWritePingSafe(buf: ByteArray, h: FrameHeader) = tryWritePing(buf, 0, h, PingPayload(42L))
 
     private val MessageType.Companion.StateSafe: MessageType get() = MessageType.STATE
 }
