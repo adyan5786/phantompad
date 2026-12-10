@@ -136,3 +136,10 @@ tools/StatsSummary/StatsAnalyzer.cs | Pure CSV parser (host & phone) and p50/p95
 tools/StatsSummary/Program.cs | CLI entry point printing overall and per-minute stats | - | StatsSummaryTests
 host/tests/PhantomPad.Core.Tests/Stats/StatsSummaryTests.cs | Unit and console-run tests for StatsSummary | StatsSummaryTests | StatsSummaryTests
 docs/PERF.md | Performance run table template | - | -
+docs/DECISIONS.md | Architectural decisions D-001 through D-027 including D-021 BT library | - | -
+docs/spikes/bluetooth.md | P6.1 Bluetooth RFCOMM spike report, measurements, and library comparison | - | -
+docs/spikes/bluetooth/host/BtSpikeHost.csproj | Throwaway .NET 10 BT spike host project (32feet + Winsock AF_BTH) | - | -
+docs/spikes/bluetooth/host/Program.cs | Spike CLI framing 40-byte 125 Hz echo/paced BT RFCOMM server | Program | -
+docs/spikes/bluetooth/host/ThirtyTwoFeetRfcommServer.cs | Throwaway 32feet BluetoothListener server for P6.1 comparison | ThirtyTwoFeetRfcommServer | -
+docs/spikes/bluetooth/host/WinsockRfcommServer.cs | Throwaway raw Winsock AF_BTH P/Invoke RFCOMM server with WSASetService | WinsockRfcommServer | -
+docs/spikes/bluetooth/android/app/src/main/java/io/github/adyan5786/phantompad/btspike/MainActivity.kt | Throwaway Android RFCOMM spike client (125 Hz, reconnect, probe, Wi-Fi load) | MainActivity | -
