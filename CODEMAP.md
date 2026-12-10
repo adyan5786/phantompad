@@ -27,6 +27,8 @@ android/core/src/main/java/io/github/adyan5786/phantompad/core/session/SecureSes
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/SecureSessionHandshake.kt | Noise XX pairing (6-digit code) and Noise IK reconnect over HS_MSG | HandshakeWriteMessageResult, HandshakeFrameReadResult | SecureSessionTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/stats/LinkStatsCalculator.kt | Pure EWMA RTT, RFC 3550 jitter, and sliding loss window calculators | LinkStatsCalculator, RttSmoother, JitterCalculator, LossWindowCalculator | LinkStatsCalculatorTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/stats/PhoneStatsCsvLogger.kt | Daily stats-phone-YYYYMMDD.csv formatter and 7-file rolling logger | PhoneStatsCsvLogger, PhoneStatsCsvFormatter, PhoneStatsSample | PhoneStatsCsvLoggerTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/trust/KeyStoreModels.kt | Identity & host trust models | IdentityKeyPair, PairedHostRecord | TrustModelsTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/trust/IKeyStore.kt | Phone identity and paired-host store interface | IKeyStore | AndroidKeyStoreTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/SmokeTest.kt | Core unit test smoke check | SmokeTest | SmokeTest.instantiatesCoreClass
 android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/MiniJson.kt | Zero-dep JSON parser and vector file loader | MiniJson, TestVectors | ProtocolVectorTests, ScenarioRunnerTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/VectorPayloadVerifier.kt | Golden vector payload assertion and re-encode helper | - | ProtocolVectorTests
@@ -45,6 +47,7 @@ android/core/src/test/java/io/github/adyan5786/phantompad/core/session/PhoneSess
 android/core/src/test/java/io/github/adyan5786/phantompad/core/session/SecureSessionTests.kt | XX/IK handshake, vector interop, tamper/replay/window/exhaustion tests | SecureSessionTests | SecureSessionTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/stats/LinkStatsCalculatorTests.kt | Unit tests for RTT smoothing, jitter, loss window eviction/reset | LinkStatsCalculatorTests | LinkStatsCalculatorTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/stats/PhoneStatsCsvLoggerTests.kt | Unit tests for phone CSV formatting, percentiles, and 7-file retention | PhoneStatsCsvLoggerTests | PhoneStatsCsvLoggerTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/trust/TrustModelsTests.kt | Unit tests for phone trust models | TrustModelsTests | TrustModelsTests
 
 ## Android app (android/app)
 android/app/build.gradle.kts | Android app module build (SDK 36, min 31, JVM 17, BuildConfig, :core) | - | -
@@ -53,6 +56,10 @@ android/app/src/main/java/io/github/adyan5786/phantompad/MainActivity.kt | Dev H
 android/app/src/main/java/io/github/adyan5786/phantompad/net/UdpPadClient.kt | Dedicated UDP HELLO/StateSender driver with ACK stats and dev 1 Hz CSV log | UdpPadClient | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/HomeScreen.kt | Dev host IP:port input, Wide/Xbox layout selector, API 37+ check, Connect UI | HomeScreen | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerScreen.kt | Landscape Canvas Xbox/Wide pad with 1s Start long-press dev stats overlay | ControllerScreen | -
+android/app/src/main/java/io/github/adyan5786/phantompad/trust/KeyWrapper.kt | AndroidKeyStore AES-GCM key wrapper | KeyWrapper, AndroidKeystoreAesGcmWrapper | -
+android/app/src/main/java/io/github/adyan5786/phantompad/trust/KeyStoreBinaryCodec.kt | CRC32 codec for trust files | KeyStoreBinaryCodec | AndroidKeyStoreTests
+android/app/src/main/java/io/github/adyan5786/phantompad/trust/AndroidKeyStore.kt | Atomic corruption-tolerant IKeyStore | AndroidKeyStore | AndroidKeyStoreTests
+android/app/src/test/java/io/github/adyan5786/phantompad/trust/AndroidKeyStoreTests.kt | AndroidKeyStore unit tests | AndroidKeyStoreTests | AndroidKeyStoreTests
 
 ## Host core (host/src/PhantomPad.Core)
 host/Directory.Build.props | Shared .NET 10 build properties and Debug-only DEV_INSECURE_LINK | - | -
@@ -88,6 +95,8 @@ host/src/PhantomPad.Core/Stats/LinkStatsCalculator.cs | Pure EWMA RTT, RFC 3550 
 host/src/PhantomPad.Core/Stats/RollingStatsCsvLogger.cs | Daily stats-YYYYMMDD.csv formatter and 7-file rolling logger | RollingStatsCsvLogger, StatsCsvFormatter, HostStatsSample | RollingStatsCsvLoggerTests
 host/src/PhantomPad.Core/Transport/ITransport.cs | Datagram transport interface with endpoint and ifIndex | ITransport | UdpTransportTests
 host/src/PhantomPad.Core/Transport/UdpTransport.cs | Single-socket UDP transport using ReceiveMessageFromAsync | UdpTransport | UdpTransportTests
+host/src/PhantomPad.Core/Trust/TrustedStoreModels.cs | Trusted device, identity, warning models | TrustedDeviceRecord, HostIdentityKeyPair | -
+host/src/PhantomPad.Core/Trust/ITrustedStore.cs | Host trusted device and identity store interface | ITrustedStore | WindowsTrustedStoreTests
 host/tests/PhantomPad.Core.Tests/PhantomPad.Core.Tests.csproj | Core xUnit test project | - | -
 host/tests/PhantomPad.Core.Tests/SmokeTests.cs | Trivial xUnit smoke test | SmokeTests | SmokeTests.TrueIsTrue
 host/tests/PhantomPad.Core.Tests/Pad/FakePad.cs | In-memory IVirtualPad test double | FakePad | PadStateTests
@@ -112,6 +121,10 @@ host/tests/PhantomPad.Core.Tests/Transport/UdpTransportTests.cs | 127.0.0.1 loop
 ## Host windows (host/src/PhantomPad.Windows)
 host/src/PhantomPad.Windows/PhantomPad.Windows.csproj | Windows library (net10.0-windows, references Core & Nefarius.ViGEm.Client) | - | -
 host/src/PhantomPad.Windows/Pad/ViGemPad.cs | ViGEmBus Xbox 360 virtual pad implementation | ViGemPad | ViGemPadDeviceTests, tools/PadSmoke
+host/src/PhantomPad.Windows/Trust/DpapiDataProtector.cs | CurrentUser Windows DPAPI CryptProtectData protector | IDataProtector, DpapiDataProtector | -
+host/src/PhantomPad.Windows/Trust/TrustedStoreCodec.cs | Non-throwing JSON codec for trusted devices and host identity | TrustedStoreCodec | WindowsTrustedStoreTests
+host/src/PhantomPad.Windows/Trust/WindowsTrustedStore.cs | Atomic DPAPI ITrustedStore with corrupt recovery | WindowsTrustedStore | WindowsTrustedStoreTests
+host/tests/PhantomPad.Windows.Tests/Trust/WindowsTrustedStoreTests.cs | WindowsTrustedStore unit tests | WindowsTrustedStoreTests | WindowsTrustedStoreTests
 host/tests/PhantomPad.Windows.Tests/PhantomPad.Windows.Tests.csproj | Windows xUnit test project referencing Core, Windows, FakePhone, FaultProxy | - | -
 host/tests/PhantomPad.Windows.Tests/Pad/XInputNative.cs | xinput1_4.dll XInputGetState P/Invoke and state mapping | XInputNative, XInputState | ViGemPadDeviceTests
 host/tests/PhantomPad.Windows.Tests/Pad/DeviceFactAttribute.cs | xUnit fact that skips cleanly when ViGEmBus is missing | DeviceFactAttribute, DeviceTestCase | ViGemPadDeviceTests
