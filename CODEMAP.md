@@ -2,7 +2,7 @@
 One line per file or module: path | purpose | key types | tests. Under 160 characters per line. Update only entries you touched.
 
 ## Android core (android/core)
-android/core/build.gradle.kts | Pure Kotlin/JVM module build (JVM 17, JUnit, vectors/scenarios sysprops) | - | SmokeTest, ProtocolVectorTests, ScenarioRunnerTests
+android/core/build.gradle.kts | Pure Kotlin/JVM module build (JVM 17, Torann 0.3.2, JUnit, vectors/scenarios sysprops) | - | SmokeTest, ProtocolVectorTests, ScenarioRunnerTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/PadState.kt | Xbox 360 button flags and normalized pad state | PadButtons, PadState | FrameFuzzAndRoundTripTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/StateSenderOptions.kt | Configurable 8 ms min interval and 33 ms heartbeat options | StateSenderOptions | StateSenderTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/StateSender.kt | 0-alloc 125 Hz STATE sender, 33 ms heartbeat, tap latch | StateSender, StateFrameSink | StateSenderTests, ScenarioRunnerTests
@@ -52,7 +52,7 @@ android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerScreen.kt 
 ## Host core (host/src/PhantomPad.Core)
 host/Directory.Build.props | Shared .NET 10 build properties and Debug-only DEV_INSECURE_LINK | - | -
 host/PhantomPad.sln | .NET 10 solution for host projects and tests | - | -
-host/src/PhantomPad.Core/PhantomPad.Core.csproj | Platform-neutral core class library (net10.0) | - | SmokeTests
+host/src/PhantomPad.Core/PhantomPad.Core.csproj | Platform-neutral core class library (net10.0, Torann 0.3.2) | - | SmokeTests
 host/src/PhantomPad.Core/Pad/PadButtons.cs | Xbox 360 button flags enum (ushort) | PadButtons | PadStateTests
 host/src/PhantomPad.Core/Pad/PadState.cs | Immutable pad state, Neutral, Normalize | PadState | PadStateTests
 host/src/PhantomPad.Core/Pad/PadResult.cs | Virtual pad result and error codes | PadResult, PadError | PadStateTests
@@ -136,10 +136,16 @@ tools/StatsSummary/StatsAnalyzer.cs | Pure CSV parser (host & phone) and p50/p95
 tools/StatsSummary/Program.cs | CLI entry point printing overall and per-minute stats | - | StatsSummaryTests
 host/tests/PhantomPad.Core.Tests/Stats/StatsSummaryTests.cs | Unit and console-run tests for StatsSummary | StatsSummaryTests | StatsSummaryTests
 docs/PERF.md | Performance run table template | - | -
-docs/DECISIONS.md | Architectural decisions D-001 through D-027 including D-021 BT library | - | -
+docs/DECISIONS.md | Architectural decisions D-001 through D-027 including D-008 crypto and D-021 BT | - | -
 docs/spikes/bluetooth.md | P6.1 Bluetooth RFCOMM spike report, measurements, and library comparison | - | -
 docs/spikes/bluetooth/host/BtSpikeHost.csproj | Throwaway .NET 10 BT spike host project (32feet + Winsock AF_BTH) | - | -
 docs/spikes/bluetooth/host/Program.cs | Spike CLI framing 40-byte 125 Hz echo/paced BT RFCOMM server | Program | -
 docs/spikes/bluetooth/host/ThirtyTwoFeetRfcommServer.cs | Throwaway 32feet BluetoothListener server for P6.1 comparison | ThirtyTwoFeetRfcommServer | -
 docs/spikes/bluetooth/host/WinsockRfcommServer.cs | Throwaway raw Winsock AF_BTH P/Invoke RFCOMM server with WSASetService | WinsockRfcommServer | -
 docs/spikes/bluetooth/android/app/src/main/java/io/github/adyan5786/phantompad/btspike/MainActivity.kt | Throwaway Android RFCOMM spike client (125 Hz, reconnect, probe, Wi-Fi load) | MainActivity | -
+docs/spikes/crypto-lib.md | P4.1 Noise library spike report, candidate comparison matrix, and minSdk analysis | - | -
+docs/spikes/crypto/dotnet/CryptoSpike.csproj | Throwaway .NET 10 crypto spike (Torann 0.3.2, Noise.NET, NSec) | - | -
+docs/spikes/crypto/dotnet/Program.cs | Noise XX/IK vector, out-of-order nonce, and --interop responder spike | Program | -
+docs/spikes/crypto/kotlin/build.gradle.kts | Throwaway JVM 17 crypto spike (Torann, emeraldpay, lazysodium) + :trancee | - | CryptoSpikeTests, TranceeSpikeTests
+docs/spikes/crypto/kotlin/src/test/kotlin/CryptoSpikeTests.kt | Vector, out-of-order nonce, and Kotlin<->C# Torann interop spike tests | CryptoSpikeTests | CryptoSpikeTests
+docs/spikes/crypto/kotlin/trancee/src/test/kotlin/TranceeSpikeTests.kt | JVM 21 ch.trancee:noise-protocol vector and out-of-order nonce spike tests | TranceeSpikeTests | TranceeSpikeTests

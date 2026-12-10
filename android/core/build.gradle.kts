@@ -13,6 +13,7 @@ kotlin {
 }
 
 dependencies {
+    implementation(libs.torann)
     testImplementation(libs.junit)
 }
 
