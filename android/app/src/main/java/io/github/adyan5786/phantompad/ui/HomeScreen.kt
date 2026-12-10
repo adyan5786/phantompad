@@ -20,6 +20,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,28 +44,39 @@ fun HomeScreen(
     onLayoutSelected: (LayoutId) -> Unit,
     isConnecting: Boolean,
     errorMessage: String?,
+    statusMessage: String? = null,
     onConnectRequested: () -> Unit,
+    onPairRequested: () -> Unit = {},
     onPermissionDenied: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    var pendingPairAfterPermission = false
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
         if (granted) {
-            onConnectRequested()
+            if (pendingPairAfterPermission) {
+                onPairRequested()
+            } else {
+                onConnectRequested()
+            }
         } else {
             onPermissionDenied("Local network permission is required to reach the host.")
         }
+        pendingPairAfterPermission = false
     }
 
-    fun triggerConnect() {
+    fun triggerAction(isPair: Boolean) {
         if (isConnecting) return
         if (Build.VERSION.SDK_INT >= API_LOCAL_NETWORK_PERMISSION &&
             ContextCompat.checkSelfPermission(context, PERMISSION_ACCESS_LOCAL_NETWORK) !=
             PackageManager.PERMISSION_GRANTED
         ) {
+            pendingPairAfterPermission = isPair
             permissionLauncher.launch(PERMISSION_ACCESS_LOCAL_NETWORK)
+        } else if (isPair) {
+            onPairRequested()
         } else {
             onConnectRequested()
         }
@@ -99,7 +111,7 @@ fun HomeScreen(
                 keyboardType = KeyboardType.Uri,
                 imeAction = ImeAction.Done,
             ),
-            keyboardActions = KeyboardActions(onDone = { triggerConnect() }),
+            keyboardActions = KeyboardActions(onDone = { triggerAction(isPair = false) }),
             modifier = Modifier.fillMaxWidth(0.85f),
         )
         Spacer(modifier = Modifier.height(12.dp))
@@ -129,7 +141,7 @@ fun HomeScreen(
         }
         Spacer(modifier = Modifier.height(16.dp))
         Button(
-            onClick = { triggerConnect() },
+            onClick = { triggerAction(isPair = false) },
             enabled = !isConnecting && hostInput.isNotBlank(),
             modifier = Modifier.fillMaxWidth(0.85f),
         ) {
@@ -142,6 +154,22 @@ fun HomeScreen(
             } else {
                 Text(text = "Connect")
             }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        OutlinedButton(
+            onClick = { triggerAction(isPair = true) },
+            enabled = !isConnecting && hostInput.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(0.85f),
+        ) {
+            Text(text = "Pair Host")
+        }
+        if (statusMessage != null) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = statusMessage,
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.bodyMedium,
+            )
         }
         if (errorMessage != null) {
             Spacer(modifier = Modifier.height(12.dp))

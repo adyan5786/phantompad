@@ -5,7 +5,9 @@ using PhantomPad.Core.Session;
 using PhantomPad.Core.Stats;
 using PhantomPad.Core.Time;
 using PhantomPad.Core.Transport;
+using PhantomPad.Core.Trust;
 using PhantomPad.Windows.Pad;
+using PhantomPad.Windows.Trust;
 
 namespace PhantomPad.App;
 
@@ -16,17 +18,20 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
-        if (!TryParseDevLinkArgs(args, out bool devLink, out int port, out string? error))
+        if (!TryParseArgs(args, out bool devLink, out bool pairMode, out int port, out string? hostName, out string? error))
         {
             AttachParentConsoleIfNeeded();
             Console.Error.WriteLine(error);
             return 1;
         }
 
-        if (!devLink)
+        if (!devLink && !pairMode)
             return 0;
 
         AttachParentConsoleIfNeeded();
+
+        if (pairMode)
+            return RunPairingConsoleAsync(port, hostName).GetAwaiter().GetResult();
 
 #if DEV_INSECURE_LINK
         return RunDevLinkAsync(port).GetAwaiter().GetResult();
@@ -36,10 +41,18 @@ internal static class Program
 #endif
     }
 
-    private static bool TryParseDevLinkArgs(string[] args, out bool devLink, out int port, out string? error)
+    private static bool TryParseArgs(
+        string[] args,
+        out bool devLink,
+        out bool pairMode,
+        out int port,
+        out string? hostName,
+        out string? error)
     {
         devLink = false;
+        pairMode = false;
         port = ProtocolConstants.DefaultUdpPort;
+        hostName = null;
         error = null;
 
         for (int i = 0; i < args.Length; i++)
@@ -48,6 +61,12 @@ internal static class Program
             if (string.Equals(arg, "--dev-link", StringComparison.Ordinal))
             {
                 devLink = true;
+                continue;
+            }
+
+            if (string.Equals(arg, "--pair", StringComparison.Ordinal))
+            {
+                pairMode = true;
                 continue;
             }
 
@@ -70,9 +89,137 @@ internal static class Program
                 }
                 continue;
             }
+
+            if (string.Equals(arg, "--name", StringComparison.Ordinal))
+            {
+                if (i + 1 >= args.Length)
+                {
+                    error = "Missing value for --name.";
+                    return false;
+                }
+                hostName = args[++i];
+                continue;
+            }
         }
 
         return true;
+    }
+
+    private static async Task<int> RunPairingConsoleAsync(int port, string? hostName)
+    {
+        var store = new WindowsTrustedStore();
+        _ = store.GetOrCreateHostIdentity();
+
+        using var transport = new UdpTransport(new IPEndPoint(IPAddress.Any, port));
+        using var window = new PairingWindow(SystemClock.Instance);
+        using var pairingHost = new PairingHost(transport, store, window, SystemClock.Instance, hostName);
+        using var cts = new CancellationTokenSource();
+
+        ConsoleCancelEventHandler cancelHandler = (_, e) =>
+        {
+            e.Cancel = true;
+            cts.Cancel();
+        };
+        Console.CancelKeyPress += cancelHandler;
+
+        window.RequestReceived += (deviceName, code6) =>
+        {
+            Console.WriteLine();
+            Console.WriteLine($"Pairing request from '{deviceName}' | Code: {code6}");
+            Console.Write("Confirm pairing? [y/n]: ");
+        };
+
+        window.Closed += reason =>
+        {
+            Console.WriteLine($"Pairing window closed ({reason}).");
+        };
+
+        pairingHost.PairingSucceeded += record =>
+        {
+            Console.WriteLine($"Paired and saved '{record.Name}' ({record.DeviceId[..12]}...).");
+        };
+
+        pairingHost.PairingFailed += reason =>
+        {
+            Console.WriteLine($"Pairing failed: {reason}");
+        };
+
+        try
+        {
+            Task rxTask = transport.RunAsync(pairingHost.OnDatagramReceived, cts.Token);
+            window.Open();
+            Console.WriteLine($"PhantomPad pairing listening on UDP {transport.LocalEndPoint} (120 s window open)");
+            Console.WriteLine("Commands: [p]air (open 120s), [c]lose, [l]ist paired devices, [q]uit");
+
+            while (!cts.IsCancellationRequested)
+            {
+                string? line = await Task.Run(Console.ReadLine, cts.Token).ConfigureAwait(false);
+                if (line is null)
+                    break;
+
+                string cmd = line.Trim().ToLowerInvariant();
+                if (window.HasActiveRequest && !string.IsNullOrEmpty(window.ActiveCode6))
+                {
+                    if (cmd is "y" or "yes")
+                    {
+                        if (window.ConfirmActiveRequest())
+                            Console.WriteLine("Host confirmed. Waiting for phone confirmation...");
+                        continue;
+                    }
+
+                    if (cmd is "n" or "no")
+                    {
+                        window.DeclineActiveRequest();
+                        continue;
+                    }
+                }
+
+                switch (cmd)
+                {
+                    case "p":
+                    case "pair":
+                        window.Open();
+                        Console.WriteLine("Pairing window opened for 120 s.");
+                        break;
+
+                    case "c":
+                    case "close":
+                        window.Close();
+                        break;
+
+                    case "l":
+                    case "list":
+                        IReadOnlyList<TrustedDeviceRecord> devices = store.GetDevices();
+                        Console.WriteLine($"Trusted devices ({devices.Count}):");
+                        for (int i = 0; i < devices.Count; i++)
+                            Console.WriteLine($"  - {devices[i].Name} ({devices[i].DeviceId[..12]}...) revoked={devices[i].Revoked}");
+                        break;
+
+                    case "q":
+                    case "quit":
+                        cts.Cancel();
+                        break;
+
+                    case "":
+                        break;
+
+                    default:
+                        Console.WriteLine("Unknown command. Use p/c/l/q (or y/n for an active request).");
+                        break;
+                }
+            }
+
+            await rxTask.ConfigureAwait(false);
+            return 0;
+        }
+        catch (OperationCanceledException)
+        {
+            return 0;
+        }
+        finally
+        {
+            Console.CancelKeyPress -= cancelHandler;
+        }
     }
 
 #if DEV_INSECURE_LINK

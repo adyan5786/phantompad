@@ -21,6 +21,7 @@ import io.github.adyan5786.phantompad.core.protocol.ProtocolCapabilities
 import io.github.adyan5786.phantompad.core.protocol.ProtocolConstants
 import io.github.adyan5786.phantompad.core.protocol.ProtocolErrorCode
 import io.github.adyan5786.phantompad.BuildConfig
+import io.github.adyan5786.phantompad.core.session.PairingClient
 import io.github.adyan5786.phantompad.core.stats.LinkStatsCalculator
 import io.github.adyan5786.phantompad.core.stats.LinkStatsSnapshot
 import io.github.adyan5786.phantompad.core.stats.PhoneStatsCsvFormatter
@@ -28,6 +29,8 @@ import io.github.adyan5786.phantompad.core.stats.PhoneStatsCsvLogger
 import io.github.adyan5786.phantompad.core.stats.PhoneStatsSample
 import io.github.adyan5786.phantompad.core.time.IClock
 import io.github.adyan5786.phantompad.core.time.ScheduledTask
+import io.github.adyan5786.phantompad.core.trust.IKeyStore
+import io.github.adyan5786.phantompad.core.trust.PairedHostRecord
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
@@ -72,6 +75,9 @@ class UdpPadClient(private val statsDir: File? = null) : Closeable {
 
     @Volatile
     private var stateSender: StateSender? = null
+
+    @Volatile
+    private var pairingClient: PairingClient? = null
 
     @Volatile
     private var sessionId: Long = 0L
@@ -150,6 +156,50 @@ class UdpPadClient(private val statsDir: File? = null) : Closeable {
         }
     }
 
+    fun pair(
+        endpoint: String,
+        deviceName: String,
+        keyStore: IKeyStore,
+        onCodeReady: (String) -> Unit,
+        onPaired: (PairedHostRecord) -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        close()
+        closed = false
+
+        val parsed = parseHostPort(endpoint)
+        if (parsed == null) {
+            onError("Enter host as IP or IP:port")
+            return
+        }
+        val (host, port) = parsed
+
+        val thread = HandlerThread("PhantomPad-UdpPairTx")
+        thread.start()
+        val handler = Handler(thread.looper)
+        txThread = thread
+        txHandler = handler
+
+        handler.post {
+            runPairing(host, port, endpoint.trim(), deviceName, keyStore, handler, onCodeReady, onPaired, onError)
+        }
+    }
+
+    fun confirmPairing() {
+        val client = pairingClient ?: return
+        txHandler?.post { client.confirm() }
+    }
+
+    fun cancelPairing() {
+        val client = pairingClient
+        val handler = txHandler
+        if (client != null && handler != null) {
+            handler.post { client.cancel() }
+        } else {
+            close()
+        }
+    }
+
     fun submitInput(
         buttons: Int,
         leftX: Short,
@@ -201,6 +251,8 @@ class UdpPadClient(private val statsDir: File? = null) : Closeable {
                 if (activeSessionId != 0L && activeSocket != null && !activeSocket.isClosed && addr != null) {
                     sendByeBestEffort(activeSocket, addr, port, activeSessionId)
                 }
+                pairingClient?.close()
+                pairingClient = null
                 stateSender?.close()
                 stateSender = null
                 activeSocket?.close()
@@ -208,6 +260,8 @@ class UdpPadClient(private val statsDir: File? = null) : Closeable {
                 thread.quitSafely()
             }
         } else {
+            pairingClient?.close()
+            pairingClient = null
             stateSender?.close()
             stateSender = null
             activeSocket?.close()
@@ -216,6 +270,97 @@ class UdpPadClient(private val statsDir: File? = null) : Closeable {
 
         rxThread?.interrupt()
         rxThread = null
+    }
+
+    private fun runPairing(
+        host: String,
+        port: Int,
+        endpointLabel: String,
+        deviceName: String,
+        keyStore: IKeyStore,
+        handler: Handler,
+        onCodeReady: (String) -> Unit,
+        onPaired: (PairedHostRecord) -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        var udpSocket: DatagramSocket? = null
+        try {
+            val address = InetAddress.getByName(host)
+            remoteAddress = address
+            remotePort = port
+            udpSocket = DatagramSocket()
+            socket = udpSocket
+
+            val txPacket = DatagramPacket(ByteArray(1), 0, address, port)
+            val clock = HandlerClock(handler)
+            val client = PairingClient(
+                keyStore = keyStore,
+                clock = clock,
+                deviceName = deviceName,
+                hostAddress = endpointLabel,
+                onTransmit = { bytes, len ->
+                    if (!closed && !udpSocket.isClosed) {
+                        try {
+                            txPacket.setData(bytes, 0, len)
+                            udpSocket.send(txPacket)
+                        } catch (e: IOException) {
+                            if (!closed) Log.w(TAG, "Pairing UDP send failed: ${e.message}")
+                        }
+                    }
+                },
+                onCodeReady = { code6 ->
+                    mainHandler.post { if (!closed) onCodeReady(code6) }
+                },
+                onSucceeded = { record ->
+                    pairingClient = null
+                    udpSocket.close()
+                    socket = null
+                    val t = txThread
+                    txThread = null
+                    txHandler = null
+                    t?.quitSafely()
+                    mainHandler.post { onPaired(record) }
+                },
+                onFailed = { message ->
+                    pairingClient = null
+                    udpSocket.close()
+                    socket = null
+                    postError(onError, message)
+                },
+            )
+            pairingClient = client
+
+            val rx = Thread(
+                {
+                    val rxBuf = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
+                    val rxPacket = DatagramPacket(rxBuf, rxBuf.size)
+                    while (!closed && !udpSocket.isClosed) {
+                        try {
+                            rxPacket.setData(rxBuf, 0, rxBuf.size)
+                            udpSocket.receive(rxPacket)
+                        } catch (_: IOException) {
+                            break
+                        }
+                        val copy = rxBuf.copyOf(rxPacket.length)
+                        handler.post { client.onDatagramReceived(copy, copy.size) }
+                    }
+                },
+                "PhantomPad-UdpPairRx",
+            )
+            rx.isDaemon = true
+            rxThread = rx
+            rx.start()
+
+            client.start()
+        } catch (e: Exception) {
+            udpSocket?.close()
+            socket = null
+            pairingClient = null
+            if (!closed) {
+                Log.w(TAG, "Pair failed: ${e.message}")
+                postError(onError, e.message ?: "Pairing failed")
+            }
+        }
     }
 
     private fun runHandshakeAndStart(
