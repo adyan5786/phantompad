@@ -19,7 +19,7 @@ D-017 Performance budgets as in ARCHITECTURE.md; recalibrated at P3.5.
 D-018 Android local-network: declare ACCESS_LOCAL_NETWORK, request at runtime on API 37+, never declare NEARBY_WIFI_DEVICES.
 D-019 minSdk 31; may become 33 if the chosen crypto library requires it (P4.1).
 D-020 Hotspot/USB: phone selects its network interface by subnet, not by interface name.
-D-021 (reserved for the Bluetooth library choice, P6.1)
+D-021 Bluetooth library: raw Winsock AF_BTH (ws2_32.dll P/Invoke) + BluetoothGetDeviceInfo (bthprops.cpl) on Windows; platform android.bluetooth.BluetoothSocket on Android. Picked over 32feet (InTheHand.Net.Bluetooth 4.2.2) because 4.2.2 removed pre-accept Authenticate/Encrypt/Server socket access and adds an unnecessary NuGet dependency while wrapping the same AF_BTH driver; P6 host must still enforce Noise IK + IKeyStore since unbonded createInsecureRfcommSocketToServiceRecord can connect. See docs/spikes/bluetooth.md.
 D-022 Hardware reality: the reference test PC uses a 2.4 GHz-only Wi-Fi + Bluetooth combo dongle. USB tethering is the reference link for baselines; Wi-Fi and Bluetooth targets are set from measured baselines.
 D-023 DSCP/traffic-class marking of controller UDP traffic is an experiment in P5.6; it ships only if measurements show a benefit.
 D-024 Reference hardware: Realtek RTL8723B Wi-Fi (2.4 GHz, 802.11n) + Realtek Bluetooth 4.0 on one USB dongle. Bluetooth is treated as a first-class transport; USB tether is the baseline; no hardware purchase is assumed.
