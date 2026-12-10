@@ -37,7 +37,7 @@ Phase 4
 - [x] P4.5
 - [x] P4.6
 - [x] P4.7
-- [ ] GATE 4 (tag v0.4.0-alpha.1)
+- [x] GATE 4 (tag v0.4.0-alpha.1)
 Phase 5
 - [ ] P5.1
 - [ ] P5.2
