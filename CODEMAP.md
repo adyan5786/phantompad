@@ -21,6 +21,10 @@ android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/ControlC
 android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/ControlChannel.kt | Reliable mini-channel with 50/100/200/400 ms retries, 64-ID window, ordered delivery | ControlChannel | ControlChannelTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/PhoneSessionTypes.kt | PhoneSession states, events, actions, options, and transition result | PhoneSessionState, PhoneSessionEvent, PhoneAction, PhoneSessionOptions | PhoneSessionTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/PhoneSession.kt | Pure phone lifecycle state machine with auto-reconnect guard and IClock timers | PhoneSession | PhoneSessionTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/session/ISession.kt | Session encryption seam and mutable result holder | ISession, MutableSessionResult | SecureSessionTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/session/ReplayWindow.kt | 64-entry anti-replay sliding window over u64 frame counters | ReplayWindow | SecureSessionTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/session/SecureSession.kt | ChaCha20-Poly1305 AEAD transport (counter nonce, header AAD, 64-entry replay) | SecureSession, PeerStaticValidator | SecureSessionTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/session/SecureSessionHandshake.kt | Noise XX pairing (6-digit code) and Noise IK reconnect over HS_MSG | HandshakeWriteMessageResult, HandshakeFrameReadResult | SecureSessionTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/stats/LinkStatsCalculator.kt | Pure EWMA RTT, RFC 3550 jitter, and sliding loss window calculators | LinkStatsCalculator, RttSmoother, JitterCalculator, LossWindowCalculator | LinkStatsCalculatorTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/stats/PhoneStatsCsvLogger.kt | Daily stats-phone-YYYYMMDD.csv formatter and 7-file rolling logger | PhoneStatsCsvLogger, PhoneStatsCsvFormatter, PhoneStatsSample | PhoneStatsCsvLoggerTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/SmokeTest.kt | Core unit test smoke check | SmokeTest | SmokeTest.instantiatesCoreClass
@@ -38,6 +42,7 @@ android/core/src/test/java/io/github/adyan5786/phantompad/core/pad/StateSenderTe
 android/core/src/test/java/io/github/adyan5786/phantompad/core/pad/PadTouchMathTests.kt | Unit tests for radial clamp, deadzone edges, 8-way d-pad, multitouch | PadTouchMathTests | PadTouchMathTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/pad/WideControllerLayoutTests.kt | Bounds, non-overlap, and touch tests for WideControllerLayout | WideControllerLayoutTests | WideControllerLayoutTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/session/PhoneSessionTests.kt | Table-driven 9x15 matrix, FakeClock timer, backoff, and auto-reconnect tests | PhoneSessionTests | PhoneSessionTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/session/SecureSessionTests.kt | XX/IK handshake, vector interop, tamper/replay/window/exhaustion tests | SecureSessionTests | SecureSessionTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/stats/LinkStatsCalculatorTests.kt | Unit tests for RTT smoothing, jitter, loss window eviction/reset | LinkStatsCalculatorTests | LinkStatsCalculatorTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/stats/PhoneStatsCsvLoggerTests.kt | Unit tests for phone CSV formatting, percentiles, and 7-file retention | PhoneStatsCsvLoggerTests | PhoneStatsCsvLoggerTests
 
