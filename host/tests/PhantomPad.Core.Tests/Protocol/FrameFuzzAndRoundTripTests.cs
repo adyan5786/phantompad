@@ -155,15 +155,18 @@ public sealed class FrameFuzzAndRoundTripTests
             500_000);
 
         // Warm up JIT before measuring allocations.
-        Assert.True(FrameWriter.TryWriteState(buffer, header, payload, out int written));
-        Assert.True(FrameReader.TryReadStateFrame(buffer[..written], out _, out StatePayload warmup, out _));
-        Assert.Equal(payload, warmup);
+        for (int i = 0; i < 10_000; i++)
+        {
+            Assert.True(FrameWriter.TryWriteState(buffer, header, payload, out int written));
+            Assert.True(FrameReader.TryReadStateFrame(buffer[..written], out _, out StatePayload warmup, out _));
+            Assert.Equal(payload, warmup);
+        }
 
         bool allOk = true;
         long before = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 1000; i++)
         {
-            if (!FrameWriter.TryWriteState(buffer, header, payload, out written) ||
+            if (!FrameWriter.TryWriteState(buffer, header, payload, out int written) ||
                 !FrameReader.TryReadStateFrame(buffer[..written], out _, out StatePayload decoded, out _) ||
                 decoded != payload)
             {
@@ -220,7 +223,7 @@ public sealed class FrameFuzzAndRoundTripTests
         const int iterations = 5_000;
 
         // Warm up JIT.
-        for (int i = 0; i < 100; i++)
+        for (int i = 0; i < 10_000; i++)
         {
             int len = PrepareMutatedInput(rng, corpus, work);
             ExerciseZeroAllocReaders(work.AsSpan(0, len));

@@ -33,6 +33,7 @@ android/core/src/main/java/io/github/adyan5786/phantompad/core/stats/PhoneStatsC
 android/core/src/main/java/io/github/adyan5786/phantompad/core/trust/KeyStoreModels.kt | Identity & host trust models | IdentityKeyPair, PairedHostRecord | TrustModelsTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/trust/IKeyStore.kt | Phone identity and paired-host store interface | IKeyStore | AndroidKeyStoreTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/SmokeTest.kt | Core unit test smoke check | SmokeTest | SmokeTest.instantiatesCoreClass
+android/core/src/test/java/io/github/adyan5786/phantompad/core/AllocationProbe.kt | JVM ThreadMXBean min-allocation test helper with warmup | AllocationProbe | StateSenderTests, FrameFuzzAndRoundTripTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/MiniJson.kt | Zero-dep JSON parser and vector file loader | MiniJson, TestVectors | ProtocolVectorTests, ScenarioRunnerTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/VectorPayloadVerifier.kt | Golden vector payload assertion and re-encode helper | - | ProtocolVectorTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/ProtocolVectorTests.kt | Golden vector, truncation, and malformed frame tests | ProtocolVectorTests | ProtocolVectorTests

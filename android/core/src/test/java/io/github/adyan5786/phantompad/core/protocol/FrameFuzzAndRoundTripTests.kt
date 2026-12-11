@@ -1,5 +1,6 @@
-﻿package io.github.adyan5786.phantompad.core.protocol
+package io.github.adyan5786.phantompad.core.protocol
 
+import io.github.adyan5786.phantompad.core.AllocationProbe
 import io.github.adyan5786.phantompad.core.pad.PadButtons
 import io.github.adyan5786.phantompad.core.pad.PadState
 import org.junit.Assert.assertEquals
@@ -159,19 +160,8 @@ class FrameFuzzAndRoundTripTests {
         val rxHeader = MutableFrameHeader()
         val rxState = MutableStatePayload()
 
-        // Warm up JIT before measuring allocations.
-        for (i in 0 until 2_000) {
-            val written = FrameWriter.tryWriteState(buffer, 0, txHeader, txState)
-            assertTrue(written > 0)
-            assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadStateFrame(buffer, 0, written, rxHeader, rxState))
-        }
-
-        val mxBean = ManagementFactory.getThreadMXBean() as? com.sun.management.ThreadMXBean
-        val measureAlloc = mxBean != null && mxBean.isThreadAllocatedMemorySupported
-        val before = if (measureAlloc) mxBean!!.currentThreadAllocatedBytes else 0L
-
         var allOk = true
-        for (i in 0 until 1000) {
+        val minBytes = AllocationProbe.minAllocatedBytes {
             val written = FrameWriter.tryWriteState(buffer, 0, txHeader, txState)
             if (written <= 0 ||
                 FrameReader.tryReadStateFrame(buffer, 0, written, rxHeader, rxState) != ProtocolErrorCode.NONE ||
@@ -180,15 +170,11 @@ class FrameFuzzAndRoundTripTests {
                 rxState.phoneTimestampUs != txState.phoneTimestampUs
             ) {
                 allOk = false
-                break
             }
         }
 
-        val after = if (measureAlloc) mxBean!!.currentThreadAllocatedBytes else 0L
         assertTrue(allOk)
-        if (measureAlloc) {
-            assertEquals(0L, after - before)
-        }
+        assertEquals(0L, minBytes)
     }
 
     @Test

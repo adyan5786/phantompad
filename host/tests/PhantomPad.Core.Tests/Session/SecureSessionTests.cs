@@ -382,7 +382,7 @@ public sealed class SecureSessionTests(ITestOutputHelper output)
 
         ulong counter = 1;
         // Warm up JIT and crypto paths
-        for (int i = 0; i < 200; i++)
+        for (int i = 0; i < 10_000; i++)
         {
             FrameHeader hdr = new(ProtocolConstants.Version1, MessageType.State, FrameFlags.AckReq, phone.SessionId, counter++);
             Assert.True(FrameWriter.TryWriteState(plainTx, hdr, payload, out int pLen));

@@ -128,15 +128,18 @@ public sealed class StateReceiverTests
         receiver.Acked += c => lastAck = c;
         receiver.Neutralize += () => { };
 
-        FrameHeader warmupHeader = MakeHeader(1);
         StatePayload warmupPayload = MakeState(PadButtons.A, PadButtons.B, leftX: 1000);
-        Assert.True(receiver.Receive(in warmupHeader, in warmupPayload));
+        for (ulong counter = 1; counter <= 10_000; counter++)
+        {
+            FrameHeader warmupHeader = MakeHeader(counter);
+            Assert.True(receiver.Receive(in warmupHeader, in warmupPayload));
+        }
 
         StatePayload steadyPayload = MakeState(PadButtons.A, PadButtons.B, leftX: 2000, leftY: -3000);
         var allAccepted = true;
         long before = GC.GetAllocatedBytesForCurrentThread();
 
-        for (ulong counter = 2; counter <= 1001; counter++)
+        for (ulong counter = 10_001; counter <= 11_000; counter++)
         {
             FrameHeader header = new(ProtocolConstants.Version1, MessageType.State, FrameFlags.AckReq, 0x12345678, counter);
             if (!receiver.Receive(in header, in steadyPayload))
@@ -150,7 +153,7 @@ public sealed class StateReceiverTests
 
         Assert.True(allAccepted);
         Assert.Equal(0, after - before);
-        Assert.Equal(1001UL, lastAck);
+        Assert.Equal(11_000UL, lastAck);
         Assert.Equal(PadButtons.A | PadButtons.B, lastState.Buttons);
         Assert.Equal(2000, lastState.LeftX);
     }

@@ -26,3 +26,6 @@ D-024 Reference hardware: Realtek RTL8723B Wi-Fi (2.4 GHz, 802.11n) + Realtek Bl
 D-025 Grace ownership: HostSession owns the link-loss grace; PadLifecycle owns user, error, suspend and idle graces. Wire with PadLifecycleOptions.LinkLost = 0.
 D-026 Protocol amendments queued: HS_MSG (0x44) replaces PAIR_REQ/PAIR_RESP in P4.2; DISCOVER_REQ padded in P5.1; HELLO/HELLO_ACK are dev-link only; AEAD is ChaCha20-Poly1305 only.
 D-027 Allocation tests warm up, measure many iterations, assert a tiny bound, and never skip silently. JVM numbers are checked on the CI Java version too.
+D-028 Bluetooth RFCOMM measured about 100 ms input batching and about 198 ms median round trip on the reference dongle; P6.2-P6.5 on hold; viability thresholds: action games need phone-to-PC gap p99 under 40 ms with no 100 ms bursts; casual-only under 120 ms.
+D-029 Torann 0.3.2 pinned on both platforms; SecureSession is the only code that touches it, so it can be replaced locally. MIT notices to THIRD_PARTY_NOTICES.md.
+D-030 Allocation tests warm up at least 20,000 iterations (10,000 on the host), run several rounds, assert on the smallest round, and fail loudly when the counter is unsupported. Supersedes the wording of D-027.

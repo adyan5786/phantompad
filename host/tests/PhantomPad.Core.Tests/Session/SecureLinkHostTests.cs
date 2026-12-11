@@ -354,7 +354,7 @@ public sealed class SecureLinkHostTests
         var state = StatePayload.FromPadState(PadState.Neutral with { Buttons = PadButtons.A }, PadButtons.None, 1000);
 
         ulong counter = 1;
-        for (int i = 0; i < 100; i++)
+        for (int i = 0; i < 10_000; i++)
         {
             clock.Advance(TimeSpan.FromTicks(2000));
             var hdr = new FrameHeader(ProtocolConstants.Version1, MessageType.State, FrameFlags.None, phone.SessionId, counter++);

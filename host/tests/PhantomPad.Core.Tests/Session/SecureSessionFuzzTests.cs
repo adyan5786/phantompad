@@ -22,7 +22,7 @@ public sealed class SecureSessionFuzzTests
         const int iterations = 1_000;
 
         // Warm up JIT and Noise paths before measuring.
-        for (int i = 0; i < 40; i++)
+        for (int i = 0; i < 10_000; i++)
         {
             using SecureSession s = CreateFreshSessionForStep(i % 5, phoneKp, hostKp);
             int len = PrepareMutatedHsInput(rng, validHsFrames, work);
@@ -90,7 +90,7 @@ public sealed class SecureSessionFuzzTests
         const int iterations = 4_000;
 
         // Warm up JIT.
-        for (int i = 0; i < 100; i++)
+        for (int i = 0; i < 10_000; i++)
         {
             int len = PrepareMutatedEncryptedInput(rng, validPhoneToHost, crossSessionPhone, work);
             _ = host.TryDecrypt(work.AsSpan(0, len), plainOut, out _, out _);

@@ -35,3 +35,8 @@ android/{app,core}  host/src/{PhantomPad.Core,PhantomPad.Windows,PhantomPad.App}
 
 ## Read only when the prompt says so
 docs/ARCHITECTURE.md, docs/DECISIONS.md, docs/PROTOCOL.md, docs/THREAT_MODEL.md, docs/LAYOUT_FORMAT.md
+
+## Orchestrator rules
+- Planner: write the plan in at most 10 lines, then hand over. Executor: follow the prompt's steps in order; do not re-plan.
+- At most one hand-back to the planner per prompt. If the second attempt also fails, stop and report.
+- Review means reading the files you changed once. Do not run extra builds for review.

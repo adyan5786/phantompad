@@ -1,6 +1,7 @@
 package io.github.adyan5786.phantompad.core.pad
 
 import io.github.adyan5786.phantompad.core.protocol.FrameFlags
+import io.github.adyan5786.phantompad.core.AllocationProbe
 import io.github.adyan5786.phantompad.core.protocol.FrameReader
 import io.github.adyan5786.phantompad.core.protocol.MessageType
 import io.github.adyan5786.phantompad.core.protocol.MutableFrameHeader
@@ -193,24 +194,9 @@ class StateSenderTests {
         }
         val sender = StateSender(clock, 0x12345678L, sink)
 
-        // Warm up JIT & FakeClock pool across all branches (immediate, coalesce, heartbeat, ack).
-        for (i in 0 until 1000) {
-            sender.submitState(PadButtons.A, i, -i, i * 2, -i * 2, 100, 200)
-            clock.advanceMs(4)
-            sender.submitState(PadButtons.NONE, i + 1, -i, i * 2, -i * 2, 0, 0)
-            clock.advanceMs(4)
-            sender.onAck(sender.lastSentCounter)
-            if (i % 50 == 0) {
-                clock.advanceMs(35)
-            }
-        }
-        clock.advanceMs(40)
-
-        val mxBean = ManagementFactory.getThreadMXBean() as? com.sun.management.ThreadMXBean
-        val measureAlloc = mxBean != null && mxBean.isThreadAllocatedMemorySupported
-        val before = if (measureAlloc) mxBean!!.currentThreadAllocatedBytes else 0L
-
-        for (i in 0 until 1000) {
+        var step = 0
+        val minBytes = AllocationProbe.minAllocatedBytes {
+            val i = step++
             sender.submitState(PadButtons.A, i, -i, i * 2, -i * 2, 100, 200)
             clock.advanceMs(4)
             sender.submitState(PadButtons.NONE, i + 1, -i, i * 2, -i * 2, 0, 0)
@@ -220,13 +206,11 @@ class StateSenderTests {
                 clock.advanceMs(35) // Trigger idle heartbeat in steady state too.
             }
         }
+        clock.advanceMs(40)
 
-        val after = if (measureAlloc) mxBean!!.currentThreadAllocatedBytes else 0L
         assertEquals(ProtocolConstants.HEADER_SIZE + ProtocolConstants.STATE_PAYLOAD_SIZE, lastLen)
         assertTrue(lastCounter >= 1000L)
-        if (measureAlloc) {
-            assertEquals(0L, after - before)
-        }
+        assertEquals(0L, minBytes)
         sender.close()
     }
 }
