@@ -40,7 +40,7 @@ Phase 4
 - [x] GATE 4 (tag v0.4.0-alpha.1)
 Phase 5
 - [x] P5.1
-- [ ] P5.2
+- [x] P5.2
 - [ ] P5.3
 - [ ] P5.4
 - [ ] P5.5

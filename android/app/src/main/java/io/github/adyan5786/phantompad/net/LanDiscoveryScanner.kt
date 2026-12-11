@@ -21,7 +21,9 @@ import java.net.NetworkInterface
 import java.net.SocketTimeoutException
 import java.util.concurrent.CopyOnWriteArrayList
 
-class LanDiscoveryScanner : Closeable {
+class LanDiscoveryScanner(
+    private val networkLayer: NetworkLayer? = null,
+) : Closeable {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val sockets = CopyOnWriteArrayList<DatagramSocket>()
     private val rxThreads = CopyOnWriteArrayList<Thread>()
@@ -54,7 +56,7 @@ class LanDiscoveryScanner : Closeable {
 
         handler.post {
             if (closed) return@post
-            val interfaces = enumerateIpv4Subnets()
+            val interfaces = networkLayer?.enumerateDiscoverySubnets() ?: enumerateIpv4Subnets()
             client.start(trustedHost, interfaces) { result ->
                 closeSocketsOnly()
                 mainHandler.post { onResult(result) }
@@ -87,7 +89,7 @@ class LanDiscoveryScanner : Closeable {
         override fun sendUnicast(frame: ByteArray, length: Int, targetAddress: String, port: Int) {
             if (closed) return
             try {
-                val sock = DatagramSocket()
+                val sock = networkLayer?.createBoundSocket(targetAddress) ?: DatagramSocket()
                 sock.soTimeout = 200
                 sockets.add(sock)
                 startReceiveLoop(sock, handler)

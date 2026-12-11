@@ -61,11 +61,14 @@ android/core/src/test/java/io/github/adyan5786/phantompad/core/discovery/Discove
 
 ## Android app (android/app)
 android/app/build.gradle.kts | Android app module build (SDK 36, min 31, JVM 17, BuildConfig, :core) | - | -
-android/app/src/main/AndroidManifest.xml | App manifest with INTERNET, ACCESS_NETWORK_STATE, ACCESS_LOCAL_NETWORK | - | -
-android/app/src/main/java/io/github/adyan5786/phantompad/MainActivity.kt | Home/Pairing/Controller router, LanDiscoveryScanner, IK reconnect, AndroidKeyStore | MainActivity | -
-android/app/src/main/java/io/github/adyan5786/phantompad/net/UdpPadClient.kt | UDP Noise IK ReconnectClient, PairingClient, and Debug-only dev-link driver | UdpPadClient | -
+android/app/src/main/AndroidManifest.xml | App manifest with INTERNET, ACCESS_NETWORK_STATE, ACCESS_LOCAL_NETWORK, WAKE_LOCK | - | -
+android/app/src/main/java/io/github/adyan5786/phantompad/MainActivity.kt | Home/Pairing/Controller router, NetworkLayer, LanDiscoveryScanner, IK reconnect | MainActivity | -
+android/app/src/main/java/io/github/adyan5786/phantompad/net/NetworkSelector.kt | Pure private IPv4 subnet interface selector, labels, API 37+ diagnosis | NetworkSelector, NetworkInterfaceCandidate, SelectedInterface | NetworkSelectorTests
+android/app/src/main/java/io/github/adyan5786/phantompad/net/NetworkLayer.kt | Android ConnectivityManager, WifiLock, socket binding, NetworkChanged watcher | NetworkLayer | -
+android/app/src/main/java/io/github/adyan5786/phantompad/net/UdpPadClient.kt | UDP Noise IK ReconnectClient, PairingClient, NetworkLayer-bound dev-link driver | UdpPadClient | -
 android/app/src/main/java/io/github/adyan5786/phantompad/net/LanDiscoveryScanner.kt | Interface-bound UDP discovery scanner (no mDNS) | LanDiscoveryScanner | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/HomeScreen.kt | Host IP:port input, Find Host, Wide/Xbox selector, Connect/Pair UI | HomeScreen | -
+android/app/src/test/java/io/github/adyan5786/phantompad/net/NetworkSelectorTests.kt | Unit tests for subnet match, preference order, labels, API 37+ diagnosis | NetworkSelectorTests | NetworkSelectorTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/PairingScreen.kt | 6-digit pairing verification screen with Confirm and Cancel actions | PairingScreen | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerScreen.kt | Landscape Canvas Xbox/Wide pad with 1s Start long-press dev stats overlay | ControllerScreen | -
 android/app/src/main/java/io/github/adyan5786/phantompad/trust/KeyWrapper.kt | AndroidKeyStore AES-GCM key wrapper | KeyWrapper, AndroidKeystoreAesGcmWrapper | -

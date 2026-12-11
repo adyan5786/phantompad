@@ -16,6 +16,7 @@ import io.github.adyan5786.phantompad.core.discovery.DiscoveryResult
 import io.github.adyan5786.phantompad.core.pad.LayoutId
 import io.github.adyan5786.phantompad.core.stats.LinkStatsSnapshot
 import io.github.adyan5786.phantompad.net.LanDiscoveryScanner
+import io.github.adyan5786.phantompad.net.NetworkLayer
 import io.github.adyan5786.phantompad.net.UdpPadClient
 import io.github.adyan5786.phantompad.trust.AndroidKeyStore
 import io.github.adyan5786.phantompad.ui.ControllerScreen
@@ -26,8 +27,9 @@ import java.io.File
 
 class MainActivity : ComponentActivity() {
 
-    private val udpClient by lazy { UdpPadClient(filesDir) }
-    private val discoveryScanner by lazy { LanDiscoveryScanner() }
+    private val networkLayer by lazy { NetworkLayer(this) { handleNetworkChanged() } }
+    private val udpClient by lazy { UdpPadClient(filesDir, networkLayer = networkLayer) }
+    private val discoveryScanner by lazy { LanDiscoveryScanner(networkLayer = networkLayer) }
     private val keyStore by lazy { AndroidKeyStore(File(filesDir, "trust")) }
 
     private var hostInput by mutableStateOf("192.168.1.100:45821")
@@ -45,6 +47,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        networkLayer.startMonitoring()
         if (intent?.getBooleanExtra("dev_link", false) == true) {
             if (BuildConfig.DEBUG) {
                 devLinkSelected = true
@@ -119,6 +122,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         discoveryScanner.close()
         udpClient.close()
+        networkLayer.close()
         super.onDestroy()
     }
 
@@ -199,5 +203,18 @@ class MainActivity : ComponentActivity() {
         isConnecting = false
         isConnected = false
         linkStats = LinkStatsSnapshot.EMPTY
+    }
+
+    private fun handleNetworkChanged() {
+        if (isConnected || isConnecting || isPairing) {
+            udpClient.close()
+            isConnecting = false
+            isConnected = false
+            isPairing = false
+            pairingCode = null
+            pairingConfirmSent = false
+            linkStats = LinkStatsSnapshot.EMPTY
+            statusMessage = "Network changed. Reconnect to continue."
+        }
     }
 }

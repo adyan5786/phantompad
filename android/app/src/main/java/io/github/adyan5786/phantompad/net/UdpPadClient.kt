@@ -55,6 +55,7 @@ import java.util.concurrent.atomic.AtomicLong
 class UdpPadClient(
     private val statsDir: File? = null,
     private val isDebugBuild: Boolean = BuildConfig.DEBUG,
+    private val networkLayer: NetworkLayer? = null,
 ) : Closeable {
 
     init {
@@ -98,6 +99,9 @@ class UdpPadClient(
 
     @Volatile
     private var closed: Boolean = false
+
+    private val framesSentCount = AtomicLong(0L)
+    private val framesReceivedCount = AtomicLong(0L)
 
     private var remoteAddress: InetAddress? = null
     private var remotePort: Int = ProtocolConstants.DEFAULT_UDP_PORT
@@ -150,6 +154,8 @@ class UdpPadClient(
         close()
         closed = false
         sessionId = 0L
+        framesSentCount.set(0L)
+        framesReceivedCount.set(0L)
         statsCalculator.reset()
         synchronized(statsSampleLock) {
             rttRingWriteIdx = 0
@@ -216,6 +222,8 @@ class UdpPadClient(
     ) {
         close()
         closed = false
+        framesSentCount.set(0L)
+        framesReceivedCount.set(0L)
 
         val parsed = parseHostPort(endpoint)
         if (parsed == null) {
@@ -282,6 +290,7 @@ class UdpPadClient(
 
     override fun close() {
         closed = true
+        networkLayer?.setSessionActive(false)
         statsExecutor?.shutdownNow()
         statsExecutor = null
         val handler = txHandler
@@ -342,7 +351,7 @@ class UdpPadClient(
             val address = InetAddress.getByName(host)
             remoteAddress = address
             remotePort = port
-            udpSocket = DatagramSocket()
+            udpSocket = networkLayer?.createBoundSocket(host) ?: DatagramSocket()
             socket = udpSocket
 
             val txPacket = DatagramPacket(ByteArray(1), 0, address, port)
@@ -357,6 +366,7 @@ class UdpPadClient(
                         try {
                             txPacket.setData(bytes, 0, len)
                             udpSocket.send(txPacket)
+                            framesSentCount.incrementAndGet()
                             if (client.isEstablished) sendGapTracker.record(System.nanoTime())
                         } catch (e: IOException) {
                             if (!closed) Log.w(TAG, "Reconnect UDP send failed: ${e.message}")
@@ -365,14 +375,21 @@ class UdpPadClient(
                 },
                 onConnected = {
                     sessionId = client.sessionId
+                    networkLayer?.setSessionActive(true)
                     mainHandler.post { if (!closed) onConnected() }
                 },
                 onFailed = { message ->
+                    networkLayer?.setSessionActive(false)
                     reconnectClient = null
                     sessionId = 0L
                     udpSocket.close()
                     socket = null
-                    if (!closed) postError(onError, message)
+                    val diagnosed = networkLayer?.diagnoseNoResponse(
+                        message,
+                        framesSentCount.get(),
+                        framesReceivedCount.get(),
+                    ) ?: message
+                    if (!closed) postError(onError, diagnosed)
                 },
                 onAckReceived = { ackPayload ->
                     lastUiNotifyNs = recordAckStats(ackPayload, lastUiNotifyNs, onStatsUpdated)
@@ -388,6 +405,7 @@ class UdpPadClient(
                         try {
                             rxPacket.setData(rxBuf, 0, rxBuf.size)
                             udpSocket.receive(rxPacket)
+                            framesReceivedCount.incrementAndGet()
                         } catch (_: IOException) {
                             break
                         }
@@ -475,7 +493,7 @@ class UdpPadClient(
             val address = InetAddress.getByName(host)
             remoteAddress = address
             remotePort = port
-            udpSocket = DatagramSocket()
+            udpSocket = networkLayer?.createBoundSocket(host) ?: DatagramSocket()
             socket = udpSocket
 
             val txPacket = DatagramPacket(ByteArray(1), 0, address, port)
@@ -490,6 +508,7 @@ class UdpPadClient(
                         try {
                             txPacket.setData(bytes, 0, len)
                             udpSocket.send(txPacket)
+                            framesSentCount.incrementAndGet()
                         } catch (e: IOException) {
                             if (!closed) Log.w(TAG, "Pairing UDP send failed: ${e.message}")
                         }
@@ -512,7 +531,12 @@ class UdpPadClient(
                     pairingClient = null
                     udpSocket.close()
                     socket = null
-                    postError(onError, message)
+                    val diagnosed = networkLayer?.diagnoseNoResponse(
+                        message,
+                        framesSentCount.get(),
+                        framesReceivedCount.get(),
+                    ) ?: message
+                    postError(onError, diagnosed)
                 },
             )
             pairingClient = client
@@ -525,6 +549,7 @@ class UdpPadClient(
                         try {
                             rxPacket.setData(rxBuf, 0, rxBuf.size)
                             udpSocket.receive(rxPacket)
+                            framesReceivedCount.incrementAndGet()
                         } catch (_: IOException) {
                             break
                         }
@@ -563,7 +588,7 @@ class UdpPadClient(
             val address = InetAddress.getByName(host)
             remoteAddress = address
             remotePort = port
-            udpSocket = DatagramSocket()
+            udpSocket = networkLayer?.createBoundSocket(host) ?: DatagramSocket()
             socket = udpSocket
 
             Log.i(TAG, "Sending HELLO to $host:$port")
@@ -575,7 +600,12 @@ class UdpPadClient(
             if (negotiatedSessionId == null) {
                 udpSocket.close()
                 socket = null
-                postError(onError, "Connection timed out waiting for host")
+                val diagnosed = networkLayer?.diagnoseNoResponse(
+                    "Connection timed out waiting for host",
+                    framesSentCount.get(),
+                    framesReceivedCount.get(),
+                ) ?: "Connection timed out waiting for host"
+                postError(onError, diagnosed)
                 return
             }
 
@@ -611,6 +641,7 @@ class UdpPadClient(
             rx.start()
 
             sender.start()
+            networkLayer?.setSessionActive(true)
             mainHandler.post {
                 if (!closed) onConnected()
             }
@@ -664,6 +695,7 @@ class UdpPadClient(
             val written = FrameWriter.tryWriteHello(helloBuf, 0, helloHeader, helloPayload)
             if (written > 0) {
                 udpSocket.send(DatagramPacket(helloBuf, written, address, port))
+                framesSentCount.incrementAndGet()
             }
 
             val attemptDeadlineNs = minOf(nowNs + HELLO_RETRY_MS * NS_PER_MS, deadlineNs)
