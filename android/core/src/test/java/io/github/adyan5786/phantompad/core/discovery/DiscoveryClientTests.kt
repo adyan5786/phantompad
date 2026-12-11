@@ -162,6 +162,49 @@ class DiscoveryClientTests {
         assertEquals("HostC", found.host.hostName)
     }
 
+    @Test
+    fun usbTetherSubnet_withPhoneAsDefaultGateway_runsUnicastThenDirectedBroadcastSameAsLan() {
+        val clock = FakeClock()
+        val transport = RecordingDiscoveryTransport()
+        var nextTag = 500L
+        val client = DiscoveryClient(
+            transport = transport,
+            clock = clock,
+            probeTagProvider = { nextTag++ },
+        )
+
+        val trusted = makeTrustedHost("192.168.42.10:45821")
+        val expectedId = HostIdHash.fromPublicKey(trusted.publicKey)
+        // Phone's rndis0 IP (192.168.42.129) is also the PC's default gateway on 192.168.42.0/24.
+        val usbTetherIface = InterfaceSubnet("rndis0", "192.168.42.129", "192.168.42.255")
+        var result: DiscoveryResult? = null
+
+        client.start(trusted, listOf(usbTetherIface)) { result = it }
+
+        assertEquals(1, transport.sends.size)
+        val unicast = transport.sends[0] as RecordedSend.Unicast
+        assertEquals("192.168.42.10", unicast.targetAddress)
+
+        // Simulate host IP change on the USB-tether subnet -> falls back to bound directed broadcast.
+        clock.advanceNs(DiscoveryClient.DEFAULT_UNICAST_TIMEOUT_NS)
+        assertEquals(2, transport.sends.size)
+        val broadcast = transport.sends[1] as RecordedSend.Broadcast
+        assertEquals("192.168.42.129", broadcast.localBindAddress)
+        assertEquals("192.168.42.255", broadcast.broadcastAddress)
+
+        val resp = buildDiscoverResp(
+            probeTag = 501L,
+            hostId = expectedId,
+            hostName = "Gaming-PC",
+        )
+        client.onDatagramReceived(resp, 0, resp.size, "192.168.42.25")
+
+        val found = result as DiscoveryResult.Found
+        assertEquals(DiscoveryStep.DIRECTED_BROADCAST, found.host.step)
+        assertEquals("192.168.42.25", found.host.address)
+        assertEquals(expectedId, found.host.hostId)
+    }
+
     private fun makeTrustedHost(lastAddress: String): PairedHostRecord {
         val pub = SecureSession.generateStaticKeyPair().use { it.publicKey }
         return PairedHostRecord(

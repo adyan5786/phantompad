@@ -77,6 +77,24 @@ public sealed class InterfacePolicyTests
         Assert.True(policy.IsAllowed(32));
     }
 
+    [Theory]
+    [InlineData(NetworkCategory.Private)]
+    [InlineData(NetworkCategory.Public)]
+    [InlineData(NetworkCategory.Unknown)]
+    public void UsbTetherSubnet_IsAllowedSameAsPrivateLanOrHotspot_EvenWhenPhoneIsDefaultGateway(NetworkCategory tetherCategory)
+    {
+        var policy = new InterfacePolicy(allowPublicNetworks: false);
+        var lanAdapter = new NetworkAdapterInfo(40, "lan-1", "Wi-Fi", "LAN/Hotspot", "192.168.43.10", NetworkAdapterType.Wifi, NetworkCategory.Private, true);
+        var publicWifi = new NetworkAdapterInfo(41, "wifi-pub", "Wi-Fi 2", "Public Wi-Fi", "10.20.30.40", NetworkAdapterType.Wifi, NetworkCategory.Public, true);
+        var usbTether = new NetworkAdapterInfo(42, "rndis-1", "Ethernet 4", "Remote NDIS based Internet Sharing Device", "192.168.42.10", NetworkAdapterType.Tether, tetherCategory, true);
+
+        policy.UpdateAdapters([lanAdapter, publicWifi, usbTether]);
+
+        Assert.True(policy.IsAllowed(lanAdapter.InterfaceIndex));
+        Assert.True(policy.IsAllowed(usbTether.InterfaceIndex));
+        Assert.False(policy.IsAllowed(publicWifi.InterfaceIndex));
+    }
+
     [Fact]
     public async Task UdpTransport_DropsPacketsWhenAdapterRemovedMidSession()
     {

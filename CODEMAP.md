@@ -59,7 +59,7 @@ android/core/src/test/java/io/github/adyan5786/phantompad/core/session/PhoneLink
 android/core/src/test/java/io/github/adyan5786/phantompad/core/stats/LinkStatsCalculatorTests.kt | Unit tests for RTT smoothing, jitter, loss window eviction/reset | LinkStatsCalculatorTests | LinkStatsCalculatorTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/stats/PhoneStatsCsvLoggerTests.kt | Unit tests for phone CSV formatting, percentiles, and 7-file retention | PhoneStatsCsvLoggerTests | PhoneStatsCsvLoggerTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/trust/TrustModelsTests.kt | Unit tests for phone trust models | TrustModelsTests | TrustModelsTests
-android/core/src/test/java/io/github/adyan5786/phantompad/core/discovery/DiscoveryClientTests.kt | Discovery order, bound interface, 109B padding, hostId filter tests | DiscoveryClientTests | DiscoveryClientTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/discovery/DiscoveryClientTests.kt | Discovery order, bound interface, USB tether, 109B padding, hostId tests | DiscoveryClientTests | DiscoveryClientTests
 
 ## Android app (android/app)
 android/app/build.gradle.kts | Android app module build (SDK 36, min 31, JVM 17, BuildConfig, :core) | - | -
@@ -147,7 +147,7 @@ host/tests/PhantomPad.Core.Tests/Discovery/DiscoveryResponderTests.cs | Armed, s
 host/tests/PhantomPad.Core.Tests/Stats/LinkStatsCalculatorTests.cs | Unit tests for RTT, jitter, loss window, and host load calculators | LinkStatsCalculatorTests | LinkStatsCalculatorTests
 host/tests/PhantomPad.Core.Tests/Stats/RollingStatsCsvLoggerTests.cs | Unit tests for CSV formatting, daily rollover, and 7-file retention | RollingStatsCsvLoggerTests | RollingStatsCsvLoggerTests
 host/tests/PhantomPad.Core.Tests/Transport/UdpTransportTests.cs | 127.0.0.1 loopback, ifIndex, oversize tests | UdpTransportTests | UdpTransportTests
-host/tests/PhantomPad.Core.Tests/Transport/InterfacePolicyTests.cs | InterfacePolicy unit tests and UdpTransport mid-session drop test | InterfacePolicyTests | InterfacePolicyTests
+host/tests/PhantomPad.Core.Tests/Transport/InterfacePolicyTests.cs | InterfacePolicy, USB tether subnet, and UdpTransport mid-session drop tests | InterfacePolicyTests | InterfacePolicyTests
 
 ## Host windows (host/src/PhantomPad.Windows)
 host/src/PhantomPad.Windows/PhantomPad.Windows.csproj | Windows library (net10.0-windows, references Core & Nefarius.ViGEm.Client) | - | -
@@ -160,7 +160,7 @@ host/src/PhantomPad.Windows/Trust/TrustedStoreCodec.cs | Non-throwing JSON codec
 host/src/PhantomPad.Windows/Trust/WindowsTrustedStore.cs | Atomic DPAPI ITrustedStore with corrupt recovery | WindowsTrustedStore | WindowsTrustedStoreTests
 host/tests/PhantomPad.Windows.Tests/Trust/WindowsTrustedStoreTests.cs | WindowsTrustedStore unit tests | WindowsTrustedStoreTests | WindowsTrustedStoreTests
 host/tests/PhantomPad.Windows.Tests/PhantomPad.Windows.Tests.csproj | Windows xUnit test project referencing Core, Windows, App, FakePhone, FaultProxy | - | -
-host/tests/PhantomPad.Windows.Tests/Network/NetworkInfoTests.cs | Unit tests for adapter classification and NetworkCheck warnings | NetworkInfoTests | NetworkInfoTests
+host/tests/PhantomPad.Windows.Tests/Network/NetworkInfoTests.cs | Unit tests for adapter classification, USB tether, and NetworkCheck warnings | NetworkInfoTests | NetworkInfoTests
 host/tests/PhantomPad.Windows.Tests/ProgramArgsTests.cs | Host CLI --listen/--network-check/--allow-public and --dev-link tests | ProgramArgsTests | ProgramArgsTests
 host/tests/PhantomPad.Windows.Tests/Pad/XInputNative.cs | xinput1_4.dll XInputGetState P/Invoke and state mapping | XInputNative, XInputState | ViGemPadDeviceTests
 host/tests/PhantomPad.Windows.Tests/Pad/DeviceFactAttribute.cs | xUnit fact that skips cleanly when ViGEmBus is missing | DeviceFactAttribute, DeviceTestCase | ViGemPadDeviceTests
@@ -204,6 +204,7 @@ tools/StatsSummary/Program.cs | CLI entry point printing overall and per-minute 
 host/tests/PhantomPad.Core.Tests/Stats/StatsSummaryTests.cs | Unit and console-run tests for StatsSummary | StatsSummaryTests | StatsSummaryTests
 host/tests/PhantomPad.Core.Tests/Stats/StabilityLabTests.cs | Unit tests for LabMatrix, LabAssertions, PerfTableFormatter, LabCliParser | StabilityLabTests | StabilityLabTests
 docs/PERF.md | Performance run table template | - | -
+docs/TESTING.md | Test environment baseline, Bluetooth hardware, and USB tether testing notes | - | -
 docs/DECISIONS.md | Architectural decisions D-001 through D-027 including D-008 crypto and D-021 BT | - | -
 docs/spikes/bluetooth.md | P6.1 Bluetooth RFCOMM spike report, measurements, and library comparison | - | -
 docs/spikes/bluetooth/host/BtSpikeHost.csproj | Throwaway .NET 10 BT spike host project (32feet + Winsock AF_BTH) | - | -

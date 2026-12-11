@@ -49,4 +49,28 @@ public sealed class NetworkInfoTests
         NetworkCheckResult result = NetworkInfo.EvaluateCheck(adapters, WifiPowerSaveState.MaximumPerformance, WifiBand.Band5GHz);
         Assert.Empty(result.Warnings);
     }
+
+    [Fact]
+    public void EvaluateCheck_UsbTetherSubnetWithPhoneAsDefaultGateway_TreatedSameAsPrivateLan()
+    {
+        NetworkAdapterType tetherType = NetworkInfo.ClassifyAdapterType(
+            NetworkInterfaceType.Ethernet,
+            "Ethernet 4",
+            "Remote NDIS based Internet Sharing Device");
+        Assert.Equal(NetworkAdapterType.Tether, tetherType);
+
+        var tetherOnly = new[]
+        {
+            new NetworkAdapterInfo(12, "{tether}", "Ethernet 4", "Remote NDIS based Internet Sharing Device", "192.168.42.10", tetherType, NetworkCategory.Public, true),
+        };
+        NetworkCheckResult tetherResult = NetworkInfo.EvaluateCheck(tetherOnly, WifiPowerSaveState.Unknown, WifiBand.Unknown);
+        Assert.Empty(tetherResult.Warnings);
+
+        var privateLan = new[]
+        {
+            new NetworkAdapterInfo(13, "{lan}", "Wi-Fi", "Hotspot/LAN", "192.168.43.10", NetworkAdapterType.Wifi, NetworkCategory.Private, true),
+        };
+        NetworkCheckResult lanResult = NetworkInfo.EvaluateCheck(privateLan, WifiPowerSaveState.Unknown, WifiBand.Unknown);
+        Assert.Equal(lanResult.Warnings, tetherResult.Warnings);
+    }
 }
