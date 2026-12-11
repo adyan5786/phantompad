@@ -6,6 +6,7 @@ using PhantomPad.Core.Stats;
 using PhantomPad.Core.Time;
 using PhantomPad.Core.Transport;
 using PhantomPad.Core.Trust;
+using PhantomPad.Windows.Network;
 using PhantomPad.Windows.Pad;
 using PhantomPad.Windows.Trust;
 
@@ -20,23 +21,30 @@ internal static class Program
 
     internal static int Execute(string[] args)
     {
-        if (!TryParseArgs(args, out bool devLink, out bool pairMode, out bool listenMode, out int port, out string? hostName, out string? error))
+        if (!TryParseArgs(args, out bool devLink, out bool pairMode, out bool listenMode, out bool networkCheck, out bool allowPublic, out int port, out string? hostName, out string? error))
         {
             AttachParentConsoleIfNeeded();
             Console.Error.WriteLine(error);
             return 1;
         }
 
-        if (!devLink && !pairMode && !listenMode)
+        if (!devLink && !pairMode && !listenMode && !networkCheck)
             return 0;
 
         AttachParentConsoleIfNeeded();
 
+        if (networkCheck)
+        {
+            NetworkCheckResult check = NetworkInfo.RunNetworkCheck();
+            Console.Write(NetworkInfo.FormatNetworkCheck(check));
+            return 0;
+        }
+
         if (pairMode)
-            return RunPairingConsoleAsync(port, hostName).GetAwaiter().GetResult();
+            return RunPairingConsoleAsync(port, hostName, allowPublic).GetAwaiter().GetResult();
 
         if (listenMode)
-            return RunSecureLinkAsync(port, hostName).GetAwaiter().GetResult();
+            return RunSecureLinkAsync(port, hostName, allowPublic).GetAwaiter().GetResult();
 
 #if DEV_INSECURE_LINK
         return RunDevLinkAsync(port).GetAwaiter().GetResult();
@@ -51,6 +59,8 @@ internal static class Program
         out bool devLink,
         out bool pairMode,
         out bool listenMode,
+        out bool networkCheck,
+        out bool allowPublic,
         out int port,
         out string? hostName,
         out string? error)
@@ -58,6 +68,8 @@ internal static class Program
         devLink = false;
         pairMode = false;
         listenMode = false;
+        networkCheck = false;
+        allowPublic = false;
         port = ProtocolConstants.DefaultUdpPort;
         hostName = null;
         error = null;
@@ -81,6 +93,18 @@ internal static class Program
                 string.Equals(arg, "--serve", StringComparison.Ordinal))
             {
                 listenMode = true;
+                continue;
+            }
+
+            if (string.Equals(arg, "--network-check", StringComparison.Ordinal))
+            {
+                networkCheck = true;
+                continue;
+            }
+
+            if (string.Equals(arg, "--allow-public", StringComparison.Ordinal))
+            {
+                allowPublic = true;
                 continue;
             }
 
@@ -119,12 +143,14 @@ internal static class Program
         return true;
     }
 
-    private static async Task<int> RunPairingConsoleAsync(int port, string? hostName)
+    private static async Task<int> RunPairingConsoleAsync(int port, string? hostName, bool allowPublic)
     {
         var store = new WindowsTrustedStore();
         _ = store.GetOrCreateHostIdentity();
 
-        using var transport = new UdpTransport(new IPEndPoint(IPAddress.Any, port));
+        var policy = new InterfacePolicy(allowPublic);
+        using var watcher = new NetworkAdapterWatcher(policy);
+        using var transport = new UdpTransport(new IPEndPoint(IPAddress.Any, port), policy);
         using var window = new PairingWindow(SystemClock.Instance);
         using var pairingHost = new PairingHost(transport, store, window, SystemClock.Instance, hostName);
         using var cts = new CancellationTokenSource();
@@ -236,13 +262,15 @@ internal static class Program
         }
     }
 
-    private static async Task<int> RunSecureLinkAsync(int port, string? hostName)
+    private static async Task<int> RunSecureLinkAsync(int port, string? hostName, bool allowPublic)
     {
         var store = new WindowsTrustedStore();
         _ = store.GetOrCreateHostIdentity();
 
+        var policy = new InterfacePolicy(allowPublic);
+        using var watcher = new NetworkAdapterWatcher(policy);
         using var pad = new ViGemPad();
-        using var transport = new UdpTransport(new IPEndPoint(IPAddress.Any, port));
+        using var transport = new UdpTransport(new IPEndPoint(IPAddress.Any, port), policy);
         var options = new SecureLinkHostOptions
         {
             HostName = hostName,

@@ -1,0 +1,218 @@
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Runtime.Versioning;
+using System.Text;
+using PhantomPad.Core.Transport;
+
+namespace PhantomPad.Windows.Network;
+
+public enum WifiPowerSaveState
+{
+    Unknown = 0,
+    MaximumPerformance = 1,
+    PowerSavingEnabled = 2,
+}
+
+public enum WifiBand
+{
+    Unknown = 0,
+    Band24GHz = 1,
+    Band5GHz = 2,
+    Band6GHz = 3,
+}
+
+public sealed record NetworkCheckResult(
+    IReadOnlyList<NetworkAdapterInfo> Adapters,
+    WifiPowerSaveState WifiPowerSave,
+    WifiBand ConnectedWifiBand,
+    IReadOnlyList<string> Warnings);
+
+[SupportedOSPlatform("windows")]
+public static class NetworkInfo
+{
+    public static IReadOnlyList<NetworkAdapterInfo> GetAdapters()
+    {
+        Dictionary<Guid, NetworkCategory> categories = NetworkListManagerInterop.GetAdapterCategories();
+        var list = new List<NetworkAdapterInfo>();
+
+        foreach (NetworkInterface nic in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            if (nic.NetworkInterfaceType == NetworkInterfaceType.Loopback)
+                continue;
+
+            IPInterfaceProperties ipProps = nic.GetIPProperties();
+            IPv4InterfaceProperties? ipv4Props = null;
+            try
+            {
+                ipv4Props = ipProps.GetIPv4Properties();
+            }
+            catch
+            {
+            }
+
+            int ifIndex = ipv4Props?.Index ?? 0;
+            string ipv4 = string.Empty;
+            foreach (UnicastIPAddressInformation addr in ipProps.UnicastAddresses)
+            {
+                if (addr.Address.AddressFamily == AddressFamily.InterNetwork)
+                {
+                    ipv4 = addr.Address.ToString();
+                    break;
+                }
+            }
+
+            if (ifIndex <= 0 && string.IsNullOrEmpty(ipv4))
+                continue;
+
+            NetworkCategory category = NetworkCategory.Unknown;
+            if (Guid.TryParse(nic.Id, out Guid adapterGuid) &&
+                categories.TryGetValue(adapterGuid, out NetworkCategory mapped))
+            {
+                category = mapped;
+            }
+
+            NetworkAdapterType type = ClassifyAdapterType(nic.NetworkInterfaceType, nic.Name, nic.Description);
+            bool isUp = nic.OperationalStatus == OperationalStatus.Up;
+
+            list.Add(new NetworkAdapterInfo(
+                InterfaceIndex: ifIndex,
+                Id: nic.Id,
+                Name: nic.Name,
+                Description: nic.Description,
+                IPv4Address: ipv4,
+                Type: type,
+                Category: category,
+                IsUp: isUp));
+        }
+
+        return list;
+    }
+
+    public static NetworkAdapterType ClassifyAdapterType(
+        NetworkInterfaceType interfaceType,
+        string? name,
+        string? description)
+    {
+        if (interfaceType == NetworkInterfaceType.Loopback)
+            return NetworkAdapterType.Loopback;
+
+        string combined = $"{name} {description}".ToLowerInvariant();
+        if (combined.Contains("remote ndis", StringComparison.Ordinal) ||
+            combined.Contains("rndis", StringComparison.Ordinal) ||
+            combined.Contains("usb ethernet", StringComparison.Ordinal) ||
+            combined.Contains("tether", StringComparison.Ordinal) ||
+            combined.Contains("android", StringComparison.Ordinal) ||
+            combined.Contains("apple mobile device", StringComparison.Ordinal))
+        {
+            return NetworkAdapterType.Tether;
+        }
+
+        if (interfaceType is NetworkInterfaceType.Wireless80211 or NetworkInterfaceType.Wwanpp or NetworkInterfaceType.Wwanpp2)
+            return NetworkAdapterType.Wifi;
+
+        if (interfaceType is NetworkInterfaceType.Ethernet or NetworkInterfaceType.GigabitEthernet or NetworkInterfaceType.FastEthernetFx or NetworkInterfaceType.FastEthernetT)
+            return NetworkAdapterType.Ethernet;
+
+        return NetworkAdapterType.Other;
+    }
+
+    public static NetworkCheckResult RunNetworkCheck()
+    {
+        IReadOnlyList<NetworkAdapterInfo> adapters = GetAdapters();
+        var wifiIds = new List<string>();
+        for (int i = 0; i < adapters.Count; i++)
+        {
+            if (adapters[i].IsUp && adapters[i].Type == NetworkAdapterType.Wifi)
+                wifiIds.Add(adapters[i].Id);
+        }
+
+        WifiPowerSaveState powerSave = WifiNativeProbe.ProbePowerSaveState(wifiIds);
+        WifiBand wifiBand = wifiIds.Count > 0 ? WifiNativeProbe.ProbeConnectedWifiBand() : WifiBand.Unknown;
+        return EvaluateCheck(adapters, powerSave, wifiBand);
+    }
+
+    public static NetworkCheckResult EvaluateCheck(
+        IReadOnlyList<NetworkAdapterInfo> adapters,
+        WifiPowerSaveState wifiPowerSave,
+        WifiBand connectedWifiBand)
+    {
+        ArgumentNullException.ThrowIfNull(adapters);
+
+        var warnings = new List<string>();
+        bool hasPublicActive = false;
+
+        for (int i = 0; i < adapters.Count; i++)
+        {
+            NetworkAdapterInfo a = adapters[i];
+            if (a.IsUp && a.Type != NetworkAdapterType.Tether && a.Category == NetworkCategory.Public)
+            {
+                hasPublicActive = true;
+                break;
+            }
+        }
+
+        if (hasPublicActive)
+            warnings.Add("Active network profile is Public. Switch Windows network profile to Private (or enable Allow Public Networks) so packets are not blocked.");
+
+        if (wifiPowerSave == WifiPowerSaveState.PowerSavingEnabled)
+            warnings.Add("Wi-Fi adapter power saving is enabled. Disable power saving for lower input latency jitter.");
+
+        if (connectedWifiBand == WifiBand.Band24GHz)
+            warnings.Add("Wi-Fi is connected on 2.4 GHz. Switch to 5 GHz, Ethernet, or USB tether if you experience interference.");
+
+        return new NetworkCheckResult(adapters, wifiPowerSave, connectedWifiBand, warnings);
+    }
+
+    public static string FormatNetworkCheck(NetworkCheckResult check)
+    {
+        ArgumentNullException.ThrowIfNull(check);
+
+        var sb = new StringBuilder();
+        sb.AppendLine($"Adapters ({check.Adapters.Count}):");
+        for (int i = 0; i < check.Adapters.Count; i++)
+        {
+            NetworkAdapterInfo a = check.Adapters[i];
+            string ip = string.IsNullOrEmpty(a.IPv4Address) ? "-" : a.IPv4Address;
+            sb.AppendLine($"  [{a.InterfaceIndex}] {a.Name} | type={a.Type} | category={a.Category} | ip={ip} | up={a.IsUp} | {a.Description}");
+        }
+
+        sb.AppendLine($"Wi-Fi Power Save: {check.WifiPowerSave}");
+        sb.AppendLine($"Wi-Fi Band: {check.ConnectedWifiBand}");
+        sb.AppendLine($"Warnings ({check.Warnings.Count}):");
+        for (int i = 0; i < check.Warnings.Count; i++)
+            sb.AppendLine($"  ! {check.Warnings[i]}");
+
+        return sb.ToString();
+    }
+}
+
+[SupportedOSPlatform("windows")]
+public sealed class NetworkAdapterWatcher : IDisposable
+{
+    private readonly InterfacePolicy _policy;
+    private bool _disposed;
+
+    public NetworkAdapterWatcher(InterfacePolicy policy)
+    {
+        _policy = policy ?? throw new ArgumentNullException(nameof(policy));
+        _policy.UpdateAdapters(NetworkInfo.GetAdapters());
+        NetworkChange.NetworkAddressChanged += OnNetworkChanged;
+        NetworkChange.NetworkAvailabilityChanged += OnNetworkChanged;
+    }
+
+    private void OnNetworkChanged(object? sender, EventArgs e)
+    {
+        if (!_disposed)
+            _policy.UpdateAdapters(NetworkInfo.GetAdapters());
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+        NetworkChange.NetworkAddressChanged -= OnNetworkChanged;
+        NetworkChange.NetworkAvailabilityChanged -= OnNetworkChanged;
+    }
+}

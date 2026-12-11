@@ -11,18 +11,21 @@ public sealed class UdpTransport : ITransport
     private readonly Socket _socket;
     private readonly byte[] _receiveBuffer;
     private readonly EndPoint _remoteEndPointTemplate;
+    private readonly InterfacePolicy? _interfacePolicy;
 
+    private long _droppedByPolicyCount;
     private int _running;
     private volatile bool _disposed;
 
-    public UdpTransport(int port = ProtocolConstants.DefaultUdpPort)
-        : this(new IPEndPoint(IPAddress.Any, port))
+    public UdpTransport(int port = ProtocolConstants.DefaultUdpPort, InterfacePolicy? interfacePolicy = null)
+        : this(new IPEndPoint(IPAddress.Any, port), interfacePolicy)
     {
     }
 
-    public UdpTransport(IPEndPoint bindEndPoint)
+    public UdpTransport(IPEndPoint bindEndPoint, InterfacePolicy? interfacePolicy = null)
     {
         ArgumentNullException.ThrowIfNull(bindEndPoint);
+        _interfacePolicy = interfacePolicy;
 
         _socket = new Socket(bindEndPoint.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
         try
@@ -44,6 +47,8 @@ public sealed class UdpTransport : ITransport
     }
 
     public EndPoint LocalEndPoint { get; }
+
+    public long DroppedByPolicyCount => Interlocked.Read(ref _droppedByPolicyCount);
 
     public int Send(ReadOnlySpan<byte> frame, EndPoint remoteEndPoint)
     {
@@ -109,7 +114,14 @@ public sealed class UdpTransport : ITransport
                     continue;
                 }
 
-                onReceive(_receiveBuffer.AsSpan(0, received), result.RemoteEndPoint, result.PacketInformation.Interface);
+                int ifIndex = result.PacketInformation.Interface;
+                if (_interfacePolicy is not null && !_interfacePolicy.IsAllowed(ifIndex))
+                {
+                    Interlocked.Increment(ref _droppedByPolicyCount);
+                    continue;
+                }
+
+                onReceive(_receiveBuffer.AsSpan(0, received), result.RemoteEndPoint, ifIndex);
             }
         }
         finally

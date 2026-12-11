@@ -115,7 +115,9 @@ host/src/PhantomPad.Core/Stats/HostLoadMonitor.cs | Pure CPU load calculator and
 host/src/PhantomPad.Core/Stats/LinkStatsCalculator.cs | Pure EWMA RTT, RFC 3550 jitter, and sliding loss window calculators | LinkStatsCalculator, RttSmoother, JitterCalculator, LossWindowCalculator | LinkStatsCalculatorTests
 host/src/PhantomPad.Core/Stats/RollingStatsCsvLogger.cs | Daily stats CSV formatter, 7-file logger, 0-alloc IntervalGapTracker | IntervalGapTracker, RollingStatsCsvLogger, StatsCsvFormatter, HostStatsSample | RollingStatsCsvLoggerTests
 host/src/PhantomPad.Core/Transport/ITransport.cs | Datagram transport interface with endpoint and ifIndex | ITransport | UdpTransportTests
-host/src/PhantomPad.Core/Transport/UdpTransport.cs | Single-socket UDP transport using ReceiveMessageFromAsync | UdpTransport | UdpTransportTests
+host/src/PhantomPad.Core/Transport/NetworkAdapterInfo.cs | Network adapter type, Windows category, and adapter info record | NetworkAdapterType, NetworkCategory, NetworkAdapterInfo | InterfacePolicyTests
+host/src/PhantomPad.Core/Transport/InterfacePolicy.cs | Lock-free interface index receive policy (Private/Tether/AllowPublic) | InterfacePolicy | InterfacePolicyTests
+host/src/PhantomPad.Core/Transport/UdpTransport.cs | Single-socket UDP transport using ReceiveMessageFromAsync and InterfacePolicy | UdpTransport | UdpTransportTests, InterfacePolicyTests
 host/src/PhantomPad.Core/Trust/TrustedStoreModels.cs | Trusted device, identity, warning models | TrustedDeviceRecord, HostIdentityKeyPair | -
 host/src/PhantomPad.Core/Trust/ITrustedStore.cs | Host trusted device and identity store interface | ITrustedStore | WindowsTrustedStoreTests
 host/tests/PhantomPad.Core.Tests/PhantomPad.Core.Tests.csproj | Core xUnit test project | - | -
@@ -142,16 +144,21 @@ host/tests/PhantomPad.Core.Tests/Discovery/DiscoveryResponderTests.cs | Armed, s
 host/tests/PhantomPad.Core.Tests/Stats/LinkStatsCalculatorTests.cs | Unit tests for RTT, jitter, loss window, and host load calculators | LinkStatsCalculatorTests | LinkStatsCalculatorTests
 host/tests/PhantomPad.Core.Tests/Stats/RollingStatsCsvLoggerTests.cs | Unit tests for CSV formatting, daily rollover, and 7-file retention | RollingStatsCsvLoggerTests | RollingStatsCsvLoggerTests
 host/tests/PhantomPad.Core.Tests/Transport/UdpTransportTests.cs | 127.0.0.1 loopback, ifIndex, oversize tests | UdpTransportTests | UdpTransportTests
+host/tests/PhantomPad.Core.Tests/Transport/InterfacePolicyTests.cs | InterfacePolicy unit tests and UdpTransport mid-session drop test | InterfacePolicyTests | InterfacePolicyTests
 
 ## Host windows (host/src/PhantomPad.Windows)
 host/src/PhantomPad.Windows/PhantomPad.Windows.csproj | Windows library (net10.0-windows, references Core & Nefarius.ViGEm.Client) | - | -
 host/src/PhantomPad.Windows/Pad/ViGemPad.cs | ViGEmBus Xbox 360 virtual pad implementation | ViGemPad | ViGemPadDeviceTests, tools/PadSmoke
+host/src/PhantomPad.Windows/Network/NetworkListManagerInterop.cs | COM interop for Windows Network List Manager adapter categories | NetworkListManagerInterop | -
+host/src/PhantomPad.Windows/Network/WifiNativeProbe.cs | powrprof/registry Wi-Fi power-save and wlanapi 2.4 GHz probes | WifiNativeProbe | -
+host/src/PhantomPad.Windows/Network/NetworkInfo.cs | Adapter listing, NetworkCheck diagnostics, and NetworkAdapterWatcher | NetworkInfo, NetworkCheckResult, NetworkAdapterWatcher | NetworkInfoTests
 host/src/PhantomPad.Windows/Trust/DpapiDataProtector.cs | CurrentUser Windows DPAPI CryptProtectData protector | IDataProtector, DpapiDataProtector | -
 host/src/PhantomPad.Windows/Trust/TrustedStoreCodec.cs | Non-throwing JSON codec for trusted devices and host identity | TrustedStoreCodec | WindowsTrustedStoreTests
 host/src/PhantomPad.Windows/Trust/WindowsTrustedStore.cs | Atomic DPAPI ITrustedStore with corrupt recovery | WindowsTrustedStore | WindowsTrustedStoreTests
 host/tests/PhantomPad.Windows.Tests/Trust/WindowsTrustedStoreTests.cs | WindowsTrustedStore unit tests | WindowsTrustedStoreTests | WindowsTrustedStoreTests
 host/tests/PhantomPad.Windows.Tests/PhantomPad.Windows.Tests.csproj | Windows xUnit test project referencing Core, Windows, App, FakePhone, FaultProxy | - | -
-host/tests/PhantomPad.Windows.Tests/ProgramArgsTests.cs | Host CLI --listen parsing and Release --dev-link refusal tests | ProgramArgsTests | ProgramArgsTests
+host/tests/PhantomPad.Windows.Tests/Network/NetworkInfoTests.cs | Unit tests for adapter classification and NetworkCheck warnings | NetworkInfoTests | NetworkInfoTests
+host/tests/PhantomPad.Windows.Tests/ProgramArgsTests.cs | Host CLI --listen/--network-check/--allow-public and --dev-link tests | ProgramArgsTests | ProgramArgsTests
 host/tests/PhantomPad.Windows.Tests/Pad/XInputNative.cs | xinput1_4.dll XInputGetState P/Invoke and state mapping | XInputNative, XInputState | ViGemPadDeviceTests
 host/tests/PhantomPad.Windows.Tests/Pad/DeviceFactAttribute.cs | xUnit fact that skips cleanly when ViGEmBus is missing | DeviceFactAttribute, DeviceTestCase | ViGemPadDeviceTests
 host/tests/PhantomPad.Windows.Tests/Pad/ViGemPadDeviceTests.cs | ViGemPad XInput readback, unplug, and latency device tests | ViGemPadDeviceTests | ViGemPadDeviceTests
@@ -159,7 +166,7 @@ host/tests/PhantomPad.Windows.Tests/Pad/FakePhoneFaultProxyDeviceTests.cs | Fake
 
 ## Host app (host/src/PhantomPad.App)
 host/src/PhantomPad.App/PhantomPad.App.csproj | WinForms host app (net10.0-windows, references Core & Windows) | - | -
-host/src/PhantomPad.App/Program.cs | Entry point, --listen Noise IK host, --pair console (y/n), Debug --dev-link, CSV | Program | ProgramArgsTests
+host/src/PhantomPad.App/Program.cs | Entry point, --listen Noise IK, --pair, --network-check, --allow-public, CSV | Program | ProgramArgsTests
 
 ## Tools, protocol, scripts
 docs/PROTOCOL.md | Normative PhantomPad v1 wire protocol specification | - | -
