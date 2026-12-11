@@ -14,6 +14,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import io.github.adyan5786.phantompad.core.discovery.DiscoveryResult
 import io.github.adyan5786.phantompad.core.pad.LayoutId
+import io.github.adyan5786.phantompad.core.session.PhoneSessionState
+import io.github.adyan5786.phantompad.core.session.SessionMessage
 import io.github.adyan5786.phantompad.core.stats.LinkStatsSnapshot
 import io.github.adyan5786.phantompad.net.LanDiscoveryScanner
 import io.github.adyan5786.phantompad.net.NetworkLayer
@@ -27,8 +29,15 @@ import java.io.File
 
 class MainActivity : ComponentActivity() {
 
-    private val networkLayer by lazy { NetworkLayer(this) { handleNetworkChanged() } }
-    private val udpClient by lazy { UdpPadClient(filesDir, networkLayer = networkLayer) }
+    private val networkLayer: NetworkLayer by lazy {
+        NetworkLayer(
+            context = this,
+            onNetworkChanged = { handleNetworkChanged() },
+            onScreenOff = { udpClient.onScreenOff() },
+            onScreenOn = { handleForegroundOrScreenOn() },
+        )
+    }
+    private val udpClient: UdpPadClient by lazy { UdpPadClient(filesDir, networkLayer = networkLayer) }
     private val discoveryScanner by lazy { LanDiscoveryScanner(networkLayer = networkLayer) }
     private val keyStore by lazy { AndroidKeyStore(File(filesDir, "trust")) }
 
@@ -43,6 +52,8 @@ class MainActivity : ComponentActivity() {
     private var pairingConfirmSent by mutableStateOf(false)
     private var errorMessage by mutableStateOf<String?>(null)
     private var statusMessage by mutableStateOf<String?>(null)
+    private var sessionState by mutableStateOf<PhoneSessionState>(PhoneSessionState.Home)
+    private var controllerBanner by mutableStateOf<String?>(null)
     private var linkStats by mutableStateOf(LinkStatsSnapshot.EMPTY)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -59,6 +70,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             PhantomPadTheme {
                 if (isConnected) {
+                    val controllerActive = devLinkSelected ||
+                        sessionState == PhoneSessionState.Active ||
+                        sessionState == PhoneSessionState.Weak
                     ControllerScreen(
                         layoutId = selectedLayout,
                         onPadStateChanged = { buttons, lx, ly, rx, ry, lt, rt ->
@@ -66,6 +80,10 @@ class MainActivity : ComponentActivity() {
                         },
                         onDisconnect = { disconnectToHome() },
                         linkStats = linkStats,
+                        isActive = controllerActive,
+                        isPausedIdle = !devLinkSelected && sessionState == PhoneSessionState.Idle,
+                        statusBanner = if (devLinkSelected) null else controllerBanner,
+                        onResumeFromIdle = { udpClient.onUserTouch() },
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else if (isPairing) {
@@ -119,6 +137,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        handleForegroundOrScreenOn()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        handleForegroundOrScreenOn()
+    }
+
+    override fun onStop() {
+        if (!isChangingConfigurations) {
+            udpClient.onAppBackground()
+        }
+        super.onStop()
+    }
+
     override fun onDestroy() {
         discoveryScanner.close()
         udpClient.close()
@@ -130,6 +165,8 @@ class MainActivity : ComponentActivity() {
         isConnecting = true
         errorMessage = null
         statusMessage = null
+        controllerBanner = null
+        sessionState = PhoneSessionState.Home
         linkStats = LinkStatsSnapshot.EMPTY
         udpClient.connect(
             endpoint = hostInput,
@@ -141,12 +178,43 @@ class MainActivity : ComponentActivity() {
             onError = { msg ->
                 isConnecting = false
                 isConnected = false
+                sessionState = PhoneSessionState.Home
+                controllerBanner = null
                 errorMessage = msg
             },
             onStatsUpdated = { snapshot ->
                 linkStats = snapshot
             },
             devLink = BuildConfig.DEBUG && devLinkSelected,
+            onSessionStateChanged = { newState ->
+                sessionState = newState
+                when (newState) {
+                    PhoneSessionState.Active -> controllerBanner = null
+                    PhoneSessionState.Weak -> controllerBanner = "Connection weak"
+                    PhoneSessionState.Reconnecting -> controllerBanner = "Reconnecting..."
+                    PhoneSessionState.Suspended -> controllerBanner = "Suspended"
+                    PhoneSessionState.Connecting -> if (isConnected) controllerBanner = "Resuming..."
+                    PhoneSessionState.Home,
+                    is PhoneSessionState.Failed -> {
+                        isConnecting = false
+                        isConnected = false
+                        controllerBanner = null
+                        linkStats = LinkStatsSnapshot.EMPTY
+                    }
+                    else -> Unit
+                }
+            },
+            onSessionMessage = { msg, text ->
+                when (msg) {
+                    SessionMessage.RECONNECT_TIMED_OUT,
+                    SessionMessage.NETWORK_RETRY_FAILED,
+                    SessionMessage.FAST_RECONNECT_FAILED,
+                    null -> statusMessage = text
+                    SessionMessage.CONNECTION_WEAK,
+                    SessionMessage.NETWORK_CHANGED -> controllerBanner = text
+                    else -> Unit
+                }
+            },
         )
     }
 
@@ -199,20 +267,41 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun disconnectToHome() {
-        udpClient.close()
+        udpClient.disconnectByUser()
         isConnecting = false
         isConnected = false
+        sessionState = PhoneSessionState.Home
+        controllerBanner = null
         linkStats = LinkStatsSnapshot.EMPTY
+        statusMessage = "Disconnected."
+    }
+
+    private fun handleForegroundOrScreenOn() {
+        if (networkLayer.isScreenInteractive()) {
+            udpClient.onAppForeground()
+        }
     }
 
     private fun handleNetworkChanged() {
-        if (isConnected || isConnecting || isPairing) {
+        if (isPairing) {
             udpClient.close()
             isConnecting = false
             isConnected = false
             isPairing = false
             pairingCode = null
             pairingConfirmSent = false
+            sessionState = PhoneSessionState.Home
+            controllerBanner = null
+            linkStats = LinkStatsSnapshot.EMPTY
+            statusMessage = "Network changed. Reconnect to continue."
+        } else if (!devLinkSelected && isConnected) {
+            udpClient.onNetworkChanged()
+        } else if (isConnected || isConnecting) {
+            udpClient.close()
+            isConnecting = false
+            isConnected = false
+            sessionState = PhoneSessionState.Home
+            controllerBanner = null
             linkStats = LinkStatsSnapshot.EMPTY
             statusMessage = "Network changed. Reconnect to continue."
         }

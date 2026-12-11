@@ -28,6 +28,7 @@ android/core/src/main/java/io/github/adyan5786/phantompad/core/session/SecureSes
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/PairingCodec.kt | Non-throwing pairing op codec over encrypted Layout frames | PairingOp, DecodedPairingOp, PairingCodec | PairingClientTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/PairingClient.kt | Pure Noise XX pairing initiator with IClock retries, code6 confirm, IKeyStore save | PairingClient | PairingClientTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/ReconnectClient.kt | Pure Noise IK reconnect client with encrypted StateSender and version check | ReconnectClient | ReconnectClientTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/session/PhoneLinkSession.kt | Wires PhoneSession & client | PhoneLinkSession | PhoneLinkSessionTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/stats/LinkStatsCalculator.kt | Pure EWMA RTT, RFC 3550 jitter, and sliding loss window calculators | LinkStatsCalculator, RttSmoother, JitterCalculator, LossWindowCalculator | LinkStatsCalculatorTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/stats/PhoneStatsCsvLogger.kt | Daily stats-phone CSV formatter, 7-file logger, 0-alloc IntervalGapTracker | IntervalGapTracker, PhoneStatsCsvLogger, PhoneStatsSample | PhoneStatsCsvLoggerTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/trust/KeyStoreModels.kt | Identity & host trust models | IdentityKeyPair, PairedHostRecord | TrustModelsTests
@@ -54,6 +55,7 @@ android/core/src/test/java/io/github/adyan5786/phantompad/core/session/SecureSes
 android/core/src/test/java/io/github/adyan5786/phantompad/core/session/SecureSessionFuzzTests.kt | Seeded time/alloc-bounded fuzz tests for handshake parsing and TryDecrypt | SecureSessionFuzzTests | SecureSessionFuzzTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/session/PairingClientTests.kt | PairingClient tests: accept, decline, 120s timeout, 3-attempt, MITM, busy | PairingClientTests | PairingClientTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/session/ReconnectClientTests.kt | ReconnectClient tests: IK reconnect, revoked host, version mismatch, devLink off | ReconnectClientTests | ReconnectClientTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/session/PhoneLinkSessionTests.kt | FaultSim lifecycle integration | PhoneLinkSessionTests | -
 android/core/src/test/java/io/github/adyan5786/phantompad/core/stats/LinkStatsCalculatorTests.kt | Unit tests for RTT smoothing, jitter, loss window eviction/reset | LinkStatsCalculatorTests | LinkStatsCalculatorTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/stats/PhoneStatsCsvLoggerTests.kt | Unit tests for phone CSV formatting, percentiles, and 7-file retention | PhoneStatsCsvLoggerTests | PhoneStatsCsvLoggerTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/trust/TrustModelsTests.kt | Unit tests for phone trust models | TrustModelsTests | TrustModelsTests
@@ -62,15 +64,15 @@ android/core/src/test/java/io/github/adyan5786/phantompad/core/discovery/Discove
 ## Android app (android/app)
 android/app/build.gradle.kts | Android app module build (SDK 36, min 31, JVM 17, BuildConfig, :core) | - | -
 android/app/src/main/AndroidManifest.xml | App manifest with INTERNET, ACCESS_NETWORK_STATE, ACCESS_LOCAL_NETWORK, WAKE_LOCK | - | -
-android/app/src/main/java/io/github/adyan5786/phantompad/MainActivity.kt | Home/Pairing/Controller router, NetworkLayer, LanDiscoveryScanner, IK reconnect | MainActivity | -
+android/app/src/main/java/io/github/adyan5786/phantompad/MainActivity.kt | Home/Pairing/Controller router, suspend/resume, IK | MainActivity | -
 android/app/src/main/java/io/github/adyan5786/phantompad/net/NetworkSelector.kt | Pure private IPv4 subnet interface selector, labels, API 37+ diagnosis | NetworkSelector, NetworkInterfaceCandidate, SelectedInterface | NetworkSelectorTests
-android/app/src/main/java/io/github/adyan5786/phantompad/net/NetworkLayer.kt | Android ConnectivityManager, WifiLock, socket binding, NetworkChanged watcher | NetworkLayer | -
-android/app/src/main/java/io/github/adyan5786/phantompad/net/UdpPadClient.kt | UDP Noise IK ReconnectClient, PairingClient, NetworkLayer-bound dev-link driver | UdpPadClient | -
+android/app/src/main/java/io/github/adyan5786/phantompad/net/NetworkLayer.kt | ConnectivityManager, WifiLock, bind, Screen/Net | NetworkLayer | -
+android/app/src/main/java/io/github/adyan5786/phantompad/net/UdpPadClient.kt | UDP PhoneLinkSession, PairingClient, dev-link | UdpPadClient | -
 android/app/src/main/java/io/github/adyan5786/phantompad/net/LanDiscoveryScanner.kt | Interface-bound UDP discovery scanner (no mDNS) | LanDiscoveryScanner | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/HomeScreen.kt | Host IP:port input, Find Host, Wide/Xbox selector, Connect/Pair UI | HomeScreen | -
 android/app/src/test/java/io/github/adyan5786/phantompad/net/NetworkSelectorTests.kt | Unit tests for subnet match, preference order, labels, API 37+ diagnosis | NetworkSelectorTests | NetworkSelectorTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/PairingScreen.kt | 6-digit pairing verification screen with Confirm and Cancel actions | PairingScreen | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerScreen.kt | Landscape Canvas Xbox/Wide pad with 1s Start long-press dev stats overlay | ControllerScreen | -
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerScreen.kt | Landscape pad, Paused overlay, dev stats, wake | ControllerScreen | -
 android/app/src/main/java/io/github/adyan5786/phantompad/trust/KeyWrapper.kt | AndroidKeyStore AES-GCM key wrapper | KeyWrapper, AndroidKeystoreAesGcmWrapper | -
 android/app/src/main/java/io/github/adyan5786/phantompad/trust/KeyStoreBinaryCodec.kt | CRC32 codec for trust files | KeyStoreBinaryCodec | AndroidKeyStoreTests
 android/app/src/main/java/io/github/adyan5786/phantompad/trust/AndroidKeyStore.kt | Atomic corruption-tolerant IKeyStore | AndroidKeyStore | AndroidKeyStoreTests
@@ -99,14 +101,14 @@ host/src/PhantomPad.Core/Protocol/FrameReader.Payloads.cs | Span-based non-throw
 host/src/PhantomPad.Core/Protocol/FaultSim.cs | Deterministic seeded loss, duplicate, reorder, delay sim | FaultSim, FaultSimOptions | FaultSimTests, ScenarioRunnerTests
 host/src/PhantomPad.Core/Protocol/ControlChannel.cs | Reliable mini-channel with 50/100/200/400 ms retries, 64-ID window, ordered delivery | ControlChannel, ControlChannelOptions | ControlChannelTests
 host/src/PhantomPad.Core/Session/HostSessionTypes.cs | HostSession states, events, PadOutput, and transition result types | SessionState, SessionEvent, PadOutput, SessionTransition | HostSessionTests
-host/src/PhantomPad.Core/Session/HostSession.cs | Pure host session state machine dispatching outputs to PadLifecycle | HostSession | HostSessionTests
+host/src/PhantomPad.Core/Session/HostSession.cs | Pure host session state machine with link-loss grace timer & PadLifecycle | HostSession | HostSessionTests
 host/src/PhantomPad.Core/Session/DevLinkHost.cs | Debug dev-link host with ~20 Hz paced ACK, host load, and stats | DevLinkHost, DevLinkStats | DevLinkHostTests
 host/src/PhantomPad.Core/Session/ISession.cs | Session encryption seam (Encrypt / TryDecrypt) | ISession | SecureSessionTests
 host/src/PhantomPad.Core/Session/ReplayWindow.cs | 64-entry anti-replay sliding window over u64 frame counters | ReplayWindow | SecureSessionTests
 host/src/PhantomPad.Core/Session/SecureSession.cs | ChaCha20-Poly1305 AEAD transport (counter nonce, header AAD, 64-entry replay) | SecureSession, PeerStaticValidator | SecureSessionTests
 host/src/PhantomPad.Core/Session/SecureSession.Handshake.cs | Noise XX pairing and version-negotiated Noise IK reconnect over HS_MSG | SecureSession | SecureSessionTests
 host/src/PhantomPad.Core/Session/HandshakeRateLimiter.cs | IClock handshake (10/s global, 3/s source), discovery, and 1-shot version limiter | HandshakeRateLimiter | SecureLinkHostTests
-host/src/PhantomPad.Core/Session/SecureLinkHost.cs | Noise IK reconnect host, DiscoveryArmed, silent-drop, encrypted STATE/ACK | SecureLinkHost, SecureLinkHostOptions | SecureLinkHostTests
+host/src/PhantomPad.Core/Session/SecureLinkHost.cs | Noise IK host, HostSession grace, DiscoveryArmed, STATE/ACK | SecureLinkHost | SecureLinkHostTests
 host/src/PhantomPad.Core/Session/PairingCodec.cs | Non-throwing pairing op codec over encrypted Layout frames | PairingOp, PairingCodec | PairingTests
 host/src/PhantomPad.Core/Session/PairingWindow.cs | 120s pairing window, 3-attempt limit, single active request, RequestReceived | PairingWindow, PairingWindowCloseReason | PairingTests
 host/src/PhantomPad.Core/Session/PairingHost.cs | Rate-limited Noise XX pairing responder + armed discovery while open | PairingHost | PairingTests
@@ -139,6 +141,7 @@ host/tests/PhantomPad.Core.Tests/Session/DevLinkHostTests.cs | Debug dev-link lo
 host/tests/PhantomPad.Core.Tests/Session/SecureSessionTests.cs | XX/IK handshake, version nego, vector interop, tamper/replay/exhaustion tests | SecureSessionTests | SecureSessionTests
 host/tests/PhantomPad.Core.Tests/Session/SecureSessionFuzzTests.cs | Seeded time/alloc-bounded fuzz tests for handshake parsing and TryDecrypt | SecureSessionFuzzTests | SecureSessionFuzzTests
 host/tests/PhantomPad.Core.Tests/Session/SecureLinkHostTests.cs | IK reconnect, revoked/unknown silent drop, rate limit, version mismatch, 0-alloc | SecureLinkHostTests | SecureLinkHostTests
+host/tests/PhantomPad.Core.Tests/Session/SessionLifecycleIntegrationTests.cs | FakePhone + FaultSim grace/watchdog tests | SessionLifecycleIntegrationTests | -
 host/tests/PhantomPad.Core.Tests/Session/PairingTests.cs | PairingWindow/Host tests: accept, decline, 120s, 3-attempt, MITM, concurrent | PairingTests | PairingTests
 host/tests/PhantomPad.Core.Tests/Discovery/DiscoveryResponderTests.cs | Armed, short-drop, no-amp, rate-limit, and host wiring discovery tests | DiscoveryResponderTests | DiscoveryResponderTests
 host/tests/PhantomPad.Core.Tests/Stats/LinkStatsCalculatorTests.cs | Unit tests for RTT, jitter, loss window, and host load calculators | LinkStatsCalculatorTests | LinkStatsCalculatorTests

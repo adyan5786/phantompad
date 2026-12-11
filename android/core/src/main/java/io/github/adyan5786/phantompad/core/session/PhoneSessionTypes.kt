@@ -204,7 +204,7 @@ data class PhoneSessionOptions(
         const val DEFAULT_ACK_TIMEOUT_MS: Long = 1_500L
         const val DEFAULT_IDLE_TIMEOUT_MS: Long = 5L * 60_000L
         const val DEFAULT_GIVE_UP_TIMEOUT_MS: Long = 20_000L
-        val DEFAULT_RECONNECT_BACKOFF_MS: List<Long> = listOf(250L, 500L, 1_000L, 2_000L, 4_000L)
+        val DEFAULT_RECONNECT_BACKOFF_MS: List<Long> = listOf(0L, 100L, 250L, 500L, 1_000L)
     }
 }
 

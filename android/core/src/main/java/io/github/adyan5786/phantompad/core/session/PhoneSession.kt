@@ -8,6 +8,7 @@ import io.github.adyan5786.phantompad.core.time.ScheduledTask
 class PhoneSession(
     val options: PhoneSessionOptions = PhoneSessionOptions(),
     private val clock: IClock? = null,
+    private val onTransition: ((PhoneSessionTransition) -> Unit)? = null,
 ) {
     var state: PhoneSessionState = PhoneSessionState.Home
         private set
@@ -49,6 +50,7 @@ class PhoneSession(
         }
         if (transition.accepted) {
             syncTimers(prev, transition.newState)
+            onTransition?.invoke(transition)
         }
         return transition
     }

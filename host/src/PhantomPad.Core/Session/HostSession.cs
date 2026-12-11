@@ -1,21 +1,37 @@
 using PhantomPad.Core.Pad;
 using PhantomPad.Core.Protocol;
+using PhantomPad.Core.Time;
 
 namespace PhantomPad.Core.Session;
 
-public sealed class HostSession
+public sealed class HostSession : IDisposable
 {
+    private static readonly TimeSpan DefaultLinkLostGrace = TimeSpan.FromSeconds(20);
+
     private readonly PadLifecycle? _padLifecycle;
+    private readonly IClock? _clock;
+    private readonly TimeSpan _linkLostGrace;
     private readonly object _gate = new();
 
     private SessionState _state = SessionState.Idle;
     private SessionEndReason? _endReason;
     private string? _deviceId;
     private long _illegalEventCount;
+    private IDisposable? _graceTimer;
+    private long _graceGeneration;
+    private bool _disposed;
 
-    public HostSession(PadLifecycle? padLifecycle = null)
+    public HostSession(
+        PadLifecycle? padLifecycle = null,
+        IClock? clock = null,
+        TimeSpan? linkLostGrace = null)
     {
+        if (linkLostGrace is { } grace && grace < TimeSpan.Zero)
+            throw new ArgumentOutOfRangeException(nameof(linkLostGrace), linkLostGrace, "Link-lost grace cannot be negative.");
+
         _padLifecycle = padLifecycle;
+        _clock = clock;
+        _linkLostGrace = linkLostGrace ?? DefaultLinkLostGrace;
     }
 
     public SessionState State
@@ -110,11 +126,34 @@ public sealed class HostSession
         SessionTransition transition;
         lock (_gate)
         {
+            if (_disposed)
+            {
+                _illegalEventCount++;
+                return new SessionTransition(_state, _state, _endReason, false, PadOutput.None);
+            }
+
             transition = ApplyLocked(in sessionEvent);
         }
 
         DispatchOutput(transition.Output);
         return transition;
+    }
+
+    public void Dispose()
+    {
+        IDisposable? timer;
+        lock (_gate)
+        {
+            if (_disposed)
+                return;
+
+            _disposed = true;
+            _graceGeneration++;
+            timer = _graceTimer;
+            _graceTimer = null;
+        }
+
+        timer?.Dispose();
     }
 
     private SessionTransition ApplyLocked(in SessionEvent sessionEvent)
@@ -142,6 +181,7 @@ public sealed class HostSession
 
             case (SessionState.Active, SessionEventKind.WatchdogTimeout):
                 _state = SessionState.LinkLost;
+                ScheduleGraceTimerLocked();
                 return new SessionTransition(prev, _state, null, true, PadOutput.Neutralize());
 
             case (SessionState.Active, SessionEventKind.ByeReceived):
@@ -152,6 +192,7 @@ public sealed class HostSession
 
             case (SessionState.LinkLost, SessionEventKind.Resume)
                 when string.Equals(_deviceId, sessionEvent.DeviceId, StringComparison.Ordinal):
+                CancelGraceTimerLocked();
                 _state = SessionState.Active;
                 return new SessionTransition(prev, _state, null, true, PadOutput.Start(_deviceId!));
 
@@ -175,10 +216,52 @@ public sealed class HostSession
         SessionEndReason reason,
         bool emitPadEnd)
     {
+        CancelGraceTimerLocked();
         _state = SessionState.Ended;
         _endReason = reason;
         var output = emitPadEnd ? PadOutput.End(reason) : PadOutput.None;
         return new SessionTransition(previousState, _state, _endReason, true, output);
+    }
+
+    private void ScheduleGraceTimerLocked()
+    {
+        CancelGraceTimerLocked();
+        if (_clock is null || _disposed)
+            return;
+
+        long generation = _graceGeneration;
+        IDisposable timer = _clock.Schedule(_linkLostGrace, () => OnGraceTimerElapsed(generation));
+        if (_disposed || _state != SessionState.LinkLost || generation != _graceGeneration)
+        {
+            timer.Dispose();
+            return;
+        }
+
+        _graceTimer = timer;
+    }
+
+    private void CancelGraceTimerLocked()
+    {
+        _graceGeneration++;
+        _graceTimer?.Dispose();
+        _graceTimer = null;
+    }
+
+    private void OnGraceTimerElapsed(long generation)
+    {
+        SessionTransition transition;
+        lock (_gate)
+        {
+            if (_disposed || generation != _graceGeneration || _state != SessionState.LinkLost)
+                return;
+
+            _graceTimer?.Dispose();
+            _graceTimer = null;
+            transition = ApplyLocked(SessionEvent.GraceExpired());
+        }
+
+        if (transition.Accepted)
+            DispatchOutput(transition.Output);
     }
 
     private void DispatchOutput(in PadOutput output)

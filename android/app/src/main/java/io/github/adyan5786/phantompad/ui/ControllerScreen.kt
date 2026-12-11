@@ -9,6 +9,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,6 +41,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -71,6 +73,10 @@ fun ControllerScreen(
     ) -> Unit,
     onDisconnect: () -> Unit,
     linkStats: LinkStatsSnapshot = LinkStatsSnapshot.EMPTY,
+    isActive: Boolean = true,
+    isPausedIdle: Boolean = false,
+    statusBanner: String? = null,
+    onResumeFromIdle: () -> Unit = {},
     isDevBuild: Boolean = BuildConfig.DEBUG,
     modifier: Modifier = Modifier,
 ) {
@@ -115,7 +121,6 @@ fun ControllerScreen(
         val window = activity?.window
         val prevOrientation = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val insetsController = window?.let { WindowCompat.getInsetsController(it, view) }
         if (window != null && insetsController != null) {
             WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -124,12 +129,23 @@ fun ControllerScreen(
             insetsController.hide(WindowInsetsCompat.Type.systemBars())
         }
         onDispose {
-            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             if (window != null && insetsController != null) {
                 insetsController.show(WindowInsetsCompat.Type.systemBars())
                 WindowCompat.setDecorFitsSystemWindows(window, true)
             }
             activity?.requestedOrientation = prevOrientation
+        }
+    }
+
+    DisposableEffect(activity, isActive) {
+        val window = activity?.window
+        if (isActive) {
+            window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }
 
@@ -174,7 +190,8 @@ fun ControllerScreen(
                         renderTick++
                     }
                 }
-                .pointerInput(Unit) {
+                .pointerInput(isActive) {
+                    if (!isActive) return@pointerInput
                     awaitPointerEventScope {
                         while (true) {
                             val event = awaitPointerEvent()
@@ -248,6 +265,57 @@ fun ControllerScreen(
                 drawFaceButton(layout.xCx, layout.xCy, layout.abxyRadius, "X", ColorX, (buttons and PadButtons.X) != 0, labelPaint)
                 drawFaceButton(layout.yCx, layout.yCy, layout.abxyRadius, "Y", ColorY, (buttons and PadButtons.Y) != 0, labelPaint)
             }
+        }
+
+        if (isPausedIdle) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xCC0D1117))
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val evt = awaitPointerEvent()
+                                if (evt.changes.any { !it.previousPressed && it.pressed }) {
+                                    evt.changes.forEach { it.consume() }
+                                    onResumeFromIdle()
+                                }
+                            }
+                        }
+                    },
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .background(color = Color(0xE6161B22), shape = RoundedCornerShape(12.dp))
+                        .padding(horizontal = 24.dp, vertical = 18.dp),
+                ) {
+                    Text(
+                        text = "Paused",
+                        color = Color.White,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "Touch anywhere to resume",
+                        color = Color(0xFFB0BEC5),
+                        fontSize = 14.sp,
+                    )
+                }
+            }
+        } else if (statusBanner != null) {
+            Text(
+                text = statusBanner,
+                color = Color(0xFFE0E6ED),
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 12.dp)
+                    .background(color = Color(0xCC0D1117), shape = RoundedCornerShape(6.dp))
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            )
         }
 
         if (backHintVisible) {

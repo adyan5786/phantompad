@@ -187,7 +187,7 @@ class PhoneSessionTests {
             PhoneSessionState.Reconnecting,
             EndReason.LINK_LOSS,
             true,
-            listOf(PhoneAction.StopSensorsAndSender, PhoneAction.StartReconnect(attempt = 1, delayMs = 250L)),
+            listOf(PhoneAction.StopSensorsAndSender, PhoneAction.StartReconnect(attempt = 1, delayMs = 0L)),
         )
         add(
             "Active+NETWORK_CHANGED",
@@ -201,7 +201,7 @@ class PhoneSessionTests {
                 PhoneAction.CloseConnection,
                 PhoneAction.StopSensorsAndSender,
                 PhoneAction.ShowMessage(SessionMessage.NETWORK_CHANGED),
-                PhoneAction.StartReconnect(attempt = 1, delayMs = 250L),
+                PhoneAction.StartReconnect(attempt = 1, delayMs = 0L),
             ),
         )
         add(
@@ -297,7 +297,7 @@ class PhoneSessionTests {
             PhoneSessionState.Reconnecting,
             EndReason.LINK_LOSS,
             true,
-            listOf(PhoneAction.StopSensorsAndSender, PhoneAction.StartReconnect(attempt = 1, delayMs = 250L)),
+            listOf(PhoneAction.StopSensorsAndSender, PhoneAction.StartReconnect(attempt = 1, delayMs = 0L)),
         )
         add(
             "Weak+NETWORK_CHANGED",
@@ -311,7 +311,7 @@ class PhoneSessionTests {
                 PhoneAction.CloseConnection,
                 PhoneAction.StopSensorsAndSender,
                 PhoneAction.ShowMessage(SessionMessage.NETWORK_CHANGED),
-                PhoneAction.StartReconnect(attempt = 1, delayMs = 250L),
+                PhoneAction.StartReconnect(attempt = 1, delayMs = 0L),
             ),
         )
         add(
@@ -407,7 +407,7 @@ class PhoneSessionTests {
             PhoneSessionState.Reconnecting,
             EndReason.LINK_LOSS,
             true,
-            listOf(PhoneAction.StartReconnect(attempt = 2, delayMs = 500L)),
+            listOf(PhoneAction.StartReconnect(attempt = 2, delayMs = 100L)),
         )
         add(
             "Reconnecting+HANDSHAKE_FAIL(fatal)",
@@ -448,7 +448,7 @@ class PhoneSessionTests {
             listOf(
                 PhoneAction.CloseConnection,
                 PhoneAction.ShowMessage(SessionMessage.NETWORK_CHANGED),
-                PhoneAction.StartReconnect(attempt = 1, delayMs = 250L),
+                PhoneAction.StartReconnect(attempt = 1, delayMs = 0L),
             ),
         )
         add(
@@ -709,11 +709,11 @@ class PhoneSessionTests {
         val session = sessionInActive()
         val first = session.apply(PhoneSessionEvent.AckTimeout)
         assertEquals(
-            listOf(PhoneAction.StopSensorsAndSender, PhoneAction.StartReconnect(1, 250L)),
+            listOf(PhoneAction.StopSensorsAndSender, PhoneAction.StartReconnect(1, 0L)),
             first.actions,
         )
 
-        val expectedDelays = listOf(500L, 1_000L, 2_000L, 4_000L, 4_000L)
+        val expectedDelays = listOf(100L, 250L, 500L, 1_000L, 1_000L)
         expectedDelays.forEachIndexed { idx, delayMs ->
             val t = session.apply(PhoneSessionEvent.HandshakeFail(FailReason.HANDSHAKE_TIMEOUT))
             assertEquals(PhoneSessionState.Reconnecting, t.newState)

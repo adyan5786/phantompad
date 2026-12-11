@@ -29,6 +29,8 @@ import java.util.concurrent.ConcurrentHashMap
 class NetworkLayer(
     context: Context,
     private val onNetworkChanged: (() -> Unit)? = null,
+    private val onScreenOff: (() -> Unit)? = null,
+    private val onScreenOn: (() -> Unit)? = null,
 ) : Closeable {
 
     private val appContext = context.applicationContext
@@ -88,10 +90,18 @@ class NetworkLayer(
                 Intent.ACTION_SCREEN_ON -> {
                     isScreenOn = true
                     updateWifiLock()
+                    val callback = onScreenOn
+                    if (callback != null) {
+                        mainHandler.post { callback() }
+                    }
                 }
                 Intent.ACTION_SCREEN_OFF -> {
                     isScreenOn = false
                     updateWifiLock()
+                    val callback = onScreenOff
+                    if (callback != null) {
+                        mainHandler.post { callback() }
+                    }
                 }
                 ACTION_TETHER_STATE_CHANGED,
                 ACTION_WIFI_AP_STATE_CHANGED -> {
@@ -136,6 +146,8 @@ class NetworkLayer(
             Log.w(TAG, "Failed to register network callbacks: ${e.message}")
         }
     }
+
+    fun isScreenInteractive(): Boolean = powerManager?.isInteractive ?: isScreenOn
 
     fun setSessionActive(active: Boolean) {
         isSessionActive = active

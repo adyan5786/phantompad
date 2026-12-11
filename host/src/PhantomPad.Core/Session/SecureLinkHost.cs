@@ -47,7 +47,6 @@ public sealed class SecureLinkHost : IDisposable
     private HostSession _hostSession;
     private SecureSession? _session;
     private StateReceiver? _stateReceiver;
-    private IDisposable? _linkLossTimer;
     private EndPoint? _activeEndPoint;
     private string? _activeDeviceId;
     private byte[]? _cachedMsg0Bytes;
@@ -102,7 +101,7 @@ public sealed class SecureLinkHost : IDisposable
         PadLifecycleOptions effectiveLifecycle = options.LifecycleOptions ?? new PadLifecycleOptions();
         _linkLostGrace = effectiveLifecycle.LinkLostGrace;
         _padLifecycle = new PadLifecycle(pad, clock, effectiveLifecycle with { LinkLostGrace = TimeSpan.Zero });
-        _hostSession = new HostSession(_padLifecycle);
+        _hostSession = new HostSession(_padLifecycle, _clock, _linkLostGrace);
     }
 
     public event Action<string>? DeviceConnected;
@@ -185,7 +184,7 @@ public sealed class SecureLinkHost : IDisposable
     {
         SecureSession? sessionToDispose;
         StateReceiver? receiverToDispose;
-        IDisposable? timerToDispose;
+        HostSession hostSessionToDispose;
 
         lock (_gate)
         {
@@ -196,20 +195,19 @@ public sealed class SecureLinkHost : IDisposable
             _session = null;
             receiverToDispose = _stateReceiver;
             _stateReceiver = null;
-            timerToDispose = _linkLossTimer;
-            _linkLossTimer = null;
+            hostSessionToDispose = _hostSession;
         }
 
-        timerToDispose?.Dispose();
         receiverToDispose?.Dispose();
         sessionToDispose?.Dispose();
+        hostSessionToDispose.Dispose();
         _padLifecycle.Dispose();
     }
 
     private void HandleDiscoverReq(in FrameHeader header, ReadOnlySpan<byte> payload, EndPoint remoteEndPoint)
     {
         bool busy;
-        lock (_gate) busy = !_disposed && _hostSession.State == SessionState.Active;
+        lock (_gate) busy = !_disposed && _hostSession.State is SessionState.Active or SessionState.LinkLost;
         ulong counter = header.Counter;
 
         _discovery.HandleDiscoverReq(
@@ -296,7 +294,7 @@ public sealed class SecureLinkHost : IDisposable
         lock (_gate)
         {
             if (_disposed) { candidate.Dispose(); return; }
-            isBusy = _hostSession.State == SessionState.Active &&
+            isBusy = _hostSession.State is SessionState.Active or SessionState.LinkLost &&
                      !string.Equals(_activeDeviceId, matchedDevice.DeviceId, StringComparison.Ordinal);
         }
 
@@ -318,28 +316,36 @@ public sealed class SecureLinkHost : IDisposable
         byte[] msg0Copy = noiseBytes.ToArray();
 
         HostSession? oldHostSession = null;
+        HostSession hostSession;
         SecureSession? oldSession;
         StateReceiver? oldReceiver;
-        IDisposable? oldTimer;
+        bool transitionActiveToLinkLost = false;
 
         lock (_gate)
         {
             if (_disposed) { candidate.Dispose(); return; }
 
-            if (_hostSession.State is SessionState.Active or SessionState.LinkLost)
-                oldHostSession = _hostSession;
-
             oldSession = _session;
             oldReceiver = _stateReceiver;
-            oldTimer = _linkLossTimer;
-            _linkLossTimer = null;
 
             long gen = ++_generation;
             var receiver = new StateReceiver(_clock, _receiverOptions);
-            var hostSession = new HostSession(_padLifecycle);
-            hostSession.BeginHandshake();
-
             string deviceId = matchedDevice.DeviceId;
+            bool sameDeviceResume = _hostSession.State is SessionState.Active or SessionState.LinkLost &&
+                                    string.Equals(_activeDeviceId, deviceId, StringComparison.Ordinal);
+
+            if (sameDeviceResume)
+            {
+                hostSession = _hostSession;
+                transitionActiveToLinkLost = hostSession.State == SessionState.Active;
+            }
+            else
+            {
+                oldHostSession = _hostSession;
+                hostSession = new HostSession(_padLifecycle, _clock, _linkLostGrace);
+                hostSession.BeginHandshake();
+            }
+
             receiver.StateReady += state => OnStateReady(gen, hostSession, deviceId, in state);
             receiver.Neutralize += () => OnWatchdogNeutralize(gen, hostSession);
 
@@ -357,10 +363,11 @@ public sealed class SecureLinkHost : IDisposable
             Interlocked.Exchange(ref _lastStateAckTicks, NoAckSentTicks);
         }
 
-        oldTimer?.Dispose();
         oldReceiver?.Dispose();
         oldSession?.Dispose();
-        oldHostSession?.OnUserDisconnect();
+        oldHostSession?.Dispose();
+        if (transitionActiveToLinkLost)
+            hostSession.OnWatchdogTimeout();
 
         _transport.Send(msg1Bytes, remoteEndPoint);
         DeviceConnected?.Invoke(matchedDevice.Name);
@@ -375,8 +382,14 @@ public sealed class SecureLinkHost : IDisposable
 
         lock (_gate)
         {
-            if (_disposed || _session is null || !_session.IsEstablished || header.SessionId != _session.SessionId)
+            if (_disposed ||
+                _session is null ||
+                !_session.IsEstablished ||
+                header.SessionId != _session.SessionId ||
+                _hostSession.State == SessionState.Ended)
+            {
                 return;
+            }
 
             session = _session;
             receiver = _stateReceiver;
@@ -436,7 +449,6 @@ public sealed class SecureLinkHost : IDisposable
             SendEncryptedAck(session, session.SessionId, 0, 0, null, ackMsgId, remoteEndPoint);
 
         StateReceiver? receiverToDispose = null;
-        IDisposable? timerToDispose = null;
         SecureSession? sessionToDispose = null;
 
         lock (_gate)
@@ -455,11 +467,8 @@ public sealed class SecureLinkHost : IDisposable
             Volatile.Write(ref _awaitingFirstEncryptedFrame, 0);
             receiverToDispose = _stateReceiver;
             _stateReceiver = null;
-            timerToDispose = _linkLossTimer;
-            _linkLossTimer = null;
         }
 
-        timerToDispose?.Dispose();
         receiverToDispose?.Dispose();
         sessionToDispose?.Dispose();
         hostSession.OnByeReceived(reason);
@@ -467,59 +476,25 @@ public sealed class SecureLinkHost : IDisposable
 
     private void OnStateReady(long generation, HostSession session, string deviceId, in PadState state)
     {
-        IDisposable? timerToCancel = null;
         SessionState current = session.State;
 
         if (current == SessionState.Handshaking)
-        {
             session.OnHandshakeOk(deviceId);
-        }
         else if (current == SessionState.LinkLost)
-        {
-            lock (_gate)
-            {
-                if (generation == _generation)
-                {
-                    timerToCancel = _linkLossTimer;
-                    _linkLossTimer = null;
-                }
-            }
-
-            timerToCancel?.Dispose();
             session.OnResume(deviceId);
-        }
 
         session.OnFrameValid(in state);
     }
 
     private void OnWatchdogNeutralize(long generation, HostSession session)
     {
-        IDisposable? oldTimer;
         lock (_gate)
         {
             if (_disposed || generation != _generation || session.State != SessionState.Active)
                 return;
-
-            oldTimer = _linkLossTimer;
-            _linkLossTimer = _clock.Schedule(_linkLostGrace, () => OnLinkLossGraceElapsed(generation, session));
         }
 
-        oldTimer?.Dispose();
         session.OnWatchdogTimeout();
-    }
-
-    private void OnLinkLossGraceElapsed(long generation, HostSession session)
-    {
-        lock (_gate)
-        {
-            if (_disposed || generation != _generation)
-                return;
-
-            _linkLossTimer?.Dispose();
-            _linkLossTimer = null;
-        }
-
-        session.OnGraceExpired();
     }
 
     private void HandleVersionMismatch(MessageType offendingType, byte offendingVersion, ulong counter, EndPoint remoteEndPoint, string source)

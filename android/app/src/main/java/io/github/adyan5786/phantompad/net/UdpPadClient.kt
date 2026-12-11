@@ -23,7 +23,11 @@ import io.github.adyan5786.phantompad.core.protocol.ProtocolErrorCode
 import io.github.adyan5786.phantompad.BuildConfig
 import io.github.adyan5786.phantompad.core.protocol.AckPayload
 import io.github.adyan5786.phantompad.core.session.PairingClient
+import io.github.adyan5786.phantompad.core.session.PhoneLinkSession
+import io.github.adyan5786.phantompad.core.session.PhoneSessionOptions
+import io.github.adyan5786.phantompad.core.session.PhoneSessionState
 import io.github.adyan5786.phantompad.core.session.ReconnectClient
+import io.github.adyan5786.phantompad.core.session.SessionMessage
 import io.github.adyan5786.phantompad.core.stats.IntervalGapTracker
 import io.github.adyan5786.phantompad.core.stats.LinkStatsCalculator
 import io.github.adyan5786.phantompad.core.stats.LinkStatsSnapshot
@@ -92,6 +96,9 @@ class UdpPadClient(
     private var reconnectClient: ReconnectClient? = null
 
     @Volatile
+    private var phoneLinkSession: PhoneLinkSession? = null
+
+    @Volatile
     private var pairingClient: PairingClient? = null
 
     @Volatile
@@ -116,9 +123,10 @@ class UdpPadClient(
     private var pendingRightTrigger: Int = 0
 
     private val submitInputRunnable = Runnable {
+        val pls = phoneLinkSession
         val rc = reconnectClient
         val sender = stateSender
-        if (rc == null && sender == null) return@Runnable
+        if (pls == null && rc == null && sender == null) return@Runnable
         val b: Int
         val lx: Int
         val ly: Int
@@ -136,7 +144,9 @@ class UdpPadClient(
             lt = pendingLeftTrigger
             rt = pendingRightTrigger
         }
-        if (rc != null) {
+        if (pls != null) {
+            pls.submitInput(b, lx.toShort(), ly.toShort(), rx.toShort(), ry.toShort(), lt, rt)
+        } else if (rc != null) {
             rc.submitState(b, lx.toShort(), ly.toShort(), rx.toShort(), ry.toShort(), lt, rt)
         } else {
             sender?.submitState(b, lx, ly, rx, ry, lt, rt)
@@ -150,6 +160,9 @@ class UdpPadClient(
         onError: (String) -> Unit,
         onStatsUpdated: ((LinkStatsSnapshot) -> Unit)? = null,
         devLink: Boolean = false,
+        sessionOptions: PhoneSessionOptions = PhoneSessionOptions(),
+        onSessionStateChanged: ((PhoneSessionState) -> Unit)? = null,
+        onSessionMessage: ((SessionMessage?, String) -> Unit)? = null,
     ) {
         close()
         closed = false
@@ -196,7 +209,19 @@ class UdpPadClient(
             txThread = thread
             txHandler = handler
             handler.post {
-                runSecureReconnect(host, port, keyStore!!, hostRecord, handler, onConnected, onError, onStatsUpdated)
+                runSecureReconnect(
+                    host,
+                    port,
+                    keyStore!!,
+                    hostRecord,
+                    handler,
+                    sessionOptions,
+                    onConnected,
+                    onError,
+                    onStatsUpdated,
+                    onSessionStateChanged,
+                    onSessionMessage,
+                )
             }
             return
         }
@@ -288,6 +313,35 @@ class UdpPadClient(
         }
     }
 
+    fun onUserTouch() {
+        val pls = phoneLinkSession ?: return
+        txHandler?.post { pls.onUserTouch() }
+    }
+
+    fun onScreenOff() {
+        val pls = phoneLinkSession ?: return
+        txHandler?.post { pls.onScreenOff() }
+    }
+
+    fun onAppBackground() {
+        val pls = phoneLinkSession ?: return
+        txHandler?.post { pls.onAppBackground() }
+    }
+
+    fun onAppForeground() {
+        val pls = phoneLinkSession ?: return
+        txHandler?.post { pls.onAppForeground() }
+    }
+
+    fun onNetworkChanged() {
+        val pls = phoneLinkSession ?: return
+        txHandler?.post { pls.onNetworkChanged() }
+    }
+
+    fun disconnectByUser() {
+        close()
+    }
+
     override fun close() {
         closed = true
         networkLayer?.setSessionActive(false)
@@ -297,17 +351,22 @@ class UdpPadClient(
         val thread = txThread
         val activeSocket = socket
         val activeSessionId = sessionId
+        val activeLinkSession = phoneLinkSession
         val addr = remoteAddress
         val port = remotePort
 
         txHandler = null
         txThread = null
+        phoneLinkSession = null
         sessionId = 0L
 
         if (handler != null && thread != null && thread.isAlive) {
             handler.removeCallbacksAndMessages(null)
             handler.post {
-                if (activeSessionId != 0L && activeSocket != null && !activeSocket.isClosed && addr != null) {
+                if (activeLinkSession != null) {
+                    activeLinkSession.userDisconnect()
+                    activeLinkSession.close()
+                } else if (activeSessionId != 0L && activeSocket != null && !activeSocket.isClosed && addr != null) {
                     sendByeBestEffort(activeSocket, addr, port, activeSessionId)
                 }
                 reconnectClient?.close()
@@ -321,6 +380,8 @@ class UdpPadClient(
                 thread.quitSafely()
             }
         } else {
+            activeLinkSession?.userDisconnect()
+            activeLinkSession?.close()
             reconnectClient?.close()
             reconnectClient = null
             pairingClient?.close()
@@ -341,12 +402,17 @@ class UdpPadClient(
         keyStore: IKeyStore,
         hostRecord: PairedHostRecord,
         handler: Handler,
+        sessionOptions: PhoneSessionOptions,
         onConnected: () -> Unit,
         onError: (String) -> Unit,
         onStatsUpdated: ((LinkStatsSnapshot) -> Unit)?,
+        onSessionStateChanged: ((PhoneSessionState) -> Unit)?,
+        onSessionMessage: ((SessionMessage?, String) -> Unit)?,
     ) {
         var udpSocket: DatagramSocket? = null
         var lastUiNotifyNs = 0L
+        var everActive = false
+        var lastMessageText: String? = null
         try {
             val address = InetAddress.getByName(host)
             remoteAddress = address
@@ -356,46 +422,74 @@ class UdpPadClient(
 
             val txPacket = DatagramPacket(ByteArray(1), 0, address, port)
             val clock = HandlerClock(handler)
-            lateinit var client: ReconnectClient
-            client = ReconnectClient(
+            lateinit var linkSession: PhoneLinkSession
+            linkSession = PhoneLinkSession(
                 keyStore = keyStore,
                 clock = clock,
                 hostRecord = hostRecord,
+                options = sessionOptions,
                 onTransmit = { bytes, len ->
                     if (!closed && !udpSocket.isClosed) {
                         try {
                             txPacket.setData(bytes, 0, len)
                             udpSocket.send(txPacket)
                             framesSentCount.incrementAndGet()
-                            if (client.isEstablished) sendGapTracker.record(System.nanoTime())
+                            if (linkSession.isSenderRunning) sendGapTracker.record(System.nanoTime())
                         } catch (e: IOException) {
                             if (!closed) Log.w(TAG, "Reconnect UDP send failed: ${e.message}")
                         }
                     }
                 },
-                onConnected = {
-                    sessionId = client.sessionId
-                    networkLayer?.setSessionActive(true)
-                    mainHandler.post { if (!closed) onConnected() }
-                },
-                onFailed = { message ->
-                    networkLayer?.setSessionActive(false)
-                    reconnectClient = null
-                    sessionId = 0L
-                    udpSocket.close()
-                    socket = null
-                    val diagnosed = networkLayer?.diagnoseNoResponse(
-                        message,
-                        framesSentCount.get(),
-                        framesReceivedCount.get(),
-                    ) ?: message
-                    if (!closed) postError(onError, diagnosed)
-                },
                 onAckReceived = { ackPayload ->
                     lastUiNotifyNs = recordAckStats(ackPayload, lastUiNotifyNs, onStatsUpdated)
                 },
+                onLocksChanged = { held ->
+                    networkLayer?.setSessionActive(held)
+                },
+                onMessage = { msg, text ->
+                    lastMessageText = text
+                    if (!closed) {
+                        mainHandler.post { onSessionMessage?.invoke(msg, text) }
+                    }
+                },
+                onStateChanged = { newState ->
+                    if (closed) return@PhoneLinkSession
+                    when (newState) {
+                        PhoneSessionState.Active -> {
+                            sessionId = linkSession.sessionId
+                            val firstConnect = !everActive
+                            everActive = true
+                            mainHandler.post {
+                                onSessionStateChanged?.invoke(newState)
+                                if (firstConnect) onConnected()
+                            }
+                        }
+                        PhoneSessionState.Home,
+                        is PhoneSessionState.Failed -> {
+                            val hadEverActive = everActive
+                            val reasonMsg = networkLayer?.diagnoseNoResponse(
+                                lastMessageText ?: "Disconnected.",
+                                framesSentCount.get(),
+                                framesReceivedCount.get(),
+                            ) ?: (lastMessageText ?: "Disconnected.")
+                            cleanupEndedSecureSession(linkSession, udpSocket)
+                            mainHandler.post {
+                                onSessionStateChanged?.invoke(newState)
+                                if (!hadEverActive || newState is PhoneSessionState.Failed) {
+                                    onError(reasonMsg)
+                                } else {
+                                    onSessionMessage?.invoke(null, reasonMsg)
+                                }
+                            }
+                        }
+                        else -> {
+                            sessionId = linkSession.sessionId
+                            mainHandler.post { onSessionStateChanged?.invoke(newState) }
+                        }
+                    }
+                },
             )
-            reconnectClient = client
+            phoneLinkSession = linkSession
 
             val rx = Thread(
                 {
@@ -410,7 +504,7 @@ class UdpPadClient(
                             break
                         }
                         val copy = rxBuf.copyOf(rxPacket.length)
-                        handler.post { client.onDatagramReceived(copy, copy.size) }
+                        handler.post { linkSession.onDatagramReceived(copy, copy.size) }
                     }
                 },
                 "PhantomPad-UdpSecureRx",
@@ -419,16 +513,34 @@ class UdpPadClient(
             rxThread = rx
             rx.start()
 
-            client.start()
+            linkSession.connect()
         } catch (e: Exception) {
             udpSocket?.close()
             socket = null
-            reconnectClient = null
+            phoneLinkSession = null
             if (!closed) {
                 Log.w(TAG, "Reconnect failed: ${e.message}")
                 postError(onError, e.message ?: "Connection failed")
             }
         }
+    }
+
+    private fun cleanupEndedSecureSession(linkSession: PhoneLinkSession, udpSocket: DatagramSocket) {
+        closed = true
+        networkLayer?.setSessionActive(false)
+        statsExecutor?.shutdownNow()
+        statsExecutor = null
+        phoneLinkSession = null
+        sessionId = 0L
+        linkSession.close()
+        udpSocket.close()
+        socket = null
+        rxThread?.interrupt()
+        rxThread = null
+        val thread = txThread
+        txThread = null
+        txHandler = null
+        thread?.quitSafely()
     }
 
     private fun recordAckStats(
