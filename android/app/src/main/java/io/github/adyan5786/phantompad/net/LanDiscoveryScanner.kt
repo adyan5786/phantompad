@@ -1,0 +1,191 @@
+package io.github.adyan5786.phantompad.net
+
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import io.github.adyan5786.phantompad.core.discovery.DiscoveryClient
+import io.github.adyan5786.phantompad.core.discovery.DiscoveryResult
+import io.github.adyan5786.phantompad.core.discovery.DiscoveryTransport
+import io.github.adyan5786.phantompad.core.discovery.InterfaceSubnet
+import io.github.adyan5786.phantompad.core.protocol.ProtocolConstants
+import io.github.adyan5786.phantompad.core.time.IClock
+import io.github.adyan5786.phantompad.core.time.ScheduledTask
+import io.github.adyan5786.phantompad.core.trust.PairedHostRecord
+import java.io.Closeable
+import java.io.IOException
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.NetworkInterface
+import java.net.SocketTimeoutException
+import java.util.concurrent.CopyOnWriteArrayList
+
+class LanDiscoveryScanner : Closeable {
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val sockets = CopyOnWriteArrayList<DatagramSocket>()
+    private val rxThreads = CopyOnWriteArrayList<Thread>()
+    private var workerThread: HandlerThread? = null
+    private var workerHandler: Handler? = null
+    private var activeClient: DiscoveryClient? = null
+
+    @Volatile
+    private var closed = false
+
+    fun discover(
+        trustedHost: PairedHostRecord?,
+        onResult: (DiscoveryResult) -> Unit,
+    ) {
+        close()
+        closed = false
+
+        val thread = HandlerThread("PhantomPad-Discover")
+        thread.start()
+        val handler = Handler(thread.looper)
+        workerThread = thread
+        workerHandler = handler
+
+        val clock = HandlerClock(handler)
+        val client = DiscoveryClient(
+            transport = SocketTransport(handler),
+            clock = clock,
+        )
+        activeClient = client
+
+        handler.post {
+            if (closed) return@post
+            val interfaces = enumerateIpv4Subnets()
+            client.start(trustedHost, interfaces) { result ->
+                closeSocketsOnly()
+                mainHandler.post { onResult(result) }
+            }
+        }
+    }
+
+    override fun close() {
+        closed = true
+        activeClient?.cancel()
+        activeClient = null
+        closeSocketsOnly()
+        workerThread?.quitSafely()
+        workerThread = null
+        workerHandler = null
+    }
+
+    private fun closeSocketsOnly() {
+        for (sock in sockets) {
+            try {
+                sock.close()
+            } catch (_: Exception) {
+            }
+        }
+        sockets.clear()
+        rxThreads.clear()
+    }
+
+    private inner class SocketTransport(private val handler: Handler) : DiscoveryTransport {
+        override fun sendUnicast(frame: ByteArray, length: Int, targetAddress: String, port: Int) {
+            if (closed) return
+            try {
+                val sock = DatagramSocket()
+                sock.soTimeout = 200
+                sockets.add(sock)
+                startReceiveLoop(sock, handler)
+                val target = InetAddress.getByName(targetAddress)
+                sock.send(DatagramPacket(frame, length, target, port))
+            } catch (_: IOException) {
+            }
+        }
+
+        override fun sendDirectedBroadcast(
+            frame: ByteArray,
+            length: Int,
+            localBindAddress: String,
+            broadcastAddress: String,
+            port: Int,
+        ) {
+            if (closed) return
+            try {
+                val bindAddr = InetAddress.getByName(localBindAddress)
+                val sock = DatagramSocket(0, bindAddr)
+                sock.broadcast = true
+                sock.soTimeout = 200
+                sockets.add(sock)
+                startReceiveLoop(sock, handler)
+                val bcastAddr = InetAddress.getByName(broadcastAddress)
+                sock.send(DatagramPacket(frame, length, bcastAddr, port))
+            } catch (_: IOException) {
+            }
+        }
+    }
+
+    private fun startReceiveLoop(sock: DatagramSocket, handler: Handler) {
+        val t = Thread({
+            val buf = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
+            val pkt = DatagramPacket(buf, buf.size)
+            while (!closed && !sock.isClosed) {
+                try {
+                    sock.receive(pkt)
+                    val copy = buf.copyOf(pkt.length)
+                    val srcAddr = pkt.address?.hostAddress ?: continue
+                    handler.post {
+                        activeClient?.onDatagramReceived(copy, 0, copy.size, srcAddr)
+                    }
+                } catch (_: SocketTimeoutException) {
+                    // Continue until closed or timed out.
+                } catch (_: IOException) {
+                    break
+                }
+            }
+        }, "PhantomPad-DiscoverRx")
+        t.isDaemon = true
+        rxThreads.add(t)
+        t.start()
+    }
+
+    private class HandlerClock(private val handler: Handler) : IClock {
+        override fun nowNs(): Long = System.nanoTime()
+
+        override fun schedule(delayNs: Long, task: Runnable): ScheduledTask {
+            val delayMs = (delayNs / 1_000_000L).coerceAtLeast(0L)
+            handler.postDelayed(task, delayMs)
+            return object : ScheduledTask {
+                override fun cancel() {
+                    handler.removeCallbacks(task)
+                }
+            }
+        }
+    }
+
+    companion object {
+        fun enumerateIpv4Subnets(): List<InterfaceSubnet> {
+            val result = mutableListOf<InterfaceSubnet>()
+            val interfaces = try {
+                NetworkInterface.getNetworkInterfaces() ?: return emptyList()
+            } catch (_: Exception) {
+                return emptyList()
+            }
+
+            while (interfaces.hasMoreElements()) {
+                val nif = interfaces.nextElement()
+                val up = try {
+                    nif.isUp && !nif.isLoopback
+                } catch (_: Exception) {
+                    false
+                }
+                if (!up) continue
+
+                for (ifAddr in nif.interfaceAddresses) {
+                    val addr = ifAddr.address
+                    val bcast = ifAddr.broadcast
+                    if (addr is Inet4Address && bcast is Inet4Address) {
+                        val localIp = addr.hostAddress ?: continue
+                        val bcastIp = bcast.hostAddress ?: continue
+                        result.add(InterfaceSubnet(nif.name, localIp, bcastIp))
+                    }
+                }
+            }
+            return result
+        }
+    }
+}

@@ -148,7 +148,7 @@ public sealed class SecureLinkHostTests
 
         var transport = new RecordingTransport();
         var pad = new FakePad();
-        using var host = new SecureLinkHost(transport, store, pad, clock, new SecureLinkHostOptions { HostName = "HostBox" });
+        using var host = new SecureLinkHost(transport, store, pad, clock, new SecureLinkHostOptions { HostName = "HostBox", DiscoveryArmed = true });
 
         var ep = new IPEndPoint(IPAddress.Loopback, 51020);
         Span<byte> buf = stackalloc byte[ProtocolConstants.MaxFrameSize];

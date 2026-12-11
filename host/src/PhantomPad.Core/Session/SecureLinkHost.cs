@@ -1,6 +1,7 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using PhantomPad.Core.Discovery;
 using PhantomPad.Core.Pad;
 using PhantomPad.Core.Protocol;
 using PhantomPad.Core.Stats;
@@ -21,6 +22,7 @@ public sealed record SecureLinkHostOptions
     public IHostLoadMonitor? HostLoadMonitor { get; init; }
     public TimeSpan AckInterval { get; init; } = TimeSpan.FromMilliseconds(50);
     public HandshakeRateLimiter? RateLimiter { get; init; }
+    public bool DiscoveryArmed { get; init; }
 }
 
 public sealed class SecureLinkHost : IDisposable
@@ -35,11 +37,9 @@ public sealed class SecureLinkHost : IDisposable
     private readonly IHostLoadMonitor _hostLoadMonitor;
     private readonly HandshakeRateLimiter _rateLimiter;
     private readonly ProtocolVersionRange _versionRange;
-    private readonly string _hostName;
-    private readonly ushort _udpPort;
+    private readonly DiscoveryResponder _discovery;
     private readonly long _ackIntervalTicks;
     private readonly TimeSpan _linkLostGrace;
-    private readonly Bytes16 _fallbackHostId;
     private readonly LossWindowCalculator _lossWindow = new(10);
     private readonly IntervalGapTracker _ackSendTracker = new();
     private readonly object _gate = new();
@@ -86,21 +86,23 @@ public sealed class SecureLinkHost : IDisposable
         _trustedStore = trustedStore;
         _clock = clock;
         _versionRange = options.VersionRange;
-        _udpPort = options.UdpPort;
-        _hostName = ClampHostName(options.HostName);
         _receiverOptions = options.ReceiverOptions ?? new StateReceiverOptions();
         _hostLoadMonitor = options.HostLoadMonitor ?? new ProcessHostLoadMonitor(clock);
         _rateLimiter = options.RateLimiter ?? new HandshakeRateLimiter(clock);
+        _discovery = new DiscoveryResponder(
+            transport,
+            trustedStore,
+            _rateLimiter,
+            options.HostName,
+            options.UdpPort,
+            options.VersionRange,
+            armed: options.DiscoveryArmed);
         _ackIntervalTicks = options.AckInterval.Ticks;
 
         PadLifecycleOptions effectiveLifecycle = options.LifecycleOptions ?? new PadLifecycleOptions();
         _linkLostGrace = effectiveLifecycle.LinkLostGrace;
         _padLifecycle = new PadLifecycle(pad, clock, effectiveLifecycle with { LinkLostGrace = TimeSpan.Zero });
         _hostSession = new HostSession(_padLifecycle);
-
-        Span<byte> idBytes = stackalloc byte[Bytes16.Size];
-        RandomNumberGenerator.Fill(idBytes);
-        Bytes16.TryFrom(idBytes, out _fallbackHostId);
     }
 
     public event Action<string>? DeviceConnected;
@@ -111,6 +113,7 @@ public sealed class SecureLinkHost : IDisposable
     public uint SessionId { get { lock (_gate) return _sessionId; } }
     public byte NegotiatedVersion { get { lock (_gate) return _session?.NegotiatedVersion ?? 0; } }
     public bool IsPlugged => _padLifecycle.IsPlugged;
+    public bool DiscoveryArmed { get => _discovery.IsArmed; set => _discovery.IsArmed = value; }
 
     public HostStatsSample TakeStatsSample()
     {
@@ -205,40 +208,16 @@ public sealed class SecureLinkHost : IDisposable
 
     private void HandleDiscoverReq(in FrameHeader header, ReadOnlySpan<byte> payload, EndPoint remoteEndPoint)
     {
-        if (header.SessionId != 0 ||
-            (header.Flags & FrameFlags.Reliable) != 0 ||
-            !FrameReader.TryReadDiscoverReq(payload, out DiscoverReqPayload req, out _))
-        {
-            return;
-        }
-
-        var peerRange = new ProtocolVersionRange(req.MinVersion, req.MaxVersion);
-        if (!_versionRange.TryNegotiate(peerRange, out _))
-        {
-            HandleVersionMismatch(MessageType.DiscoverReq, req.MaxVersion, header.Counter, remoteEndPoint, "discovery");
-            return;
-        }
-
-        if (!_rateLimiter.AllowDiscovery(remoteEndPoint))
-            return;
-
         bool busy;
         lock (_gate) busy = !_disposed && _hostSession.State == SessionState.Active;
+        ulong counter = header.Counter;
 
-        Span<byte> tx = stackalloc byte[ProtocolConstants.HeaderSize + ProtocolConstants.DiscoverRespFixedPayloadSize + ProtocolConstants.MaxHostNameBytes];
-        var respHeader = new FrameHeader(ProtocolConstants.Version1, MessageType.DiscoverResp, FrameFlags.None, 0, 0);
-        var respPayload = new DiscoverRespPayload(
-            _versionRange.MinVersion,
-            _versionRange.MaxVersion,
-            _udpPort,
-            req.ProbeTag,
-            ResolveHostId(),
-            ProtocolCapabilities.Encrypt | ProtocolCapabilities.Rumble,
+        _discovery.HandleDiscoverReq(
+            in header,
+            payload,
+            remoteEndPoint,
             busy,
-            _hostName);
-
-        if (FrameWriter.TryWriteDiscoverResp(tx, in respHeader, in respPayload, out int written))
-            _transport.Send(tx[..written], remoteEndPoint);
+            peerMaxVersion => HandleVersionMismatch(MessageType.DiscoverReq, peerMaxVersion, counter, remoteEndPoint, "discovery"));
     }
 
     private void HandleReconnectHsMsg0(
@@ -614,14 +593,6 @@ public sealed class SecureLinkHost : IDisposable
             _transport.Send(tx[..written], remoteEndPoint);
     }
 
-    private Bytes16 ResolveHostId()
-    {
-        HostIdentityKeyPair? id = _trustedStore.GetHostIdentity();
-        if (id is not null && Bytes16.TryFrom(id.PublicKey.AsSpan(0, Bytes16.Size), out Bytes16 hostId))
-            return hostId;
-        return _fallbackHostId;
-    }
-
     private void RecordAcceptedFrameTiming()
     {
         Interlocked.Increment(ref _intervalFrames);
@@ -648,17 +619,5 @@ public sealed class SecureLinkHost : IDisposable
             if (last != NoAckSentTicks && nowTicks - last < _ackIntervalTicks) return false;
             if (Interlocked.CompareExchange(ref _lastStateAckTicks, nowTicks, last) == last) return true;
         }
-    }
-
-    private static string ClampHostName(string? name)
-    {
-        string raw = string.IsNullOrWhiteSpace(name) ? Environment.MachineName : name.Trim();
-        if (Encoding.UTF8.GetByteCount(raw) <= ProtocolConstants.MaxHostNameBytes)
-            return raw;
-
-        int len = raw.Length;
-        while (len > 0 && Encoding.UTF8.GetByteCount(raw.AsSpan(0, len)) > ProtocolConstants.MaxHostNameBytes)
-            len--;
-        return raw[..len];
     }
 }

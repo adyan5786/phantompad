@@ -184,23 +184,28 @@ Starts with 4-byte Reliable Prefix (`[0..3]`), followed by body:
 
 ### 4.5 Discovery (`0x60–0x61`)
 
-#### `DISCOVER_REQ` (`0x60`) — 8 bytes fixed (`sessionId = 0`, `counter = 0`)
+- **No mDNS**: LAN discovery uses only PhantomPad UDP frames on the configured port (`45821` default).
+- **Host rules**: Host replies **only when armed**, **rate-limited per source** (and globally), and **never larger than the request** (`replyFrameBytes <= requestFrameBytes`). Requests shorter than `109` bytes (`17 + 28 + 64`) MUST be silently dropped.
+- **Phone discovery order**: (1) unicast to the last-known address of the trusted host; (2) directed broadcast on the chosen interface (socket bound to that interface's source address); (3) manual IP entry.
+
+#### `DISCOVER_REQ` (`0x60`) — `92` bytes minimum payload (`109` bytes minimum frame; `sessionId = 0`, `counter = 0`)
 | Offset | Size | Field | Type | Description |
 | --- | --- | --- | --- | --- |
 | `0` | 1 | `minVersion` | `u8` | Client min version (`1`). |
 | `1` | 1 | `maxVersion` | `u8` | Client max version (`1`). |
 | `2` | 2 | `reserved` | `u16` | `0x0000`. |
 | `4` | 4 | `probeTag` | `u32` | Random client tag echoed in `DISCOVER_RESP`. |
+| `8` | 84+ | `padding` | bytes | Zero-filled padding (`>= 84` bytes, so frame is `>= 109` bytes = max `DISCOVER_RESP` size). Hosts drop shorter requests. |
 
-#### `DISCOVER_RESP` (`0x61`) — `28 + nameLen` bytes (`sessionId = 0`, `counter = 0`)
+#### `DISCOVER_RESP` (`0x61`) — `28 + nameLen` bytes (`<= 109` bytes total frame; `sessionId = 0`, `counter = 0`)
 | Offset | Size | Field | Type | Description |
 | --- | --- | --- | --- | --- |
 | `0` | 1 | `minVersion` | `u8` | Host min version (`1`). |
 | `1` | 1 | `maxVersion` | `u8` | Host max version (`1`). |
 | `2` | 2 | `udpPort` | `u16` | Host session/discovery UDP port (default `45821`). |
 | `4` | 4 | `echoedProbeTag` | `u32` | Copied `probeTag` from `DISCOVER_REQ`. |
-| `8` | 16 | `hostId` | bytes | 16-byte stable host identifier. |
-| `24` | 2 | `capabilities` | `u16` | Host capability flags. |
+| `8` | 16 | `hostId` | bytes | 16-byte host identity hash: `SHA-256(hostStaticPublicKey)[0..15]`. |
+| `24` | 2 | `capabilities` | `u16` | Bit `0`: `CAP_ENCRYPT` (`0x0001`), Bit `1`: `CAP_RUMBLE` (`0x0002`), Bit `2`: `CAP_TRANSPORT_UDP` (`0x0004`), Bit `3`: `CAP_TRANSPORT_BLUETOOTH` (`0x0008`). |
 | `26` | 1 | `busy` | `u8` | `0` = available, `1` = active session in progress. |
 | `27` | 1 | `nameLen` | `u8` | Byte length of `hostName` (`0..64`). Reject if `> 64` or length mismatch. |
 | `28` | `nameLen` | `hostName` | UTF-8 | Host display name. |

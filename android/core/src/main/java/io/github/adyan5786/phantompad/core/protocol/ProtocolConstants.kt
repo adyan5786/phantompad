@@ -27,14 +27,16 @@ object ProtocolConstants {
     const val HELLO_PAYLOAD_SIZE: Int = 40 // Dev-link builds only
     const val HELLO_ACK_PAYLOAD_SIZE: Int = 40 // Dev-link builds only
     const val HS_MSG_FIXED_BODY_SIZE: Int = 4
-    const val DISCOVER_REQ_PAYLOAD_SIZE: Int = 8
     const val DISCOVER_RESP_FIXED_PAYLOAD_SIZE: Int = 28
+    const val MAX_HOST_NAME_BYTES: Int = 64
+    const val DISCOVER_RESP_MAX_FRAME_SIZE: Int = HEADER_SIZE + DISCOVER_RESP_FIXED_PAYLOAD_SIZE + MAX_HOST_NAME_BYTES
+    const val DISCOVER_REQ_PAYLOAD_SIZE: Int = DISCOVER_RESP_MAX_FRAME_SIZE - HEADER_SIZE
+    const val DISCOVER_REQ_MIN_FRAME_SIZE: Int = DISCOVER_RESP_MAX_FRAME_SIZE
     const val CONFIG_BODY_SIZE: Int = 8
     const val LAYOUT_FIXED_BODY_SIZE: Int = 10
     const val RUMBLE_PAYLOAD_SIZE: Int = 6
 
     const val MAX_HS_MSG_NOISE_BYTES: Int = MAX_PAYLOAD_SIZE - RELIABLE_PREFIX_SIZE - HS_MSG_FIXED_BODY_SIZE
-    const val MAX_HOST_NAME_BYTES: Int = 64
     const val MAX_LAYOUT_CHUNK_BYTES: Int = 400
     const val MIN_INPUT_RATE_HZ: Int = 1
     const val MAX_INPUT_RATE_HZ: Int = 1000
@@ -160,6 +162,8 @@ object ProtocolCapabilities {
     const val NONE: Int = 0
     const val ENCRYPT: Int = 0x0001
     const val RUMBLE: Int = 0x0002
+    const val TRANSPORT_UDP: Int = 0x0004
+    const val TRANSPORT_BLUETOOTH: Int = 0x0008
 }
 
 object ConfigFeatures {

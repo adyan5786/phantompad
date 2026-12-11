@@ -306,6 +306,7 @@ public static class FrameWriter
         body[1] = payload.MaxVersion;
         BinaryPrimitives.WriteUInt16LittleEndian(body.Slice(2, 2), 0);
         BinaryPrimitives.WriteUInt32LittleEndian(body.Slice(4, 4), payload.ProbeTag);
+        body.Slice(8).Clear();
         return true;
     }
 

@@ -138,7 +138,7 @@ object FrameReaderPayloads {
     }
 
     fun tryReadDiscoverReq(payload: ByteArray, offset: Int, length: Int): ReadResult<DiscoverReqPayload> {
-        if (length != ProtocolConstants.DISCOVER_REQ_PAYLOAD_SIZE || !hasRange(payload, offset, length)) {
+        if (length < ProtocolConstants.DISCOVER_REQ_PAYLOAD_SIZE || !hasRange(payload, offset, length)) {
             return ReadResult.err(ProtocolErrorCode.MALFORMED_FRAME)
         }
         return ReadResult.ok(

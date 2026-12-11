@@ -247,6 +247,7 @@ internal static class Program
         {
             HostName = hostName,
             UdpPort = (ushort)port,
+            DiscoveryArmed = true,
         };
         using var host = new SecureLinkHost(transport, store, pad, SystemClock.Instance, options);
         using var csvLogger = new RollingStatsCsvLogger(RollingStatsCsvLogger.GetDefaultLogDirectory(), SystemClock.Instance);

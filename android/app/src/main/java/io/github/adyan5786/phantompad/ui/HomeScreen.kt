@@ -43,6 +43,7 @@ fun HomeScreen(
     selectedLayout: LayoutId,
     onLayoutSelected: (LayoutId) -> Unit,
     isConnecting: Boolean,
+    isDiscovering: Boolean = false,
     errorMessage: String?,
     statusMessage: String? = null,
     showDevLinkOption: Boolean = false,
@@ -50,38 +51,41 @@ fun HomeScreen(
     onDevLinkToggled: (Boolean) -> Unit = {},
     onConnectRequested: () -> Unit,
     onPairRequested: () -> Unit = {},
+    onDiscoverRequested: () -> Unit = {},
     onPermissionDenied: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    var pendingPairAfterPermission = false
+    var pendingAction = 0 // 0 = connect, 1 = pair, 2 = discover
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
         if (granted) {
-            if (pendingPairAfterPermission) {
-                onPairRequested()
-            } else {
-                onConnectRequested()
+            when (pendingAction) {
+                1 -> onPairRequested()
+                2 -> onDiscoverRequested()
+                else -> onConnectRequested()
             }
         } else {
             onPermissionDenied("Local network permission is required to reach the host.")
         }
-        pendingPairAfterPermission = false
+        pendingAction = 0
     }
 
-    fun triggerAction(isPair: Boolean) {
-        if (isConnecting) return
+    fun triggerAction(action: Int) {
+        if (isConnecting || isDiscovering) return
         if (Build.VERSION.SDK_INT >= API_LOCAL_NETWORK_PERMISSION &&
             ContextCompat.checkSelfPermission(context, PERMISSION_ACCESS_LOCAL_NETWORK) !=
             PackageManager.PERMISSION_GRANTED
         ) {
-            pendingPairAfterPermission = isPair
+            pendingAction = action
             permissionLauncher.launch(PERMISSION_ACCESS_LOCAL_NETWORK)
-        } else if (isPair) {
-            onPairRequested()
         } else {
-            onConnectRequested()
+            when (action) {
+                1 -> onPairRequested()
+                2 -> onDiscoverRequested()
+                else -> onConnectRequested()
+            }
         }
     }
 
@@ -109,12 +113,12 @@ fun HomeScreen(
             label = { Text("Host IP:port") },
             placeholder = { Text("192.168.1.100:45821") },
             singleLine = true,
-            enabled = !isConnecting,
+            enabled = !isConnecting && !isDiscovering,
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Uri,
                 imeAction = ImeAction.Done,
             ),
-            keyboardActions = KeyboardActions(onDone = { triggerAction(isPair = false) }),
+            keyboardActions = KeyboardActions(onDone = { triggerAction(0) }),
             modifier = Modifier.fillMaxWidth(0.85f),
         )
         Spacer(modifier = Modifier.height(12.dp))
@@ -153,8 +157,8 @@ fun HomeScreen(
         }
         Spacer(modifier = Modifier.height(16.dp))
         Button(
-            onClick = { triggerAction(isPair = false) },
-            enabled = !isConnecting && hostInput.isNotBlank(),
+            onClick = { triggerAction(0) },
+            enabled = !isConnecting && !isDiscovering && hostInput.isNotBlank(),
             modifier = Modifier.fillMaxWidth(0.85f),
         ) {
             if (isConnecting) {
@@ -168,12 +172,24 @@ fun HomeScreen(
             }
         }
         Spacer(modifier = Modifier.height(10.dp))
-        OutlinedButton(
-            onClick = { triggerAction(isPair = true) },
-            enabled = !isConnecting && hostInput.isNotBlank(),
+        Row(
             modifier = Modifier.fillMaxWidth(0.85f),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(text = "Pair Host")
+            OutlinedButton(
+                onClick = { triggerAction(1) },
+                enabled = !isConnecting && !isDiscovering && hostInput.isNotBlank(),
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(text = "Pair Host")
+            }
+            OutlinedButton(
+                onClick = { triggerAction(2) },
+                enabled = !isConnecting && !isDiscovering,
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(text = if (isDiscovering) "Scanning..." else "Find Host")
+            }
         }
         if (statusMessage != null) {
             Spacer(modifier = Modifier.height(12.dp))

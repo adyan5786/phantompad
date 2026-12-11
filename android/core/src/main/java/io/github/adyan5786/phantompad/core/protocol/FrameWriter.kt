@@ -211,6 +211,7 @@ object FrameWriter {
         writeU8(destination, bodyOffset + 1, payload.maxVersion)
         writeU16LE(destination, bodyOffset + 2, 0)
         writeU32LE(destination, bodyOffset + 4, payload.probeTag)
+        destination.fill(0, bodyOffset + 8, bodyOffset + ProtocolConstants.DISCOVER_REQ_PAYLOAD_SIZE)
         return ProtocolConstants.HEADER_SIZE + ProtocolConstants.DISCOVER_REQ_PAYLOAD_SIZE
     }
 

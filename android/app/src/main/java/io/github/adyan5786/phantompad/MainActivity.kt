@@ -12,8 +12,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import io.github.adyan5786.phantompad.core.discovery.DiscoveryResult
 import io.github.adyan5786.phantompad.core.pad.LayoutId
 import io.github.adyan5786.phantompad.core.stats.LinkStatsSnapshot
+import io.github.adyan5786.phantompad.net.LanDiscoveryScanner
 import io.github.adyan5786.phantompad.net.UdpPadClient
 import io.github.adyan5786.phantompad.trust.AndroidKeyStore
 import io.github.adyan5786.phantompad.ui.ControllerScreen
@@ -25,11 +27,13 @@ import java.io.File
 class MainActivity : ComponentActivity() {
 
     private val udpClient by lazy { UdpPadClient(filesDir) }
+    private val discoveryScanner by lazy { LanDiscoveryScanner() }
     private val keyStore by lazy { AndroidKeyStore(File(filesDir, "trust")) }
 
     private var hostInput by mutableStateOf("192.168.1.100:45821")
     private var selectedLayout by mutableStateOf(LayoutId.WIDE)
     private var isConnecting by mutableStateOf(false)
+    private var isDiscovering by mutableStateOf(false)
     private var isConnected by mutableStateOf(false)
     private var isPairing by mutableStateOf(false)
     private var devLinkSelected by mutableStateOf(false)
@@ -92,6 +96,7 @@ class MainActivity : ComponentActivity() {
                             selectedLayout = selectedLayout,
                             onLayoutSelected = { selectedLayout = it },
                             isConnecting = isConnecting,
+                            isDiscovering = isDiscovering,
                             errorMessage = errorMessage,
                             statusMessage = statusMessage,
                             showDevLinkOption = BuildConfig.DEBUG,
@@ -101,6 +106,7 @@ class MainActivity : ComponentActivity() {
                             },
                             onConnectRequested = { startConnect() },
                             onPairRequested = { startPairing() },
+                            onDiscoverRequested = { startDiscovery() },
                             onPermissionDenied = { msg -> errorMessage = msg },
                             modifier = Modifier.padding(innerPadding),
                         )
@@ -111,6 +117,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        discoveryScanner.close()
         udpClient.close()
         super.onDestroy()
     }
@@ -166,6 +173,25 @@ class MainActivity : ComponentActivity() {
                 errorMessage = msg
             },
         )
+    }
+
+    private fun startDiscovery() {
+        isDiscovering = true
+        errorMessage = null
+        statusMessage = "Searching for host..."
+        val trustedHost = keyStore.getPairedHosts().firstOrNull { !it.revoked }
+        discoveryScanner.discover(trustedHost) { result ->
+            isDiscovering = false
+            when (result) {
+                is DiscoveryResult.Found -> {
+                    hostInput = "${result.host.address}:${result.host.port}"
+                    statusMessage = "Found ${result.host.hostName} (${result.host.address})"
+                }
+                is DiscoveryResult.ManualEntryRequired -> {
+                    statusMessage = result.reason
+                }
+            }
+        }
     }
 
     private fun disconnectToHome() {

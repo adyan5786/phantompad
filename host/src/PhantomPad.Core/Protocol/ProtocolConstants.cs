@@ -32,14 +32,16 @@ public static class ProtocolConstants
     public const int HelloAckPayloadSize = 40;
 #endif
     public const int HsMsgFixedBodySize = 4;
-    public const int DiscoverReqPayloadSize = 8;
     public const int DiscoverRespFixedPayloadSize = 28;
+    public const int MaxHostNameBytes = 64;
+    public const int DiscoverRespMaxFrameSize = HeaderSize + DiscoverRespFixedPayloadSize + MaxHostNameBytes;
+    public const int DiscoverReqPayloadSize = DiscoverRespMaxFrameSize - HeaderSize;
+    public const int DiscoverReqMinFrameSize = DiscoverRespMaxFrameSize;
     public const int ConfigBodySize = 8;
     public const int LayoutFixedBodySize = 10;
     public const int RumblePayloadSize = 6;
 
     public const int MaxHsMsgNoiseBytes = MaxPayloadSize - ReliablePrefixSize - HsMsgFixedBodySize;
-    public const int MaxHostNameBytes = 64;
     public const int MaxLayoutChunkBytes = 400;
     public const int MinInputRateHz = 1;
     public const int MaxInputRateHz = 1000;
@@ -154,6 +156,8 @@ public enum ProtocolCapabilities : ushort
     None = 0,
     Encrypt = 0x0001,
     Rumble = 0x0002,
+    TransportUdp = 0x0004,
+    TransportBluetooth = 0x0008,
 }
 
 [Flags]

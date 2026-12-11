@@ -1,0 +1,227 @@
+package io.github.adyan5786.phantompad.core.discovery
+
+import io.github.adyan5786.phantompad.core.protocol.Bytes16
+import io.github.adyan5786.phantompad.core.protocol.DiscoverRespPayload
+import io.github.adyan5786.phantompad.core.protocol.FrameFlags
+import io.github.adyan5786.phantompad.core.protocol.FrameHeader
+import io.github.adyan5786.phantompad.core.protocol.FrameWriter
+import io.github.adyan5786.phantompad.core.protocol.MessageType
+import io.github.adyan5786.phantompad.core.protocol.ProtocolCapabilities
+import io.github.adyan5786.phantompad.core.protocol.ProtocolConstants
+import io.github.adyan5786.phantompad.core.protocol.ProtocolVersionRange
+import io.github.adyan5786.phantompad.core.session.SecureSession
+import io.github.adyan5786.phantompad.core.time.FakeClock
+import io.github.adyan5786.phantompad.core.trust.PairedHostRecord
+import io.github.adyan5786.phantompad.core.trust.TransportKind
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DiscoveryClientTests {
+
+    @Test
+    fun discoveryOrder_unicastTrustedFirst_thenDirectedBroadcastWithBoundInterface_thenManualEntry() {
+        val clock = FakeClock()
+        val transport = RecordingDiscoveryTransport()
+        var nextTag = 100L
+        val client = DiscoveryClient(
+            transport = transport,
+            clock = clock,
+            probeTagProvider = { nextTag++ },
+        )
+
+        val trusted = makeTrustedHost("192.168.1.42:45821")
+        val iface = InterfaceSubnet("wlan0", "192.168.1.77", "192.168.1.255")
+        var result: DiscoveryResult? = null
+
+        client.start(trusted, listOf(iface)) { result = it }
+
+        // Step 1: Unicast to last-known address first (no broadcast yet).
+        assertEquals(1, transport.sends.size)
+        val step1 = transport.sends[0]
+        assertTrue(step1 is RecordedSend.Unicast)
+        assertEquals("192.168.1.42", (step1 as RecordedSend.Unicast).targetAddress)
+        assertEquals(45821, step1.port)
+        assertEquals(ProtocolConstants.DISCOVER_REQ_MIN_FRAME_SIZE, step1.frame.size)
+        assertTrue(step1.frame.copyOfRange(25, 109).all { it == 0.toByte() })
+
+        // Advance past unicast timeout -> Step 2: Directed broadcast bound to chosen interface.
+        clock.advanceNs(DiscoveryClient.DEFAULT_UNICAST_TIMEOUT_NS)
+        assertEquals(2, transport.sends.size)
+        val step2 = transport.sends[1]
+        assertTrue(step2 is RecordedSend.Broadcast)
+        assertEquals("192.168.1.77", (step2 as RecordedSend.Broadcast).localBindAddress)
+        assertEquals("192.168.1.255", step2.broadcastAddress)
+        assertEquals(ProtocolConstants.DISCOVER_REQ_MIN_FRAME_SIZE, step2.frame.size)
+
+        // Advance past broadcast timeout -> Step 3: Manual IP entry required.
+        clock.advanceNs(DiscoveryClient.DEFAULT_BROADCAST_TIMEOUT_NS)
+        assertTrue(result is DiscoveryResult.ManualEntryRequired)
+    }
+
+    @Test
+    fun unicastTrustedHit_completesImmediatelyWithoutBroadcast() {
+        val clock = FakeClock()
+        val transport = RecordingDiscoveryTransport()
+        val client = DiscoveryClient(transport, clock, probeTagProvider = { 0x12345678L })
+
+        val trusted = makeTrustedHost("192.168.1.50:45821")
+        val expectedId = HostIdHash.fromPublicKey(trusted.publicKey)
+        val iface = InterfaceSubnet("wlan0", "192.168.1.77", "192.168.1.255")
+        var result: DiscoveryResult? = null
+
+        client.start(trusted, listOf(iface)) { result = it }
+        assertEquals(1, transport.sends.size)
+
+        val resp = buildDiscoverResp(
+            probeTag = 0x12345678L,
+            hostId = expectedId,
+            hostName = "Gaming-PC",
+        )
+        client.onDatagramReceived(resp, 0, resp.size, "192.168.1.50")
+
+        val found = result as DiscoveryResult.Found
+        assertEquals(DiscoveryStep.UNICAST_TRUSTED, found.host.step)
+        assertEquals("192.168.1.50", found.host.address)
+        assertEquals("Gaming-PC", found.host.hostName)
+        assertEquals(expectedId, found.host.hostId)
+
+        // Advancing timers after match does not trigger broadcast.
+        clock.advanceNs(DiscoveryClient.DEFAULT_UNICAST_TIMEOUT_NS + DiscoveryClient.DEFAULT_BROADCAST_TIMEOUT_NS)
+        assertEquals(1, transport.sends.size)
+    }
+
+    @Test
+    fun reconnectToTrustedHost_ignoresReplyFromUnexpectedHostIdHash() {
+        val clock = FakeClock()
+        val transport = RecordingDiscoveryTransport()
+        var tag = 10L
+        val client = DiscoveryClient(transport, clock, probeTagProvider = { tag++ })
+
+        val trusted = makeTrustedHost("192.168.1.50:45821")
+        val expectedId = HostIdHash.fromPublicKey(trusted.publicKey)
+        val rogueKey = SecureSession.generateStaticKeyPair().use { it.publicKey }
+        val rogueId = HostIdHash.fromPublicKey(rogueKey)
+        val iface = InterfaceSubnet("wlan0", "192.168.1.77", "192.168.1.255")
+        var result: DiscoveryResult? = null
+
+        client.start(trusted, listOf(iface)) { result = it }
+
+        // Rogue host replies during unicast (tag = 10) -> MUST be ignored.
+        val rogueUnicastResp = buildDiscoverResp(probeTag = 10L, hostId = rogueId, hostName = "Rogue-PC")
+        client.onDatagramReceived(rogueUnicastResp, 0, rogueUnicastResp.size, "192.168.1.50")
+        assertEquals(null, result)
+
+        // Advance to broadcast (tag = 11).
+        clock.advanceNs(DiscoveryClient.DEFAULT_UNICAST_TIMEOUT_NS)
+        assertEquals(2, transport.sends.size)
+
+        // Rogue host replies during broadcast -> MUST be ignored.
+        val rogueBcastResp = buildDiscoverResp(probeTag = 11L, hostId = rogueId, hostName = "Rogue-PC")
+        client.onDatagramReceived(rogueBcastResp, 0, rogueBcastResp.size, "192.168.1.99")
+        assertEquals(null, result)
+
+        // Real trusted host replies at new IP -> accepted.
+        val realResp = buildDiscoverResp(probeTag = 11L, hostId = expectedId, hostName = "Gaming-PC")
+        client.onDatagramReceived(realResp, 0, realResp.size, "192.168.1.88")
+        val found = result as DiscoveryResult.Found
+        assertEquals(DiscoveryStep.DIRECTED_BROADCAST, found.host.step)
+        assertEquals("192.168.1.88", found.host.address)
+        assertEquals(expectedId, found.host.hostId)
+    }
+
+    @Test
+    fun ignoresMismatchedProbeTag_andIncompatibleVersion() {
+        val clock = FakeClock()
+        val transport = RecordingDiscoveryTransport()
+        val client = DiscoveryClient(
+            transport = transport,
+            clock = clock,
+            versionRange = ProtocolVersionRange(1, 1),
+            probeTagProvider = { 0xABCDEF01L },
+        )
+        val iface = InterfaceSubnet("wlan0", "192.168.1.77", "192.168.1.255")
+        var result: DiscoveryResult? = null
+
+        client.start(trustedHost = null, interfaces = listOf(iface)) { result = it }
+        assertEquals(1, transport.sends.size)
+        assertTrue(transport.sends[0] is RecordedSend.Broadcast)
+
+        val anyId = Bytes16(1L, 2L)
+        val wrongTag = buildDiscoverResp(probeTag = 0x99999999L, hostId = anyId, hostName = "HostA")
+        client.onDatagramReceived(wrongTag, 0, wrongTag.size, "192.168.1.10")
+        assertEquals(null, result)
+
+        val wrongVer = buildDiscoverResp(probeTag = 0xABCDEF01L, hostId = anyId, hostName = "HostB", minVer = 2, maxVer = 2)
+        client.onDatagramReceived(wrongVer, 0, wrongVer.size, "192.168.1.11")
+        assertEquals(null, result)
+
+        val valid = buildDiscoverResp(probeTag = 0xABCDEF01L, hostId = anyId, hostName = "HostC")
+        client.onDatagramReceived(valid, 0, valid.size, "192.168.1.12")
+        val found = result as DiscoveryResult.Found
+        assertEquals("HostC", found.host.hostName)
+    }
+
+    private fun makeTrustedHost(lastAddress: String): PairedHostRecord {
+        val pub = SecureSession.generateStaticKeyPair().use { it.publicKey }
+        return PairedHostRecord(
+            hostId = "HOST_1",
+            name = "Gaming-PC",
+            publicKey = pub,
+            lastTransport = TransportKind.UDP,
+            lastAddress = lastAddress,
+        )
+    }
+
+    private fun buildDiscoverResp(
+        probeTag: Long,
+        hostId: Bytes16,
+        hostName: String,
+        minVer: Int = 1,
+        maxVer: Int = 1,
+    ): ByteArray {
+        val buf = ByteArray(ProtocolConstants.DISCOVER_RESP_MAX_FRAME_SIZE)
+        val hdr = FrameHeader(ProtocolConstants.VERSION_1, MessageType.DISCOVER_RESP, FrameFlags.NONE, 0L, 0L)
+        val payload = DiscoverRespPayload(
+            minVersion = minVer,
+            maxVersion = maxVer,
+            udpPort = ProtocolConstants.DEFAULT_UDP_PORT,
+            echoedProbeTag = probeTag,
+            hostId = hostId,
+            capabilities = ProtocolCapabilities.ENCRYPT or ProtocolCapabilities.TRANSPORT_UDP,
+            busy = false,
+            hostName = hostName,
+        )
+        val written = FrameWriter.tryWriteDiscoverResp(buf, 0, hdr, payload)
+        assertTrue(written > 0)
+        return buf.copyOf(written)
+    }
+
+    private sealed class RecordedSend {
+        data class Unicast(val frame: ByteArray, val targetAddress: String, val port: Int) : RecordedSend()
+        data class Broadcast(
+            val frame: ByteArray,
+            val localBindAddress: String,
+            val broadcastAddress: String,
+            val port: Int,
+        ) : RecordedSend()
+    }
+
+    private class RecordingDiscoveryTransport : DiscoveryTransport {
+        val sends = mutableListOf<RecordedSend>()
+
+        override fun sendUnicast(frame: ByteArray, length: Int, targetAddress: String, port: Int) {
+            sends.add(RecordedSend.Unicast(frame.copyOf(length), targetAddress, port))
+        }
+
+        override fun sendDirectedBroadcast(
+            frame: ByteArray,
+            length: Int,
+            localBindAddress: String,
+            broadcastAddress: String,
+            port: Int,
+        ) {
+            sends.add(RecordedSend.Broadcast(frame.copyOf(length), localBindAddress, broadcastAddress, port))
+        }
+    }
+}

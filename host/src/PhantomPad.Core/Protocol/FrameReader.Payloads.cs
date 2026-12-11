@@ -237,7 +237,7 @@ public static partial class FrameReader
         out DiscoverReqPayload discoverReq,
         out ProtocolErrorCode error)
     {
-        if (payload.Length != ProtocolConstants.DiscoverReqPayloadSize)
+        if (payload.Length < ProtocolConstants.DiscoverReqPayloadSize)
         {
             discoverReq = default;
             error = ProtocolErrorCode.MalformedFrame;

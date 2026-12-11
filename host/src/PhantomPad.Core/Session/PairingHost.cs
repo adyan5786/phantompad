@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Net;
 using System.Security.Cryptography;
+using PhantomPad.Core.Discovery;
 using PhantomPad.Core.Protocol;
 using PhantomPad.Core.Time;
 using PhantomPad.Core.Transport;
@@ -27,6 +28,7 @@ public sealed class PairingHost : IDisposable
     private readonly PairingWindow _window;
     private readonly IClock _clock;
     private readonly HandshakeRateLimiter _rateLimiter;
+    private readonly DiscoveryResponder _discovery;
     private readonly string _hostName;
     private readonly object _gate = new();
 
@@ -67,6 +69,10 @@ public sealed class PairingHost : IDisposable
         _clock = clock;
         _rateLimiter = rateLimiter ?? new HandshakeRateLimiter(clock);
         _hostName = string.IsNullOrWhiteSpace(hostName) ? Environment.MachineName : hostName.Trim();
+        ushort udpPort = transport.LocalEndPoint is IPEndPoint ep && ep.Port > 0
+            ? (ushort)ep.Port
+            : ProtocolConstants.DefaultUdpPort;
+        _discovery = new DiscoveryResponder(transport, trustedStore, _rateLimiter, _hostName, udpPort, armed: false);
 
         _window.RequestConfirmed += OnWindowConfirmed;
         _window.RequestDeclined += OnWindowDeclined;
@@ -89,6 +95,15 @@ public sealed class PairingHost : IDisposable
         if ((header.Flags & FrameFlags.Encrypted) != 0)
         {
             HandleEncryptedDatagram(frame, in header, remoteEndPoint);
+            return;
+        }
+
+        if (header.Type == MessageType.DiscoverReq)
+        {
+            bool busy;
+            lock (_gate) busy = _window.HasActiveRequest || _stage != RequestStage.None;
+            _discovery.IsArmed = _window.IsOpen;
+            _discovery.HandleDiscoverReq(in header, payload, remoteEndPoint, busy);
             return;
         }
 
