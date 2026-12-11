@@ -172,4 +172,77 @@ public sealed class StatsSummaryTests
                 File.Delete(tempCsv);
         }
     }
+
+    [Fact]
+    public void AnalyzeCsv_ComputesNoAckRunsAndGapP99_ForPhoneAndHostCsv()
+    {
+        string phoneCsv = string.Join(
+            '\n',
+            "timestamp_utc,rtt_p50_ms,rtt_p95_ms,rtt_p99_ms,jitter_ms,loss_pct,frames_per_s,acks_received,send_gap_max_ms,ack_gap_max_ms",
+            "2026-12-04T04:00:01.000Z,4.00,8.00,12.00,0.50,0.00,125,20,8.00,50.00",
+            "2026-12-04T04:00:02.000Z,,,,,0.00,125,0,10.00,0.00",
+            "2026-12-04T04:00:03.000Z,,,,,0.00,125,0,12.00,0.00",
+            "2026-12-04T04:00:04.000Z,6.00,10.00,16.00,0.75,0.50,125,18,14.00,200.00",
+            "2026-12-04T04:00:05.000Z,,,,,0.00,125,0,16.00,0.00");
+
+        OverallSummary phoneSummary = StatsAnalyzer.AnalyzeCsv(phoneCsv);
+        Assert.Equal(3, phoneSummary.NoAckSeconds);
+        Assert.Equal(2, phoneSummary.LongestNoAckRunSeconds);
+        Assert.True(phoneSummary.P99SendGapMaxMs >= 15.8);
+        Assert.True(phoneSummary.P99AckGapMaxMs >= 194.0);
+
+        string hostCsv = string.Join(
+            '\n',
+            "timestamp_utc,frames_per_sec,stale_drops,longest_gap_ms,rx_received,rx_lost,rx_out_of_order,loss_pct,host_load_pct,acks_sent,ack_send_gap_max_ms",
+            "2026-12-04T04:00:01.000Z,125,0,10.00,125,0,0,0.00,5,20,50.00",
+            "2026-12-04T04:00:02.000Z,0,0,1000.00,125,0,0,0.00,5,0,0.00",
+            "2026-12-04T04:00:03.000Z,0,0,1000.00,125,0,0,0.00,5,0,0.00",
+            "2026-12-04T04:00:04.000Z,0,0,1000.00,125,0,0,0.00,5,0,0.00",
+            "2026-12-04T04:00:05.000Z,125,0,12.00,250,0,0,0.00,5,19,55.00");
+
+        OverallSummary hostSummary = StatsAnalyzer.AnalyzeCsv(hostCsv);
+        Assert.Equal(3, hostSummary.NoAckSeconds);
+        Assert.Equal(3, hostSummary.LongestNoAckRunSeconds);
+        Assert.True(hostSummary.P99LongestGapMs >= 990.0);
+        Assert.True(hostSummary.P99AckSendGapMaxMs >= 54.0);
+    }
+
+    [Fact]
+    public void ConsoleTool_PrintsNoAckAndGapP99()
+    {
+        string tempCsv = Path.Combine(Path.GetTempPath(), $"phantompad-attr-{Guid.NewGuid():N}.csv");
+        try
+        {
+            File.WriteAllText(
+                tempCsv,
+                string.Join(
+                    Environment.NewLine,
+                    "timestamp_utc,rtt_p50_ms,rtt_p95_ms,rtt_p99_ms,jitter_ms,loss_pct,frames_per_s,acks_received,send_gap_max_ms,ack_gap_max_ms",
+                    "2026-12-04T04:00:01.000Z,,,,,0.00,125,0,12.00,0.00",
+                    "2026-12-04T04:00:02.000Z,5.00,9.00,12.00,0.50,0.00,125,20,8.00,52.00"));
+
+            string exePath = Path.Combine(AppContext.BaseDirectory, "StatsSummary.dll");
+            var psi = new ProcessStartInfo("dotnet", $"\"{exePath}\" \"{tempCsv}\"")
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false
+            };
+
+            using Process proc = Process.Start(psi)!;
+            string stdout = proc.StandardOutput.ReadToEnd();
+            string stderr = proc.StandardError.ReadToEnd();
+            proc.WaitForExit(10_000);
+
+            Assert.True(proc.ExitCode == 0, $"StatsSummary failed ({proc.ExitCode}): {stderr}");
+            Assert.Contains("No-ACK seconds: 1 (longest run: 1s)", stdout);
+            Assert.Contains("Gap p99: send=", stdout);
+            Assert.Contains("ack=", stdout);
+        }
+        finally
+        {
+            if (File.Exists(tempCsv))
+                File.Delete(tempCsv);
+        }
+    }
 }

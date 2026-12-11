@@ -415,6 +415,65 @@ public sealed class SecureSessionTests(ITestOutputHelper output)
         Assert.Equal(0L, allocated);
     }
 
+    [Fact]
+    public void ReportStateEncryptAndDecryptAllocations()
+    {
+        using KeyPair phoneStatic = SecureSession.GenerateStaticKeyPair();
+        using KeyPair hostStatic = SecureSession.GenerateStaticKeyPair();
+        using SecureSession phone = SecureSession.CreatePairingInitiator(phoneStatic, sessionId: 0x12345678u);
+        using SecureSession host = SecureSession.CreatePairingResponder(hostStatic);
+        CompleteHandshake(phone, host);
+
+        byte[] plainTx = new byte[ProtocolConstants.HeaderSize + ProtocolConstants.StatePayloadSize];
+        byte[] wire = new byte[plainTx.Length + ProtocolConstants.AeadTagSize];
+        byte[] plainRx = new byte[plainTx.Length];
+        StatePayload payload = StatePayload.FromPadState(
+            new PadState(PadButtons.A | PadButtons.RB, -1000, 2000, -3000, 4000, 100, 200),
+            PadButtons.A,
+            500_000);
+        ulong counter = 1;
+
+        for (int i = 0; i < 10_000; i++)
+        {
+            FrameHeader hdr = new(ProtocolConstants.Version1, MessageType.State, FrameFlags.AckReq, phone.SessionId, counter++);
+            Assert.True(FrameWriter.TryWriteState(plainTx, hdr, payload, out int pLen));
+            Assert.True(phone.Encrypt(plainTx.AsSpan(0, pLen), wire, out int wLen, out _));
+            Assert.True(host.TryDecrypt(wire.AsSpan(0, wLen), plainRx, out _, out _));
+        }
+
+        const int measureCount = 2_000;
+        byte[][] plainFrames = new byte[measureCount][];
+        int[] plainLens = new int[measureCount];
+        byte[][] wires = new byte[measureCount][];
+        int[] wireLens = new int[measureCount];
+        for (int i = 0; i < measureCount; i++)
+        {
+            plainFrames[i] = new byte[plainTx.Length];
+            wires[i] = new byte[wire.Length];
+            FrameHeader hdr = new(ProtocolConstants.Version1, MessageType.State, FrameFlags.AckReq, phone.SessionId, counter++);
+            Assert.True(FrameWriter.TryWriteState(plainFrames[i], hdr, payload, out plainLens[i]));
+        }
+
+        long beforeEnc = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < measureCount; i++)
+        {
+            Assert.True(phone.Encrypt(plainFrames[i].AsSpan(0, plainLens[i]), wires[i], out int wLen, out _));
+            wireLens[i] = wLen;
+        }
+        long encBytes = GC.GetAllocatedBytesForCurrentThread() - beforeEnc;
+
+        long beforeDec = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < measureCount; i++)
+        {
+            Assert.True(host.TryDecrypt(wires[i].AsSpan(0, wireLens[i]), plainRx, out _, out _));
+        }
+        long decBytes = GC.GetAllocatedBytesForCurrentThread() - beforeDec;
+
+        string msg = $"HOST_CRYPTO_ALLOC: encrypt={(double)encBytes / measureCount:F2} B/op ({encBytes} B / {measureCount}), decrypt={(double)decBytes / measureCount:F2} B/op ({decBytes} B / {measureCount})";
+        output.WriteLine(msg);
+        Console.WriteLine(msg);
+    }
+
     private static void CompleteHandshake(SecureSession initiator, SecureSession responder)
     {
         Span<byte> frame = stackalloc byte[ProtocolConstants.MaxFrameSize];

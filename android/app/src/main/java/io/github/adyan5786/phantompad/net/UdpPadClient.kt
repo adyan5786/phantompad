@@ -24,6 +24,7 @@ import io.github.adyan5786.phantompad.BuildConfig
 import io.github.adyan5786.phantompad.core.protocol.AckPayload
 import io.github.adyan5786.phantompad.core.session.PairingClient
 import io.github.adyan5786.phantompad.core.session.ReconnectClient
+import io.github.adyan5786.phantompad.core.stats.IntervalGapTracker
 import io.github.adyan5786.phantompad.core.stats.LinkStatsCalculator
 import io.github.adyan5786.phantompad.core.stats.LinkStatsSnapshot
 import io.github.adyan5786.phantompad.core.stats.PhoneStatsCsvFormatter
@@ -72,7 +73,8 @@ class UdpPadClient(
     private var rttRingCount = 0
     private var latestJitterMs = 0.0
     private var latestLossPct = 0.0
-    private val framesSentCounter = AtomicLong(0L)
+    private val sendGapTracker = IntervalGapTracker()
+    private val ackGapTracker = IntervalGapTracker()
     private var statsExecutor: ScheduledExecutorService? = null
 
     private var txThread: HandlerThread? = null
@@ -155,7 +157,8 @@ class UdpPadClient(
             latestJitterMs = 0.0
             latestLossPct = 0.0
         }
-        framesSentCounter.set(0L)
+        sendGapTracker.reset()
+        ackGapTracker.reset()
         startStatsLoggerIfDev()
 
         if (devLink && !isDebugBuild) {
@@ -354,7 +357,7 @@ class UdpPadClient(
                         try {
                             txPacket.setData(bytes, 0, len)
                             udpSocket.send(txPacket)
-                            if (client.isEstablished) framesSentCounter.incrementAndGet()
+                            if (client.isEstablished) sendGapTracker.record(System.nanoTime())
                         } catch (e: IOException) {
                             if (!closed) Log.w(TAG, "Reconnect UDP send failed: ${e.message}")
                         }
@@ -416,6 +419,7 @@ class UdpPadClient(
         onStatsUpdated: ((LinkStatsSnapshot) -> Unit)?,
     ): Long {
         val nowNs = System.nanoTime()
+        ackGapTracker.record(nowNs)
         val rttUs = LinkStatsCalculator.computeRttUs(nowNs / NS_PER_US, ackPayload.echoedPhoneTimestampUs)
         val snapshot = statsCalculator.recordAck(
             rttUs = rttUs,
@@ -585,7 +589,7 @@ class UdpPadClient(
                     try {
                         txPacket.setData(buffer, 0, length)
                         udpSocket.send(txPacket)
-                        framesSentCounter.incrementAndGet()
+                        sendGapTracker.record(System.nanoTime())
                     } catch (e: IOException) {
                         if (!closed) {
                             Log.w(TAG, "UDP send failed: ${e.message}")
@@ -647,6 +651,7 @@ class UdpPadClient(
 
         while (!closed) {
             val nowNs = System.nanoTime()
+        ackGapTracker.record(nowNs)
             if (nowNs >= deadlineNs) return null
 
             val helloHeader = FrameHeader(
@@ -833,7 +838,10 @@ class UdpPadClient(
                 p95 = Double.NaN
                 p99 = Double.NaN
             }
-            val fps = framesSentCounter.getAndSet(0L)
+            val fps = sendGapTracker.takeCountAndReset()
+            val sendGapMaxMs = sendGapTracker.takeMaxGapMsAndReset()
+            val acksReceived = ackGapTracker.takeCountAndReset()
+            val ackGapMaxMs = ackGapTracker.takeMaxGapMsAndReset()
             try {
                 logger.append(
                     PhoneStatsSample(
@@ -844,6 +852,9 @@ class UdpPadClient(
                         jitterMs = jitter,
                         lossPct = loss,
                         framesPerS = fps,
+                        acksReceived = acksReceived,
+                        sendGapMaxMs = sendGapMaxMs,
+                        ackGapMaxMs = ackGapMaxMs,
                     )
                 )
             } catch (_: Exception) {

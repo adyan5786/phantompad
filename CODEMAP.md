@@ -29,7 +29,7 @@ android/core/src/main/java/io/github/adyan5786/phantompad/core/session/PairingCo
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/PairingClient.kt | Pure Noise XX pairing initiator with IClock retries, code6 confirm, IKeyStore save | PairingClient | PairingClientTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/ReconnectClient.kt | Pure Noise IK reconnect client with encrypted StateSender and version check | ReconnectClient | ReconnectClientTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/stats/LinkStatsCalculator.kt | Pure EWMA RTT, RFC 3550 jitter, and sliding loss window calculators | LinkStatsCalculator, RttSmoother, JitterCalculator, LossWindowCalculator | LinkStatsCalculatorTests
-android/core/src/main/java/io/github/adyan5786/phantompad/core/stats/PhoneStatsCsvLogger.kt | Daily stats-phone-YYYYMMDD.csv formatter and 7-file rolling logger | PhoneStatsCsvLogger, PhoneStatsCsvFormatter, PhoneStatsSample | PhoneStatsCsvLoggerTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/stats/PhoneStatsCsvLogger.kt | Daily stats-phone CSV formatter, 7-file logger, 0-alloc IntervalGapTracker | IntervalGapTracker, PhoneStatsCsvLogger, PhoneStatsSample | PhoneStatsCsvLoggerTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/trust/KeyStoreModels.kt | Identity & host trust models | IdentityKeyPair, PairedHostRecord | TrustModelsTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/trust/IKeyStore.kt | Phone identity and paired-host store interface | IKeyStore | AndroidKeyStoreTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/SmokeTest.kt | Core unit test smoke check | SmokeTest | SmokeTest.instantiatesCoreClass
@@ -105,7 +105,7 @@ host/src/PhantomPad.Core/Session/PairingWindow.cs | 120s pairing window, 3-attem
 host/src/PhantomPad.Core/Session/PairingHost.cs | Rate-limited Noise XX pairing responder persisting peers to ITrustedStore | PairingHost | PairingTests
 host/src/PhantomPad.Core/Stats/HostLoadMonitor.cs | Pure CPU load calculator and cached Environment.CpuUsage monitor | HostLoadCalculator, IHostLoadMonitor, ProcessHostLoadMonitor | LinkStatsCalculatorTests
 host/src/PhantomPad.Core/Stats/LinkStatsCalculator.cs | Pure EWMA RTT, RFC 3550 jitter, and sliding loss window calculators | LinkStatsCalculator, RttSmoother, JitterCalculator, LossWindowCalculator | LinkStatsCalculatorTests
-host/src/PhantomPad.Core/Stats/RollingStatsCsvLogger.cs | Daily stats-YYYYMMDD.csv formatter and 7-file rolling logger | RollingStatsCsvLogger, StatsCsvFormatter, HostStatsSample | RollingStatsCsvLoggerTests
+host/src/PhantomPad.Core/Stats/RollingStatsCsvLogger.cs | Daily stats CSV formatter, 7-file logger, 0-alloc IntervalGapTracker | IntervalGapTracker, RollingStatsCsvLogger, StatsCsvFormatter, HostStatsSample | RollingStatsCsvLoggerTests
 host/src/PhantomPad.Core/Transport/ITransport.cs | Datagram transport interface with endpoint and ifIndex | ITransport | UdpTransportTests
 host/src/PhantomPad.Core/Transport/UdpTransport.cs | Single-socket UDP transport using ReceiveMessageFromAsync | UdpTransport | UdpTransportTests
 host/src/PhantomPad.Core/Trust/TrustedStoreModels.cs | Trusted device, identity, warning models | TrustedDeviceRecord, HostIdentityKeyPair | -
@@ -174,7 +174,7 @@ tools/FaultProxy/FaultProxy.csproj | Console UDP fault proxy referencing Core | 
 tools/FaultProxy/UdpFaultProxy.cs | Seeded UDP loss/delay/jitter/reorder/dup/blackout proxy | UdpFaultProxy, FaultProxyOptions | FakePhoneFaultProxyDeviceTests
 tools/FaultProxy/Program.cs | CLI entry point for UdpFaultProxy | - | -
 tools/StatsSummary/StatsSummary.csproj | Console stats CSV summary tool (net10.0) | - | StatsSummaryTests
-tools/StatsSummary/StatsAnalyzer.cs | Pure CSV parser (host & phone) and p50/p95/p99 RTT, loss, gap, watchdog summary | StatsAnalyzer, OverallSummary, MinuteSummary | StatsSummaryTests
+tools/StatsSummary/StatsAnalyzer.cs | Pure CSV parser (host & phone) for RTT, loss, no-ACK runs, gap p99, watchdog | StatsAnalyzer, OverallSummary, MinuteSummary | StatsSummaryTests
 tools/StatsSummary/Program.cs | CLI entry point printing overall and per-minute stats | - | StatsSummaryTests
 host/tests/PhantomPad.Core.Tests/Stats/StatsSummaryTests.cs | Unit and console-run tests for StatsSummary | StatsSummaryTests | StatsSummaryTests
 docs/PERF.md | Performance run table template | - | -

@@ -23,7 +23,13 @@ public sealed record OverallSummary(
     double LongestGapMs,
     long WatchdogEvents,
     IReadOnlyList<MinuteSummary> PerMinute,
-    bool IsPhoneCsv = false);
+    bool IsPhoneCsv = false,
+    int NoAckSeconds = 0,
+    int LongestNoAckRunSeconds = 0,
+    double P99LongestGapMs = 0.0,
+    double P99SendGapMaxMs = 0.0,
+    double P99AckGapMaxMs = 0.0,
+    double P99AckSendGapMaxMs = 0.0);
 
 public static class StatsAnalyzer
 {
@@ -62,6 +68,7 @@ public static class StatsAnalyzer
             .ToList();
 
         var overall = SummarizeGroup("OVERALL", rows, isPhoneCsv);
+        ComputeNoAckStats(rows, out int noAckSeconds, out int longestNoAckRun);
         return new OverallSummary(
             overall.SampleCount,
             overall.RttSampleCount,
@@ -72,7 +79,13 @@ public static class StatsAnalyzer
             overall.LongestGapMs,
             overall.WatchdogEvents,
             perMinute,
-            isPhoneCsv);
+            isPhoneCsv,
+            noAckSeconds,
+            longestNoAckRun,
+            ComputeColumnP99(rows, static r => r.LongestGapColMs),
+            ComputeColumnP99(rows, static r => r.SendGapMaxMs),
+            ComputeColumnP99(rows, static r => r.AckGapMaxMs),
+            ComputeColumnP99(rows, static r => r.AckSendGapMaxMs));
     }
 
     private static OverallSummary EmptySummary() =>
@@ -120,14 +133,33 @@ public static class StatsAnalyzer
         double? rttP99Ms = isPhoneCsv
             ? (TryGetDouble(parts, columns, "rtt_p99_ms", out double p99) && p99 > 0.0 ? p99 : rttMs)
             : rttMs;
-        double gapMs = TryGetDouble(parts, columns, "longest_gap_ms", out double gap) ? gap : 0.0;
+        double? longestGapColMs = TryGetDouble(parts, columns, "longest_gap_ms", out double gap) ? gap : null;
+        double gapMs = longestGapColMs ?? 0.0;
+        double? sendGapMaxMs = TryGetDouble(parts, columns, "send_gap_max_ms", out double sg) ? sg : null;
+        double? ackGapMaxMs = TryGetDouble(parts, columns, "ack_gap_max_ms", out double ag) ? ag : null;
+        double? ackSendGapMaxMs = TryGetDouble(parts, columns, "ack_send_gap_max_ms", out double asg) ? asg : null;
+        bool noAck = isPhoneCsv
+            ? (TryGetLong(parts, columns, "acks_received", out long acksRx) ? acksRx == 0 : !rttMs.HasValue)
+            : (TryGetLong(parts, columns, "acks_sent", out long acksTx) && acksTx == 0);
         double lossPct = TryGetDouble(parts, columns, "loss_pct", out double loss) ? loss : 0.0;
 
         long watchdog = TryGetLong(parts, columns, "watchdog_events", out long wd)
             ? wd
             : (gapMs >= watchdogGapThresholdMs ? 1L : 0L);
 
-        row = new ParsedRow(minuteUtc, rttMs, rttP95Ms, rttP99Ms, lossPct, gapMs, watchdog);
+        row = new ParsedRow(
+            minuteUtc,
+            rttMs,
+            rttP95Ms,
+            rttP99Ms,
+            lossPct,
+            gapMs,
+            watchdog,
+            noAck,
+            longestGapColMs,
+            sendGapMaxMs,
+            ackGapMaxMs,
+            ackSendGapMaxMs);
         return true;
     }
 
@@ -219,6 +251,43 @@ public static class StatsAnalyzer
         return false;
     }
 
+    private static void ComputeNoAckStats(List<ParsedRow> rows, out int noAckSeconds, out int longestRun)
+    {
+        noAckSeconds = 0;
+        longestRun = 0;
+        int currentRun = 0;
+        for (int i = 0; i < rows.Count; i++)
+        {
+            if (rows[i].NoAck)
+            {
+                noAckSeconds++;
+                currentRun++;
+                if (currentRun > longestRun)
+                    longestRun = currentRun;
+            }
+            else
+            {
+                currentRun = 0;
+            }
+        }
+    }
+
+    private static double ComputeColumnP99(List<ParsedRow> rows, Func<ParsedRow, double?> selector)
+    {
+        var values = new List<double>(rows.Count);
+        for (int i = 0; i < rows.Count; i++)
+        {
+            double? v = selector(rows[i]);
+            if (v.HasValue)
+                values.Add(v.Value);
+        }
+        if (values.Count == 0)
+            return 0.0;
+        double[] arr = values.ToArray();
+        Array.Sort(arr);
+        return Percentile(arr, 0.99);
+    }
+
     private readonly record struct ParsedRow(
         string MinuteUtc,
         double? RttMs,
@@ -226,5 +295,10 @@ public static class StatsAnalyzer
         double? RttP99Ms,
         double LossPct,
         double LongestGapMs,
-        long WatchdogEvents);
+        long WatchdogEvents,
+        bool NoAck,
+        double? LongestGapColMs,
+        double? SendGapMaxMs,
+        double? AckGapMaxMs,
+        double? AckSendGapMaxMs);
 }

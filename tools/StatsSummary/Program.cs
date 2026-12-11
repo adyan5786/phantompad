@@ -24,6 +24,12 @@ string overallHostFields = summary.IsPhoneCsv
 Console.WriteLine(string.Create(
     CultureInfo.InvariantCulture,
     $"Overall: p50={summary.P50RttMs:F2}ms p95={summary.P95RttMs:F2}ms p99={summary.P99RttMs:F2}ms (n={summary.RttSampleCount}) loss={summary.LossPct:F2}% {overallHostFields}"));
+string gapP99Fields = summary.IsPhoneCsv
+    ? string.Create(CultureInfo.InvariantCulture, $"send={summary.P99SendGapMaxMs:F2}ms ack={summary.P99AckGapMaxMs:F2}ms")
+    : string.Create(CultureInfo.InvariantCulture, $"rx={summary.P99LongestGapMs:F2}ms ack_send={summary.P99AckSendGapMaxMs:F2}ms");
+Console.WriteLine(string.Create(
+    CultureInfo.InvariantCulture,
+    $"No-ACK seconds: {summary.NoAckSeconds} (longest run: {summary.LongestNoAckRunSeconds}s) | Gap p99: {gapP99Fields}"));
 
 Console.WriteLine("Per-minute (UTC):");
 foreach (MinuteSummary m in summary.PerMinute)

@@ -5,6 +5,40 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.atomic.AtomicLong
+
+class IntervalGapTracker {
+    private val count = AtomicLong(0L)
+    private val maxGapNs = AtomicLong(0L)
+    private val lastEventNs = AtomicLong(NO_EVENT)
+
+    fun record(nowNs: Long) {
+        count.incrementAndGet()
+        val prev = lastEventNs.getAndSet(nowNs)
+        if (prev == NO_EVENT) return
+        val gapNs = nowNs - prev
+        if (gapNs <= 0L) return
+        while (true) {
+            val currentMax = maxGapNs.get()
+            if (gapNs <= currentMax) break
+            if (maxGapNs.compareAndSet(currentMax, gapNs)) break
+        }
+    }
+
+    fun takeCountAndReset(): Long = count.getAndSet(0L)
+
+    fun takeMaxGapMsAndReset(): Double = maxGapNs.getAndSet(0L) / 1_000_000.0
+
+    fun reset() {
+        count.set(0L)
+        maxGapNs.set(0L)
+        lastEventNs.set(NO_EVENT)
+    }
+
+    private companion object {
+        const val NO_EVENT = Long.MIN_VALUE
+    }
+}
 
 data class PhoneStatsSample(
     val timestampUtcMs: Long,
@@ -14,10 +48,14 @@ data class PhoneStatsSample(
     val jitterMs: Double,
     val lossPct: Double,
     val framesPerS: Long,
+    val acksReceived: Long = 0L,
+    val sendGapMaxMs: Double = 0.0,
+    val ackGapMaxMs: Double = 0.0,
 )
 
 object PhoneStatsCsvFormatter {
-    const val HEADER = "timestamp_utc,rtt_p50_ms,rtt_p95_ms,rtt_p99_ms,jitter_ms,loss_pct,frames_per_s"
+    const val HEADER =
+        "timestamp_utc,rtt_p50_ms,rtt_p95_ms,rtt_p99_ms,jitter_ms,loss_pct,frames_per_s,acks_received,send_gap_max_ms,ack_gap_max_ms"
 
     fun formatRow(sample: PhoneStatsSample): String {
         val ts = formatUtcIso(sample.timestampUtcMs)
@@ -27,7 +65,7 @@ object PhoneStatsCsvFormatter {
         val jit = if (sample.jitterMs.isNaN()) "" else String.format(Locale.US, "%.2f", sample.jitterMs)
         return String.format(
             Locale.US,
-            "%s,%s,%s,%s,%s,%.2f,%d",
+            "%s,%s,%s,%s,%s,%.2f,%d,%d,%.2f,%.2f",
             ts,
             p50,
             p95,
@@ -35,6 +73,9 @@ object PhoneStatsCsvFormatter {
             jit,
             sample.lossPct,
             sample.framesPerS,
+            sample.acksReceived,
+            sample.sendGapMaxMs,
+            sample.ackGapMaxMs,
         )
     }
 

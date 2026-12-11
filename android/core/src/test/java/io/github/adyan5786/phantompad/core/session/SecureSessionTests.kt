@@ -1,6 +1,7 @@
 package io.github.adyan5786.phantompad.core.session
 
 import io.github.adyan5786.phantompad.core.pad.PadButtons
+import java.lang.management.ManagementFactory
 import io.github.adyan5786.phantompad.core.pad.PadState
 import io.github.adyan5786.phantompad.core.protocol.AckPayload
 import io.github.adyan5786.phantompad.core.protocol.FrameFlags
@@ -555,6 +556,65 @@ class SecureSessionTests {
         assertTrue(host.encrypt(plain, 0, pLen, enc, 0, res))
         assertTrue(phone.tryDecrypt(enc, 0, res.bytesWritten, dec, 0, res))
         assertArrayEquals(plain.copyOf(pLen), dec.copyOf(res.bytesWritten))
+    }
+
+    @Test
+    fun reportStateEncryptAndDecryptAllocations() {
+        SecureSession.generateStaticKeyPair().use { phoneStatic ->
+            SecureSession.generateStaticKeyPair().use { hostStatic ->
+                SecureSession.createPairingInitiator(phoneStatic, sessionId = 0x12345678L).use { phone ->
+                    SecureSession.createPairingResponder(hostStatic).use { host ->
+                        completeHandshake(phone, host)
+
+                        val plainTx = ByteArray(ProtocolConstants.HEADER_SIZE + ProtocolConstants.STATE_PAYLOAD_SIZE)
+                        val wire = ByteArray(plainTx.size + ProtocolConstants.AEAD_TAG_SIZE)
+                        val plainRx = ByteArray(plainTx.size)
+                        val res = MutableSessionResult()
+                        val state = StatePayload.fromPadState(
+                            PadState(PadButtons.A or PadButtons.RB, -1000, 2000, -3000, 4000, 100, 200),
+                            PadButtons.A,
+                            500_000L,
+                        )
+                        var counter = 1L
+
+                        for (i in 0 until 20_000) {
+                            val hdr = FrameHeader(ProtocolConstants.VERSION_1, MessageType.STATE, FrameFlags.ACK_REQ, phone.sessionId, counter++)
+                            val pLen = FrameWriter.tryWriteState(plainTx, 0, hdr, state)
+                            assertTrue(pLen > 0)
+                            assertTrue(phone.encrypt(plainTx, 0, pLen, wire, 0, res))
+                            assertTrue(host.tryDecrypt(wire, 0, res.bytesWritten, plainRx, 0, res))
+                        }
+
+                        val mxBean = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+                        val measureCount = 2_000
+                        val plainFrames = Array(measureCount) { ByteArray(plainTx.size) }
+                        val plainLens = IntArray(measureCount)
+                        for (i in 0 until measureCount) {
+                            val hdr = FrameHeader(ProtocolConstants.VERSION_1, MessageType.STATE, FrameFlags.ACK_REQ, phone.sessionId, counter++)
+                            plainLens[i] = FrameWriter.tryWriteState(plainFrames[i], 0, hdr, state)
+                            assertTrue(plainLens[i] > 0)
+                        }
+                        val wires = Array(measureCount) { ByteArray(wire.size) }
+                        val wireLens = IntArray(measureCount)
+
+                        val beforeEnc = mxBean.currentThreadAllocatedBytes
+                        for (i in 0 until measureCount) {
+                            assertTrue(phone.encrypt(plainFrames[i], 0, plainLens[i], wires[i], 0, res))
+                            wireLens[i] = res.bytesWritten
+                        }
+                        val encBytes = mxBean.currentThreadAllocatedBytes - beforeEnc
+
+                        val beforeDec = mxBean.currentThreadAllocatedBytes
+                        for (i in 0 until measureCount) {
+                            assertTrue(host.tryDecrypt(wires[i], 0, wireLens[i], plainRx, 0, res))
+                        }
+                        val decBytes = mxBean.currentThreadAllocatedBytes - beforeDec
+
+                        println("ANDROID_CRYPTO_ALLOC: encrypt=${encBytes / measureCount.toDouble()} B/op ($encBytes B / $measureCount), decrypt=${decBytes / measureCount.toDouble()} B/op ($decBytes B / $measureCount)")
+                    }
+                }
+            }
+        }
     }
 
     private fun writeTestState(destination: ByteArray, sessionId: Long, counter: Long): Int {

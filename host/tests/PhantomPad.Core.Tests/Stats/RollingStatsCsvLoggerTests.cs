@@ -20,9 +20,9 @@ public sealed class RollingStatsCsvLoggerTests : IDisposable
         var ts = new DateTimeOffset(2026, 12, 4, 10, 20, 30, 500, TimeSpan.Zero);
         Assert.Equal("stats-20261204.csv", StatsCsvFormatter.GetFileName(ts));
 
-        var sample = new HostStatsSample(ts, 125, 2, 8.5, 500, 5, 1, 0.99, 18);
+        var sample = new HostStatsSample(ts, 125, 2, 8.5, 500, 5, 1, 0.99, 18, 20, 51.25);
         Assert.Equal(
-            "2026-12-04T10:20:30.500Z,125,2,8.50,500,5,1,0.99,18",
+            "2026-12-04T10:20:30.500Z,125,2,8.50,500,5,1,0.99,18,20,51.25",
             StatsCsvFormatter.FormatRow(in sample));
 
         string[] files =
@@ -88,5 +88,29 @@ public sealed class RollingStatsCsvLoggerTests : IDisposable
         string[] dec03Lines = File.ReadAllLines(Path.Combine(_tempDir, "stats-20261203.csv"));
         Assert.Equal(2, dec03Lines.Length);
         Assert.Equal(StatsCsvFormatter.HeaderLine, dec03Lines[0]);
+    }
+
+    [Fact]
+    public void IntervalGapTracker_TracksCountMaxGapAndResets()
+    {
+        var tracker = new IntervalGapTracker();
+        tracker.Record(10 * TimeSpan.TicksPerMillisecond);
+        tracker.Record(18 * TimeSpan.TicksPerMillisecond);
+        tracker.Record(68 * TimeSpan.TicksPerMillisecond);
+        tracker.Record(76 * TimeSpan.TicksPerMillisecond);
+
+        Assert.Equal(4, tracker.TakeCountAndReset());
+        Assert.Equal(50.0, tracker.TakeMaxGapMsAndReset(), 3);
+        Assert.Equal(0, tracker.TakeCountAndReset());
+        Assert.Equal(0.0, tracker.TakeMaxGapMsAndReset(), 3);
+
+        tracker.Record(90 * TimeSpan.TicksPerMillisecond);
+        Assert.Equal(1, tracker.TakeCountAndReset());
+        Assert.Equal(14.0, tracker.TakeMaxGapMsAndReset(), 3);
+
+        tracker.Reset();
+        tracker.Record(200 * TimeSpan.TicksPerMillisecond);
+        Assert.Equal(1, tracker.TakeCountAndReset());
+        Assert.Equal(0.0, tracker.TakeMaxGapMsAndReset(), 3);
     }
 }

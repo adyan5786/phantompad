@@ -41,6 +41,7 @@ public sealed class SecureLinkHost : IDisposable
     private readonly TimeSpan _linkLostGrace;
     private readonly Bytes16 _fallbackHostId;
     private readonly LossWindowCalculator _lossWindow = new(10);
+    private readonly IntervalGapTracker _ackSendTracker = new();
     private readonly object _gate = new();
 
     private HostSession _hostSession;
@@ -116,6 +117,8 @@ public sealed class SecureLinkHost : IDisposable
         long frames = Interlocked.Exchange(ref _intervalFrames, 0);
         long stale = Interlocked.Exchange(ref _intervalStaleDrops, 0);
         long maxGapTicks = Interlocked.Exchange(ref _intervalMaxGapTicks, 0);
+        long acksSent = _ackSendTracker.TakeCountAndReset();
+        double ackSendGapMaxMs = _ackSendTracker.TakeMaxGapMsAndReset();
         StateReceiver? receiver;
         lock (_gate) receiver = _stateReceiver;
 
@@ -134,7 +137,9 @@ public sealed class SecureLinkHost : IDisposable
             rxLost,
             rxOutOfOrder,
             lossPct,
-            _hostLoadMonitor.SampleLoadPct());
+            _hostLoadMonitor.SampleLoadPct(),
+            acksSent,
+            ackSendGapMaxMs);
     }
 
     public void OnDatagramReceived(ReadOnlySpan<byte> frame, EndPoint remoteEndPoint, int interfaceIndex)
@@ -573,6 +578,7 @@ public sealed class SecureLinkHost : IDisposable
             session.Encrypt(plain[..plainLen], enc, out int encLen, out _))
         {
             _transport.Send(enc[..encLen], remoteEndPoint);
+            _ackSendTracker.Record(_clock.UtcNow.UtcTicks);
         }
     }
 

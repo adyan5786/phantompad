@@ -3,6 +3,48 @@ using PhantomPad.Core.Time;
 
 namespace PhantomPad.Core.Stats;
 
+public sealed class IntervalGapTracker
+{
+    private const long NoEventTicks = long.MinValue;
+
+    private long _count;
+    private long _maxGapTicks;
+    private long _lastEventTicks = NoEventTicks;
+
+    public void Record(long nowTicks)
+    {
+        Interlocked.Increment(ref _count);
+        long prevTicks = Interlocked.Exchange(ref _lastEventTicks, nowTicks);
+        if (prevTicks == NoEventTicks)
+            return;
+
+        long gapTicks = nowTicks - prevTicks;
+        if (gapTicks <= 0)
+            return;
+
+        while (true)
+        {
+            long currentMax = Interlocked.Read(ref _maxGapTicks);
+            if (gapTicks <= currentMax)
+                break;
+            if (Interlocked.CompareExchange(ref _maxGapTicks, gapTicks, currentMax) == currentMax)
+                break;
+        }
+    }
+
+    public long TakeCountAndReset() => Interlocked.Exchange(ref _count, 0);
+
+    public double TakeMaxGapMsAndReset() =>
+        (double)Interlocked.Exchange(ref _maxGapTicks, 0) / TimeSpan.TicksPerMillisecond;
+
+    public void Reset()
+    {
+        Interlocked.Exchange(ref _count, 0);
+        Interlocked.Exchange(ref _maxGapTicks, 0);
+        Interlocked.Exchange(ref _lastEventTicks, NoEventTicks);
+    }
+}
+
 public readonly record struct HostStatsSample(
     DateTimeOffset TimestampUtc,
     long FramesPerSec,
@@ -12,12 +54,14 @@ public readonly record struct HostStatsSample(
     uint RxLost,
     uint RxOutOfOrder,
     double LossPct,
-    byte HostLoadPct);
+    byte HostLoadPct,
+    long AcksSent = 0,
+    double AckSendGapMaxMs = 0.0);
 
 public static class StatsCsvFormatter
 {
     public const string HeaderLine =
-        "timestamp_utc,frames_per_sec,stale_drops,longest_gap_ms,rx_received,rx_lost,rx_out_of_order,loss_pct,host_load_pct";
+        "timestamp_utc,frames_per_sec,stale_drops,longest_gap_ms,rx_received,rx_lost,rx_out_of_order,loss_pct,host_load_pct,acks_sent,ack_send_gap_max_ms";
 
     public const string FilePrefix = "stats-";
     public const string FileExtension = ".csv";
@@ -28,7 +72,7 @@ public static class StatsCsvFormatter
     public static string FormatRow(in HostStatsSample sample) =>
         string.Create(
             CultureInfo.InvariantCulture,
-            $"{sample.TimestampUtc:yyyy-MM-ddTHH:mm:ss.fffZ},{sample.FramesPerSec},{sample.StaleDrops},{sample.LongestGapMs:F2},{sample.RxReceived},{sample.RxLost},{sample.RxOutOfOrder},{sample.LossPct:F2},{sample.HostLoadPct}");
+            $"{sample.TimestampUtc:yyyy-MM-ddTHH:mm:ss.fffZ},{sample.FramesPerSec},{sample.StaleDrops},{sample.LongestGapMs:F2},{sample.RxReceived},{sample.RxLost},{sample.RxOutOfOrder},{sample.LossPct:F2},{sample.HostLoadPct},{sample.AcksSent},{sample.AckSendGapMaxMs:F2}");
 
     public static IReadOnlyList<string> SelectExpiredFiles(IReadOnlyList<string> filePaths, int maxFiles)
     {

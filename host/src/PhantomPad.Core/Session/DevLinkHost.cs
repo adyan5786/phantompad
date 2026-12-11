@@ -27,6 +27,7 @@ public sealed class DevLinkHost : IDisposable
     private readonly TimeSpan _linkLostGrace;
     private readonly Bytes16 _hostId;
     private readonly LossWindowCalculator _lossWindow = new(10);
+    private readonly IntervalGapTracker _ackSendTracker = new();
     private readonly object _gate = new();
 
     private HostSession _hostSession;
@@ -119,6 +120,8 @@ public sealed class DevLinkHost : IDisposable
         lock (_lossWindow)
             lossPct = _lossWindow.UpdateCumulative(rxReceived, rxLost);
 
+        long acksSent = _ackSendTracker.TakeCountAndReset();
+        double ackSendGapMaxMs = _ackSendTracker.TakeMaxGapMsAndReset();
         byte hostLoadPct = _hostLoadMonitor.SampleLoadPct();
         return new HostStatsSample(
             _clock.UtcNow,
@@ -129,7 +132,9 @@ public sealed class DevLinkHost : IDisposable
             rxLost,
             rxOutOfOrder,
             lossPct,
-            hostLoadPct);
+            hostLoadPct,
+            acksSent,
+            ackSendGapMaxMs);
     }
 
     public void OnDatagramReceived(ReadOnlySpan<byte> frame, EndPoint remoteEndPoint, int interfaceIndex)
@@ -524,7 +529,10 @@ public sealed class DevLinkHost : IDisposable
             ackMsgId);
 
         if (FrameWriter.TryWriteAck(tx, in ackHeader, in ackPayload, out int written))
+        {
             _transport.Send(tx.Slice(0, written), remoteEndPoint);
+            _ackSendTracker.Record(_clock.UtcNow.UtcTicks);
+        }
     }
 
     private void SendError(ProtocolErrorCode code, in FrameHeader offendingHeader, EndPoint remoteEndPoint)

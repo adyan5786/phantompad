@@ -17,10 +17,13 @@ class PhoneStatsCsvLoggerTests {
             jitterMs = 1.23,
             lossPct = 0.5,
             framesPerS = 125L,
+            acksReceived = 20L,
+            sendGapMaxMs = 16.25,
+            ackGapMaxMs = 52.5,
         )
 
         val row = PhoneStatsCsvFormatter.formatRow(sample)
-        assertEquals("2026-12-04T04:00:01.000Z,4.50,9.25,12.10,1.23,0.50,125", row)
+        assertEquals("2026-12-04T04:00:01.000Z,4.50,9.25,12.10,1.23,0.50,125,20,16.25,52.50", row)
     }
 
     @Test
@@ -33,10 +36,37 @@ class PhoneStatsCsvLoggerTests {
             jitterMs = Double.NaN,
             lossPct = 0.0,
             framesPerS = 0L,
+            acksReceived = 0L,
+            sendGapMaxMs = 8.0,
+            ackGapMaxMs = 0.0,
         )
 
         val row = PhoneStatsCsvFormatter.formatRow(sample)
-        assertEquals("2026-12-04T04:00:01.000Z,,,,,0.00,0", row)
+        assertEquals("2026-12-04T04:00:01.000Z,,,,,0.00,0,0,8.00,0.00", row)
+    }
+
+    @Test
+    fun intervalGapTracker_tracksCountMaxGapAndResetsEachInterval() {
+        val tracker = IntervalGapTracker()
+        tracker.record(10_000_000L) // 10 ms
+        tracker.record(18_000_000L) // +8 ms
+        tracker.record(43_000_000L) // +25 ms
+        tracker.record(51_000_000L) // +8 ms
+
+        assertEquals(4L, tracker.takeCountAndReset())
+        assertEquals(25.0, tracker.takeMaxGapMsAndReset(), 0.001)
+        assertEquals(0L, tracker.takeCountAndReset())
+        assertEquals(0.0, tracker.takeMaxGapMsAndReset(), 0.001)
+
+        // First event of next interval continues gap from previous interval's last event.
+        tracker.record(61_000_000L) // +10 ms
+        assertEquals(1L, tracker.takeCountAndReset())
+        assertEquals(10.0, tracker.takeMaxGapMsAndReset(), 0.001)
+
+        tracker.reset()
+        tracker.record(200_000_000L)
+        assertEquals(1L, tracker.takeCountAndReset())
+        assertEquals(0.0, tracker.takeMaxGapMsAndReset(), 0.001)
     }
 
     @Test
@@ -65,6 +95,9 @@ class PhoneStatsCsvLoggerTests {
                         jitterMs = 0.5,
                         lossPct = 0.0,
                         framesPerS = 125L,
+                        acksReceived = 20L,
+                        sendGapMaxMs = 8.5,
+                        ackGapMaxMs = 50.0,
                     )
                 )
             }
@@ -79,7 +112,7 @@ class PhoneStatsCsvLoggerTests {
             val lines = files.last().readLines()
             assertEquals(2, lines.size)
             assertEquals(PhoneStatsCsvFormatter.HEADER, lines[0])
-            assertTrue(lines[1].endsWith(",125"))
+            assertTrue(lines[1].endsWith(",125,20,8.50,50.00"))
         } finally {
             dir.deleteRecursively()
         }
