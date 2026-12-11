@@ -46,8 +46,10 @@ public sealed class FakePhoneRunner : IDisposable
 
     private readonly UdpTransport _transport;
     private readonly Bytes16 _clientId;
+#if DEV_INSECURE_LINK
     private ulong _counter = 1;
     private uint _sessionId;
+#endif
     private volatile bool _disposed;
 
     public FakePhoneRunner()
@@ -58,7 +60,11 @@ public sealed class FakePhoneRunner : IDisposable
         Bytes16.TryFrom(idBytes, out _clientId);
     }
 
+#if DEV_INSECURE_LINK
     public uint SessionId => _sessionId;
+#else
+    public uint SessionId => 0;
+#endif
 
     public int FramesSent { get; private set; }
 
@@ -149,6 +155,9 @@ public sealed class FakePhoneRunner : IDisposable
         ArgumentNullException.ThrowIfNull(segments);
         ObjectDisposedException.ThrowIf(_disposed, this);
 
+#if !DEV_INSECURE_LINK
+        throw new NotSupportedException("FakePhoneRunner dev-link requires a Debug build (DEV_INSECURE_LINK).");
+#else
         using var loopCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var helloAckTcs = new TaskCompletionSource<uint>(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -195,6 +204,7 @@ public sealed class FakePhoneRunner : IDisposable
             loopCts.Cancel();
             await rxTask.ConfigureAwait(false);
         }
+#endif
     }
 
     public void Dispose()
@@ -206,6 +216,7 @@ public sealed class FakePhoneRunner : IDisposable
         _transport.Dispose();
     }
 
+#if DEV_INSECURE_LINK
     private async Task<uint> HandshakeWithRetryAsync(
         IPEndPoint hostEndPoint,
         Task<uint> helloAckTask,
@@ -284,4 +295,5 @@ public sealed class FakePhoneRunner : IDisposable
         if (FrameWriter.TryWriteBye(buf, in header, in bye, reliable, out int written))
             _transport.Send(buf.Slice(0, written), hostEndPoint);
     }
+#endif
 }

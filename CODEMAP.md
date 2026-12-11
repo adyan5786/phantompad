@@ -122,7 +122,7 @@ host/src/PhantomPad.Core/Transport/InterfacePolicy.cs | Lock-free interface inde
 host/src/PhantomPad.Core/Transport/UdpTransport.cs | Single-socket UDP transport using ReceiveMessageFromAsync and InterfacePolicy | UdpTransport | UdpTransportTests, InterfacePolicyTests
 host/src/PhantomPad.Core/Trust/TrustedStoreModels.cs | Trusted device, identity, warning models | TrustedDeviceRecord, HostIdentityKeyPair | -
 host/src/PhantomPad.Core/Trust/ITrustedStore.cs | Host trusted device and identity store interface | ITrustedStore | WindowsTrustedStoreTests
-host/tests/PhantomPad.Core.Tests/PhantomPad.Core.Tests.csproj | Core xUnit test project | - | -
+host/tests/PhantomPad.Core.Tests/PhantomPad.Core.Tests.csproj | Core xUnit test project (references Core, StatsSummary, StabilityLab) | - | -
 host/tests/PhantomPad.Core.Tests/SmokeTests.cs | Trivial xUnit smoke test | SmokeTests | SmokeTests.TrueIsTrue
 host/tests/PhantomPad.Core.Tests/Pad/FakePad.cs | In-memory IVirtualPad test double | FakePad | PadStateTests
 host/tests/PhantomPad.Core.Tests/Pad/PadStateTests.cs | Unit tests for PadState, Normalize, FakePad | PadStateTests | PadStateTests
@@ -186,16 +186,23 @@ protocol/scenarios/*.json | 7 deterministic StateReceiver fault and timing scena
 scripts/dev.ps1 | PowerShell dev helpers: Install-Debug, Open-App, Show-Log, Pull-Stats | - | -
 tools/PadSmoke/PadSmoke.csproj | Standalone Xbox 360 virtual pad smoke tool (not in CI) | - | -
 tools/PadSmoke/Program.cs | Plugs ViGemPad, holds A 2s, sweeps left stick 3s, unplugs | - | -
-tools/FakePhone/FakePhone.csproj | Console scripted phone STATE sender referencing Core | - | FakePhoneFaultProxyDeviceTests
-tools/FakePhone/FakePhoneRunner.cs | Scripted STATE runner (hold-a, sweep, mash, idle) | FakePhoneRunner, FakePhoneScenario | FakePhoneFaultProxyDeviceTests
+tools/FakePhone/FakePhone.csproj | Console scripted phone STATE sender referencing Core (DEV_INSECURE_LINK in Debug) | - | FakePhoneFaultProxyDeviceTests
+tools/FakePhone/FakePhoneRunner.cs | Scripted STATE runner (hold-a, sweep, mash, idle; dev-link in Debug) | FakePhoneRunner, FakePhoneScenario | FakePhoneFaultProxyDeviceTests
 tools/FakePhone/Program.cs | CLI entry point for FakePhone scripted UDP sender | - | -
+tools/FakePhone/SecureFakePhoneClient.cs | Noise IK UDP FakePhone client with auto-reconnect and endpoint switch | SecureFakePhoneClient | StabilityLab
 tools/FaultProxy/FaultProxy.csproj | Console UDP fault proxy referencing Core | - | FakePhoneFaultProxyDeviceTests
 tools/FaultProxy/UdpFaultProxy.cs | Seeded UDP loss/delay/jitter/reorder/dup/blackout proxy | UdpFaultProxy, FaultProxyOptions | FakePhoneFaultProxyDeviceTests
 tools/FaultProxy/Program.cs | CLI entry point for UdpFaultProxy | - | -
+tools/StabilityLab/StabilityLab.csproj | Scripted stability matrix & soak runner referencing Core, FakePhone, FaultProxy, StatsSummary | - | StabilityLabTests
+tools/StabilityLab/LabModels.cs | Pure matrix specs, assertions, soak counters, PERF.md table formatter, CLI parser | LabMatrix, LabAssertions, PerfTableFormatter | StabilityLabTests
+tools/StabilityLab/LabSupport.cs | 0-alloc LabVirtualPad and LabTrustedStore for scripted stability runs | LabVirtualPad, LabTrustedStore | -
+tools/StabilityLab/StabilityLabRunner.cs | Runs 13-scenario fault matrix and 30-minute soak against SecureLinkHost | StabilityLabRunner | -
+tools/StabilityLab/Program.cs | CLI entry point for StabilityLab (--quick, --soak, --soak-seconds, --out) | - | -
 tools/StatsSummary/StatsSummary.csproj | Console stats CSV summary tool (net10.0) | - | StatsSummaryTests
 tools/StatsSummary/StatsAnalyzer.cs | Pure CSV parser (host & phone) for RTT, loss, no-ACK runs, gap p99, watchdog | StatsAnalyzer, OverallSummary, MinuteSummary | StatsSummaryTests
 tools/StatsSummary/Program.cs | CLI entry point printing overall and per-minute stats | - | StatsSummaryTests
 host/tests/PhantomPad.Core.Tests/Stats/StatsSummaryTests.cs | Unit and console-run tests for StatsSummary | StatsSummaryTests | StatsSummaryTests
+host/tests/PhantomPad.Core.Tests/Stats/StabilityLabTests.cs | Unit tests for LabMatrix, LabAssertions, PerfTableFormatter, LabCliParser | StabilityLabTests | StabilityLabTests
 docs/PERF.md | Performance run table template | - | -
 docs/DECISIONS.md | Architectural decisions D-001 through D-027 including D-008 crypto and D-021 BT | - | -
 docs/spikes/bluetooth.md | P6.1 Bluetooth RFCOMM spike report, measurements, and library comparison | - | -

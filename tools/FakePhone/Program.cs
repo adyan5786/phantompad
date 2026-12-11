@@ -17,6 +17,7 @@ Console.CancelKeyPress += (_, e) =>
 
 using var runner = new FakePhoneRunner();
 Console.WriteLine($"FakePhone -> {options.HostEndPoint} scenario={options.Scenario} rate={options.RateHz}Hz duration={options.DurationMs}ms");
+#if DEV_INSECURE_LINK
 try
 {
     await runner.RunAsync(options, cts.Token);
@@ -27,6 +28,10 @@ catch (OperationCanceledException)
 
 Console.WriteLine($"Done: session=0x{runner.SessionId:X8} sent={runner.FramesSent} acks={runner.AcksReceived}");
 return 0;
+#else
+Console.Error.WriteLine("FakePhone CLI dev-link requires Debug configuration (DEV_INSECURE_LINK).");
+return 1;
+#endif
 
 static bool TryParseArgs(string[] args, out FakePhoneOptions options, out string? error)
 {
