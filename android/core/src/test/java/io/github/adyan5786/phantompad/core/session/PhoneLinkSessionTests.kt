@@ -197,6 +197,92 @@ class PhoneLinkSessionTests {
         h.close()
     }
 
+    @Test
+    fun networkChanged_whileActive_rebindsSocketBeforeReconnectTransmit() {
+        val h = TestHarness()
+        assertTrue(h.link.connect())
+        assertEquals(PhoneSessionState.Active, h.link.state)
+        assertEquals(0, h.rebindCount)
+
+        h.events.clear()
+        h.link.onNetworkChanged()
+        // Advance past backoffDelayMs(1) = 100ms
+        h.clock.advanceMs(100L)
+
+        assertEquals(PhoneSessionState.Active, h.link.state)
+        assertEquals(1, h.rebindCount)
+        assertFalse(h.link.pendingSocketRebind)
+        val rebindIdx = h.events.indexOf("rebind")
+        val hsIdx = h.events.indexOfFirst { it.startsWith("tx:HS_MSG") }
+        assertTrue("Expected rebind before HS_MSG, events=${h.events}", rebindIdx >= 0 && hsIdx > rebindIdx)
+
+        h.close()
+    }
+
+    @Test
+    fun appForeground_fromSuspended_rebindsSocketBeforeFastReconnectTransmit() {
+        val h = TestHarness()
+        assertTrue(h.link.connect())
+        h.link.onScreenOff()
+        assertEquals(PhoneSessionState.Suspended, h.link.state)
+        assertEquals(0, h.rebindCount)
+
+        h.events.clear()
+        h.link.onAppForeground()
+
+        assertEquals(PhoneSessionState.Active, h.link.state)
+        assertEquals(1, h.rebindCount)
+        assertFalse(h.link.pendingSocketRebind)
+        val rebindIdx = h.events.indexOf("rebind")
+        val hsIdx = h.events.indexOfFirst { it.startsWith("tx:HS_MSG") }
+        assertTrue("Expected rebind before HS_MSG, events=${h.events}", rebindIdx >= 0 && hsIdx > rebindIdx)
+
+        h.close()
+    }
+
+    @Test
+    fun networkChanged_whileSuspended_recordsPendingRebind_andAppForegroundRebindsBeforeTransmit() {
+        val h = TestHarness()
+        assertTrue(h.link.connect())
+        h.link.onAppBackground()
+        assertEquals(PhoneSessionState.Suspended, h.link.state)
+        assertFalse(h.link.pendingSocketRebind)
+
+        // NetworkChanged while Suspended must not be dropped; must record pendingSocketRebind
+        h.link.onNetworkChanged()
+        assertEquals(PhoneSessionState.Suspended, h.link.state)
+        assertTrue(h.link.pendingSocketRebind)
+        assertEquals(0, h.rebindCount)
+
+        h.events.clear()
+        h.link.onAppForeground()
+
+        assertEquals(PhoneSessionState.Active, h.link.state)
+        assertEquals(1, h.rebindCount)
+        assertFalse(h.link.pendingSocketRebind)
+        val rebindIdx = h.events.indexOf("rebind")
+        val hsIdx = h.events.indexOfFirst { it.startsWith("tx:HS_MSG") }
+        assertTrue("Expected rebind before HS_MSG, events=${h.events}", rebindIdx >= 0 && hsIdx > rebindIdx)
+
+        h.close()
+    }
+
+    @Test
+    fun linkLoss_ackTimeout_doesNotRebindSocket() {
+        val h = TestHarness()
+        assertTrue(h.link.connect())
+        h.host.blackout = true
+
+        h.clock.advanceMs(1_500L)
+        assertEquals(PhoneSessionState.Reconnecting, h.link.state)
+        h.clock.advanceMs(500L)
+
+        assertEquals(0, h.rebindCount)
+        assertFalse(h.link.pendingSocketRebind)
+
+        h.close()
+    }
+
     private class TestHarness(
         options: PhoneSessionOptions = PhoneSessionOptions(),
     ) {
@@ -213,6 +299,8 @@ class PhoneLinkSessionTests {
         val hsMsg0TimesMs = ArrayList<Long>()
         val messages = ArrayList<Pair<SessionMessage?, String>>()
         val states = ArrayList<PhoneSessionState>()
+        val events = ArrayList<String>()
+        var rebindCount = 0
         var txCount = 0
 
         lateinit var link: PhoneLinkSession
@@ -235,9 +323,14 @@ class PhoneLinkSessionTests {
                         (copy[4].toInt() and FrameFlags.ENCRYPTED) == 0
                     ) {
                         hsMsg0TimesMs.add(clock.nowNs() / 1_000_000L)
+                        events.add("tx:HS_MSG")
                     }
                     host.onDatagramFromPhone(copy)
                     assertGateInvariant()
+                },
+                onRebindSocket = {
+                    rebindCount++
+                    events.add("rebind")
                 },
                 onStateChanged = { s ->
                     states.add(s)

@@ -25,6 +25,7 @@ class PhoneLinkSession(
     private val onLocksChanged: ((Boolean) -> Unit)? = null,
     private val onSensorsChanged: ((Boolean) -> Unit)? = null,
     private val probeTagProvider: (() -> Long)? = null,
+    private val onRebindSocket: (() -> Unit)? = null,
 ) : Closeable {
 
     private val actionQueue = ArrayDeque<PhoneAction>()
@@ -45,14 +46,38 @@ class PhoneLinkSession(
         private set
     var isLocksHeld: Boolean = false
         private set
+    var pendingSocketRebind: Boolean = false
+        private set
     val isSenderRunning: Boolean get() = client?.isSenderRunning == true
 
     fun connect(): Boolean = !closed && session.apply(PhoneSessionEvent.UserConnect).accepted
     fun userDisconnect() { if (!closed && session.state != PhoneSessionState.Home) session.apply(PhoneSessionEvent.UserDisconnect) }
     fun onScreenOff() { if (!closed && isConnectedOrReconnecting()) session.apply(PhoneSessionEvent.ScreenOff) }
     fun onAppBackground() { if (!closed && isConnectedOrReconnecting()) session.apply(PhoneSessionEvent.AppBackground) }
-    fun onAppForeground() { if (!closed && session.state == PhoneSessionState.Suspended && session.canAutoReconnect) session.apply(PhoneSessionEvent.AppForeground) }
-    fun onNetworkChanged() { if (!closed && isConnectedOrReconnecting()) session.apply(PhoneSessionEvent.NetworkChanged) }
+    fun onAppForeground() {
+        if (closed) return
+        if (session.state == PhoneSessionState.Suspended) {
+            if (session.canAutoReconnect) {
+                pendingSocketRebind = true
+            } else {
+                pendingSocketRebind = false
+            }
+            session.apply(PhoneSessionEvent.AppForeground)
+        }
+    }
+
+    fun onNetworkChanged() {
+        if (closed) return
+        when {
+            isConnectedOrReconnecting() -> {
+                pendingSocketRebind = true
+                session.apply(PhoneSessionEvent.NetworkChanged)
+            }
+            session.state == PhoneSessionState.Suspended || session.state == PhoneSessionState.Idle -> {
+                pendingSocketRebind = true
+            }
+        }
+    }
     fun onLossHigh() { if (!closed && session.state == PhoneSessionState.Active) session.apply(PhoneSessionEvent.LossHigh) }
     fun onLossRecovered() { if (!closed && session.state == PhoneSessionState.Weak) session.apply(PhoneSessionEvent.LossRecovered) }
 
@@ -80,6 +105,7 @@ class PhoneLinkSession(
     override fun close() {
         if (closed) return
         closed = true
+        pendingSocketRebind = false
         actionQueue.clear()
         reconnectDelayTask?.cancel()
         reconnectDelayTask = null
@@ -149,6 +175,9 @@ class PhoneLinkSession(
                 setLocks(false)
             }
             PhoneAction.CloseConnection -> {
+                if (session.state == PhoneSessionState.Home || session.state is PhoneSessionState.Failed) {
+                    pendingSocketRebind = false
+                }
                 reconnectDelayTask?.cancel()
                 reconnectDelayTask = null
                 setSensors(false)
@@ -182,6 +211,10 @@ class PhoneLinkSession(
     private fun startReconnectClient(maxRetries: Int, retryIntervalMs: Long) {
         closeClient(byeReason = null)
         lastFailureDetail = null
+        if (pendingSocketRebind) {
+            pendingSocketRebind = false
+            onRebindSocket?.invoke()
+        }
         val gen = ++clientGeneration
         val newClient = ReconnectClient(
             keyStore = keyStore,

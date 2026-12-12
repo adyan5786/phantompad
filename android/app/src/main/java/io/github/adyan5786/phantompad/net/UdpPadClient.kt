@@ -429,7 +429,7 @@ class UdpPadClient(
         onSessionStateChanged: ((PhoneSessionState) -> Unit)?,
         onSessionMessage: ((SessionMessage?, String) -> Unit)?,
     ) {
-        var udpSocket: DatagramSocket? = null
+        var secureSocket: RebindableUdpSocket? = null
         var lastUiNotifyNs = 0L
         var everActive = false
         var lastMessageText: String? = null
@@ -437,12 +437,32 @@ class UdpPadClient(
             val address = InetAddress.getByName(host)
             remoteAddress = address
             remotePort = port
-            udpSocket = networkLayer?.createBoundSocket(host) ?: DatagramSocket()
-            socket = udpSocket
 
-            val txPacket = DatagramPacket(ByteArray(1), 0, address, port)
             val clock = HandlerClock(handler)
             lateinit var linkSession: PhoneLinkSession
+            val rebindable = RebindableUdpSocket(
+                address = address,
+                port = port,
+                socketFactory = { networkLayer?.createBoundSocket(host) ?: DatagramSocket() },
+                onPacketReceived = { copy, len ->
+                    handler.post { linkSession.onDatagramReceived(copy, len) }
+                },
+                onFrameSent = {
+                    framesSentCount.incrementAndGet()
+                    if (linkSession.isSenderRunning) sendGapTracker.record(System.nanoTime())
+                },
+                onSendError = { e ->
+                    Log.w(TAG, "Reconnect UDP send failed: ${e.message}")
+                },
+                onReceiveCounted = {
+                    framesReceivedCount.incrementAndGet()
+                },
+            )
+            secureSocket = rebindable
+            rebindable.bindAndStartRx()
+            socket = rebindable.socket
+            rxThread = rebindable.rxThread
+
             linkSession = PhoneLinkSession(
                 keyStore = keyStore,
                 clock = clock,
@@ -450,14 +470,20 @@ class UdpPadClient(
                 options = sessionOptions,
                 probeTagProvider = { random.nextInt().toLong() and 0xFFFF_FFFFL },
                 onTransmit = { bytes, len ->
-                    if (!closed && !udpSocket.isClosed) {
+                    if (!closed) {
+                        rebindable.send(bytes, len)
+                    }
+                },
+                onRebindSocket = {
+                    if (!closed) {
                         try {
-                            txPacket.setData(bytes, 0, len)
-                            udpSocket.send(txPacket)
-                            framesSentCount.incrementAndGet()
-                            if (linkSession.isSenderRunning) sendGapTracker.record(System.nanoTime())
-                        } catch (e: IOException) {
-                            if (!closed) Log.w(TAG, "Reconnect UDP send failed: ${e.message}")
+                            rebindable.bindAndStartRx()
+                            socket = rebindable.socket
+                            rxThread = rebindable.rxThread
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Socket rebind failed: ${e.message}")
+                            socket = null
+                            rxThread = null
                         }
                     }
                 },
@@ -502,7 +528,7 @@ class UdpPadClient(
                                 framesSentCount.get(),
                                 framesReceivedCount.get(),
                             ) ?: (lastMessageText ?: "Disconnected.")
-                            cleanupEndedSecureSession(linkSession, udpSocket)
+                            cleanupEndedSecureSession(linkSession, rebindable)
                             mainHandler.post {
                                 onSessionStateChanged?.invoke(newState)
                                 if (!hadEverActive || newState is PhoneSessionState.Failed) {
@@ -521,32 +547,11 @@ class UdpPadClient(
             )
             phoneLinkSession = linkSession
 
-            val rx = Thread(
-                {
-                    val rxBuf = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
-                    val rxPacket = DatagramPacket(rxBuf, rxBuf.size)
-                    while (!closed && !udpSocket.isClosed) {
-                        try {
-                            rxPacket.setData(rxBuf, 0, rxBuf.size)
-                            udpSocket.receive(rxPacket)
-                            framesReceivedCount.incrementAndGet()
-                        } catch (_: IOException) {
-                            break
-                        }
-                        val copy = rxBuf.copyOf(rxPacket.length)
-                        handler.post { linkSession.onDatagramReceived(copy, copy.size) }
-                    }
-                },
-                "PhantomPad-UdpSecureRx",
-            )
-            rx.isDaemon = true
-            rxThread = rx
-            rx.start()
-
             linkSession.connect()
         } catch (e: Exception) {
-            udpSocket?.close()
+            secureSocket?.close()
             socket = null
+            rxThread = null
             phoneLinkSession = null
             if (!closed) {
                 Log.w(TAG, "Reconnect failed: ${e.message}")
@@ -555,7 +560,7 @@ class UdpPadClient(
         }
     }
 
-    private fun cleanupEndedSecureSession(linkSession: PhoneLinkSession, udpSocket: DatagramSocket) {
+    private fun cleanupEndedSecureSession(linkSession: PhoneLinkSession, secureSocket: RebindableUdpSocket) {
         closed = true
         networkLayer?.setSessionActive(false)
         statsExecutor?.shutdownNow()
@@ -563,9 +568,8 @@ class UdpPadClient(
         phoneLinkSession = null
         sessionId = 0L
         linkSession.close()
-        udpSocket.close()
+        secureSocket.close()
         socket = null
-        rxThread?.interrupt()
         rxThread = null
         val thread = txThread
         txThread = null
@@ -1048,5 +1052,81 @@ class UdpPadClient(
             if (port !in 1..65535) return null
             return host to port
         }
+    }
+}
+
+internal class RebindableUdpSocket(
+    address: InetAddress,
+    port: Int,
+    private val socketFactory: () -> DatagramSocket,
+    private val onPacketReceived: (ByteArray, Int) -> Unit,
+    private val onFrameSent: () -> Unit = {},
+    private val onSendError: ((IOException) -> Unit)? = null,
+    private val onReceiveCounted: () -> Unit = {},
+) : Closeable {
+    @Volatile
+    var socket: DatagramSocket? = null
+        private set
+
+    @Volatile
+    var rxThread: Thread? = null
+        private set
+
+    @Volatile
+    private var closed = false
+
+    private val txPacket = DatagramPacket(ByteArray(1), 0, address, port)
+
+    fun bindAndStartRx() {
+        closeCurrentSocketAndRx()
+        if (closed) return
+        val newSocket = socketFactory()
+        socket = newSocket
+        val rx = Thread(
+            {
+                val rxBuf = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
+                val rxPacket = DatagramPacket(rxBuf, rxBuf.size)
+                while (!closed && !newSocket.isClosed) {
+                    try {
+                        rxPacket.setData(rxBuf, 0, rxBuf.size)
+                        newSocket.receive(rxPacket)
+                        onReceiveCounted()
+                    } catch (_: IOException) {
+                        break
+                    }
+                    val copy = rxBuf.copyOf(rxPacket.length)
+                    onPacketReceived(copy, copy.size)
+                }
+            },
+            "PhantomPad-UdpSecureRx",
+        )
+        rx.isDaemon = true
+        rxThread = rx
+        rx.start()
+    }
+
+    fun send(bytes: ByteArray, length: Int) {
+        val active = socket ?: return
+        if (closed || active.isClosed) return
+        try {
+            txPacket.setData(bytes, 0, length)
+            active.send(txPacket)
+            onFrameSent()
+        } catch (e: IOException) {
+            if (!closed) onSendError?.invoke(e)
+        }
+    }
+
+    private fun closeCurrentSocketAndRx() {
+        val oldSocket = socket
+        socket = null
+        oldSocket?.close()
+        rxThread?.interrupt()
+        rxThread = null
+    }
+
+    override fun close() {
+        closed = true
+        closeCurrentSocketAndRx()
     }
 }
