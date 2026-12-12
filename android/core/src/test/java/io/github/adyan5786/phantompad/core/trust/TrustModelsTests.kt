@@ -22,10 +22,20 @@ class TrustModelsTests {
     }
 
     @Test
-    fun pairedHostRecord_equalityChecksPublicKeyContent() {
+    fun pairedHostRecord_equalityChecksPublicKeyContent_andRejectsMismatchedHostId() {
         val kp = IdentityKeySupport.generateKeyPair()
-        val a = PairedHostRecord("h1", "PC", kp.publicKey.copyOf(), TransportKind.UDP, "1.2.3.4:10", EndReason.USER)
-        val b = PairedHostRecord("h1", "PC", kp.publicKey.copyOf(), TransportKind.UDP, "1.2.3.4:10", EndReason.USER)
+        val a = PairedHostRecord.create(
+            name = "PC",
+            publicKey = kp.publicKey.copyOf(),
+            lastAddresses = mapOf(LinkKind.WIFI to "1.2.3.4:10"),
+            lastEndReason = EndReason.USER,
+        )
+        val b = PairedHostRecord.create(
+            name = "PC",
+            publicKey = kp.publicKey.copyOf(),
+            lastAddresses = mapOf(LinkKind.WIFI to "1.2.3.4:10"),
+            lastEndReason = EndReason.USER,
+        )
         assertEquals(a, b)
         assertArrayEquals(a.publicKey, b.publicKey)
     }

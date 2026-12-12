@@ -12,6 +12,21 @@ object HostIdHash {
         val digest = MessageDigest.getInstance("SHA-256").digest(publicKey)
         return Bytes16.tryFrom(digest, 0, Bytes16.SIZE)!!
     }
+
+    fun toHex(id: Bytes16): String {
+        val bytes = ByteArray(Bytes16.SIZE)
+        id.writeTo(bytes, 0)
+        val sb = StringBuilder(Bytes16.SIZE * 2)
+        for (b in bytes) {
+            val v = b.toInt() and 0xFF
+            sb.append(HEX[v ushr 4]).append(HEX[v and 0x0F])
+        }
+        return sb.toString()
+    }
+
+    fun hexFromPublicKey(publicKey: ByteArray): String = toHex(fromPublicKey(publicKey))
+
+    private const val HEX = "0123456789ABCDEF"
 }
 
 data class InterfaceSubnet(

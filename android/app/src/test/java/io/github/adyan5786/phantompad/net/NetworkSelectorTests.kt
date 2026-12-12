@@ -1,5 +1,6 @@
 package io.github.adyan5786.phantompad.net
 
+import io.github.adyan5786.phantompad.core.trust.LinkKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -143,6 +144,15 @@ class NetworkSelectorTests {
         assertEquals(InterfaceLabel.USB, NetworkSelector.labelForDisplay(NetworkInterfaceCandidate("rndis0", "192.168.42.129", 24)))
         assertEquals(InterfaceLabel.BT, NetworkSelector.labelForDisplay(NetworkInterfaceCandidate("bt-pan", "192.168.44.1", 24)))
         assertEquals(InterfaceLabel.OTHER, NetworkSelector.labelForDisplay(NetworkInterfaceCandidate("eth0", "10.0.0.2", 24)))
+    }
+
+    @Test
+    fun linkKindFor_mapsUsbHotspotAndFallbackWifi() {
+        assertEquals(LinkKind.USB, NetworkSelector.linkKindFor(InterfaceLabel.USB))
+        assertEquals(LinkKind.HOTSPOT, NetworkSelector.linkKindFor(InterfaceLabel.HOTSPOT))
+        assertEquals(LinkKind.WIFI, NetworkSelector.linkKindFor(InterfaceLabel.WIFI))
+        assertEquals(LinkKind.WIFI, NetworkSelector.linkKindFor(InterfaceLabel.OTHER))
+        assertEquals(LinkKind.WIFI, NetworkSelector.linkKindFor(null))
     }
 
     @Test

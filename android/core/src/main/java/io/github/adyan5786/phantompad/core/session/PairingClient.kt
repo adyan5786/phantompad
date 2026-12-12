@@ -14,11 +14,12 @@ import io.github.adyan5786.phantompad.core.protocol.MutableHeaderResult
 import io.github.adyan5786.phantompad.core.protocol.ProtocolConstants
 import io.github.adyan5786.phantompad.core.protocol.ProtocolErrorCode
 import io.github.adyan5786.phantompad.core.protocol.ReliablePrefix
+import io.github.adyan5786.phantompad.core.discovery.HostIdHash
 import io.github.adyan5786.phantompad.core.time.IClock
 import io.github.adyan5786.phantompad.core.time.ScheduledTask
 import io.github.adyan5786.phantompad.core.trust.IKeyStore
 import io.github.adyan5786.phantompad.core.trust.PairedHostRecord
-import io.github.adyan5786.phantompad.core.trust.TransportKind
+import io.github.adyan5786.phantompad.core.trust.LinkKind
 import java.io.Closeable
 
 /** Pure Noise XX pairing client state machine driven by IClock and IKeyStore. */
@@ -26,7 +27,7 @@ class PairingClient(
     private val keyStore: IKeyStore,
     private val clock: IClock,
     private val deviceName: String,
-    private val hostAddress: String = "",
+    private val hostAddressHint: Pair<LinkKind, String>? = null,
     private val onTransmit: (ByteArray, Int) -> Unit,
     private val onCodeReady: (String) -> Unit,
     private val onSucceeded: (PairedHostRecord) -> Unit,
@@ -367,15 +368,14 @@ class PairingClient(
 
         stage = Stage.COMPLETED
         cancelAllTimersLocked()
-        val hostId = toUpperHex(pub)
+        val hostId = HostIdHash.hexFromPublicKey(pub)
         val effectiveName = hostName.ifBlank { "PhantomPad Host" }
-        val record = PairedHostRecord(
-            hostId = hostId,
+        var record = PairedHostRecord.create(
             name = effectiveName,
             publicKey = pub,
-            lastTransport = TransportKind.UDP,
-            lastAddress = hostAddress,
+            lastAddresses = keyStore.getPairedHost(hostId)?.lastAddresses ?: emptyMap(),
         )
+        hostAddressHint?.let { record = record.withAddressHint(it.first, it.second) }
         keyStore.savePairedHost(record)
         return record
     }
@@ -517,16 +517,5 @@ class PairingClient(
         private const val RETRY_INTERVAL_NS = 250_000_000L
         private const val MAX_HANDSHAKE_RETRIES = 20
         private const val MAX_RELIABLE_RETRIES = 480 // up to 120s
-
-        private fun toUpperHex(bytes: ByteArray): String {
-            val chars = CharArray(bytes.size * 2)
-            val hex = "0123456789ABCDEF"
-            for (i in bytes.indices) {
-                val b = bytes[i].toInt() and 0xFF
-                chars[i * 2] = hex[b ushr 4]
-                chars[i * 2 + 1] = hex[b and 0x0F]
-            }
-            return String(chars)
-        }
     }
 }

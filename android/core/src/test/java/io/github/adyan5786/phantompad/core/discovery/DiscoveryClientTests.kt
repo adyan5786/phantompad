@@ -11,9 +11,10 @@ import io.github.adyan5786.phantompad.core.protocol.ProtocolConstants
 import io.github.adyan5786.phantompad.core.protocol.ProtocolVersionRange
 import io.github.adyan5786.phantompad.core.session.SecureSession
 import io.github.adyan5786.phantompad.core.time.FakeClock
+import io.github.adyan5786.phantompad.core.trust.LinkKind
 import io.github.adyan5786.phantompad.core.trust.PairedHostRecord
-import io.github.adyan5786.phantompad.core.trust.TransportKind
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -34,7 +35,7 @@ class DiscoveryClientTests {
         val iface = InterfaceSubnet("wlan0", "192.168.1.77", "192.168.1.255")
         var result: DiscoveryResult? = null
 
-        client.start(trusted, listOf(iface)) { result = it }
+        client.start(listOf(trusted), listOf(iface)) { result = it }
 
         // Step 1: Unicast to last-known address first (no broadcast yet).
         assertEquals(1, transport.sends.size)
@@ -70,7 +71,7 @@ class DiscoveryClientTests {
         val iface = InterfaceSubnet("wlan0", "192.168.1.77", "192.168.1.255")
         var result: DiscoveryResult? = null
 
-        client.start(trusted, listOf(iface)) { result = it }
+        client.start(listOf(trusted), listOf(iface)) { result = it }
         assertEquals(1, transport.sends.size)
 
         val resp = buildDiscoverResp(
@@ -105,7 +106,7 @@ class DiscoveryClientTests {
         val iface = InterfaceSubnet("wlan0", "192.168.1.77", "192.168.1.255")
         var result: DiscoveryResult? = null
 
-        client.start(trusted, listOf(iface)) { result = it }
+        client.start(listOf(trusted), listOf(iface)) { result = it }
 
         // Rogue host replies during unicast (tag = 10) -> MUST be ignored.
         val rogueUnicastResp = buildDiscoverResp(probeTag = 10L, hostId = rogueId, hostName = "Rogue-PC")
@@ -143,7 +144,7 @@ class DiscoveryClientTests {
         val iface = InterfaceSubnet("wlan0", "192.168.1.77", "192.168.1.255")
         var result: DiscoveryResult? = null
 
-        client.start(trustedHost = null, interfaces = listOf(iface)) { result = it }
+        client.start(emptyList(), interfaces = listOf(iface)) { result = it }
         assertEquals(1, transport.sends.size)
         assertTrue(transport.sends[0] is RecordedSend.Broadcast)
 
@@ -179,7 +180,7 @@ class DiscoveryClientTests {
         val usbTetherIface = InterfaceSubnet("rndis0", "192.168.42.129", "192.168.42.255")
         var result: DiscoveryResult? = null
 
-        client.start(trusted, listOf(usbTetherIface)) { result = it }
+        client.start(listOf(trusted), listOf(usbTetherIface)) { result = it }
 
         assertEquals(1, transport.sends.size)
         val unicast = transport.sends[0] as RecordedSend.Unicast
@@ -205,14 +206,83 @@ class DiscoveryClientTests {
         assertEquals(expectedId, found.host.hostId)
     }
 
+    @Test
+    fun twoPairedHosts_unicastsAllHintsAndAcceptsEitherId() {
+        val clock = FakeClock()
+        val transport = RecordingDiscoveryTransport()
+        val client = DiscoveryClient(transport, clock, probeTagProvider = { 0x22334455L })
+
+        val pubA = SecureSession.generateStaticKeyPair().use { it.publicKey }
+        val pubB = SecureSession.generateStaticKeyPair().use { it.publicKey }
+        val hostA = PairedHostRecord.create(
+            name = "HostA",
+            publicKey = pubA,
+            lastAddresses = mapOf(
+                LinkKind.USB to "192.168.42.10:45821",
+                LinkKind.WIFI to "192.168.1.10:45821",
+            ),
+        )
+        val hostB = PairedHostRecord.create(
+            name = "HostB",
+            publicKey = pubB,
+            lastAddresses = mapOf(LinkKind.HOTSPOT to "192.168.43.10:45821"),
+        )
+        val iface = InterfaceSubnet("wlan0", "192.168.1.77", "192.168.1.255")
+        var result: DiscoveryResult? = null
+
+        client.start(listOf(hostA, hostB), listOf(iface)) { result = it }
+
+        val unicastTargets = transport.sends.filterIsInstance<RecordedSend.Unicast>().map { it.targetAddress }
+        assertEquals(listOf("192.168.42.10", "192.168.1.10", "192.168.43.10"), unicastTargets)
+
+        val idB = HostIdHash.fromPublicKey(pubB)
+        val respB = buildDiscoverResp(probeTag = 0x22334455L, hostId = idB, hostName = "HostB")
+        client.onDatagramReceived(respB, 0, respB.size, "192.168.43.10")
+
+        val found = result as DiscoveryResult.Found
+        assertEquals(idB, found.host.hostId)
+        assertEquals("HostB", found.host.hostName)
+    }
+
+    @Test
+    fun unknownHostId_ignoredWhenPairedHostsExist_acceptedWhenStoreEmpty() {
+        val clock = FakeClock()
+        val transport = RecordingDiscoveryTransport()
+        var tag = 700L
+        val client = DiscoveryClient(transport, clock, probeTagProvider = { tag++ })
+        val paired = makeTrustedHost("192.168.1.50:45821")
+        val unknownPub = SecureSession.generateStaticKeyPair().use { it.publicKey }
+        val unknownId = HostIdHash.fromPublicKey(unknownPub)
+        val iface = InterfaceSubnet("wlan0", "192.168.1.77", "192.168.1.255")
+        var result: DiscoveryResult? = null
+
+        client.start(listOf(paired), listOf(iface)) { result = it }
+        val unknownUnicast = buildDiscoverResp(probeTag = 700L, hostId = unknownId, hostName = "Unknown")
+        client.onDatagramReceived(unknownUnicast, 0, unknownUnicast.size, "192.168.1.50")
+        assertNull(result)
+
+        clock.advanceNs(DiscoveryClient.DEFAULT_UNICAST_TIMEOUT_NS)
+        val unknownBcast = buildDiscoverResp(probeTag = 701L, hostId = unknownId, hostName = "Unknown")
+        client.onDatagramReceived(unknownBcast, 0, unknownBcast.size, "192.168.1.99")
+        assertNull(result)
+
+        clock.advanceNs(DiscoveryClient.DEFAULT_BROADCAST_TIMEOUT_NS)
+        assertTrue(result is DiscoveryResult.ManualEntryRequired)
+
+        result = null
+        client.start(emptyList(), listOf(iface)) { result = it }
+        val accepted = buildDiscoverResp(probeTag = 702L, hostId = unknownId, hostName = "Unknown")
+        client.onDatagramReceived(accepted, 0, accepted.size, "192.168.1.99")
+        val found = result as DiscoveryResult.Found
+        assertEquals(unknownId, found.host.hostId)
+    }
+
     private fun makeTrustedHost(lastAddress: String): PairedHostRecord {
         val pub = SecureSession.generateStaticKeyPair().use { it.publicKey }
-        return PairedHostRecord(
-            hostId = "HOST_1",
+        return PairedHostRecord.create(
             name = "Gaming-PC",
             publicKey = pub,
-            lastTransport = TransportKind.UDP,
-            lastAddress = lastAddress,
+            lastAddresses = mapOf(LinkKind.WIFI to lastAddress),
         )
     }
 

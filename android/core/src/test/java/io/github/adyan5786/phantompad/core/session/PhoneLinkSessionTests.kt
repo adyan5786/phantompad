@@ -22,8 +22,8 @@ import io.github.adyan5786.phantompad.core.time.FakeClock
 import io.github.adyan5786.phantompad.core.trust.IKeyStore
 import io.github.adyan5786.phantompad.core.trust.IdentityKeyPair
 import io.github.adyan5786.phantompad.core.trust.KeyStoreCorruptionListener
+import io.github.adyan5786.phantompad.core.trust.LinkKind
 import io.github.adyan5786.phantompad.core.trust.PairedHostRecord
-import io.github.adyan5786.phantompad.core.trust.TransportKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -204,12 +204,10 @@ class PhoneLinkSessionTests {
         private val phoneKp = SecureSession.generateStaticKeyPair()
         private val hostKp = SecureSession.generateStaticKeyPair()
         private val keyStore = InMemoryKeyStore(IdentityKeyPair(phoneKp.publicKey, phoneKp.privateKey))
-        private val hostRecord = PairedHostRecord(
-            hostId = "HOST1",
+        private val hostRecord = PairedHostRecord.create(
             name = "Desktop",
             publicKey = hostKp.publicKey,
-            lastTransport = TransportKind.UDP,
-            lastAddress = "127.0.0.1:45821",
+            lastAddresses = mapOf(LinkKind.WIFI to "127.0.0.1:45821"),
         )
 
         val hsMsg0TimesMs = ArrayList<Long>()

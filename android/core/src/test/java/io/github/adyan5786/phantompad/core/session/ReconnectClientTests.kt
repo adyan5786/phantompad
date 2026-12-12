@@ -1,7 +1,9 @@
 package io.github.adyan5786.phantompad.core.session
 
+import io.github.adyan5786.phantompad.core.discovery.HostIdHash
 import io.github.adyan5786.phantompad.core.pad.PadButtons
 import io.github.adyan5786.phantompad.core.protocol.AckPayload
+import io.github.adyan5786.phantompad.core.protocol.DiscoverRespPayload
 import io.github.adyan5786.phantompad.core.protocol.ErrorPayload
 import io.github.adyan5786.phantompad.core.protocol.FrameFlags
 import io.github.adyan5786.phantompad.core.protocol.FrameHeader
@@ -13,16 +15,18 @@ import io.github.adyan5786.phantompad.core.protocol.MessageType
 import io.github.adyan5786.phantompad.core.protocol.MutableFrameHeader
 import io.github.adyan5786.phantompad.core.protocol.MutableHeaderResult
 import io.github.adyan5786.phantompad.core.protocol.MutableStatePayload
+import io.github.adyan5786.phantompad.core.protocol.ProtocolCapabilities
 import io.github.adyan5786.phantompad.core.protocol.ProtocolConstants
 import io.github.adyan5786.phantompad.core.protocol.ProtocolErrorCode
 import io.github.adyan5786.phantompad.core.protocol.ProtocolVersionRange
 import io.github.adyan5786.phantompad.core.protocol.ReliablePrefix
 import io.github.adyan5786.phantompad.core.time.FakeClock
+import io.github.adyan5786.phantompad.core.trust.HostResolver
 import io.github.adyan5786.phantompad.core.trust.IKeyStore
 import io.github.adyan5786.phantompad.core.trust.IdentityKeyPair
 import io.github.adyan5786.phantompad.core.trust.KeyStoreCorruptionListener
+import io.github.adyan5786.phantompad.core.trust.LinkKind
 import io.github.adyan5786.phantompad.core.trust.PairedHostRecord
-import io.github.adyan5786.phantompad.core.trust.TransportKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -37,12 +41,10 @@ class ReconnectClientTests {
         val phoneKp = SecureSession.generateStaticKeyPair()
         val hostKp = SecureSession.generateStaticKeyPair()
         val keyStore = InMemoryKeyStore(IdentityKeyPair(phoneKp.publicKey, phoneKp.privateKey))
-        val hostRecord = PairedHostRecord(
-            hostId = "HOST1",
+        val hostRecord = PairedHostRecord.create(
             name = "Desktop",
             publicKey = hostKp.publicKey,
-            lastTransport = TransportKind.UDP,
-            lastAddress = "127.0.0.1:45821",
+            lastAddresses = mapOf(LinkKind.WIFI to "127.0.0.1:45821"),
         )
         keyStore.savePairedHost(hostRecord)
 
@@ -144,11 +146,10 @@ class ReconnectClientTests {
         val phoneKp = SecureSession.generateStaticKeyPair()
         val hostKp = SecureSession.generateStaticKeyPair()
         val keyStore = InMemoryKeyStore(IdentityKeyPair(phoneKp.publicKey, phoneKp.privateKey))
-        val revokedHost = PairedHostRecord(
-            hostId = "HOST_REVOKED",
+        val revokedHost = PairedHostRecord.create(
             name = "Desktop",
             publicKey = hostKp.publicKey,
-            lastAddress = "127.0.0.1:45821",
+            lastAddresses = mapOf(LinkKind.WIFI to "127.0.0.1:45821"),
             revoked = true,
         )
 
@@ -179,7 +180,7 @@ class ReconnectClientTests {
         val phoneKp = SecureSession.generateStaticKeyPair()
         val hostKp = SecureSession.generateStaticKeyPair()
         val keyStore = InMemoryKeyStore(IdentityKeyPair(phoneKp.publicKey, phoneKp.privateKey))
-        val hostRecord = PairedHostRecord("HOST1", "Desktop", hostKp.publicKey, lastAddress = "127.0.0.1:45821")
+        val hostRecord = PairedHostRecord.create("Desktop", hostKp.publicKey, mapOf(LinkKind.WIFI to "127.0.0.1:45821"))
 
         var failedMsg: String? = null
         val client = ReconnectClient(
@@ -217,6 +218,188 @@ class ReconnectClientTests {
         assertFalse(ProtocolConstants.devLinkEnabled)
         assertFalse(ProtocolConstants.isDefinedV1Type(MessageType.HELLO.code))
         assertFalse(ProtocolConstants.isDefinedV1Type(MessageType.HELLO_ACK.code))
+    }
+
+    @Test
+    fun wrongKeyAtKnownAddress_discoverRespMismatch_failsWithWrongHostMessage_andStopsRetries() {
+        val clock = FakeClock()
+        val phoneKp = SecureSession.generateStaticKeyPair()
+        val hostAKp = SecureSession.generateStaticKeyPair()
+        val hostBKp = SecureSession.generateStaticKeyPair()
+        val keyStore = InMemoryKeyStore(IdentityKeyPair(phoneKp.publicKey, phoneKp.privateKey))
+        val hostARecord = PairedHostRecord.create("HostA", hostAKp.publicKey, mapOf(LinkKind.WIFI to "192.168.1.50:45821"))
+        keyStore.savePairedHost(hostARecord)
+
+        val hostBSession = SecureSession.createReconnectResponder(
+            hostBKp,
+            expectedRemoteStaticPublicKey = phoneKp.publicKey,
+            sessionId = 0x55667788L,
+            versionRange = ProtocolVersionRange(1, 1),
+        )
+
+        var failedReason: FailReason? = null
+        var failedMsg: String? = null
+        val sent = ArrayList<ByteArray>()
+        val client = ReconnectClient(
+            keyStore = keyStore,
+            clock = clock,
+            hostRecord = hostARecord,
+            onTransmit = { bytes, len -> sent.add(bytes.copyOf(len)) },
+            onConnected = {},
+            onFailed = { failedMsg = it },
+            onFailedWithReason = { r, msg -> failedReason = r; failedMsg = msg },
+            probeTagProvider = { 0xAABBCCDDL },
+        )
+
+        client.start()
+        assertEquals(2, sent.size) // msg0 + DISCOVER_REQ probe
+
+        // Host B cannot decrypt msg0 addressed to Host A's static key.
+        val hsReadRes = HandshakeFrameReadResult()
+        assertFalse(hostBSession.tryReadHandshakeFrame(sent[0], 0, sent[0].size, hsReadRes))
+
+        // Host B replies to the companion probe with its own hostId.
+        val probeResp = buildDiscoverResp(0xAABBCCDDL, hostBKp.publicKey, "HostB")
+        client.onDatagramReceived(probeResp, probeResp.size)
+
+        assertEquals(FailReason.AUTH_FAILED, failedReason)
+        assertEquals(HostResolver.WRONG_HOST_MESSAGE, failedMsg)
+        assertEquals(1, keyStore.getPairedHosts().size)
+        assertTrue(keyStore.getPairedHost(hostARecord.hostId) != null) // never silently re-paired
+
+        // Retransmit timer was cancelled; advancing clock emits no more packets.
+        val countBeforeAdvance = sent.size
+        clock.advanceMs(5_000L)
+        assertEquals(countBeforeAdvance, sent.size)
+
+        client.close()
+        hostBSession.close()
+        phoneKp.close()
+        hostAKp.close()
+        hostBKp.close()
+    }
+
+    @Test
+    fun matchingProbeReply_doesNotAbort_andIkCompletes() {
+        val clock = FakeClock()
+        val phoneKp = SecureSession.generateStaticKeyPair()
+        val hostKp = SecureSession.generateStaticKeyPair()
+        val keyStore = InMemoryKeyStore(IdentityKeyPair(phoneKp.publicKey, phoneKp.privateKey))
+        val hostRecord = PairedHostRecord.create("HostA", hostKp.publicKey, mapOf(LinkKind.WIFI to "192.168.1.50:45821"))
+        keyStore.savePairedHost(hostRecord)
+
+        val hostSession = SecureSession.createReconnectResponder(
+            hostKp,
+            expectedRemoteStaticPublicKey = phoneKp.publicKey,
+            sessionId = 0x11223344L,
+            versionRange = ProtocolVersionRange(1, 1),
+        )
+
+        var connected = false
+        var failedMsg: String? = null
+        val sent = ArrayList<ByteArray>()
+        val client = ReconnectClient(
+            keyStore = keyStore,
+            clock = clock,
+            hostRecord = hostRecord,
+            onTransmit = { bytes, len -> sent.add(bytes.copyOf(len)) },
+            onConnected = { connected = true },
+            onFailed = { failedMsg = it },
+            probeTagProvider = { 0x10203040L },
+        )
+
+        client.start()
+        assertEquals(2, sent.size)
+
+        val matchingResp = buildDiscoverResp(0x10203040L, hostKp.publicKey, "HostA")
+        client.onDatagramReceived(matchingResp, matchingResp.size)
+        assertFalse(connected)
+        assertEquals(null, failedMsg)
+
+        val hsReadRes = HandshakeFrameReadResult()
+        assertTrue(hostSession.tryReadHandshakeFrame(sent[0], 0, sent[0].size, hsReadRes))
+        val m1 = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
+        val sRes = MutableSessionResult()
+        assertTrue(hostSession.tryWriteHandshakeFrame(ReliablePrefix(1, 0), 1L, m1, 0, sRes))
+        client.onDatagramReceived(m1, sRes.bytesWritten)
+
+        assertTrue(connected)
+        assertEquals(null, failedMsg)
+
+        client.close()
+        hostSession.close()
+        phoneKp.close()
+        hostKp.close()
+    }
+
+    @Test
+    fun wrongTagProbeReply_isIgnored_andIkCompletes() {
+        val clock = FakeClock()
+        val phoneKp = SecureSession.generateStaticKeyPair()
+        val hostKp = SecureSession.generateStaticKeyPair()
+        val otherKp = SecureSession.generateStaticKeyPair()
+        val keyStore = InMemoryKeyStore(IdentityKeyPair(phoneKp.publicKey, phoneKp.privateKey))
+        val hostRecord = PairedHostRecord.create("HostA", hostKp.publicKey, mapOf(LinkKind.WIFI to "192.168.1.50:45821"))
+        keyStore.savePairedHost(hostRecord)
+
+        val hostSession = SecureSession.createReconnectResponder(
+            hostKp,
+            expectedRemoteStaticPublicKey = phoneKp.publicKey,
+            sessionId = 0x22334455L,
+            versionRange = ProtocolVersionRange(1, 1),
+        )
+
+        var connected = false
+        var failedMsg: String? = null
+        val sent = ArrayList<ByteArray>()
+        val client = ReconnectClient(
+            keyStore = keyStore,
+            clock = clock,
+            hostRecord = hostRecord,
+            onTransmit = { bytes, len -> sent.add(bytes.copyOf(len)) },
+            onConnected = { connected = true },
+            onFailed = { failedMsg = it },
+            probeTagProvider = { 0x11111111L },
+        )
+
+        client.start()
+        val wrongTagResp = buildDiscoverResp(0x99999999L, otherKp.publicKey, "Other")
+        client.onDatagramReceived(wrongTagResp, wrongTagResp.size)
+        assertEquals(null, failedMsg)
+
+        val hsReadRes = HandshakeFrameReadResult()
+        assertTrue(hostSession.tryReadHandshakeFrame(sent[0], 0, sent[0].size, hsReadRes))
+        val m1 = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
+        val sRes = MutableSessionResult()
+        assertTrue(hostSession.tryWriteHandshakeFrame(ReliablePrefix(1, 0), 1L, m1, 0, sRes))
+        client.onDatagramReceived(m1, sRes.bytesWritten)
+
+        assertTrue(connected)
+        assertEquals(null, failedMsg)
+
+        client.close()
+        hostSession.close()
+        phoneKp.close()
+        hostKp.close()
+        otherKp.close()
+    }
+
+    private fun buildDiscoverResp(probeTag: Long, publicKey: ByteArray, hostName: String): ByteArray {
+        val buf = ByteArray(ProtocolConstants.DISCOVER_RESP_MAX_FRAME_SIZE)
+        val hdr = FrameHeader(ProtocolConstants.VERSION_1, MessageType.DISCOVER_RESP, FrameFlags.NONE, 0L, 0L)
+        val payload = DiscoverRespPayload(
+            minVersion = 1,
+            maxVersion = 1,
+            udpPort = ProtocolConstants.DEFAULT_UDP_PORT,
+            echoedProbeTag = probeTag,
+            hostId = HostIdHash.fromPublicKey(publicKey),
+            capabilities = ProtocolCapabilities.ENCRYPT or ProtocolCapabilities.TRANSPORT_UDP,
+            busy = false,
+            hostName = hostName,
+        )
+        val written = FrameWriter.tryWriteDiscoverResp(buf, 0, hdr, payload)
+        assertTrue(written > 0)
+        return buf.copyOf(written)
     }
 
     private class InMemoryKeyStore(private var identity: IdentityKeyPair?) : IKeyStore {

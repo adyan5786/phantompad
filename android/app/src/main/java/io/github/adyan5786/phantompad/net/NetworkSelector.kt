@@ -1,5 +1,7 @@
 package io.github.adyan5786.phantompad.net
 
+import io.github.adyan5786.phantompad.core.trust.LinkKind
+
 enum class InterfaceLabel(val displayName: String) {
     WIFI("wifi"),
     HOTSPOT("hotspot"),
@@ -99,6 +101,12 @@ object NetworkSelector {
             lower.startsWith("bt-pan") || lower.startsWith("bnep") -> InterfaceLabel.BT
             else -> InterfaceLabel.OTHER
         }
+    }
+
+    fun linkKindFor(label: InterfaceLabel?): LinkKind = when (label) {
+        InterfaceLabel.USB -> LinkKind.USB
+        InterfaceLabel.HOTSPOT -> LinkKind.HOTSPOT
+        else -> LinkKind.WIFI
     }
 
     fun bindModeFor(candidate: NetworkInterfaceCandidate): SocketBindMode {

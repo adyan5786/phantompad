@@ -24,6 +24,7 @@ class PhoneLinkSession(
     private val onMessage: ((SessionMessage?, String) -> Unit)? = null,
     private val onLocksChanged: ((Boolean) -> Unit)? = null,
     private val onSensorsChanged: ((Boolean) -> Unit)? = null,
+    private val probeTagProvider: (() -> Long)? = null,
 ) : Closeable {
 
     private val actionQueue = ArrayDeque<PhoneAction>()
@@ -187,6 +188,7 @@ class PhoneLinkSession(
             clock = clock,
             hostRecord = hostRecord,
             versionRange = versionRange,
+            probeTagProvider = probeTagProvider,
             onTransmit = onTransmit,
             onConnected = {
                 if (!closed && gen == clientGeneration) {

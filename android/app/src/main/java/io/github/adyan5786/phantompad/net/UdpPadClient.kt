@@ -36,7 +36,10 @@ import io.github.adyan5786.phantompad.core.stats.PhoneStatsCsvLogger
 import io.github.adyan5786.phantompad.core.stats.PhoneStatsSample
 import io.github.adyan5786.phantompad.core.time.IClock
 import io.github.adyan5786.phantompad.core.time.ScheduledTask
+import io.github.adyan5786.phantompad.core.trust.HostResolution
+import io.github.adyan5786.phantompad.core.trust.HostResolver
 import io.github.adyan5786.phantompad.core.trust.IKeyStore
+import io.github.adyan5786.phantompad.core.trust.LinkKind
 import io.github.adyan5786.phantompad.core.trust.PairedHostRecord
 import java.io.Closeable
 import java.io.File
@@ -163,6 +166,9 @@ class UdpPadClient(
         sessionOptions: PhoneSessionOptions = PhoneSessionOptions(),
         onSessionStateChanged: ((PhoneSessionState) -> Unit)? = null,
         onSessionMessage: ((SessionMessage?, String) -> Unit)? = null,
+        discoveredHostId: String? = null,
+        pickedHostId: String? = null,
+        onPickHost: ((List<PairedHostRecord>) -> Unit)? = null,
     ) {
         close()
         closed = false
@@ -193,14 +199,28 @@ class UdpPadClient(
         val (host, port) = parsed
 
         if (!devLink) {
-            val hostRecord = findPairedHost(keyStore, host, port)
-            if (hostRecord == null) {
-                onError("Host is not paired. Tap Pair Host first.")
-                return
-            }
-            if (hostRecord.revoked) {
-                onError("Host key is revoked. Pair again.")
-                return
+            val hostRecord = when (val res = HostResolver.resolve(keyStore?.getPairedHosts().orEmpty(), discoveredHostId, pickedHostId)) {
+                is HostResolution.Resolved -> res.host
+                is HostResolution.NeedsPicker -> {
+                    if (onPickHost != null) {
+                        onPickHost(res.candidates)
+                    } else {
+                        onError(HostResolver.PICK_HOST_MESSAGE)
+                    }
+                    return
+                }
+                HostResolution.NotPaired -> {
+                    onError(HostResolver.NOT_PAIRED_MESSAGE)
+                    return
+                }
+                HostResolution.UnknownHost -> {
+                    onError(HostResolver.UNKNOWN_HOST_MESSAGE)
+                    return
+                }
+                is HostResolution.Revoked -> {
+                    onError(HostResolver.REVOKED_MESSAGE)
+                    return
+                }
             }
 
             val thread = HandlerThread("PhantomPad-UdpTx")
@@ -428,6 +448,7 @@ class UdpPadClient(
                 clock = clock,
                 hostRecord = hostRecord,
                 options = sessionOptions,
+                probeTagProvider = { random.nextInt().toLong() and 0xFFFF_FFFFL },
                 onTransmit = { bytes, len ->
                     if (!closed && !udpSocket.isClosed) {
                         try {
@@ -459,6 +480,15 @@ class UdpPadClient(
                             sessionId = linkSession.sessionId
                             val firstConnect = !everActive
                             everActive = true
+                            if (firstConnect) {
+                                try {
+                                    val kind = NetworkSelector.linkKindFor(networkLayer?.selectInterfaceForTarget(host)?.label)
+                                    val cur = keyStore.getPairedHost(hostRecord.hostId) ?: hostRecord
+                                    keyStore.savePairedHost(cur.withAddressHint(kind, "$host:$port"))
+                                } catch (e: Exception) {
+                                    Log.w(TAG, "Failed to update host address hint: ${e.message}")
+                                }
+                            }
                             mainHandler.post {
                                 onSessionStateChanged?.invoke(newState)
                                 if (firstConnect) onConnected()
@@ -577,18 +607,6 @@ class UdpPadClient(
         return lastNotify
     }
 
-    private fun findPairedHost(keyStore: IKeyStore?, host: String, port: Int): PairedHostRecord? {
-        if (keyStore == null) return null
-        val hosts = keyStore.getPairedHosts()
-        for (record in hosts) {
-            val parsed = parseHostPort(record.lastAddress)
-            if (parsed != null && parsed.first.equals(host, ignoreCase = true) && parsed.second == port) {
-                return record
-            }
-        }
-        return hosts.singleOrNull { it.lastAddress.isBlank() }
-    }
-
     private fun runPairing(
         host: String,
         port: Int,
@@ -610,11 +628,12 @@ class UdpPadClient(
 
             val txPacket = DatagramPacket(ByteArray(1), 0, address, port)
             val clock = HandlerClock(handler)
+            val linkKind = NetworkSelector.linkKindFor(networkLayer?.selectInterfaceForTarget(host)?.label)
             val client = PairingClient(
                 keyStore = keyStore,
                 clock = clock,
                 deviceName = deviceName,
-                hostAddress = endpointLabel,
+                hostAddressHint = linkKind to endpointLabel,
                 onTransmit = { bytes, len ->
                     if (!closed && !udpSocket.isClosed) {
                         try {

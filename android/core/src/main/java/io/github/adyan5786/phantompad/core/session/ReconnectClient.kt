@@ -19,6 +19,7 @@ import io.github.adyan5786.phantompad.core.protocol.ProtocolVersionRange
 import io.github.adyan5786.phantompad.core.protocol.ReliablePrefix
 import io.github.adyan5786.phantompad.core.time.IClock
 import io.github.adyan5786.phantompad.core.time.ScheduledTask
+import io.github.adyan5786.phantompad.core.trust.HostResolver
 import io.github.adyan5786.phantompad.core.trust.IKeyStore
 import io.github.adyan5786.phantompad.core.trust.PairedHostRecord
 import java.io.Closeable
@@ -39,6 +40,7 @@ class ReconnectClient(
     private val autoStartSender: Boolean = true,
     private val onFailedWithReason: ((FailReason, String) -> Unit)? = null,
     private val onRemoteBye: ((ByeReason) -> Unit)? = null,
+    private val probeTagProvider: (() -> Long)? = null,
 ) : Closeable {
 
     init {
@@ -67,6 +69,7 @@ class ReconnectClient(
     private var msg0Frame: ByteArray? = null
     private var msg0Task: ScheduledTask? = null
     private var msg0Attempts: Int = 0
+    private var probe: HostIdentityProbe? = null
     private var nextMsgId: Int = 2
     private var senderRunning: Boolean = false
     private var byeSent: Boolean = false
@@ -86,6 +89,7 @@ class ReconnectClient(
 
     fun start() {
         var frameToSend: ByteArray? = null
+        var probeFrame: ByteArray? = null
         var immediateFailure: Pair<FailReason, String>? = null
 
         synchronized(gate) {
@@ -126,6 +130,8 @@ class ReconnectClient(
                         msg0Attempts = 0
                         msg0Task = clock.schedule(retryIntervalMs * MS_TO_NS) { onMsg0Retry() }
                         frameToSend = msg0Frame
+                        probe = probeTagProvider?.let { HostIdentityProbe(hostRecord.publicKey, it(), versionRange) }
+                        probeFrame = probe?.requestFrame
                     }
                 }
             }
@@ -137,6 +143,7 @@ class ReconnectClient(
         }
         val frame = frameToSend ?: return
         onTransmit(frame, frame.size)
+        probeFrame?.let { onTransmit(it, it.size) }
     }
 
     fun startSender() {
@@ -214,6 +221,7 @@ class ReconnectClient(
         when (header.type) {
             MessageType.ERROR -> handleUnencryptedError(frame, rxHeaderRes)
             MessageType.HS_MSG -> handleHsMsg1(frame, length)
+            MessageType.DISCOVER_RESP -> handleIdentityProbeReply(frame, length)
             else -> Unit // Unencrypted non-handshake frames are dropped.
         }
     }
@@ -241,6 +249,19 @@ class ReconnectClient(
         }
     }
 
+    private fun handleIdentityProbeReply(frame: ByteArray, length: Int) {
+        var mismatch = false
+        synchronized(gate) {
+            val p = probe
+            if (closed || stage != Stage.AWAITING_MSG1 || p == null) return
+            if (p.check(frame, length) == HostIdentityProbe.Verdict.MISMATCH) {
+                failAndCleanupLocked()
+                mismatch = true
+            }
+        }
+        if (mismatch) notifyFailed(FailReason.AUTH_FAILED, HostResolver.WRONG_HOST_MESSAGE)
+    }
+
     private fun handleUnencryptedError(frame: ByteArray, headerRes: MutableHeaderResult) {
         val err = FrameReaderPayloads.tryReadError(frame, headerRes.payloadOffset, headerRes.payloadLength)
         if (!err.isOk) return
@@ -252,7 +273,7 @@ class ReconnectClient(
             ProtocolErrorCode.BUSY.code ->
                 FailReason.REJECTED to "Host is busy with another controller."
             ProtocolErrorCode.AUTH_FAILED.code ->
-                FailReason.AUTH_FAILED to "Host rejected authentication."
+                FailReason.AUTH_FAILED to HostResolver.WRONG_HOST_MESSAGE
             ProtocolErrorCode.TIMEOUT.code,
             ProtocolErrorCode.RATE_LIMITED.code ->
                 FailReason.TRANSPORT_ERROR to "Host rejected reconnect (error=${payload.errorCode})."
@@ -292,7 +313,7 @@ class ReconnectClient(
                         FailReason.UNSUPPORTED_VERSION to msg
                     }
                     ProtocolErrorCode.AUTH_FAILED ->
-                        FailReason.AUTH_FAILED to "Reconnect handshake failed (${readRes.error})."
+                        FailReason.AUTH_FAILED to HostResolver.WRONG_HOST_MESSAGE
                     else ->
                         FailReason.TRANSPORT_ERROR to "Reconnect handshake failed (${readRes.error})."
                 }
@@ -382,6 +403,7 @@ class ReconnectClient(
 
     private fun onMsg0Retry() {
         var toSend: ByteArray? = null
+        var probeToSend: ByteArray? = null
         var timedOut = false
 
         synchronized(gate) {
@@ -392,6 +414,7 @@ class ReconnectClient(
             } else {
                 msg0Attempts++
                 toSend = msg0Frame
+                if (msg0Attempts <= PROBE_RESENDS) probeToSend = probe?.requestFrame
                 msg0Task = clock.schedule(retryIntervalMs * MS_TO_NS) { onMsg0Retry() }
             }
         }
@@ -400,6 +423,7 @@ class ReconnectClient(
             notifyFailed(FailReason.HANDSHAKE_TIMEOUT, "Connection timed out waiting for host.")
         } else if (toSend != null) {
             onTransmit(toSend!!, toSend!!.size)
+            probeToSend?.let { onTransmit(it, it.size) }
         }
     }
 
@@ -443,6 +467,7 @@ class ReconnectClient(
         stateSender = null
         session?.close()
         session = null
+        probe = null
     }
 
     private fun nextMsgIdLocked(): Int {
@@ -455,5 +480,6 @@ class ReconnectClient(
         private const val MS_TO_NS = 1_000_000L
         private const val DEFAULT_RETRY_INTERVAL_MS = 350L
         private const val DEFAULT_MAX_HANDSHAKE_RETRIES = 14
+        private const val PROBE_RESENDS = 2
     }
 }

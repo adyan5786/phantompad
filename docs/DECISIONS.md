@@ -29,3 +29,5 @@ D-027 Allocation tests warm up, measure many iterations, assert a tiny bound, an
 D-028 Bluetooth RFCOMM measured about 100 ms input batching and about 198 ms median round trip on the reference dongle; P6.2-P6.5 on hold; viability thresholds: action games need phone-to-PC gap p99 under 40 ms with no 100 ms bursts; casual-only under 120 ms.
 D-029 Torann 0.3.2 pinned on both platforms; SecureSession is the only code that touches it, so it can be replaced locally. MIT notices to THIRD_PARTY_NOTICES.md.
 D-030 Allocation tests warm up at least 20,000 iterations (10,000 on the host), run several rounds, assert on the smallest round, and fail loudly when the counter is unsupported. Supersedes the wording of D-027.
+D-031 Paired hosts are identified by host id (hash of the static public key); IP addresses are per-transport hints only.
+D-032 The host rebinds its sockets after network changes; WLAN AutoConfig scanning on no-internet hotspots is a documented cause of drops, handled by Network Check guidance rather than by disabling the service.

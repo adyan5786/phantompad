@@ -2,6 +2,7 @@ package io.github.adyan5786.phantompad.core.discovery
 
 import io.github.adyan5786.phantompad.core.protocol.Bytes16
 import io.github.adyan5786.phantompad.core.protocol.DiscoverReqPayload
+import io.github.adyan5786.phantompad.core.protocol.DiscoverRespPayload
 import io.github.adyan5786.phantompad.core.protocol.FrameFlags
 import io.github.adyan5786.phantompad.core.protocol.FrameHeader
 import io.github.adyan5786.phantompad.core.protocol.FrameReader
@@ -33,7 +34,7 @@ class DiscoveryClient(
 
     private val gate = Any()
     private var stage: DiscoveryStep? = null
-    private var expectedHostId: Bytes16? = null
+    private var expectedHostIds: Set<Bytes16> = emptySet()
     private var activeProbeTag: Long = 0L
     private var pendingInterfaces: List<InterfaceSubnet> = emptyList()
     private var activeTimer: ScheduledTask? = null
@@ -41,11 +42,11 @@ class DiscoveryClient(
     private var generation: Long = 0L
 
     fun start(
-        trustedHost: PairedHostRecord?,
+        pairedHosts: List<PairedHostRecord>,
         interfaces: List<InterfaceSubnet>,
         onResult: (DiscoveryResult) -> Unit,
     ) {
-        var unicastTarget: Pair<String, Int>? = null
+        var unicastTargets: List<Pair<String, Int>> = emptyList()
         var unicastFrame: ByteArray? = null
         var broadcastFrames: List<Pair<InterfaceSubnet, ByteArray>>? = null
         var immediateManual: DiscoveryResult.ManualEntryRequired? = null
@@ -54,15 +55,16 @@ class DiscoveryClient(
             cancelLocked()
             val gen = ++generation
             resultCallback = onResult
-            expectedHostId = trustedHost?.let { HostIdHash.fromPublicKey(it.publicKey) }
+            val active = pairedHosts.filter { !it.revoked }
+            expectedHostIds = active.map { HostIdHash.fromPublicKey(it.publicKey) }.toSet()
             pendingInterfaces = interfaces
 
-            val parsedUnicast = trustedHost?.lastAddress?.let { parseHostPort(it, port) }
-            if (parsedUnicast != null) {
+            val parsedUnicast = active.flatMap { it.addressHints() }.mapNotNull { parseHostPort(it, port) }.distinct()
+            if (parsedUnicast.isNotEmpty()) {
                 stage = DiscoveryStep.UNICAST_TRUSTED
                 val tag = probeTagProvider() and 0xFFFF_FFFFL
                 activeProbeTag = tag
-                unicastTarget = parsedUnicast
+                unicastTargets = parsedUnicast
                 unicastFrame = buildDiscoverReqFrame(tag)
                 activeTimer = clock.schedule(unicastTimeoutNs) { onUnicastTimeout(gen) }
             } else {
@@ -79,8 +81,10 @@ class DiscoveryClient(
             }
         }
 
-        if (unicastTarget != null && unicastFrame != null) {
-            transport.sendUnicast(unicastFrame!!, unicastFrame!!.size, unicastTarget!!.first, unicastTarget!!.second)
+        if (unicastTargets.isNotEmpty() && unicastFrame != null) {
+            for ((addr, targetPort) in unicastTargets) {
+                transport.sendUnicast(unicastFrame!!, unicastFrame!!.size, addr, targetPort)
+            }
         } else if (broadcastFrames != null) {
             for ((iface, frame) in broadcastFrames!!) {
                 transport.sendDirectedBroadcast(frame, frame.size, iface.localAddress, iface.broadcastAddress, port)
@@ -91,15 +95,7 @@ class DiscoveryClient(
     }
 
     fun onDatagramReceived(frame: ByteArray, offset: Int, length: Int, sourceAddress: String) {
-        val headerRes = MutableHeaderResult()
-        if (FrameReader.tryReadHeader(frame, offset, length, headerRes) != ProtocolErrorCode.NONE) return
-        val hdr = headerRes.header
-        if (hdr.type != MessageType.DISCOVER_RESP || hdr.sessionId != 0L || (hdr.flags and FrameFlags.ENCRYPTED) != 0) return
-        if (FrameReader.tryUnwrapReliable(frame, headerRes) != ProtocolErrorCode.NONE || headerRes.hasReliable) return
-
-        val respRes = FrameReaderPayloads.tryReadDiscoverResp(frame, headerRes.bodyOffset, headerRes.bodyLength)
-        if (!respRes.isOk) return
-        val resp = respRes.value!!
+        val resp = tryParseDiscoverResp(frame, offset, length) ?: return
 
         val peerRange = ProtocolVersionRange(resp.minVersion, resp.maxVersion)
         if (versionRange.negotiate(peerRange) == null) return
@@ -111,8 +107,7 @@ class DiscoveryClient(
             val currentStage = stage ?: return
             if (currentStage == DiscoveryStep.MANUAL_IP) return
             if (resp.echoedProbeTag != activeProbeTag) return
-            val expected = expectedHostId
-            if (expected != null && resp.hostId != expected) return
+            if (expectedHostIds.isNotEmpty() && resp.hostId !in expectedHostIds) return
 
             val resolvedPort = if (resp.udpPort in 1..65535) resp.udpPort else port
             found = DiscoveryResult.Found(
@@ -208,27 +203,38 @@ class DiscoveryClient(
         resultCallback = null
     }
 
-    private fun buildDiscoverReqFrame(probeTag: Long): ByteArray {
-        val buf = ByteArray(ProtocolConstants.DISCOVER_REQ_MIN_FRAME_SIZE)
-        val header = FrameHeader(
-            version = ProtocolConstants.VERSION_1,
-            type = MessageType.DISCOVER_REQ,
-            flags = FrameFlags.NONE,
-            sessionId = 0L,
-            counter = 0L,
-        )
-        val payload = DiscoverReqPayload(
-            minVersion = versionRange.minVersion,
-            maxVersion = versionRange.maxVersion,
-            reserved = 0,
-            probeTag = probeTag,
-        )
-        val written = FrameWriter.tryWriteDiscoverReq(buf, 0, header, payload)
-        check(written == ProtocolConstants.DISCOVER_REQ_MIN_FRAME_SIZE)
-        return buf
-    }
+    private fun buildDiscoverReqFrame(probeTag: Long): ByteArray = buildDiscoverReqFrame(versionRange, probeTag)
 
     companion object {
+        fun buildDiscoverReqFrame(versionRange: ProtocolVersionRange, probeTag: Long): ByteArray {
+            val buf = ByteArray(ProtocolConstants.DISCOVER_REQ_MIN_FRAME_SIZE)
+            val header = FrameHeader(
+                version = ProtocolConstants.VERSION_1,
+                type = MessageType.DISCOVER_REQ,
+                flags = FrameFlags.NONE,
+                sessionId = 0L,
+                counter = 0L,
+            )
+            val payload = DiscoverReqPayload(
+                minVersion = versionRange.minVersion,
+                maxVersion = versionRange.maxVersion,
+                reserved = 0,
+                probeTag = probeTag,
+            )
+            val written = FrameWriter.tryWriteDiscoverReq(buf, 0, header, payload)
+            check(written == ProtocolConstants.DISCOVER_REQ_MIN_FRAME_SIZE)
+            return buf
+        }
+
+        fun tryParseDiscoverResp(frame: ByteArray, offset: Int, length: Int): DiscoverRespPayload? {
+            val headerRes = MutableHeaderResult()
+            if (FrameReader.tryReadHeader(frame, offset, length, headerRes) != ProtocolErrorCode.NONE) return null
+            val hdr = headerRes.header
+            if (hdr.type != MessageType.DISCOVER_RESP || hdr.sessionId != 0L || (hdr.flags and FrameFlags.ENCRYPTED) != 0) return null
+            if (FrameReader.tryUnwrapReliable(frame, headerRes) != ProtocolErrorCode.NONE || headerRes.hasReliable) return null
+            val respRes = FrameReaderPayloads.tryReadDiscoverResp(frame, headerRes.bodyOffset, headerRes.bodyLength)
+            return if (respRes.isOk) respRes.value else null
+        }
         const val DEFAULT_UNICAST_TIMEOUT_NS: Long = 350_000_000L
         const val DEFAULT_BROADCAST_TIMEOUT_NS: Long = 1_200_000_000L
 

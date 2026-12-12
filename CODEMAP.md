@@ -27,15 +27,17 @@ android/core/src/main/java/io/github/adyan5786/phantompad/core/session/ReplayWin
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/SecureSession.kt | ChaCha20-Poly1305 AEAD transport (counter nonce, header AAD, 64-entry replay) | SecureSession, PeerStaticValidator | SecureSessionTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/SecureSessionHandshake.kt | Noise XX pairing and version-negotiated Noise IK reconnect over HS_MSG | HandshakeWriteMessageResult, HandshakeFrameReadResult | SecureSessionTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/PairingCodec.kt | Non-throwing pairing op codec over encrypted Layout frames | PairingOp, DecodedPairingOp, PairingCodec | PairingClientTests
-android/core/src/main/java/io/github/adyan5786/phantompad/core/session/PairingClient.kt | Pure Noise XX pairing initiator with IClock retries, code6 confirm, IKeyStore save | PairingClient | PairingClientTests
-android/core/src/main/java/io/github/adyan5786/phantompad/core/session/ReconnectClient.kt | Pure Noise IK reconnect client with encrypted StateSender and version check | ReconnectClient | ReconnectClientTests
-android/core/src/main/java/io/github/adyan5786/phantompad/core/session/PhoneLinkSession.kt | Wires PhoneSession & client | PhoneLinkSession | PhoneLinkSessionTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/session/PairingClient.kt | Pure Noise XX pairing initiator with IClock retries, hostId/hint save | PairingClient | PairingClientTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/session/HostIdentityProbe.kt | Companion DISCOVER_REQ probe detecting wrong host static key | HostIdentityProbe | ReconnectClientTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/session/ReconnectClient.kt | Pure Noise IK reconnect client with identity probe and version check | ReconnectClient | ReconnectClientTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/session/PhoneLinkSession.kt | Wires PhoneSession & ReconnectClient with probe tag provider | PhoneLinkSession | PhoneLinkSessionTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/stats/LinkStatsCalculator.kt | Pure EWMA RTT, RFC 3550 jitter, and sliding loss window calculators | LinkStatsCalculator, RttSmoother, JitterCalculator, LossWindowCalculator | LinkStatsCalculatorTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/stats/PhoneStatsCsvLogger.kt | Daily stats-phone CSV formatter, 7-file logger, 0-alloc IntervalGapTracker | IntervalGapTracker, PhoneStatsCsvLogger, PhoneStatsSample | PhoneStatsCsvLoggerTests
-android/core/src/main/java/io/github/adyan5786/phantompad/core/trust/KeyStoreModels.kt | Identity & host trust models | IdentityKeyPair, PairedHostRecord | TrustModelsTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/trust/KeyStoreModels.kt | Identity & hostId-keyed trust models with per-link hints | IdentityKeyPair, PairedHostRecord, LinkKind | TrustModelsTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/trust/HostResolver.kt | Resolves paired host by hostId, single record, or picker | HostResolver, HostResolution | HostResolverTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/trust/IKeyStore.kt | Phone identity and paired-host store interface | IKeyStore | AndroidKeyStoreTests
-android/core/src/main/java/io/github/adyan5786/phantompad/core/discovery/DiscoveryModels.kt | Discovery models, SHA-256 HostIdHash, DiscoveryTransport seam | HostIdHash, InterfaceSubnet, DiscoveryStep, DiscoveryResult, DiscoveryTransport | DiscoveryClientTests
-android/core/src/main/java/io/github/adyan5786/phantompad/core/discovery/DiscoveryClient.kt | Pure 3-step LAN discovery client (unicast, bound broadcast, manual) | DiscoveryClient | DiscoveryClientTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/discovery/DiscoveryModels.kt | Discovery models, SHA-256 HostIdHash (+hex), DiscoveryTransport seam | HostIdHash, InterfaceSubnet, DiscoveryStep, DiscoveryResult, DiscoveryTransport | DiscoveryClientTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/discovery/DiscoveryClient.kt | Pure 3-step LAN discovery over paired hosts' address hints | DiscoveryClient | DiscoveryClientTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/SmokeTest.kt | Core unit test smoke check | SmokeTest | SmokeTest.instantiatesCoreClass
 android/core/src/test/java/io/github/adyan5786/phantompad/core/AllocationProbe.kt | JVM ThreadMXBean min-allocation test helper with warmup | AllocationProbe | StateSenderTests, FrameFuzzAndRoundTripTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/MiniJson.kt | Zero-dep JSON parser and vector file loader | MiniJson, TestVectors | ProtocolVectorTests, ScenarioRunnerTests
@@ -55,29 +57,31 @@ android/core/src/test/java/io/github/adyan5786/phantompad/core/session/PhoneSess
 android/core/src/test/java/io/github/adyan5786/phantompad/core/session/SecureSessionTests.kt | XX/IK handshake, version nego, vector interop, tamper/replay/exhaustion tests | SecureSessionTests | SecureSessionTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/session/SecureSessionFuzzTests.kt | Seeded time/alloc-bounded fuzz tests for handshake parsing and TryDecrypt | SecureSessionFuzzTests | SecureSessionFuzzTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/session/PairingClientTests.kt | PairingClient tests: accept, decline, 120s timeout, 3-attempt, MITM, busy | PairingClientTests | PairingClientTests
-android/core/src/test/java/io/github/adyan5786/phantompad/core/session/ReconnectClientTests.kt | ReconnectClient tests: IK reconnect, revoked host, version mismatch, devLink off | ReconnectClientTests | ReconnectClientTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/session/ReconnectClientTests.kt | IK reconnect, revoked host, version mismatch, wrong-key probe tests | ReconnectClientTests | ReconnectClientTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/session/PhoneLinkSessionTests.kt | FaultSim lifecycle integration | PhoneLinkSessionTests | -
 android/core/src/test/java/io/github/adyan5786/phantompad/core/stats/LinkStatsCalculatorTests.kt | Unit tests for RTT smoothing, jitter, loss window eviction/reset | LinkStatsCalculatorTests | LinkStatsCalculatorTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/stats/PhoneStatsCsvLoggerTests.kt | Unit tests for phone CSV formatting, percentiles, and 7-file retention | PhoneStatsCsvLoggerTests | PhoneStatsCsvLoggerTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/trust/TrustModelsTests.kt | Unit tests for phone trust models | TrustModelsTests | TrustModelsTests
-android/core/src/test/java/io/github/adyan5786/phantompad/core/discovery/DiscoveryClientTests.kt | Discovery order, bound interface, USB tether, 109B padding, hostId tests | DiscoveryClientTests | DiscoveryClientTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/trust/HostResolverTests.kt | HostResolver & multi-IP, DHCP hint, picker, unknown/revoked tests | HostResolverTests | HostResolverTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/discovery/DiscoveryClientTests.kt | Discovery order, multi-host hints, USB tether, 109B pad, hostId tests | DiscoveryClientTests | DiscoveryClientTests
 
 ## Android app (android/app)
 android/app/build.gradle.kts | Android app module build (SDK 36, min 31, JVM 17, BuildConfig, :core) | - | -
 android/app/src/main/AndroidManifest.xml | App manifest with INTERNET, ACCESS_NETWORK_STATE, ACCESS_LOCAL_NETWORK, WAKE_LOCK | - | -
-android/app/src/main/java/io/github/adyan5786/phantompad/MainActivity.kt | Home/Pairing/Controller router, suspend/resume, IK | MainActivity | -
-android/app/src/main/java/io/github/adyan5786/phantompad/net/NetworkSelector.kt | Pure private IPv4 subnet interface selector, labels, API 37+ diagnosis | NetworkSelector, NetworkInterfaceCandidate, SelectedInterface | NetworkSelectorTests
+android/app/src/main/java/io/github/adyan5786/phantompad/MainActivity.kt | Home/Pairing/Controller router, host picker, discovery & IK | MainActivity | -
+android/app/src/main/java/io/github/adyan5786/phantompad/net/NetworkSelector.kt | Private IPv4 subnet selector, LinkKind mapping, API 37+ diagnosis | NetworkSelector, NetworkInterfaceCandidate, SelectedInterface | NetworkSelectorTests
 android/app/src/main/java/io/github/adyan5786/phantompad/net/NetworkLayer.kt | ConnectivityManager, WifiLock, bind, Screen/Net | NetworkLayer | -
-android/app/src/main/java/io/github/adyan5786/phantompad/net/UdpPadClient.kt | UDP PhoneLinkSession, PairingClient, dev-link | UdpPadClient | -
-android/app/src/main/java/io/github/adyan5786/phantompad/net/LanDiscoveryScanner.kt | Interface-bound UDP discovery scanner (no mDNS) | LanDiscoveryScanner | -
+android/app/src/main/java/io/github/adyan5786/phantompad/net/UdpPadClient.kt | UDP PhoneLinkSession, HostResolver IK connect, PairingClient, dev-link | UdpPadClient | -
+android/app/src/main/java/io/github/adyan5786/phantompad/net/LanDiscoveryScanner.kt | Interface-bound UDP discovery scanner for paired hosts (no mDNS) | LanDiscoveryScanner | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/HomeScreen.kt | Host IP:port input, Find Host, Wide/Xbox selector, Connect/Pair UI | HomeScreen | -
-android/app/src/test/java/io/github/adyan5786/phantompad/net/NetworkSelectorTests.kt | Unit tests for subnet match, preference order, labels, API 37+ diagnosis | NetworkSelectorTests | NetworkSelectorTests
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/HostPickerDialog.kt | Material3 dialog to choose among multiple paired hosts by name/id | HostPickerDialog | -
+android/app/src/test/java/io/github/adyan5786/phantompad/net/NetworkSelectorTests.kt | Subnet match, preference order, LinkKind, labels, API 37+ tests | NetworkSelectorTests | NetworkSelectorTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/PairingScreen.kt | 6-digit pairing verification screen with Confirm and Cancel actions | PairingScreen | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerScreen.kt | Landscape pad, Paused overlay, dev stats, wake | ControllerScreen | -
 android/app/src/main/java/io/github/adyan5786/phantompad/trust/KeyWrapper.kt | AndroidKeyStore AES-GCM key wrapper | KeyWrapper, AndroidKeystoreAesGcmWrapper | -
-android/app/src/main/java/io/github/adyan5786/phantompad/trust/KeyStoreBinaryCodec.kt | CRC32 codec for trust files | KeyStoreBinaryCodec | AndroidKeyStoreTests
+android/app/src/main/java/io/github/adyan5786/phantompad/trust/KeyStoreBinaryCodec.kt | CRC32 v2 multi-hint & v1-migrating codec for trust files | KeyStoreBinaryCodec | AndroidKeyStoreTests
 android/app/src/main/java/io/github/adyan5786/phantompad/trust/AndroidKeyStore.kt | Atomic corruption-tolerant IKeyStore | AndroidKeyStore | AndroidKeyStoreTests
-android/app/src/test/java/io/github/adyan5786/phantompad/trust/AndroidKeyStoreTests.kt | AndroidKeyStore unit tests | AndroidKeyStoreTests | AndroidKeyStoreTests
+android/app/src/test/java/io/github/adyan5786/phantompad/trust/AndroidKeyStoreTests.kt | AndroidKeyStore v2 multi-hint and v1 migration unit tests | AndroidKeyStoreTests | AndroidKeyStoreTests
 
 ## Host core (host/src/PhantomPad.Core)
 host/Directory.Build.props | Shared .NET 10 build properties and Debug-only DEV_INSECURE_LINK | - | -

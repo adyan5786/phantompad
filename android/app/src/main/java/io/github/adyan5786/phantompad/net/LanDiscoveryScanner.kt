@@ -35,7 +35,7 @@ class LanDiscoveryScanner(
     private var closed = false
 
     fun discover(
-        trustedHost: PairedHostRecord?,
+        pairedHosts: List<PairedHostRecord>,
         onResult: (DiscoveryResult) -> Unit,
     ) {
         close()
@@ -57,7 +57,7 @@ class LanDiscoveryScanner(
         handler.post {
             if (closed) return@post
             val interfaces = networkLayer?.enumerateDiscoverySubnets() ?: enumerateIpv4Subnets()
-            client.start(trustedHost, interfaces) { result ->
+            client.start(pairedHosts, interfaces) { result ->
                 closeSocketsOnly()
                 mainHandler.post { onResult(result) }
             }

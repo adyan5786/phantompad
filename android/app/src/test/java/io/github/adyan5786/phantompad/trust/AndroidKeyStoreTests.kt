@@ -1,11 +1,12 @@
 package io.github.adyan5786.phantompad.trust
 
+import io.github.adyan5786.phantompad.core.discovery.HostIdHash
 import io.github.adyan5786.phantompad.core.session.EndReason
 import io.github.adyan5786.phantompad.core.session.SecureSession
 import io.github.adyan5786.phantompad.core.trust.IdentityKeySupport
 import io.github.adyan5786.phantompad.core.trust.KeyStoreCorruptionWarning
+import io.github.adyan5786.phantompad.core.trust.LinkKind
 import io.github.adyan5786.phantompad.core.trust.PairedHostRecord
-import io.github.adyan5786.phantompad.core.trust.TransportKind
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -15,13 +16,16 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.security.SecureRandom
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.zip.CRC32
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
@@ -71,36 +75,35 @@ class AndroidKeyStoreTests {
     fun pairedHosts_saveLoadAndUpsert_roundTripsAllFields() {
         val host1 = IdentityKeySupport.generateKeyPair()
         val host2 = IdentityKeySupport.generateKeyPair()
+        val id1 = HostIdHash.hexFromPublicKey(host1.publicKey)
+        val id2 = HostIdHash.hexFromPublicKey(host2.publicKey)
         val writer = createStore()
         writer.savePairedHost(
-            PairedHostRecord(
-                hostId = "host-1",
+            PairedHostRecord.create(
                 name = "Desktop PC",
                 publicKey = host1.publicKey,
-                lastTransport = TransportKind.UDP,
-                lastAddress = "192.168.1.50:49730",
+                lastAddresses = mapOf(LinkKind.WIFI to "192.168.1.50:49730"),
                 lastEndReason = EndReason.USER,
                 revoked = false,
             ),
         )
         writer.savePairedHost(
-            PairedHostRecord(
-                hostId = "host-2",
+            PairedHostRecord.create(
                 name = "Laptop",
                 publicKey = host2.publicKey,
-                lastTransport = TransportKind.BLUETOOTH,
-                lastAddress = "AA:BB:CC:DD:EE:FF",
+                lastAddresses = mapOf(LinkKind.HOTSPOT to "192.168.43.10:49730"),
                 lastEndReason = EndReason.LINK_LOSS,
                 revoked = true,
             ),
         )
         writer.savePairedHost(
-            PairedHostRecord(
-                hostId = "host-1",
+            PairedHostRecord.create(
                 name = "Desktop PC Updated",
                 publicKey = host1.publicKey,
-                lastTransport = TransportKind.UDP,
-                lastAddress = "192.168.1.51:49730",
+                lastAddresses = mapOf(
+                    LinkKind.USB to "192.168.42.10:49730",
+                    LinkKind.WIFI to "192.168.1.51:49730",
+                ),
                 lastEndReason = EndReason.IDLE,
                 revoked = false,
             ),
@@ -110,52 +113,89 @@ class AndroidKeyStoreTests {
         val all = reader.getPairedHosts()
         assertEquals(2, all.size)
 
-        val loaded1 = reader.getPairedHost("host-1")
+        val loaded1 = reader.getPairedHost(id1)
         assertNotNull(loaded1)
         assertEquals("Desktop PC Updated", loaded1!!.name)
         assertArrayEquals(host1.publicKey, loaded1.publicKey)
-        assertEquals(TransportKind.UDP, loaded1.lastTransport)
-        assertEquals("192.168.1.51:49730", loaded1.lastAddress)
+        assertEquals("192.168.42.10:49730", loaded1.lastAddresses[LinkKind.USB])
+        assertEquals("192.168.1.51:49730", loaded1.lastAddresses[LinkKind.WIFI])
         assertEquals(EndReason.IDLE, loaded1.lastEndReason)
         assertFalse(loaded1.revoked)
 
         val byKey = reader.findPairedHostByPublicKey(host2.publicKey)
         assertNotNull(byKey)
-        assertEquals("host-2", byKey!!.hostId)
-        assertEquals(TransportKind.BLUETOOTH, byKey.lastTransport)
+        assertEquals(id2, byKey!!.hostId)
+        assertEquals("192.168.43.10:49730", byKey.lastAddresses[LinkKind.HOTSPOT])
         assertEquals(EndReason.LINK_LOSS, byKey.lastEndReason)
         assertTrue(byKey.revoked)
     }
 
     @Test
+    fun legacyV1HostsFile_recomputesHostIdAndMapsAddressToWifiHint() {
+        val host = IdentityKeySupport.generateKeyPair()
+        val expectedId = HostIdHash.hexFromPublicKey(host.publicKey)
+        val out = ByteArrayOutputStream()
+        out.write(byteArrayOf('P'.code.toByte(), 'P'.code.toByte(), 'H'.code.toByte(), 'D'.code.toByte()))
+        out.write(1) // v1
+        out.write(byteArrayOf(0, 0, 0, 1)) // count = 1
+        fun writeUtf8(s: String) {
+            val b = s.toByteArray(StandardCharsets.UTF_8)
+            out.write((b.size ushr 8) and 0xFF)
+            out.write(b.size and 0xFF)
+            out.write(b)
+        }
+        writeUtf8("legacy-host-id")
+        writeUtf8("Old PC")
+        out.write(host.publicKey)
+        out.write(1) // legacy TransportKind.UDP
+        writeUtf8("192.168.1.50:45821")
+        out.write(0) // hasEndReason = false
+        out.write(0)
+        out.write(0) // revoked = false
+        val body = out.toByteArray()
+        val crc = CRC32().apply { update(body, 0, body.size) }.value.toInt()
+        out.write((crc ushr 24) and 0xFF)
+        out.write((crc ushr 16) and 0xFF)
+        out.write((crc ushr 8) and 0xFF)
+        out.write(crc and 0xFF)
+
+        val store = createStore()
+        store.hostsFile.writeBytes(out.toByteArray())
+        val loaded = store.getPairedHosts()
+        assertEquals(1, loaded.size)
+        assertEquals(expectedId, loaded[0].hostId)
+        assertEquals("Old PC", loaded[0].name)
+        assertEquals(mapOf(LinkKind.WIFI to "192.168.1.50:45821"), loaded[0].lastAddresses)
+    }
+
+    @Test
     fun revokeAndForgetHost_updateAndDeleteRecords() {
         val host = IdentityKeySupport.generateKeyPair()
+        val hostId = HostIdHash.hexFromPublicKey(host.publicKey)
         val store = createStore()
         store.savePairedHost(
-            PairedHostRecord(
-                hostId = "host-a",
+            PairedHostRecord.create(
                 name = "Gaming Rig",
                 publicKey = host.publicKey,
-                lastTransport = TransportKind.UDP,
-                lastAddress = "10.0.0.5:49730",
+                lastAddresses = mapOf(LinkKind.WIFI to "10.0.0.5:49730"),
                 lastEndReason = null,
             ),
         )
 
         assertFalse(store.revokeHost("missing"))
-        assertTrue(store.revokeHost("host-a"))
+        assertTrue(store.revokeHost(hostId))
 
         val reloaded = createStore()
-        val revoked = reloaded.getPairedHost("host-a")
+        val revoked = reloaded.getPairedHost(hostId)
         assertNotNull(revoked)
         assertTrue(revoked!!.revoked)
 
         assertFalse(reloaded.forgetHost("missing"))
-        assertTrue(reloaded.forgetHost("host-a"))
+        assertTrue(reloaded.forgetHost(hostId))
 
         val afterForget = createStore()
         assertTrue(afterForget.getPairedHosts().isEmpty())
-        assertNull(afterForget.getPairedHost("host-a"))
+        assertNull(afterForget.getPairedHost(hostId))
     }
 
     @Test
@@ -163,8 +203,7 @@ class AndroidKeyStoreTests {
         val host = IdentityKeySupport.generateKeyPair()
         val store = createStore()
         store.savePairedHost(
-            PairedHostRecord(
-                hostId = "host-1",
+            PairedHostRecord.create(
                 name = "PC",
                 publicKey = host.publicKey,
             ),
@@ -184,7 +223,7 @@ class AndroidKeyStoreTests {
         assertTrue(File(warnings[0].backupPath!!).exists())
         assertFalse(store.hostsFile.exists())
 
-        store.savePairedHost(PairedHostRecord("host-2", "PC2", host.publicKey))
+        store.savePairedHost(PairedHostRecord.create("PC2", host.publicKey))
         assertEquals(1, store.getPairedHosts().size)
     }
 
@@ -238,12 +277,10 @@ class AndroidKeyStoreTests {
                     Callable {
                         gate.await(5, TimeUnit.SECONDS)
                         store.savePairedHost(
-                            PairedHostRecord(
-                                hostId = "host-$idx",
+                            PairedHostRecord.create(
                                 name = "Host $idx",
                                 publicKey = hostKeys[idx].publicKey,
-                                lastTransport = TransportKind.UDP,
-                                lastAddress = "192.168.1.${10 + idx}:49730",
+                                lastAddresses = mapOf(LinkKind.WIFI to "192.168.1.${10 + idx}:49730"),
                                 lastEndReason = EndReason.USER,
                             ),
                         )
@@ -266,7 +303,8 @@ class AndroidKeyStoreTests {
             val reloaded = createStore().getPairedHosts()
             assertEquals(workerCount, reloaded.size)
             for (i in 0 until workerCount) {
-                assertTrue(reloaded.any { it.hostId == "host-$i" })
+                val expectedId = HostIdHash.hexFromPublicKey(hostKeys[i].publicKey)
+                assertTrue(reloaded.any { it.hostId == expectedId })
             }
 
             val firstId = identities.first()

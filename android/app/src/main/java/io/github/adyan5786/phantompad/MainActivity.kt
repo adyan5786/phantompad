@@ -13,16 +13,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import io.github.adyan5786.phantompad.core.discovery.DiscoveryResult
+import io.github.adyan5786.phantompad.core.discovery.HostIdHash
 import io.github.adyan5786.phantompad.core.pad.LayoutId
 import io.github.adyan5786.phantompad.core.session.PhoneSessionState
 import io.github.adyan5786.phantompad.core.session.SessionMessage
 import io.github.adyan5786.phantompad.core.stats.LinkStatsSnapshot
+import io.github.adyan5786.phantompad.core.trust.PairedHostRecord
 import io.github.adyan5786.phantompad.net.LanDiscoveryScanner
 import io.github.adyan5786.phantompad.net.NetworkLayer
 import io.github.adyan5786.phantompad.net.UdpPadClient
 import io.github.adyan5786.phantompad.trust.AndroidKeyStore
 import io.github.adyan5786.phantompad.ui.ControllerScreen
 import io.github.adyan5786.phantompad.ui.HomeScreen
+import io.github.adyan5786.phantompad.ui.HostPickerDialog
 import io.github.adyan5786.phantompad.ui.PairingScreen
 import io.github.adyan5786.phantompad.ui.theme.PhantomPadTheme
 import java.io.File
@@ -55,10 +58,17 @@ class MainActivity : ComponentActivity() {
     private var sessionState by mutableStateOf<PhoneSessionState>(PhoneSessionState.Home)
     private var controllerBanner by mutableStateOf<String?>(null)
     private var linkStats by mutableStateOf(LinkStatsSnapshot.EMPTY)
+    private var discoveredHostId by mutableStateOf<String?>(null)
+    private var hostChoices by mutableStateOf<List<PairedHostRecord>>(emptyList())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         networkLayer.startMonitoring()
+        if (savedInstanceState == null) {
+            keyStore.getPairedHosts().filter { !it.revoked }.singleOrNull()?.addressHints()?.firstOrNull()?.let {
+                hostInput = it
+            }
+        }
         if (intent?.getBooleanExtra("dev_link", false) == true) {
             if (BuildConfig.DEBUG) {
                 devLinkSelected = true
@@ -104,6 +114,16 @@ class MainActivity : ComponentActivity() {
                             },
                             modifier = Modifier.padding(innerPadding),
                         )
+                        if (hostChoices.isNotEmpty()) {
+                            HostPickerDialog(
+                                hosts = hostChoices,
+                                onSelect = { chosen ->
+                                    hostChoices = emptyList()
+                                    startConnect(pickedHostId = chosen.hostId)
+                                },
+                                onDismiss = { hostChoices = emptyList() },
+                            )
+                        }
                     }
                 } else {
                     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
@@ -111,6 +131,7 @@ class MainActivity : ComponentActivity() {
                             hostInput = hostInput,
                             onHostInputChange = {
                                 hostInput = it
+                                discoveredHostId = null
                                 errorMessage = null
                                 statusMessage = null
                             },
@@ -131,6 +152,16 @@ class MainActivity : ComponentActivity() {
                             onPermissionDenied = { msg -> errorMessage = msg },
                             modifier = Modifier.padding(innerPadding),
                         )
+                        if (hostChoices.isNotEmpty()) {
+                            HostPickerDialog(
+                                hosts = hostChoices,
+                                onSelect = { chosen ->
+                                    hostChoices = emptyList()
+                                    startConnect(pickedHostId = chosen.hostId)
+                                },
+                                onDismiss = { hostChoices = emptyList() },
+                            )
+                        }
                     }
                 }
             }
@@ -161,7 +192,7 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private fun startConnect() {
+    private fun startConnect(pickedHostId: String? = null) {
         isConnecting = true
         errorMessage = null
         statusMessage = null
@@ -171,6 +202,12 @@ class MainActivity : ComponentActivity() {
         udpClient.connect(
             endpoint = hostInput,
             keyStore = keyStore,
+            discoveredHostId = discoveredHostId,
+            pickedHostId = pickedHostId,
+            onPickHost = { choices ->
+                isConnecting = false
+                hostChoices = choices
+            },
             onConnected = {
                 isConnecting = false
                 isConnected = true
@@ -236,6 +273,7 @@ class MainActivity : ComponentActivity() {
                 isPairing = false
                 pairingCode = null
                 pairingConfirmSent = false
+                discoveredHostId = record.hostId
                 statusMessage = "Paired with ${record.name}"
             },
             onError = { msg ->
@@ -251,15 +289,17 @@ class MainActivity : ComponentActivity() {
         isDiscovering = true
         errorMessage = null
         statusMessage = "Searching for host..."
-        val trustedHost = keyStore.getPairedHosts().firstOrNull { !it.revoked }
-        discoveryScanner.discover(trustedHost) { result ->
+        val activeHosts = keyStore.getPairedHosts().filter { !it.revoked }
+        discoveryScanner.discover(activeHosts) { result ->
             isDiscovering = false
             when (result) {
                 is DiscoveryResult.Found -> {
                     hostInput = "${result.host.address}:${result.host.port}"
+                    discoveredHostId = HostIdHash.toHex(result.host.hostId)
                     statusMessage = "Found ${result.host.hostName} (${result.host.address})"
                 }
                 is DiscoveryResult.ManualEntryRequired -> {
+                    discoveredHostId = null
                     statusMessage = result.reason
                 }
             }

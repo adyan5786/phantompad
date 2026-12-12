@@ -1,12 +1,13 @@
 package io.github.adyan5786.phantompad.core.trust
 
+import io.github.adyan5786.phantompad.core.discovery.HostIdHash
 import io.github.adyan5786.phantompad.core.session.EndReason
 import io.github.adyan5786.phantompad.core.session.SecureSession
 
-enum class TransportKind {
-    UNKNOWN,
-    UDP,
-    BLUETOOTH,
+enum class LinkKind {
+    USB,
+    HOTSPOT,
+    WIFI,
 }
 
 class IdentityKeyPair(
@@ -53,17 +54,27 @@ data class PairedHostRecord(
     val hostId: String,
     val name: String,
     val publicKey: ByteArray,
-    val lastTransport: TransportKind = TransportKind.UNKNOWN,
-    val lastAddress: String = "",
+    val lastAddresses: Map<LinkKind, String> = emptyMap(),
     val lastEndReason: EndReason? = null,
     val revoked: Boolean = false,
 ) {
     init {
-        require(hostId.isNotBlank()) { "hostId must not be blank" }
         require(publicKey.size == SecureSession.STATIC_KEY_SIZE) {
             "publicKey must be ${SecureSession.STATIC_KEY_SIZE} bytes"
         }
+        require(hostId == HostIdHash.hexFromPublicKey(publicKey)) {
+            "hostId must be the hash of the host static public key"
+        }
     }
+
+    /** Replaces the per-transport address hint. Hints never identify the host. */
+    fun withAddressHint(kind: LinkKind, address: String): PairedHostRecord {
+        if (address.isBlank()) return this
+        return copy(lastAddresses = lastAddresses + (kind to address))
+    }
+
+    fun addressHints(): List<String> =
+        LinkKind.entries.mapNotNull { lastAddresses[it] }.filter { it.isNotBlank() }.distinct()
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -71,8 +82,7 @@ data class PairedHostRecord(
         return hostId == other.hostId &&
             name == other.name &&
             publicKey.contentEquals(other.publicKey) &&
-            lastTransport == other.lastTransport &&
-            lastAddress == other.lastAddress &&
+            lastAddresses == other.lastAddresses &&
             lastEndReason == other.lastEndReason &&
             revoked == other.revoked
     }
@@ -81,14 +91,29 @@ data class PairedHostRecord(
         var result = hostId.hashCode()
         result = 31 * result + name.hashCode()
         result = 31 * result + publicKey.contentHashCode()
-        result = 31 * result + lastTransport.hashCode()
-        result = 31 * result + lastAddress.hashCode()
+        result = 31 * result + lastAddresses.hashCode()
         result = 31 * result + (lastEndReason?.hashCode() ?: 0)
         result = 31 * result + revoked.hashCode()
         return result
     }
-}
 
+    companion object {
+        fun create(
+            name: String,
+            publicKey: ByteArray,
+            lastAddresses: Map<LinkKind, String> = emptyMap(),
+            lastEndReason: EndReason? = null,
+            revoked: Boolean = false,
+        ): PairedHostRecord = PairedHostRecord(
+            hostId = HostIdHash.hexFromPublicKey(publicKey),
+            name = name,
+            publicKey = publicKey,
+            lastAddresses = lastAddresses,
+            lastEndReason = lastEndReason,
+            revoked = revoked,
+        )
+    }
+}
 data class KeyStoreCorruptionWarning(
     val filePath: String,
     val backupPath: String?,

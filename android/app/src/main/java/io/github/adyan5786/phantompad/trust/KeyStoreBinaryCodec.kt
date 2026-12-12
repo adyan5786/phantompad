@@ -1,9 +1,10 @@
 package io.github.adyan5786.phantompad.trust
 
+import io.github.adyan5786.phantompad.core.discovery.HostIdHash
 import io.github.adyan5786.phantompad.core.session.EndReason
 import io.github.adyan5786.phantompad.core.session.SecureSession
 import io.github.adyan5786.phantompad.core.trust.PairedHostRecord
-import io.github.adyan5786.phantompad.core.trust.TransportKind
+import io.github.adyan5786.phantompad.core.trust.LinkKind
 import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets
 import java.util.zip.CRC32
@@ -17,6 +18,8 @@ internal object KeyStoreBinaryCodec {
     private val IDENTITY_MAGIC = byteArrayOf('P'.code.toByte(), 'P'.code.toByte(), 'I'.code.toByte(), 'D'.code.toByte())
     private val HOSTS_MAGIC = byteArrayOf('P'.code.toByte(), 'P'.code.toByte(), 'H'.code.toByte(), 'D'.code.toByte())
     private const val FORMAT_VERSION: Byte = 1
+    private const val HOSTS_FORMAT_VERSION: Byte = 2
+    private const val LEGACY_TRANSPORT_COUNT = 3
     private const val MAX_WRAPPED_KEY_BYTES = 4096
     private const val MAX_HOST_COUNT = 1024
     private const val MAX_STRING_BYTES = 4096
@@ -57,15 +60,19 @@ internal object KeyStoreBinaryCodec {
         require(hosts.size <= MAX_HOST_COUNT)
         val out = ByteArrayOutputStream(64 + hosts.size * 96)
         out.write(HOSTS_MAGIC)
-        out.write(FORMAT_VERSION.toInt())
+        out.write(HOSTS_FORMAT_VERSION.toInt())
         writeIntBE(out, hosts.size)
 
         for (host in hosts) {
             writeUtf8(out, host.hostId)
             writeUtf8(out, host.name)
             out.write(host.publicKey)
-            out.write(host.lastTransport.ordinal)
-            writeUtf8(out, host.lastAddress)
+            val hints = LinkKind.entries.filter { !host.lastAddresses[it].isNullOrBlank() }
+            out.write(hints.size)
+            for (kind in hints) {
+                out.write(kind.ordinal)
+                writeUtf8(out, host.lastAddresses.getValue(kind))
+            }
             val endReason = host.lastEndReason
             if (endReason != null) {
                 out.write(1)
@@ -86,27 +93,31 @@ internal object KeyStoreBinaryCodec {
         if (data.size < minLen || !verifyCrc32(data)) return null
 
         val reader = ByteReader(data, data.size - CRC_SIZE)
-        if (!reader.expectMagic(HOSTS_MAGIC) || reader.readByte() != FORMAT_VERSION) return null
+        if (!reader.expectMagic(HOSTS_MAGIC)) return null
+        val version = reader.readByte() ?: return null
+        if (version != FORMAT_VERSION && version != HOSTS_FORMAT_VERSION) return null
+        val legacy = version == FORMAT_VERSION
 
         val count = reader.readIntBE() ?: return null
         if (count < 0 || count > MAX_HOST_COUNT) return null
 
         val hosts = ArrayList<PairedHostRecord>(count)
         val seenIds = HashSet<String>(count)
-        val transports = TransportKind.entries
         val endReasons = EndReason.entries
 
         for (i in 0 until count) {
-            val hostId = reader.readUtf8() ?: return null
-            if (hostId.isBlank() || !seenIds.add(hostId)) return null
+            val storedId = reader.readUtf8() ?: return null
+            if (storedId.isBlank()) return null
 
             val name = reader.readUtf8() ?: return null
             val publicKey = reader.readBytes(SecureSession.STATIC_KEY_SIZE) ?: return null
+            val hostId = HostIdHash.hexFromPublicKey(publicKey)
+            if (!legacy && storedId != hostId) return null
+            if (!seenIds.add(hostId)) return null
 
-            val transportOrd = reader.readUnsignedByte() ?: return null
-            if (transportOrd >= transports.size) return null
+            val hints = if (legacy) readLegacyHint(reader) else readHints(reader)
+            hints ?: return null
 
-            val address = reader.readUtf8() ?: return null
             val hasEndReason = reader.readUnsignedByte() ?: return null
             val endReasonOrd = reader.readUnsignedByte() ?: return null
             val endReason = when (hasEndReason) {
@@ -122,23 +133,34 @@ internal object KeyStoreBinaryCodec {
                 else -> return null
             }
 
-            hosts.add(
-                PairedHostRecord(
-                    hostId = hostId,
-                    name = name,
-                    publicKey = publicKey,
-                    lastTransport = transports[transportOrd],
-                    lastAddress = address,
-                    lastEndReason = endReason,
-                    revoked = revoked,
-                ),
-            )
+            hosts.add(PairedHostRecord(hostId, name, publicKey, hints, endReason, revoked))
         }
 
         if (reader.remaining() != 0) return null
         return hosts
     }
 
+    /** v1 stored one transport ordinal (UNKNOWN, UDP, BLUETOOTH) and one address; keep it as a WIFI hint. */
+    private fun readLegacyHint(reader: ByteReader): Map<LinkKind, String>? {
+        val transportOrd = reader.readUnsignedByte() ?: return null
+        if (transportOrd >= LEGACY_TRANSPORT_COUNT) return null
+        val address = reader.readUtf8() ?: return null
+        return if (address.isBlank()) emptyMap() else mapOf(LinkKind.WIFI to address)
+    }
+
+    private fun readHints(reader: ByteReader): Map<LinkKind, String>? {
+        val hintCount = reader.readUnsignedByte() ?: return null
+        if (hintCount > LinkKind.entries.size) return null
+        val hints = LinkedHashMap<LinkKind, String>()
+        for (k in 0 until hintCount) {
+            val kindOrd = reader.readUnsignedByte() ?: return null
+            if (kindOrd >= LinkKind.entries.size) return null
+            val kind = LinkKind.entries[kindOrd]
+            val address = reader.readUtf8() ?: return null
+            if (hints.put(kind, address) != null) return null
+        }
+        return hints
+    }
     private fun writeUtf8(out: ByteArrayOutputStream, value: String) {
         val bytes = value.toByteArray(StandardCharsets.UTF_8)
         require(bytes.size <= MAX_STRING_BYTES) { "String exceeds $MAX_STRING_BYTES UTF-8 bytes" }

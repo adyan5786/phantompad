@@ -23,6 +23,7 @@ import io.github.adyan5786.phantompad.core.trust.IKeyStore
 import io.github.adyan5786.phantompad.core.trust.IdentityKeyPair
 import io.github.adyan5786.phantompad.core.trust.IdentityKeySupport
 import io.github.adyan5786.phantompad.core.trust.KeyStoreCorruptionListener
+import io.github.adyan5786.phantompad.core.trust.LinkKind
 import io.github.adyan5786.phantompad.core.trust.PairedHostRecord
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -49,7 +50,7 @@ class PairingClientTests {
             keyStore = keyStore,
             clock = clock,
             deviceName = "Pixel 9",
-            hostAddress = "192.168.1.50:45821",
+            hostAddressHint = LinkKind.WIFI to "192.168.1.50:45821",
             onTransmit = { bytes, len -> net.sendToHost("phone1", bytes.copyOf(len)) },
             onCodeReady = { code -> phoneCode6 = code },
             onSucceeded = { record -> succeededRecord = record },
@@ -79,7 +80,7 @@ class PairingClientTests {
         assertNotNull(succeededRecord)
         assertEquals(1, keyStore.getPairedHosts().size)
         assertEquals("Desktop-Host", succeededRecord!!.name)
-        assertEquals("192.168.1.50:45821", succeededRecord!!.lastAddress)
+        assertEquals("192.168.1.50:45821", succeededRecord!!.lastAddresses[LinkKind.WIFI])
         assertArrayEquals(host.hostStatic.publicKey, succeededRecord!!.publicKey)
         assertTrue(host.isPersisted)
 
