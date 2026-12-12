@@ -182,6 +182,10 @@ public static class NetworkInfo
         for (int i = 0; i < check.Warnings.Count; i++)
             sb.AppendLine($"  ! {check.Warnings[i]}");
 
+        sb.AppendLine("Guidance:");
+        sb.AppendLine("  - USB tethering: disable USB selective suspend in Windows Power Options for uninterrupted link stability.");
+        sb.AppendLine("  - Offline hotspot: run `netsh wlan set autoconfig enabled=no` on offline hotspots to prevent Windows background scans from dropping the Wi-Fi adapter (re-enable with `enabled=yes` afterwards).");
+
         return sb.ToString();
     }
 }

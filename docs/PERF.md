@@ -22,6 +22,13 @@ All RTT values are round trip, measured on the phone. One-way is about half.
 | 2026-12-11 | Lab (Noise IK, network switch) | 1.2s | 0.17 | 0.22 | 0.23 | 0.00 | 47.51 | PASS; watchdog=264ms; reconnect=30ms; mem=3KB |
 | 2026-12-11 | Lab (Noise IK, 30m soak) | 30m | n/a | n/a | n/a | 0.00 | n/a | PASS; stuck=0; exc=0; pad_err=0; disc=0; mem=0KB |
 
+## Measured Soak Runs & Chosen Defaults (P5.6 / P5.7)
+
+| Mode | Duration | Samples | Loss | Max Gap | Rx Gap p99 | Watchdog | Chosen Settings |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| USB Tethering (P5.7) | 34 min | 1,907 | 0.00% | 50.81 ms | 36.11 ms | 0 | Default (heartbeat 30 Hz, send cap 125 Hz) |
+| Mobile Hotspot 2.4 GHz (P5.6) | 31 min | 1,784 | 0.00% | 89.98 ms | 59.31 ms | 0 | Default (heartbeat 30 Hz, send cap 125 Hz) |
+
 ## Hotspot run, 2026-12-10, by phase (UTC)
 
 | Window | p95 RTT (ms) | p99 RTT (ms) |

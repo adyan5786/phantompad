@@ -6,11 +6,11 @@ public sealed record PadLifecycleOptions
 
     public TimeSpan ErrorGrace { get; init; } = TimeSpan.Zero;
 
-    public TimeSpan SuspendGrace { get; init; } = TimeSpan.FromSeconds(15);
+    public TimeSpan SuspendGrace { get; init; } = PhantomPadDefaults.SuspendGrace;
 
-    public TimeSpan IdleGrace { get; init; } = TimeSpan.FromSeconds(15);
+    public TimeSpan IdleGrace { get; init; } = PhantomPadDefaults.IdleGrace;
 
-    public TimeSpan LinkLostGrace { get; init; } = TimeSpan.FromSeconds(20);
+    public TimeSpan LinkLostGrace { get; init; } = PhantomPadDefaults.LinkLostGrace;
 
     public TimeSpan GetGrace(SessionEndReason reason) => reason switch
     {

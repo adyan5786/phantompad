@@ -1,5 +1,6 @@
 package io.github.adyan5786.phantompad.core.session
 
+import io.github.adyan5786.phantompad.core.PhantomPadDefaults
 import io.github.adyan5786.phantompad.core.protocol.ByeReason
 
 enum class PhoneSessionStateKind {
@@ -201,9 +202,9 @@ data class PhoneSessionOptions(
     }
 
     companion object {
-        const val DEFAULT_ACK_TIMEOUT_MS: Long = 1_500L
-        const val DEFAULT_IDLE_TIMEOUT_MS: Long = 5L * 60_000L
-        const val DEFAULT_GIVE_UP_TIMEOUT_MS: Long = 20_000L
+        const val DEFAULT_ACK_TIMEOUT_MS: Long = PhantomPadDefaults.ACK_TIMEOUT_MS
+        const val DEFAULT_IDLE_TIMEOUT_MS: Long = PhantomPadDefaults.IDLE_TIMEOUT_MS
+        const val DEFAULT_GIVE_UP_TIMEOUT_MS: Long = PhantomPadDefaults.GIVE_UP_TIMEOUT_MS
         val DEFAULT_RECONNECT_BACKOFF_MS: List<Long> = listOf(0L, 100L, 250L, 500L, 1_000L)
     }
 }

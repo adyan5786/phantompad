@@ -3,6 +3,7 @@ One line per file or module: path | purpose | key types | tests. Under 160 chara
 
 ## Android core (android/core)
 android/core/build.gradle.kts | Pure Kotlin/JVM module build (JVM 17, Torann 0.3.2, JUnit, vectors/scenarios sysprops) | - | SmokeTest, ProtocolVectorTests, ScenarioRunnerTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/PhantomPadDefaults.kt | Measured protocol and input defaults (125 Hz cap, 30 Hz heartbeat, timeouts) | PhantomPadDefaults | StateSenderTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/PadState.kt | Xbox 360 button flags and normalized pad state | PadButtons, PadState | FrameFuzzAndRoundTripTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/StateSenderOptions.kt | Configurable 8 ms min interval and 33 ms heartbeat options | StateSenderOptions | StateSenderTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/StateSender.kt | 0-alloc 125 Hz STATE sender, 33 ms heartbeat, tap latch | StateSender, StateFrameSink | StateSenderTests, ScenarioRunnerTests
@@ -82,6 +83,7 @@ android/app/src/test/java/io/github/adyan5786/phantompad/trust/AndroidKeyStoreTe
 host/Directory.Build.props | Shared .NET 10 build properties and Debug-only DEV_INSECURE_LINK | - | -
 host/PhantomPad.sln | .NET 10 solution for host projects and tests | - | -
 host/src/PhantomPad.Core/PhantomPad.Core.csproj | Platform-neutral core class library (net10.0, Torann 0.3.2, InternalsVisibleTo) | - | SmokeTests
+host/src/PhantomPad.Core/PhantomPadDefaults.cs | Measured protocol and host timing defaults (125 Hz cap, 30 Hz heartbeat, grace/watchdog) | PhantomPadDefaults | StateReceiverTests, PadLifecycleTests
 host/src/PhantomPad.Core/Pad/PadButtons.cs | Xbox 360 button flags enum (ushort) | PadButtons | PadStateTests
 host/src/PhantomPad.Core/Pad/PadState.cs | Immutable pad state, Neutral, Normalize | PadState | PadStateTests
 host/src/PhantomPad.Core/Pad/PadResult.cs | Virtual pad result and error codes | PadResult, PadError | PadStateTests
@@ -203,7 +205,7 @@ tools/StatsSummary/StatsAnalyzer.cs | Pure CSV parser (host & phone) for RTT, lo
 tools/StatsSummary/Program.cs | CLI entry point printing overall and per-minute stats | - | StatsSummaryTests
 host/tests/PhantomPad.Core.Tests/Stats/StatsSummaryTests.cs | Unit and console-run tests for StatsSummary | StatsSummaryTests | StatsSummaryTests
 host/tests/PhantomPad.Core.Tests/Stats/StabilityLabTests.cs | Unit tests for LabMatrix, LabAssertions, PerfTableFormatter, LabCliParser | StabilityLabTests | StabilityLabTests
-docs/PERF.md | Performance run table template | - | -
+docs/PERF.md | Performance run table and measured P5.6/P5.7 soak defaults | - | -
 docs/TESTING.md | Test environment baseline, Bluetooth hardware, and USB tether testing notes | - | -
 docs/DECISIONS.md | Architectural decisions D-001 through D-027 including D-008 crypto and D-021 BT | - | -
 docs/spikes/bluetooth.md | P6.1 Bluetooth RFCOMM spike report, measurements, and library comparison | - | -
