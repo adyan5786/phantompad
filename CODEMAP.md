@@ -85,7 +85,7 @@ android/app/src/test/java/io/github/adyan5786/phantompad/trust/AndroidKeyStoreTe
 
 ## Host core (host/src/PhantomPad.Core)
 host/Directory.Build.props | Shared .NET 10 build properties and Debug-only DEV_INSECURE_LINK | - | -
-host/PhantomPad.sln | .NET 10 solution for host projects and tests | - | -
+host/PhantomPad.slnx | .NET 10 solution for host projects and tests (Core, Windows, App, Cli, Tests) | - | -
 host/src/PhantomPad.Core/PhantomPad.Core.csproj | Platform-neutral core class library (net10.0, Torann 0.3.2, InternalsVisibleTo) | - | SmokeTests
 host/src/PhantomPad.Core/PhantomPadDefaults.cs | Measured protocol and host timing defaults (125 Hz cap, 30 Hz heartbeat, grace/watchdog) | PhantomPadDefaults | StateReceiverTests, PadLifecycleTests
 host/src/PhantomPad.Core/Pad/PadButtons.cs | Xbox 360 button flags enum (ushort) | PadButtons | PadStateTests
@@ -168,7 +168,7 @@ host/src/PhantomPad.Windows/Trust/DpapiDataProtector.cs | CurrentUser Windows DP
 host/src/PhantomPad.Windows/Trust/TrustedStoreCodec.cs | Non-throwing JSON codec for trusted devices and host identity | TrustedStoreCodec | WindowsTrustedStoreTests
 host/src/PhantomPad.Windows/Trust/WindowsTrustedStore.cs | Atomic DPAPI ITrustedStore with corrupt recovery | WindowsTrustedStore | WindowsTrustedStoreTests
 host/tests/PhantomPad.Windows.Tests/Trust/WindowsTrustedStoreTests.cs | WindowsTrustedStore unit tests | WindowsTrustedStoreTests | WindowsTrustedStoreTests
-host/tests/PhantomPad.Windows.Tests/PhantomPad.Windows.Tests.csproj | Windows xUnit test project referencing Core, Windows, App, FakePhone, FaultProxy | - | -
+host/tests/PhantomPad.Windows.Tests/PhantomPad.Windows.Tests.csproj | Windows xUnit test project referencing Core, Windows, App, Cli, FakePhone, FaultProxy | - | -
 host/tests/PhantomPad.Windows.Tests/Network/NetworkInfoTests.cs | Unit tests for adapter classification, USB tether, and NetworkCheck warnings | NetworkInfoTests | NetworkInfoTests
 host/tests/PhantomPad.Windows.Tests/ProgramArgsTests.cs | Host CLI --listen/--network-check/--allow-public and --dev-link tests | ProgramArgsTests | ProgramArgsTests
 host/tests/PhantomPad.Windows.Tests/Pad/XInputNative.cs | xinput1_4.dll XInputGetState P/Invoke and state mapping | XInputNative, XInputState | ViGemPadDeviceTests
@@ -176,9 +176,11 @@ host/tests/PhantomPad.Windows.Tests/Pad/DeviceFactAttribute.cs | xUnit fact that
 host/tests/PhantomPad.Windows.Tests/Pad/ViGemPadDeviceTests.cs | ViGemPad XInput readback, unplug, and latency device tests | ViGemPadDeviceTests | ViGemPadDeviceTests
 host/tests/PhantomPad.Windows.Tests/Pad/FakePhoneFaultProxyDeviceTests.cs | FakePhone/FaultProxy->ViGemPad XInput test | FakePhoneFaultProxyDeviceTests | -
 
-## Host app (host/src/PhantomPad.App)
+## Host app & cli (host/src/PhantomPad.App, host/src/PhantomPad.Cli)
 host/src/PhantomPad.App/PhantomPad.App.csproj | WinForms host app (net10.0-windows, references Core & Windows) | - | -
-host/src/PhantomPad.App/Program.cs | Entry point, --listen Noise IK, --pair, --network-check, --allow-public, CSV | Program | ProgramArgsTests
+host/src/PhantomPad.App/Program.cs | Tray-only WinForms entry point (no console code) | Program | -
+host/src/PhantomPad.Cli/PhantomPad.Cli.csproj | Console host CLI (net10.0-windows, Exe, references Core & Windows) | - | ProgramArgsTests
+host/src/PhantomPad.Cli/Program.cs | CLI entry point: --listen Noise IK, --pair, --network-check, --allow-public, --dev-link | Program | ProgramArgsTests
 
 ## Tools, protocol, scripts
 docs/PROTOCOL.md | Normative PhantomPad v1 wire protocol specification | - | -
@@ -191,8 +193,8 @@ protocol/vectors/discovery.json | Golden hex vectors for DISCOVER_REQ, DISCOVER_
 protocol/vectors/control.json | Golden hex vectors for CONFIG, LAYOUT, RUMBLE | - | -
 protocol/vectors/malformed.json | Malformed, oversize, unknown-type, wrong-version test vectors | - | -
 protocol/scenarios/*.json | 7 deterministic StateReceiver fault and timing scenarios | - | ScenarioRunnerTests
-.github/workflows/ci.yml | GitHub Actions CI for host (.NET 10) and android (JDK 17 / Gradle) | - | -
-scripts/dev.ps1 | PowerShell dev helpers: Install-Debug, Open-App, Show-Log, Pull-Stats | - | -
+.github/workflows/ci.yml | GitHub Actions CI for host (.NET 10 Release build + tests) and android (JDK 17 / Gradle) | - | -
+scripts/dev.ps1 | PowerShell dev helpers: Install-Debug, Open-App, Show-Log, Pull-Stats, Run-Host, Pair-Host, Network-Check | - | -
 tools/PadSmoke/PadSmoke.csproj | Standalone Xbox 360 virtual pad smoke tool (not in CI) | - | -
 tools/PadSmoke/Program.cs | Plugs ViGemPad, holds A 2s, sweeps left stick 3s, unplugs | - | -
 tools/FakePhone/FakePhone.csproj | Console scripted phone STATE sender referencing Core (DEV_INSECURE_LINK in Debug) | - | FakePhoneFaultProxyDeviceTests
@@ -208,8 +210,8 @@ tools/StabilityLab/LabSupport.cs | 0-alloc LabVirtualPad and LabTrustedStore for
 tools/StabilityLab/StabilityLabRunner.cs | Runs 13-scenario fault matrix and 30-minute soak against SecureLinkHost | StabilityLabRunner | -
 tools/StabilityLab/Program.cs | CLI entry point for StabilityLab (--quick, --soak, --soak-seconds, --out) | - | -
 tools/StatsSummary/StatsSummary.csproj | Console stats CSV summary tool (net10.0) | - | StatsSummaryTests
-tools/StatsSummary/StatsAnalyzer.cs | Pure CSV parser (host & phone) for RTT, loss, no-ACK runs, gap p99, watchdog | StatsAnalyzer, OverallSummary, MinuteSummary | StatsSummaryTests
-tools/StatsSummary/Program.cs | CLI entry point printing overall and per-minute stats | - | StatsSummaryTests
+tools/StatsSummary/StatsAnalyzer.cs | Pure CSV parser (host/phone), active-row trim, FPS, n/a load 255, RTT, loss, no-ACK, gap p99 | StatsAnalyzer, OverallSummary, MinuteSummary | StatsSummaryTests
+tools/StatsSummary/Program.cs | CLI entry point printing overall, FPS, host load, and per-minute stats | - | StatsSummaryTests
 host/tests/PhantomPad.Core.Tests/Stats/StatsSummaryTests.cs | Unit and console-run tests for StatsSummary | StatsSummaryTests | StatsSummaryTests
 host/tests/PhantomPad.Core.Tests/Stats/StabilityLabTests.cs | Unit tests for LabMatrix, LabAssertions, PerfTableFormatter, LabCliParser | StabilityLabTests | StabilityLabTests
 docs/PERF.md | Performance run table and measured P5.6/P5.7 soak defaults | - | -

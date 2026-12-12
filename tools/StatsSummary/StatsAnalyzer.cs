@@ -29,7 +29,12 @@ public sealed record OverallSummary(
     double P99LongestGapMs = 0.0,
     double P99SendGapMaxMs = 0.0,
     double P99AckGapMaxMs = 0.0,
-    double P99AckSendGapMaxMs = 0.0);
+    double P99AckSendGapMaxMs = 0.0,
+    int SecondsAbove40Fps = 0,
+    double MedianFramesPerSec = 0.0,
+    double? FirstHostLoadPct = null,
+    double? MedianHostLoadPct = null,
+    double? MaxHostLoadPct = null);
 
 public static class StatsAnalyzer
 {
@@ -59,7 +64,17 @@ public static class StatsAnalyzer
         }
 
         if (rows.Count == 0)
-            return EmptySummary();
+            return EmptySummary(isPhoneCsv);
+
+        if (!isPhoneCsv)
+        {
+            int firstActive = rows.FindIndex(static r => r.FramesPerSec > 0.0);
+            if (firstActive < 0)
+                return EmptySummary(isPhoneCsv);
+            int lastActive = rows.FindLastIndex(static r => r.FramesPerSec > 0.0);
+            if (firstActive > 0 || lastActive < rows.Count - 1)
+                rows = rows.GetRange(firstActive, lastActive - firstActive + 1);
+        }
 
         var perMinute = rows
             .GroupBy(static r => r.MinuteUtc, StringComparer.Ordinal)
@@ -69,6 +84,8 @@ public static class StatsAnalyzer
 
         var overall = SummarizeGroup("OVERALL", rows, isPhoneCsv);
         ComputeNoAckStats(rows, out int noAckSeconds, out int longestNoAckRun);
+        ComputeFpsStats(rows, out int secondsAbove40Fps, out double medianFps);
+        ComputeHostLoadStats(rows, isPhoneCsv, out double? firstLoad, out double? medianLoad, out double? maxLoad);
         return new OverallSummary(
             overall.SampleCount,
             overall.RttSampleCount,
@@ -85,11 +102,16 @@ public static class StatsAnalyzer
             ComputeColumnP99(rows, static r => r.LongestGapColMs),
             ComputeColumnP99(rows, static r => r.SendGapMaxMs),
             ComputeColumnP99(rows, static r => r.AckGapMaxMs),
-            ComputeColumnP99(rows, static r => r.AckSendGapMaxMs));
+            ComputeColumnP99(rows, static r => r.AckSendGapMaxMs),
+            secondsAbove40Fps,
+            medianFps,
+            firstLoad,
+            medianLoad,
+            maxLoad);
     }
 
-    private static OverallSummary EmptySummary() =>
-        new(0, 0, 0, 0, 0, 0, 0, 0, Array.Empty<MinuteSummary>());
+    private static OverallSummary EmptySummary(bool isPhoneCsv = false) =>
+        new(0, 0, 0, 0, 0, 0, 0, 0, Array.Empty<MinuteSummary>(), IsPhoneCsv: isPhoneCsv);
 
     private static Dictionary<string, int> ParseHeader(string headerLine)
     {
@@ -147,6 +169,11 @@ public static class StatsAnalyzer
             ? wd
             : (gapMs >= watchdogGapThresholdMs ? 1L : 0L);
 
+        double framesPerSec = TryGetDouble(parts, columns, isPhoneCsv ? "frames_per_s" : "frames_per_sec", out double fps) ? fps : 0.0;
+        double? hostLoadPct = !isPhoneCsv && TryGetDouble(parts, columns, "host_load_pct", out double load) && load is >= 0.0 and <= 100.0
+            ? load
+            : null;
+
         row = new ParsedRow(
             minuteUtc,
             rttMs,
@@ -159,7 +186,9 @@ public static class StatsAnalyzer
             longestGapColMs,
             sendGapMaxMs,
             ackGapMaxMs,
-            ackSendGapMaxMs);
+            ackSendGapMaxMs,
+            framesPerSec,
+            hostLoadPct);
         return true;
     }
 
@@ -288,6 +317,57 @@ public static class StatsAnalyzer
         return Percentile(arr, 0.99);
     }
 
+    private static void ComputeFpsStats(List<ParsedRow> rows, out int secondsAbove40Fps, out double medianFps)
+    {
+        secondsAbove40Fps = 0;
+        var values = new double[rows.Count];
+        for (int i = 0; i < rows.Count; i++)
+        {
+            double fps = rows[i].FramesPerSec;
+            values[i] = fps;
+            if (fps > 40.0)
+                secondsAbove40Fps++;
+        }
+        Array.Sort(values);
+        medianFps = Percentile(values, 0.50);
+    }
+
+    private static void ComputeHostLoadStats(
+        List<ParsedRow> rows,
+        bool isPhoneCsv,
+        out double? firstLoad,
+        out double? medianLoad,
+        out double? maxLoad)
+    {
+        if (isPhoneCsv || rows.Count == 0)
+        {
+            firstLoad = null;
+            medianLoad = null;
+            maxLoad = null;
+            return;
+        }
+
+        firstLoad = rows[0].HostLoadPct;
+        var valid = new List<double>(rows.Count);
+        for (int i = 0; i < rows.Count; i++)
+        {
+            if (rows[i].HostLoadPct.HasValue)
+                valid.Add(rows[i].HostLoadPct!.Value);
+        }
+
+        if (valid.Count == 0)
+        {
+            medianLoad = null;
+            maxLoad = null;
+            return;
+        }
+
+        double[] arr = valid.ToArray();
+        Array.Sort(arr);
+        medianLoad = Percentile(arr, 0.50);
+        maxLoad = arr[^1];
+    }
+
     private readonly record struct ParsedRow(
         string MinuteUtc,
         double? RttMs,
@@ -300,5 +380,7 @@ public static class StatsAnalyzer
         double? LongestGapColMs,
         double? SendGapMaxMs,
         double? AckGapMaxMs,
-        double? AckSendGapMaxMs);
+        double? AckSendGapMaxMs,
+        double FramesPerSec,
+        double? HostLoadPct);
 }

@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/PhantomPad.App/PhantomPad.App.csproj" />
+    <Project Path="src/PhantomPad.Cli/PhantomPad.Cli.csproj" />
     <Project Path="src/PhantomPad.Core/PhantomPad.Core.csproj" />
     <Project Path="src/PhantomPad.Windows/PhantomPad.Windows.csproj" />
   </Folder>

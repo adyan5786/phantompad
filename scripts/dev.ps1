@@ -31,3 +31,42 @@ function Pull-Stats {
         Write-Error "Failed to pull $fileName via adb run-as."
     }
 }
+
+function Run-Host {
+    param(
+        [int]$Port = 0,
+        [string]$Name = '',
+        [switch]$AllowPublic,
+        [switch]$DevLink
+    )
+    $cliProj = Join-Path $PSScriptRoot '..\host\src\PhantomPad.Cli\PhantomPad.Cli.csproj'
+    $cliArgs = @()
+    if ($DevLink) {
+        $cliArgs += '--dev-link'
+    } else {
+        $cliArgs += '--listen'
+    }
+    if ($Port -gt 0) { $cliArgs += @('--port', $Port) }
+    if ($Name) { $cliArgs += @('--name', $Name) }
+    if ($AllowPublic) { $cliArgs += '--allow-public' }
+    & dotnet run --project $cliProj -- @cliArgs
+}
+
+function Pair-Host {
+    param(
+        [int]$Port = 0,
+        [string]$Name = '',
+        [switch]$AllowPublic
+    )
+    $cliProj = Join-Path $PSScriptRoot '..\host\src\PhantomPad.Cli\PhantomPad.Cli.csproj'
+    $cliArgs = @('--pair')
+    if ($Port -gt 0) { $cliArgs += @('--port', $Port) }
+    if ($Name) { $cliArgs += @('--name', $Name) }
+    if ($AllowPublic) { $cliArgs += '--allow-public' }
+    & dotnet run --project $cliProj -- @cliArgs
+}
+
+function Network-Check {
+    $cliProj = Join-Path $PSScriptRoot '..\host\src\PhantomPad.Cli\PhantomPad.Cli.csproj'
+    & dotnet run --project $cliProj -- --network-check
+}

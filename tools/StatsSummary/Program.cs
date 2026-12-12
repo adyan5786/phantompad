@@ -30,6 +30,16 @@ string gapP99Fields = summary.IsPhoneCsv
 Console.WriteLine(string.Create(
     CultureInfo.InvariantCulture,
     $"No-ACK seconds: {summary.NoAckSeconds} (longest run: {summary.LongestNoAckRunSeconds}s) | Gap p99: {gapP99Fields}"));
+Console.WriteLine(string.Create(
+    CultureInfo.InvariantCulture,
+    $"FPS: median={summary.MedianFramesPerSec:F1} (>40fps: {summary.SecondsAbove40Fps}s)"));
+if (!summary.IsPhoneCsv)
+{
+    string firstLoad = summary.FirstHostLoadPct.HasValue ? $"{summary.FirstHostLoadPct.Value:F0}%" : "n/a";
+    string medianLoad = summary.MedianHostLoadPct.HasValue ? $"{summary.MedianHostLoadPct.Value:F0}%" : "n/a";
+    string maxLoad = summary.MaxHostLoadPct.HasValue ? $"{summary.MaxHostLoadPct.Value:F0}%" : "n/a";
+    Console.WriteLine($"Host load: first={firstLoad} median={medianLoad} max={maxLoad}");
+}
 
 Console.WriteLine("Per-minute (UTC):");
 foreach (MinuteSummary m in summary.PerMinute)

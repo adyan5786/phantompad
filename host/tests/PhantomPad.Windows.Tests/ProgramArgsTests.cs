@@ -1,4 +1,4 @@
-using PhantomPad.App;
+using PhantomPad.Cli;
 using Xunit;
 
 namespace PhantomPad.Windows.Tests;

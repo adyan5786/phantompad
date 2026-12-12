@@ -245,4 +245,53 @@ public sealed class StatsSummaryTests
                 File.Delete(tempCsv);
         }
     }
+
+    [Fact]
+    public void AnalyzeCsv_TrimsIdleHostRows_ReportsFpsAndHandlesFirstSample255Load()
+    {
+        string csv = string.Join(
+            '\n',
+            "timestamp_utc,frames_per_sec,stale_drops,longest_gap_ms,rx_received,rx_lost,rx_out_of_order,loss_pct,host_load_pct,rtt_ms,watchdog_events",
+            "2026-12-04T04:00:00.000Z,0,0,0.00,0,0,0,0.00,255,0.00,0",
+            "2026-12-04T04:00:01.000Z,125,0,10.00,125,0,0,0.00,255,4.00,0",
+            "2026-12-04T04:00:02.000Z,0,0,1000.00,125,0,0,0.00,4,0.00,1",
+            "2026-12-04T04:00:03.000Z,120,0,12.00,245,0,0,0.00,6,6.00,0",
+            "2026-12-04T04:00:04.000Z,125,0,8.00,370,0,0,0.00,8,5.00,0",
+            "2026-12-04T04:00:05.000Z,0,0,0.00,370,0,0,0.00,3,0.00,0");
+
+        OverallSummary summary = StatsAnalyzer.AnalyzeCsv(csv);
+
+        Assert.Equal(4, summary.SampleCount);
+        Assert.Equal(3, summary.SecondsAbove40Fps);
+        Assert.Equal(122.5, summary.MedianFramesPerSec, 1);
+        Assert.Null(summary.FirstHostLoadPct);
+        Assert.Equal(6.0, summary.MedianHostLoadPct!.Value, 1);
+        Assert.Equal(8.0, summary.MaxHostLoadPct!.Value, 1);
+
+        string tempCsv = Path.Combine(Path.GetTempPath(), $"phantompad-trim-{Guid.NewGuid():N}.csv");
+        try
+        {
+            File.WriteAllText(tempCsv, csv);
+            string exePath = Path.Combine(AppContext.BaseDirectory, "StatsSummary.dll");
+            var psi = new ProcessStartInfo("dotnet", $"\"{exePath}\" \"{tempCsv}\"")
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false
+            };
+
+            using Process proc = Process.Start(psi)!;
+            string stdout = proc.StandardOutput.ReadToEnd();
+            proc.WaitForExit(10_000);
+
+            Assert.Equal(0, proc.ExitCode);
+            Assert.Contains("FPS: median=122.5 (>40fps: 3s)", stdout);
+            Assert.Contains("Host load: first=n/a median=6% max=8%", stdout);
+        }
+        finally
+        {
+            if (File.Exists(tempCsv))
+                File.Delete(tempCsv);
+        }
+    }
 }
