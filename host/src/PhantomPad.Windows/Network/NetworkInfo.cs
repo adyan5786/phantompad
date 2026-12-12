@@ -184,7 +184,7 @@ public static class NetworkInfo
 
         sb.AppendLine("Guidance:");
         sb.AppendLine("  - USB tethering: disable USB selective suspend in Windows Power Options for uninterrupted link stability.");
-        sb.AppendLine("  - Offline hotspot: run `netsh wlan set autoconfig enabled=no` on offline hotspots to prevent Windows background scans from dropping the Wi-Fi adapter (re-enable with `enabled=yes` afterwards).");
+        sb.AppendLine("  - Mobile hotspot: with Mobile Data off, Windows marks the hotspot as \"No Internet\" and WLAN AutoConfig scans other channels, which can knock single-antenna Wi-Fi dongles offline. Keep Mobile Data on or use USB tethering.");
 
         return sb.ToString();
     }

@@ -36,7 +36,9 @@ public sealed class NetworkInfoTests
         Assert.Contains("Wi-Fi", formatted, StringComparison.Ordinal);
         Assert.Contains("Warnings (3):", formatted, StringComparison.Ordinal);
         Assert.Contains("USB selective suspend", formatted, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("netsh wlan set autoconfig enabled=no", formatted, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Mobile Data", formatted, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("USB tethering", formatted, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("autoconfig enabled=no", formatted, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

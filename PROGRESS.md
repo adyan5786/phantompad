@@ -46,6 +46,11 @@ Phase 5
 - [x] P5.5
 - [ ] P5.6
 - [x] P5.7
+- [x] P5.8
+- [x] P5.9
+- [x] P5.10
+- [x] REVIEW-5
+- [x] TEST-5B
 - [ ] GATE 5 (tag v0.5.0-beta.1)
 Phase 6
 - [x] P6.1
