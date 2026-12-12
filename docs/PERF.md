@@ -1,4 +1,4 @@
-﻿# PhantomPad Performance Runs
+# PhantomPad Performance Runs
 
 All RTT values are round trip, measured on the phone. One-way is about half.
 
