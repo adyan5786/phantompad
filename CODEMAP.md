@@ -126,6 +126,8 @@ host/src/PhantomPad.Core/Transport/ITransport.cs | Datagram transport interface 
 host/src/PhantomPad.Core/Transport/NetworkAdapterInfo.cs | Network adapter type, Windows category, and adapter info record | NetworkAdapterType, NetworkCategory, NetworkAdapterInfo | InterfacePolicyTests
 host/src/PhantomPad.Core/Transport/InterfacePolicy.cs | Lock-free interface index receive policy (Private/Tether/AllowPublic) | InterfacePolicy | InterfacePolicyTests
 host/src/PhantomPad.Core/Transport/UdpTransport.cs | Single-socket UDP transport using ReceiveMessageFromAsync and InterfacePolicy | UdpTransport | UdpTransportTests, InterfacePolicyTests
+host/src/PhantomPad.Core/Transport/INetworkChangeSource.cs | Injectable network address/availability change event source | INetworkChangeSource, SystemNetworkChangeSource | SupervisedUdpTransportTests
+host/src/PhantomPad.Core/Transport/SupervisedUdpTransport.cs | Debounced (500ms) and backoff-retrying UDP socket supervisor | SupervisedUdpTransport | SupervisedUdpTransportTests
 host/src/PhantomPad.Core/Trust/TrustedStoreModels.cs | Trusted device, identity, warning models | TrustedDeviceRecord, HostIdentityKeyPair | -
 host/src/PhantomPad.Core/Trust/ITrustedStore.cs | Host trusted device and identity store interface | ITrustedStore | WindowsTrustedStoreTests
 host/tests/PhantomPad.Core.Tests/PhantomPad.Core.Tests.csproj | Core xUnit test project (references Core, StatsSummary, StabilityLab) | - | -
@@ -154,6 +156,7 @@ host/tests/PhantomPad.Core.Tests/Stats/LinkStatsCalculatorTests.cs | Unit tests 
 host/tests/PhantomPad.Core.Tests/Stats/RollingStatsCsvLoggerTests.cs | Unit tests for CSV formatting, daily rollover, and 7-file retention | RollingStatsCsvLoggerTests | RollingStatsCsvLoggerTests
 host/tests/PhantomPad.Core.Tests/Transport/UdpTransportTests.cs | 127.0.0.1 loopback, ifIndex, oversize tests | UdpTransportTests | UdpTransportTests
 host/tests/PhantomPad.Core.Tests/Transport/InterfacePolicyTests.cs | InterfacePolicy, USB tether subnet, and UdpTransport mid-session drop tests | InterfacePolicyTests | InterfacePolicyTests
+host/tests/PhantomPad.Core.Tests/Transport/SupervisedUdpTransportTests.cs | Debounce, burst, backoff, receive continuation, and timer dispose tests | SupervisedUdpTransportTests | SupervisedUdpTransportTests
 
 ## Host windows (host/src/PhantomPad.Windows)
 host/src/PhantomPad.Windows/PhantomPad.Windows.csproj | Windows library (net10.0-windows, references Core & Nefarius.ViGEm.Client) | - | -

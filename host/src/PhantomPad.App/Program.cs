@@ -149,8 +149,11 @@ internal static class Program
         _ = store.GetOrCreateHostIdentity();
 
         var policy = new InterfacePolicy(allowPublic);
-        using var watcher = new NetworkAdapterWatcher(policy);
-        using var transport = new UdpTransport(new IPEndPoint(IPAddress.Any, port), policy);
+        using var transport = new SupervisedUdpTransport(
+            new IPEndPoint(IPAddress.Any, port),
+            policy,
+            refreshPolicy: static p => p.UpdateAdapters(NetworkInfo.GetAdapters()),
+            log: Console.WriteLine);
         using var window = new PairingWindow(SystemClock.Instance);
         using var pairingHost = new PairingHost(transport, store, window, SystemClock.Instance, hostName);
         using var cts = new CancellationTokenSource();
@@ -268,9 +271,12 @@ internal static class Program
         _ = store.GetOrCreateHostIdentity();
 
         var policy = new InterfacePolicy(allowPublic);
-        using var watcher = new NetworkAdapterWatcher(policy);
         using var pad = new ViGemPad();
-        using var transport = new UdpTransport(new IPEndPoint(IPAddress.Any, port), policy);
+        using var transport = new SupervisedUdpTransport(
+            new IPEndPoint(IPAddress.Any, port),
+            policy,
+            refreshPolicy: static p => p.UpdateAdapters(NetworkInfo.GetAdapters()),
+            log: Console.WriteLine);
         var options = new SecureLinkHostOptions
         {
             HostName = hostName,
