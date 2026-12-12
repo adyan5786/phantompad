@@ -215,7 +215,7 @@ tools/StatsSummary/StatsAnalyzer.cs | Pure CSV parser (host/phone), active-row t
 tools/StatsSummary/Program.cs | CLI entry point printing overall, FPS, host load, and per-minute stats | - | StatsSummaryTests
 host/tests/PhantomPad.Core.Tests/Stats/StatsSummaryTests.cs | Unit and console-run tests for StatsSummary | StatsSummaryTests | StatsSummaryTests
 host/tests/PhantomPad.Core.Tests/Stats/StabilityLabTests.cs | Unit tests for LabMatrix, LabAssertions, PerfTableFormatter, LabCliParser | StabilityLabTests | StabilityLabTests
-docs/PERF.md | Performance run table and measured P5.6/P5.7 soak defaults | - | -
+docs/PERF.md | Real-device perf runs, clean P5.6/P5.7 soaks, TEST-5B stress run, StabilityLab | - | -
 docs/TESTING.md | Test environment baseline, Bluetooth hardware, and USB tether testing notes | - | -
 docs/DECISIONS.md | Architectural decisions D-001 through D-027 including D-008 crypto and D-021 BT | - | -
 docs/spikes/bluetooth.md | P6.1 Bluetooth RFCOMM spike report, measurements, and library comparison | - | -
