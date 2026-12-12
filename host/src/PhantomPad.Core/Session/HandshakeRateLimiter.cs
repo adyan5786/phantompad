@@ -18,14 +18,14 @@ public sealed class HandshakeRateLimiter
     private readonly object _gate = new();
 
     private readonly Queue<long> _handshakeGlobal = new();
-    private readonly Dictionary<EndPoint, Queue<long>> _handshakeBySource = new();
+    private readonly Dictionary<object, Queue<long>> _handshakeBySource = new();
 
     private readonly Queue<long> _discoveryGlobal = new();
-    private readonly Dictionary<EndPoint, Queue<long>> _discoveryBySource = new();
+    private readonly Dictionary<object, Queue<long>> _discoveryBySource = new();
 
     private readonly Queue<long> _versionMismatchGlobal = new();
-    private readonly Queue<EndPoint> _versionMismatchOrder = new();
-    private readonly HashSet<EndPoint> _versionMismatchSeen = new();
+    private readonly Queue<object> _versionMismatchOrder = new();
+    private readonly HashSet<object> _versionMismatchSeen = new();
 
     public HandshakeRateLimiter(
         IClock clock,
@@ -56,45 +56,53 @@ public sealed class HandshakeRateLimiter
     public bool AllowHandshake(EndPoint source)
     {
         ArgumentNullException.ThrowIfNull(source);
+        object key = NormalizeSource(source);
         lock (_gate)
         {
-            return AllowWindowedLocked(source, _handshakeGlobal, _handshakeBySource, _maxHandshakeGlobal, _maxHandshakePerSource);
+            return AllowWindowedLocked(key, _handshakeGlobal, _handshakeBySource, _maxHandshakeGlobal, _maxHandshakePerSource);
         }
     }
 
     public bool AllowDiscovery(EndPoint source)
     {
         ArgumentNullException.ThrowIfNull(source);
+        object key = NormalizeSource(source);
         lock (_gate)
         {
-            return AllowWindowedLocked(source, _discoveryGlobal, _discoveryBySource, _maxDiscoveryGlobal, _maxDiscoveryPerSource);
+            return AllowWindowedLocked(key, _discoveryGlobal, _discoveryBySource, _maxDiscoveryGlobal, _maxDiscoveryPerSource);
         }
     }
 
     public bool TryClaimVersionMismatchReply(EndPoint source)
     {
         ArgumentNullException.ThrowIfNull(source);
+        object key = NormalizeSource(source);
         lock (_gate)
         {
             long nowTicks = _clock.UtcNow.UtcTicks;
             PruneOldEntries(_versionMismatchGlobal, nowTicks);
-            if (_versionMismatchSeen.Contains(source) || _versionMismatchGlobal.Count >= _maxVersionMismatchGlobal)
+            if (_versionMismatchSeen.Contains(key) || _versionMismatchGlobal.Count >= _maxVersionMismatchGlobal)
                 return false;
 
-            if (_versionMismatchSeen.Count >= _maxTrackedSources && _versionMismatchOrder.TryDequeue(out EndPoint? oldest))
+            if (_versionMismatchSeen.Count >= _maxTrackedSources && _versionMismatchOrder.TryDequeue(out object? oldest))
                 _versionMismatchSeen.Remove(oldest);
 
-            _versionMismatchSeen.Add(source);
-            _versionMismatchOrder.Enqueue(source);
+            _versionMismatchSeen.Add(key);
+            _versionMismatchOrder.Enqueue(key);
             _versionMismatchGlobal.Enqueue(nowTicks);
             return true;
         }
     }
 
+    private static object NormalizeSource(EndPoint source) =>
+        source is IPEndPoint ip
+            ? (ip.Address.IsIPv4MappedToIPv6 ? ip.Address.MapToIPv4() : ip.Address)
+            : source;
+
     private bool AllowWindowedLocked(
-        EndPoint source,
+        object source,
         Queue<long> globalQueue,
-        Dictionary<EndPoint, Queue<long>> bySource,
+        Dictionary<object, Queue<long>> bySource,
         int maxGlobal,
         int maxPerSource)
     {
@@ -131,13 +139,13 @@ public sealed class HandshakeRateLimiter
             queue.Dequeue();
     }
 
-    private void PruneEmptySourceBucketsLocked(Dictionary<EndPoint, Queue<long>> bySource, long nowTicks)
+    private void PruneEmptySourceBucketsLocked(Dictionary<object, Queue<long>> bySource, long nowTicks)
     {
         if (bySource.Count < _maxTrackedSources)
             return;
 
-        List<EndPoint>? toRemove = null;
-        foreach (KeyValuePair<EndPoint, Queue<long>> kvp in bySource)
+        List<object>? toRemove = null;
+        foreach (KeyValuePair<object, Queue<long>> kvp in bySource)
         {
             PruneOldEntries(kvp.Value, nowTicks);
             if (kvp.Value.Count == 0)
@@ -154,11 +162,11 @@ public sealed class HandshakeRateLimiter
         }
     }
 
-    private static void EvictOldestSourceLocked(Dictionary<EndPoint, Queue<long>> bySource)
+    private static void EvictOldestSourceLocked(Dictionary<object, Queue<long>> bySource)
     {
-        EndPoint? oldestKey = null;
+        object? oldestKey = null;
         long oldestTick = long.MaxValue;
-        foreach (KeyValuePair<EndPoint, Queue<long>> kvp in bySource)
+        foreach (KeyValuePair<object, Queue<long>> kvp in bySource)
         {
             long tick = kvp.Value.Count > 0 ? kvp.Value.Peek() : long.MinValue;
             if (oldestKey is null || tick < oldestTick)

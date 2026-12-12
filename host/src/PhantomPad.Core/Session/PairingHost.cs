@@ -143,10 +143,7 @@ public sealed class PairingHost : IDisposable
         EndPoint remoteEndPoint)
     {
         if (pattern != HsPattern.XX)
-        {
-            SendError(ProtocolErrorCode.MalformedFrame, in header, remoteEndPoint);
             return;
-        }
 
         if (msgIndex == 0)
         {
@@ -164,8 +161,6 @@ public sealed class PairingHost : IDisposable
             return;
 
         byte[]? msg1ToResend = null;
-        bool rejectClosed = false;
-        bool rejectBusy = false;
 
         lock (_gate)
         {
@@ -180,17 +175,9 @@ public sealed class PairingHost : IDisposable
             {
                 msg1ToResend = _cachedMsg1Frame;
             }
-            else if (!_window.IsOpen)
+            else if (!_window.IsOpen || _window.HasActiveRequest || _stage != RequestStage.None || !_window.TryBeginRequest())
             {
-                rejectClosed = true;
-            }
-            else if (_window.HasActiveRequest || _stage != RequestStage.None)
-            {
-                rejectBusy = true;
-            }
-            else if (!_window.TryBeginRequest())
-            {
-                rejectBusy = true;
+                return;
             }
             else
             {
@@ -202,7 +189,6 @@ public sealed class PairingHost : IDisposable
                 {
                     session.Dispose();
                     _window.FailActiveRequest();
-                    SendError(ProtocolErrorCode.AuthFailed, in header, remoteEndPoint);
                     return;
                 }
 
@@ -211,7 +197,6 @@ public sealed class PairingHost : IDisposable
                 {
                     session.Dispose();
                     _window.FailActiveRequest();
-                    SendError(ProtocolErrorCode.Internal, in header, remoteEndPoint);
                     return;
                 }
 
@@ -232,18 +217,6 @@ public sealed class PairingHost : IDisposable
                 ClearPendingSendsLocked();
                 msg1ToResend = _cachedMsg1Frame;
             }
-        }
-
-        if (rejectClosed)
-        {
-            SendError(ProtocolErrorCode.InvalidSession, in header, remoteEndPoint);
-            return;
-        }
-
-        if (rejectBusy)
-        {
-            SendError(ProtocolErrorCode.Busy, in header, remoteEndPoint);
-            return;
         }
 
         if (msg1ToResend is not null)
@@ -297,7 +270,6 @@ public sealed class PairingHost : IDisposable
 
         if (failAttempt)
         {
-            SendError(ProtocolErrorCode.AuthFailed, in header, remoteEndPoint);
             _window.FailActiveRequest();
             PairingFailed?.Invoke("Pairing handshake failed.");
             return;
@@ -483,16 +455,9 @@ public sealed class PairingHost : IDisposable
         lock (_gate)
         {
             ep = _activeEndPoint;
-            if (ep is not null)
+            if (ep is not null && _session is not null && _session.IsEstablished)
             {
-                if (_session is not null && _session.IsEstablished)
-                {
-                    byeOrErrFrame = BuildEncryptedByeLocked(_session, byeReason, errorCode);
-                }
-                else
-                {
-                    byeOrErrFrame = BuildErrorFrame(errorCode, MessageType.HsMsg);
-                }
+                byeOrErrFrame = BuildEncryptedByeLocked(_session, byeReason, errorCode);
             }
 
             ClearActiveLocked(out oldSession, out oldPending);
@@ -623,21 +588,6 @@ public sealed class PairingHost : IDisposable
             return null;
 
         return enc[..encLen].ToArray();
-    }
-
-    private static byte[]? BuildErrorFrame(ProtocolErrorCode code, MessageType offendingType)
-    {
-        Span<byte> buf = stackalloc byte[ProtocolConstants.HeaderSize + ProtocolConstants.ErrorPayloadSize];
-        var header = new FrameHeader(ProtocolConstants.Version1, MessageType.Error, FrameFlags.None, 0, 0);
-        var payload = new ErrorPayload(code, (byte)offendingType, ProtocolConstants.Version1, ProtocolConstants.Version1, ProtocolConstants.Version1, 0, 0);
-        return FrameWriter.TryWriteError(buf, in header, in payload, out int written) ? buf[..written].ToArray() : null;
-    }
-
-    private void SendError(ProtocolErrorCode code, in FrameHeader offendingHeader, EndPoint remoteEndPoint)
-    {
-        byte[]? buf = BuildErrorFrame(code, offendingHeader.Type);
-        if (buf is not null)
-            _transport.Send(buf, remoteEndPoint);
     }
 
     private ulong NextTxCounterLocked()

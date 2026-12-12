@@ -113,7 +113,7 @@ host/src/PhantomPad.Core/Session/ISession.cs | Session encryption seam (Encrypt 
 host/src/PhantomPad.Core/Session/ReplayWindow.cs | 64-entry anti-replay sliding window over u64 frame counters | ReplayWindow | SecureSessionTests
 host/src/PhantomPad.Core/Session/SecureSession.cs | ChaCha20-Poly1305 AEAD transport (counter nonce, header AAD, 64-entry replay) | SecureSession, PeerStaticValidator | SecureSessionTests
 host/src/PhantomPad.Core/Session/SecureSession.Handshake.cs | Noise XX pairing and version-negotiated Noise IK reconnect over HS_MSG | SecureSession | SecureSessionTests
-host/src/PhantomPad.Core/Session/HandshakeRateLimiter.cs | IClock handshake (10/s global, 3/s source), discovery, and 1-shot version limiter | HandshakeRateLimiter | SecureLinkHostTests
+host/src/PhantomPad.Core/Session/HandshakeRateLimiter.cs | IClock IP-keyed handshake (10/s global, 3/s IP), discovery, and 1-shot version limiter | HandshakeRateLimiter | SecureLinkHostTests
 host/src/PhantomPad.Core/Session/SecureLinkHost.cs | Noise IK host, HostSession grace, DiscoveryArmed, STATE/ACK | SecureLinkHost | SecureLinkHostTests
 host/src/PhantomPad.Core/Session/PairingCodec.cs | Non-throwing pairing op codec over encrypted Layout frames | PairingOp, PairingCodec | PairingTests
 host/src/PhantomPad.Core/Session/PairingWindow.cs | 120s pairing window, 3-attempt limit, single active request, RequestReceived | PairingWindow, PairingWindowCloseReason | PairingTests
@@ -154,7 +154,7 @@ host/tests/PhantomPad.Core.Tests/Session/PairingTests.cs | PairingWindow/Host te
 host/tests/PhantomPad.Core.Tests/Discovery/DiscoveryResponderTests.cs | Armed, short-drop, no-amp, rate-limit, and host wiring discovery tests | DiscoveryResponderTests | DiscoveryResponderTests
 host/tests/PhantomPad.Core.Tests/Stats/LinkStatsCalculatorTests.cs | Unit tests for RTT, jitter, loss window, and host load calculators | LinkStatsCalculatorTests | LinkStatsCalculatorTests
 host/tests/PhantomPad.Core.Tests/Stats/RollingStatsCsvLoggerTests.cs | Unit tests for CSV formatting, daily rollover, and 7-file retention | RollingStatsCsvLoggerTests | RollingStatsCsvLoggerTests
-host/tests/PhantomPad.Core.Tests/Transport/UdpTransportTests.cs | 127.0.0.1 loopback, ifIndex, oversize tests | UdpTransportTests | UdpTransportTests
+host/tests/PhantomPad.Core.Tests/Transport/UdpTransportTests.cs | 127.0.0.1 loopback, ifIndex, oversize, Send SocketException tests | UdpTransportTests | UdpTransportTests
 host/tests/PhantomPad.Core.Tests/Transport/InterfacePolicyTests.cs | InterfacePolicy, USB tether subnet, and UdpTransport mid-session drop tests | InterfacePolicyTests | InterfacePolicyTests
 host/tests/PhantomPad.Core.Tests/Transport/SupervisedUdpTransportTests.cs | Debounce, burst, backoff, receive continuation, and timer dispose tests | SupervisedUdpTransportTests | SupervisedUdpTransportTests
 

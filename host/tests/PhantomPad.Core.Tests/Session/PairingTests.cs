@@ -213,13 +213,15 @@ public sealed class PairingTests
         Assert.False(phone.IsPersisted);
         Assert.Empty(store.GetDevices());
 
-        // Subsequent request after window expiration must be rejected.
+        // Subsequent request after window expiration must be dropped silently.
         using var lateTransport = network.CreateEndpoint(new IPEndPoint(IPAddress.Loopback, 50005));
         using var latePhone = new TestPhonePairer(lateTransport, hostEp, "LatePhone", clock);
         lateTransport.OnReceive = latePhone.OnDatagramReceived;
         latePhone.Start();
         network.Pump();
-        Assert.Equal(ProtocolErrorCode.InvalidSession, latePhone.LastErrorCode);
+        Assert.Equal(ProtocolErrorCode.None, latePhone.LastErrorCode);
+        Assert.Null(latePhone.ComparisonCode);
+        Assert.Null(latePhone.FailureReason);
     }
 
     [Fact]
@@ -268,7 +270,9 @@ public sealed class PairingTests
         fourthPhone.Start();
         network.Pump();
 
-        Assert.Equal(ProtocolErrorCode.InvalidSession, fourthPhone.LastErrorCode);
+        Assert.Equal(ProtocolErrorCode.None, fourthPhone.LastErrorCode);
+        Assert.Null(fourthPhone.ComparisonCode);
+        Assert.Null(fourthPhone.FailureReason);
         Assert.Empty(store.GetDevices());
 
         // Re-opening resets attempt counter.
@@ -411,7 +415,9 @@ public sealed class PairingTests
         phone2.Start();
         network.Pump();
 
-        Assert.Equal(ProtocolErrorCode.Busy, phone2.LastErrorCode);
+        Assert.Equal(ProtocolErrorCode.None, phone2.LastErrorCode);
+        Assert.Null(phone2.ComparisonCode);
+        Assert.Null(phone2.FailureReason);
         Assert.False(phone2.IsPersisted);
         Assert.Equal(0, window.FailedAttempts);
 

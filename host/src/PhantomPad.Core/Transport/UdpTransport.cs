@@ -66,6 +66,10 @@ public sealed class UdpTransport : ITransport
         {
             return 0;
         }
+        catch (SocketException)
+        {
+            return 0;
+        }
     }
 
     public async Task RunAsync(DatagramReceiveHandler onReceive, CancellationToken cancellationToken = default)

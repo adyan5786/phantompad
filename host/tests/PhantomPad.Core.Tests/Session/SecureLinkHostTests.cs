@@ -253,16 +253,39 @@ public sealed class SecureLinkHostTests
         // Send 3 from src1, 3 from src2, 3 from src3, 2 from src4 (= 11 total). 11th must be dropped!
         for (int s = 0; s < 3; s++)
         {
-            var ep = new IPEndPoint(IPAddress.Loopback, 52100 + s);
+            var ep = new IPEndPoint(new IPAddress([10, 0, 0, (byte)(1 + s)]), 52100 + s);
             for (int k = 0; k < 3; k++)
                 host.OnDatagramReceived(BuildMsg0(), ep, 1);
         }
 
-        var src4 = new IPEndPoint(IPAddress.Loopback, 52199);
+        var src4 = new IPEndPoint(new IPAddress([10, 0, 0, 4]), 52199);
         host.OnDatagramReceived(BuildMsg0(), src4, 1); // 10th global -> allowed
         host.OnDatagramReceived(BuildMsg0(), src4, 1); // 11th global -> dropped (even though src4 only sent 2)
 
         Assert.Equal(10, transport.Sent.Count);
+    }
+
+    [Fact]
+    public void HandshakeRateLimiter_SameIpDifferentPorts_SharesHandshakeDiscoveryAndVersionLimits()
+    {
+        var clock = new FakeClock();
+        var limiter = new HandshakeRateLimiter(clock);
+        var ip = IPAddress.Parse("192.168.1.50");
+        var portA = new IPEndPoint(ip, 50001);
+        var portB = new IPEndPoint(ip, 50002);
+        var portC = new IPEndPoint(ip, 50003);
+        var portD = new IPEndPoint(ip, 50004);
+
+        Assert.True(limiter.AllowHandshake(portA));
+        Assert.True(limiter.AllowHandshake(portB));
+        Assert.True(limiter.AllowHandshake(portC));
+        Assert.False(limiter.AllowHandshake(portD));
+
+        Assert.True(limiter.AllowDiscovery(portA));
+        Assert.False(limiter.AllowDiscovery(portB));
+
+        Assert.True(limiter.TryClaimVersionMismatchReply(portA));
+        Assert.False(limiter.TryClaimVersionMismatchReply(portB));
     }
 
     [Fact]

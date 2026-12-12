@@ -89,4 +89,14 @@ public sealed class UdpTransportTests
         Assert.Equal(0, transport.Send(ReadOnlySpan<byte>.Empty, target));
         Assert.Equal(0, transport.Send(new byte[ProtocolConstants.MaxFrameSize + 1], target));
     }
+
+    [Fact]
+    public void Send_SocketException_ReturnsZero()
+    {
+        using var transport = new UdpTransport(new IPEndPoint(IPAddress.Loopback, 0));
+        byte[] payload = [0x50, 0x50, 0x01, 0x40];
+        var incompatibleTarget = new IPEndPoint(IPAddress.IPv6Loopback, 45821);
+
+        Assert.Equal(0, transport.Send(payload, incompatibleTarget));
+    }
 }
