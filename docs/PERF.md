@@ -7,6 +7,41 @@ All RTT values are round trip, measured on the phone. One-way is about half.
 | 2026-12-03 | Samsung Galaxy S21 FE (Mobile Hotspot) + Windows 11 PC (Wi-Fi) | 11m | n/a | n/a | n/a | 0.00 | 63.44 | Phase 3 first-playable baseline (`--dev-link`); host CSV only, RTT was not measured yet; 0 watchdogs |
 | 2026-12-10 | Samsung Galaxy S21 FE (USB Tethering) + Windows 11 PC | 9m16s | 3.24 | 4.53 | 7.58 | 0.00 | 79.79 | Wide layout (`--dev-link`, `10.37.33.19`); phone log 556 s; 0 watchdogs. Corrects an earlier version of this row that included a 27 s hotspot verification run |
 | 2026-12-10 | Samsung Galaxy S21 FE (Mobile Hotspot) + Windows 11 PC (Wi-Fi) | 8m07s | 4.41 | 55.87 | 123.23 | 0.00 | 199.55 | Wide layout (`--dev-link`, `10.251.236.163`); phone log 487 s; 0 watchdogs; see phases below |
+
+## Measured Soak Runs & Chosen Defaults (P5.6 / P5.7)
+
+Chosen defaults: heartbeat 30 Hz, send cap 125 Hz.
+
+| Mode | Window (UTC) | Active Seconds (>40 fps) | RTT p50 (ms) | RTT p99 (ms) | Host Rx Gap p99 / Max (ms) | Phone Send Gap Max (ms) | Loss | Watchdogs |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| USB (idle heartbeat) | 07:51:30–08:22:24 | 0 of 1,855 | 5.4 | 5.8 (worst second 59.5) | 36.1 / 40.5 | 91.6 | 0% | 0 |
+| Hotspot, data off, scanning paused | 09:07–09:38 | 452 of 1,837 | 4.7 | 10.4 (worst second 59.9) | 59.1 / 90.0 | 37.8 | 0% | 0 |
+
+## TEST-5B (Real-World Hotspot + 5-Min Stress Test, 2026-12-12 19:36–20:06 UTC)
+
+| Phase | Window (UTC) | Duration / Detail | RTT p50 (ms) | RTT p95 (ms) | RTT p99 (ms) | Longest Gap (ms) | Loss (%) | Watchdogs |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Overall | 19:36–20:06 | 30 min, 1,813 RTT / 1,818 host samples, 745 active s >40 fps, median 38.0 fps | 5.50 | 138.11 | 269.08 | 258.81 | 0.01 | 1 (0 disconnects) |
+| Before stress test | 19:36–19:45 | 10 min | 4.93–6.62 | — | 13.44–55.65 | 40.02–51.88 | 0.00 | 0 |
+| During Download | 19:46–19:52 | 36.8 Mbps | 6.15–43.00 | — | 143.05–405.35 | 165.26–258.81 | 0.00–0.09 | 1 |
+| During Upload | 19:55–19:59 | 1.7 Mbps | 4.86–16.25 | — | 157.98–432.40 | 119.93–216.61 | 0.00 | 0 |
+| After stress test | 20:00–20:06 | 7 min | 4.34–5.72 | — | 18.78–121.63 | 45.26–116.33 | 0.00 | 0 |
+
+Note: Because saturated 2.4 GHz traffic pushed gaps >150 ms and RTT p99 >100 ms, DSCP / QoS prioritization (D-023) is queued as a single-change follow-up.
+
+## Hotspot run, 2026-12-10, by phase (UTC)
+
+| Window | p95 RTT (ms) | p99 RTT (ms) |
+| --- | --- | --- |
+| 19:50 to 19:53 (first 3 minutes) | 61 to 90 | 117 to 155 |
+| 19:53 to 19:58 (remaining) | 20 to 25 | 31 to 42 |
+
+Findings: seconds where the phone shows an RTT spike are the same seconds where the host saw 100 to 200 ms between frames (for example host gap 199.55 ms and phone p99 165 ms at 19:52:07 UTC). Frames arrived late, not lost: loss 0%, stale drops 0. Cause of the bad first 3 minutes is not yet known; not reproduced in the 12-12 soak (data off, background scanning paused) and settled by TEST-5B (data on, default WLAN AutoConfig: 30 min active session, 0 disconnects).
+
+## StabilityLab (simulated, in-process)
+
+| Date | Setup | Duration | p50 RTT (ms) | p95 RTT (ms) | p99 RTT (ms) | Loss (%) | Longest Gap (ms) | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-11 | Lab (Noise IK, loss 0%) | 2.7s | 0.14 | 0.22 | 0.32 | 0.00 | 48.26 | PASS; watchdog=250ms; reconnect=110ms; mem=2KB |
 | 2026-12-11 | Lab (Noise IK, loss 1%) | 2.8s | 0.13 | 0.19 | 0.24 | 1.48 | 47.48 | PASS; watchdog=264ms; reconnect=111ms; mem=1KB |
 | 2026-12-11 | Lab (Noise IK, loss 5%) | 2.7s | 0.14 | 0.23 | 0.32 | 3.73 | 46.67 | PASS; watchdog=264ms; reconnect=108ms; mem=3KB |
@@ -21,19 +56,3 @@ All RTT values are round trip, measured on the phone. One-way is about half.
 | 2026-12-11 | Lab (Noise IK, host restart) | 2.3s | 0.14 | 0.19 | 0.20 | 0.00 | 1504.98 | PASS; watchdog=15ms; reconnect=1319ms; mem=0KB |
 | 2026-12-11 | Lab (Noise IK, network switch) | 1.2s | 0.17 | 0.22 | 0.23 | 0.00 | 47.51 | PASS; watchdog=264ms; reconnect=30ms; mem=3KB |
 | 2026-12-11 | Lab (Noise IK, 30m soak) | 30m | n/a | n/a | n/a | 0.00 | n/a | PASS; stuck=0; exc=0; pad_err=0; disc=0; mem=0KB |
-
-## Measured Soak Runs & Chosen Defaults (P5.6 / P5.7)
-
-| Mode | Duration | Samples | Loss | Max Gap | Rx Gap p99 | Watchdog | Chosen Settings |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| USB Tethering (P5.7) | 34 min | 1,907 | 0.00% | 50.81 ms | 36.11 ms | 0 | Default (heartbeat 30 Hz, send cap 125 Hz) |
-| Mobile Hotspot 2.4 GHz (P5.6) | 31 min | 1,784 | 0.00% | 89.98 ms | 59.31 ms | 0 | Default (heartbeat 30 Hz, send cap 125 Hz) |
-
-## Hotspot run, 2026-12-10, by phase (UTC)
-
-| Window | p95 RTT (ms) | p99 RTT (ms) |
-| --- | --- | --- |
-| 19:50 to 19:53 (first 3 minutes) | 61 to 90 | 117 to 155 |
-| 19:53 to 19:58 (remaining) | 20 to 25 | 31 to 42 |
-
-Findings: seconds where the phone shows an RTT spike are the same seconds where the host saw 100 to 200 ms between frames (for example host gap 199.55 ms and phone p99 165 ms at 19:52:07 UTC). Frames arrived late, not lost: loss 0%, stale drops 0. Cause of the bad first 3 minutes is not yet known; to be tested in P5.5 and P5.6.
