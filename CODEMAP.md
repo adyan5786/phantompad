@@ -32,7 +32,7 @@ android/core/src/main/java/io/github/adyan5786/phantompad/core/session/HostIdent
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/ReconnectClient.kt | Pure Noise IK reconnect client with identity probe and version check | ReconnectClient | ReconnectClientTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/PhoneLinkSession.kt | Wires PhoneSession & ReconnectClient with probe tag & socket rebind | PhoneLinkSession | PhoneLinkSessionTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/stats/LinkStatsCalculator.kt | Pure EWMA RTT, RFC 3550 jitter, and sliding loss window calculators | LinkStatsCalculator, RttSmoother, JitterCalculator, LossWindowCalculator | LinkStatsCalculatorTests
-android/core/src/main/java/io/github/adyan5786/phantompad/core/stats/PhoneStatsCsvLogger.kt | Daily stats-phone CSV formatter, 7-file logger, 0-alloc IntervalGapTracker | IntervalGapTracker, PhoneStatsCsvLogger, PhoneStatsSample | PhoneStatsCsvLoggerTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/stats/PhoneStatsCsvLogger.kt | Phone CSV (+traffic_class), 7-file logger, GapTracker | IntervalGapTracker, PhoneStatsCsvLogger, PhoneStatsSample | PhoneStatsCsvLoggerTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/trust/KeyStoreModels.kt | Identity & hostId-keyed trust models, pinned LinkKind codes | IdentityKeyPair, PairedHostRecord, LinkKind | TrustModelsTests, AndroidKeyStoreTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/trust/HostResolver.kt | Resolves paired host by hostId, single record, or picker | HostResolver, HostResolution | HostResolverTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/trust/IKeyStore.kt | Phone identity and paired-host store interface | IKeyStore | AndroidKeyStoreTests
@@ -71,14 +71,14 @@ android/app/src/main/AndroidManifest.xml | App manifest with INTERNET, ACCESS_NE
 android/app/src/main/java/io/github/adyan5786/phantompad/MainActivity.kt | Home/Pairing/Controller router, host picker, discovery, IK & trust errors | MainActivity | -
 android/app/src/main/java/io/github/adyan5786/phantompad/net/NetworkSelector.kt | Private IPv4 subnet selector, LinkKind mapping, API 37+ diagnosis | NetworkSelector, NetworkInterfaceCandidate, SelectedInterface | NetworkSelectorTests
 android/app/src/main/java/io/github/adyan5786/phantompad/net/NetworkLayer.kt | ConnectivityManager, WifiLock, bind, Screen/Net | NetworkLayer | -
-android/app/src/main/java/io/github/adyan5786/phantompad/net/UdpPadClient.kt | UDP PhoneLinkSession, rebindable socket, HostResolver IK, Pairing, dev-link | UdpPadClient, RebindableUdpSocket | UdpPadClientSocketTests
+android/app/src/main/java/io/github/adyan5786/phantompad/net/UdpPadClient.kt | UDP PhoneLinkSession, rebindable socket (+trafficClass), IK, Pairing, dev-link | UdpPadClient, RebindableUdpSocket | UdpPadClientSocketTests
 android/app/src/main/java/io/github/adyan5786/phantompad/net/LanDiscoveryScanner.kt | Interface-bound UDP discovery scanner for paired hosts (no mDNS) | LanDiscoveryScanner | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/HomeScreen.kt | Host IP:port input, Find Host, Wide/Xbox selector, Connect/Pair UI | HomeScreen | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/HostPickerDialog.kt | Material3 dialog to choose among multiple paired hosts by name/id | HostPickerDialog | -
 android/app/src/test/java/io/github/adyan5786/phantompad/net/NetworkSelectorTests.kt | Subnet match, preference order, LinkKind, labels, API 37+ tests | NetworkSelectorTests | NetworkSelectorTests
 android/app/src/test/java/io/github/adyan5786/phantompad/net/UdpPadClientSocketTests.kt | RebindableUdpSocket close, rx restart, and fresh-socket traffic tests | UdpPadClientSocketTests | UdpPadClientSocketTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/PairingScreen.kt | 6-digit pairing verification screen with Confirm and Cancel actions | PairingScreen | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerScreen.kt | Landscape pad, Paused overlay, dev stats, wake | ControllerScreen | -
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerScreen.kt | Landscape pad, Paused overlay, dev stats (+traffic class), wake | ControllerScreen | -
 android/app/src/main/java/io/github/adyan5786/phantompad/trust/KeyWrapper.kt | AndroidKeyStore AES-GCM key wrapper | KeyWrapper, AndroidKeystoreAesGcmWrapper | -
 android/app/src/main/java/io/github/adyan5786/phantompad/trust/KeyStoreBinaryCodec.kt | CRC32 v3 code-pinned & v1/v2-reading codec with record validation | KeyStoreBinaryCodec | AndroidKeyStoreTests
 android/app/src/main/java/io/github/adyan5786/phantompad/trust/AndroidKeyStore.kt | Atomic IKeyStore with single .corrupt backup & user warning | AndroidKeyStore | AndroidKeyStoreTests
@@ -211,8 +211,8 @@ tools/StabilityLab/LabSupport.cs | 0-alloc LabVirtualPad and LabTrustedStore for
 tools/StabilityLab/StabilityLabRunner.cs | Runs 13-scenario fault matrix and 30-minute soak against SecureLinkHost | StabilityLabRunner | -
 tools/StabilityLab/Program.cs | CLI entry point for StabilityLab (--quick, --soak, --soak-seconds, --out) | - | -
 tools/StatsSummary/StatsSummary.csproj | Console stats CSV summary tool (net10.0) | - | StatsSummaryTests
-tools/StatsSummary/StatsAnalyzer.cs | Pure CSV parser (host/phone), active-row trim, FPS, n/a load 255, RTT, loss, no-ACK, gap p99 | StatsAnalyzer, OverallSummary, MinuteSummary | StatsSummaryTests
-tools/StatsSummary/Program.cs | CLI entry point printing overall, FPS, host load, and per-minute stats | - | StatsSummaryTests
+tools/StatsSummary/StatsAnalyzer.cs | Pure CSV parser (host/phone), trim, per-min FPS, traffic_class, RTT, loss, gap p99 | StatsAnalyzer, OverallSummary, MinuteSummary | StatsSummaryTests
+tools/StatsSummary/Program.cs | CLI entry point printing overall, FPS, traffic_class, host load, per-minute stats | - | StatsSummaryTests
 host/tests/PhantomPad.Core.Tests/Stats/StatsSummaryTests.cs | Unit and console-run tests for StatsSummary | StatsSummaryTests | StatsSummaryTests
 host/tests/PhantomPad.Core.Tests/Stats/StabilityLabTests.cs | Unit tests for LabMatrix, LabAssertions, PerfTableFormatter, LabCliParser | StabilityLabTests | StabilityLabTests
 docs/PERF.md | Real-device perf runs, clean P5.6/P5.7 soaks, TEST-5B stress run, StabilityLab | - | -

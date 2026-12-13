@@ -287,6 +287,45 @@ public sealed class StatsSummaryTests
             Assert.Equal(0, proc.ExitCode);
             Assert.Contains("FPS: median=122.5 (>40fps: 3s)", stdout);
             Assert.Contains("Host load: first=n/a median=6% max=8%", stdout);
+            Assert.Contains("2026-12-04 04:00: n=4 (rtt_n=3) fps=122.5", stdout);
+        }
+        finally
+        {
+            if (File.Exists(tempCsv))
+                File.Delete(tempCsv);
+        }
+    }
+
+    [Fact]
+    public void ConsoleTool_PhoneCsvPrintsTrafficClassAndPerMinuteMedianFps()
+    {
+        string tempCsv = Path.Combine(Path.GetTempPath(), $"phantompad-tc-{Guid.NewGuid():N}.csv");
+        try
+        {
+            File.WriteAllText(
+                tempCsv,
+                string.Join(
+                    Environment.NewLine,
+                    "timestamp_utc,rtt_p50_ms,rtt_p95_ms,rtt_p99_ms,jitter_ms,loss_pct,frames_per_s,acks_received,send_gap_max_ms,ack_gap_max_ms,traffic_class",
+                    "2026-12-04T04:00:01.000Z,4.00,8.00,12.00,0.50,0.00,125,20,8.00,50.00,184",
+                    "2026-12-04T04:01:01.000Z,5.00,9.00,14.00,0.60,0.00,60,20,16.00,50.00,184"));
+
+            string exePath = Path.Combine(AppContext.BaseDirectory, "StatsSummary.dll");
+            var psi = new ProcessStartInfo("dotnet", $"\"{exePath}\" \"{tempCsv}\"")
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false
+            };
+
+            using Process proc = Process.Start(psi)!;
+            string stdout = proc.StandardOutput.ReadToEnd();
+            proc.WaitForExit(10_000);
+
+            Assert.Equal(0, proc.ExitCode);
+            Assert.Contains("Traffic class: 184", stdout);
+            Assert.Contains("2026-12-04 04:00: n=1 (rtt_n=1) fps=125.0", stdout);
+            Assert.Contains("2026-12-04 04:01: n=1 (rtt_n=1) fps=60.0", stdout);
         }
         finally
         {

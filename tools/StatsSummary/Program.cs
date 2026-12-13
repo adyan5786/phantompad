@@ -33,7 +33,12 @@ Console.WriteLine(string.Create(
 Console.WriteLine(string.Create(
     CultureInfo.InvariantCulture,
     $"FPS: median={summary.MedianFramesPerSec:F1} (>40fps: {summary.SecondsAbove40Fps}s)"));
-if (!summary.IsPhoneCsv)
+if (summary.IsPhoneCsv)
+{
+    string tc = summary.TrafficClasses is { Count: > 0 } ? string.Join(",", summary.TrafficClasses) : "n/a";
+    Console.WriteLine($"Traffic class: {tc}");
+}
+else
 {
     string firstLoad = summary.FirstHostLoadPct.HasValue ? $"{summary.FirstHostLoadPct.Value:F0}%" : "n/a";
     string medianLoad = summary.MedianHostLoadPct.HasValue ? $"{summary.MedianHostLoadPct.Value:F0}%" : "n/a";
@@ -49,7 +54,7 @@ foreach (MinuteSummary m in summary.PerMinute)
         : string.Create(CultureInfo.InvariantCulture, $"longest_gap={m.LongestGapMs:F2}ms watchdog={m.WatchdogEvents}");
     Console.WriteLine(string.Create(
         CultureInfo.InvariantCulture,
-        $"  {m.MinuteUtc}: n={m.SampleCount} (rtt_n={m.RttSampleCount}) p50={m.P50RttMs:F2}ms p95={m.P95RttMs:F2}ms p99={m.P99RttMs:F2}ms loss={m.LossPct:F2}% {minuteHostFields}"));
+        $"  {m.MinuteUtc}: n={m.SampleCount} (rtt_n={m.RttSampleCount}) fps={m.MedianFramesPerSec:F1} p50={m.P50RttMs:F2}ms p95={m.P95RttMs:F2}ms p99={m.P99RttMs:F2}ms loss={m.LossPct:F2}% {minuteHostFields}"));
 }
 
 return 0;

@@ -51,11 +51,12 @@ data class PhoneStatsSample(
     val acksReceived: Long = 0L,
     val sendGapMaxMs: Double = 0.0,
     val ackGapMaxMs: Double = 0.0,
+    val trafficClass: Int = 0,
 )
 
 object PhoneStatsCsvFormatter {
     const val HEADER =
-        "timestamp_utc,rtt_p50_ms,rtt_p95_ms,rtt_p99_ms,jitter_ms,loss_pct,frames_per_s,acks_received,send_gap_max_ms,ack_gap_max_ms"
+        "timestamp_utc,rtt_p50_ms,rtt_p95_ms,rtt_p99_ms,jitter_ms,loss_pct,frames_per_s,acks_received,send_gap_max_ms,ack_gap_max_ms,traffic_class"
 
     fun formatRow(sample: PhoneStatsSample): String {
         val ts = formatUtcIso(sample.timestampUtcMs)
@@ -65,7 +66,7 @@ object PhoneStatsCsvFormatter {
         val jit = if (sample.jitterMs.isNaN()) "" else String.format(Locale.US, "%.2f", sample.jitterMs)
         return String.format(
             Locale.US,
-            "%s,%s,%s,%s,%s,%.2f,%d,%d,%.2f,%.2f",
+            "%s,%s,%s,%s,%s,%.2f,%d,%d,%.2f,%.2f,%d",
             ts,
             p50,
             p95,
@@ -76,6 +77,7 @@ object PhoneStatsCsvFormatter {
             sample.acksReceived,
             sample.sendGapMaxMs,
             sample.ackGapMaxMs,
+            sample.trafficClass,
         )
     }
 

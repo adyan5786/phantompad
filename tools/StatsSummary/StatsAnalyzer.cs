@@ -11,7 +11,8 @@ public sealed record MinuteSummary(
     double P99RttMs,
     double LossPct,
     double LongestGapMs,
-    long WatchdogEvents);
+    long WatchdogEvents,
+    double MedianFramesPerSec = 0.0);
 
 public sealed record OverallSummary(
     int SampleCount,
@@ -34,7 +35,8 @@ public sealed record OverallSummary(
     double MedianFramesPerSec = 0.0,
     double? FirstHostLoadPct = null,
     double? MedianHostLoadPct = null,
-    double? MaxHostLoadPct = null);
+    double? MaxHostLoadPct = null,
+    IReadOnlyList<int>? TrafficClasses = null);
 
 public static class StatsAnalyzer
 {
@@ -86,6 +88,15 @@ public static class StatsAnalyzer
         ComputeNoAckStats(rows, out int noAckSeconds, out int longestNoAckRun);
         ComputeFpsStats(rows, out int secondsAbove40Fps, out double medianFps);
         ComputeHostLoadStats(rows, isPhoneCsv, out double? firstLoad, out double? medianLoad, out double? maxLoad);
+        var trafficClasses = new List<int>();
+        if (isPhoneCsv)
+        {
+            for (int i = 0; i < rows.Count; i++)
+            {
+                if (rows[i].TrafficClass.HasValue && !trafficClasses.Contains(rows[i].TrafficClass!.Value))
+                    trafficClasses.Add(rows[i].TrafficClass!.Value);
+            }
+        }
         return new OverallSummary(
             overall.SampleCount,
             overall.RttSampleCount,
@@ -107,7 +118,8 @@ public static class StatsAnalyzer
             medianFps,
             firstLoad,
             medianLoad,
-            maxLoad);
+            maxLoad,
+            trafficClasses);
     }
 
     private static OverallSummary EmptySummary(bool isPhoneCsv = false) =>
@@ -173,6 +185,9 @@ public static class StatsAnalyzer
         double? hostLoadPct = !isPhoneCsv && TryGetDouble(parts, columns, "host_load_pct", out double load) && load is >= 0.0 and <= 100.0
             ? load
             : null;
+        int? trafficClass = isPhoneCsv && TryGetLong(parts, columns, "traffic_class", out long tc)
+            ? (int)tc
+            : null;
 
         row = new ParsedRow(
             minuteUtc,
@@ -188,7 +203,8 @@ public static class StatsAnalyzer
             ackGapMaxMs,
             ackSendGapMaxMs,
             framesPerSec,
-            hostLoadPct);
+            hostLoadPct,
+            trafficClass);
         return true;
     }
 
@@ -218,6 +234,7 @@ public static class StatsAnalyzer
         Array.Sort(rttArr);
         if (p95Arr is not null) Array.Sort(p95Arr);
         if (p99Arr is not null) Array.Sort(p99Arr);
+        ComputeFpsStats(rows, out _, out double medianFps);
         return new MinuteSummary(
             minuteUtc,
             rows.Count,
@@ -227,7 +244,8 @@ public static class StatsAnalyzer
             p99Arr is not null ? Percentile(p99Arr, 0.99) : Percentile(rttArr, 0.99),
             lossSum / rows.Count,
             maxGap,
-            watchdogSum);
+            watchdogSum,
+            medianFps);
     }
 
     public static double Percentile(double[] sortedValues, double p)
@@ -382,5 +400,6 @@ public static class StatsAnalyzer
         double? AckGapMaxMs,
         double? AckSendGapMaxMs,
         double FramesPerSec,
-        double? HostLoadPct);
+        double? HostLoadPct,
+        int? TrafficClass);
 }

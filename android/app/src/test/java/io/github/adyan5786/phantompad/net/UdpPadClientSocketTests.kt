@@ -84,4 +84,31 @@ class UdpPadClientSocketTests {
             peerSocket.close()
         }
     }
+
+    @Test
+    fun rebindableUdpSocket_appliesTrafficClassOnCreateAndRebind() {
+        val loopback = InetAddress.getByName("127.0.0.1")
+        var desiredTc = 0xB8
+        val rebindable = RebindableUdpSocket(
+            address = loopback,
+            port = 45821,
+            socketFactory = { DatagramSocket(0, loopback) },
+            onPacketReceived = { _, _ -> },
+            trafficClassProvider = { desiredTc },
+        )
+
+        try {
+            rebindable.bindAndStartRx()
+            assertEquals(0xB8, rebindable.socket!!.trafficClass)
+
+            rebindable.bindAndStartRx()
+            assertEquals(0xB8, rebindable.socket!!.trafficClass)
+
+            desiredTc = 0
+            rebindable.bindAndStartRx()
+            assertEquals(0, rebindable.socket!!.trafficClass)
+        } finally {
+            rebindable.close()
+        }
+    }
 }

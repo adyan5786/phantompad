@@ -20,10 +20,11 @@ class PhoneStatsCsvLoggerTests {
             acksReceived = 20L,
             sendGapMaxMs = 16.25,
             ackGapMaxMs = 52.5,
+            trafficClass = 184,
         )
 
         val row = PhoneStatsCsvFormatter.formatRow(sample)
-        assertEquals("2026-12-04T04:00:01.000Z,4.50,9.25,12.10,1.23,0.50,125,20,16.25,52.50", row)
+        assertEquals("2026-12-04T04:00:01.000Z,4.50,9.25,12.10,1.23,0.50,125,20,16.25,52.50,184", row)
     }
 
     @Test
@@ -42,7 +43,7 @@ class PhoneStatsCsvLoggerTests {
         )
 
         val row = PhoneStatsCsvFormatter.formatRow(sample)
-        assertEquals("2026-12-04T04:00:01.000Z,,,,,0.00,0,0,8.00,0.00", row)
+        assertEquals("2026-12-04T04:00:01.000Z,,,,,0.00,0,0,8.00,0.00,0", row)
     }
 
     @Test
@@ -112,7 +113,7 @@ class PhoneStatsCsvLoggerTests {
             val lines = files.last().readLines()
             assertEquals(2, lines.size)
             assertEquals(PhoneStatsCsvFormatter.HEADER, lines[0])
-            assertTrue(lines[1].endsWith(",125,20,8.50,50.00"))
+            assertTrue(lines[1].endsWith(",125,20,8.50,50.00,0"))
         } finally {
             dir.deleteRecursively()
         }

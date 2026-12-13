@@ -110,6 +110,31 @@ class UdpPadClient(
     @Volatile
     private var closed: Boolean = false
 
+    @Volatile
+    private var trafficClassValue: Int = 0
+
+    fun setTrafficClassEf(enabled: Boolean) {
+        val value = if (isDebugBuild && enabled) TRAFFIC_CLASS_EF else 0
+        trafficClassValue = value
+        val s = socket ?: return
+        val h = txHandler
+        if (h != null) {
+            h.post { applyTrafficClass(s, value) }
+        } else {
+            applyTrafficClass(s, value)
+        }
+    }
+
+    private fun applyTrafficClass(s: DatagramSocket, value: Int) {
+        try {
+            if (!s.isClosed) {
+                s.trafficClass = value
+            }
+        } catch (e: IOException) {
+            Log.w(TAG, "setTrafficClass($value) failed: ${e.message}")
+        }
+    }
+
     private val framesSentCount = AtomicLong(0L)
     private val framesReceivedCount = AtomicLong(0L)
 
@@ -457,6 +482,7 @@ class UdpPadClient(
                 onReceiveCounted = {
                     framesReceivedCount.incrementAndGet()
                 },
+                trafficClassProvider = { trafficClassValue },
             )
             secureSocket = rebindable
             rebindable.bindAndStartRx()
@@ -628,6 +654,9 @@ class UdpPadClient(
             remoteAddress = address
             remotePort = port
             udpSocket = networkLayer?.createBoundSocket(host) ?: DatagramSocket()
+            if (trafficClassValue != 0) {
+                applyTrafficClass(udpSocket, trafficClassValue)
+            }
             socket = udpSocket
 
             val txPacket = DatagramPacket(ByteArray(1), 0, address, port)
@@ -724,6 +753,9 @@ class UdpPadClient(
             remoteAddress = address
             remotePort = port
             udpSocket = networkLayer?.createBoundSocket(host) ?: DatagramSocket()
+            if (trafficClassValue != 0) {
+                applyTrafficClass(udpSocket, trafficClassValue)
+            }
             socket = udpSocket
 
             Log.i(TAG, "Sending HELLO to $host:$port")
@@ -1022,6 +1054,7 @@ class UdpPadClient(
                         acksReceived = acksReceived,
                         sendGapMaxMs = sendGapMaxMs,
                         ackGapMaxMs = ackGapMaxMs,
+                        trafficClass = trafficClassValue,
                     )
                 )
             } catch (_: Exception) {
@@ -1037,6 +1070,7 @@ class UdpPadClient(
         private const val NS_PER_US = 1_000L
         private const val STATS_UI_NOTIFY_INTERVAL_NS = 150L * NS_PER_MS
         private const val RTT_RING_CAPACITY = 256
+        const val TRAFFIC_CLASS_EF = 0xB8
 
         fun parseHostPort(input: String): Pair<String, Int>? {
             val trimmed = input.trim()
@@ -1063,6 +1097,7 @@ internal class RebindableUdpSocket(
     private val onFrameSent: () -> Unit = {},
     private val onSendError: ((IOException) -> Unit)? = null,
     private val onReceiveCounted: () -> Unit = {},
+    private val trafficClassProvider: () -> Int = { 0 },
 ) : Closeable {
     @Volatile
     var socket: DatagramSocket? = null
@@ -1081,6 +1116,13 @@ internal class RebindableUdpSocket(
         closeCurrentSocketAndRx()
         if (closed) return
         val newSocket = socketFactory()
+        val tc = trafficClassProvider()
+        if (tc != 0) {
+            try {
+                newSocket.trafficClass = tc
+            } catch (_: IOException) {
+            }
+        }
         socket = newSocket
         val rx = Thread(
             {

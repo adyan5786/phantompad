@@ -51,6 +51,7 @@ class MainActivity : ComponentActivity() {
     private var isConnected by mutableStateOf(false)
     private var isPairing by mutableStateOf(false)
     private var devLinkSelected by mutableStateOf(false)
+    private var devTrafficClassEf by mutableStateOf(false)
     private var pairingCode by mutableStateOf<String?>(null)
     private var pairingConfirmSent by mutableStateOf(false)
     private var errorMessage by mutableStateOf<String?>(null)
@@ -97,6 +98,13 @@ class MainActivity : ComponentActivity() {
                         isPausedIdle = !devLinkSelected && sessionState == PhoneSessionState.Idle,
                         statusBanner = if (devLinkSelected) null else controllerBanner,
                         onResumeFromIdle = { udpClient.onUserTouch() },
+                        trafficClassEf = BuildConfig.DEBUG && devTrafficClassEf,
+                        onTrafficClassToggled = { enabled ->
+                            if (BuildConfig.DEBUG) {
+                                devTrafficClassEf = enabled
+                                udpClient.setTrafficClassEf(enabled)
+                            }
+                        },
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else if (isPairing) {

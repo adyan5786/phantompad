@@ -8,6 +8,7 @@ import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -78,6 +79,8 @@ fun ControllerScreen(
     statusBanner: String? = null,
     onResumeFromIdle: () -> Unit = {},
     isDevBuild: Boolean = BuildConfig.DEBUG,
+    trafficClassEf: Boolean = false,
+    onTrafficClassToggled: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -366,6 +369,8 @@ fun ControllerScreen(
         if (isDevBuild && showStatsOverlay) {
             DevStatsOverlay(
                 stats = linkStats,
+                trafficClassEf = trafficClassEf,
+                onTrafficClassToggled = onTrafficClassToggled,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = 56.dp),
@@ -377,6 +382,8 @@ fun ControllerScreen(
 @Composable
 private fun DevStatsOverlay(
     stats: LinkStatsSnapshot,
+    trafficClassEf: Boolean,
+    onTrafficClassToggled: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val rttStr = LinkStatsCalculator.formatTenthsMs(stats.smoothedRttMs)
@@ -402,6 +409,15 @@ private fun DevStatsOverlay(
             color = Color(0xFFB0BEC5),
             fontSize = 11.sp,
             fontFamily = FontFamily.Monospace,
+        )
+        Text(
+            text = "Traffic class: ${if (trafficClassEf) "EF" else "Off"} (tap)",
+            color = if (trafficClassEf) Color(0xFF81C784) else Color(0xFFB0BEC5),
+            fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace,
+            modifier = Modifier
+                .clickable { onTrafficClassToggled(!trafficClassEf) }
+                .padding(top = 2.dp),
         )
     }
 }
