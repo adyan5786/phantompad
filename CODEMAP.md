@@ -165,6 +165,7 @@ host/src/PhantomPad.Windows/Pad/ViGemPad.cs | ViGEmBus Xbox 360 virtual pad impl
 host/src/PhantomPad.Windows/Network/NetworkListManagerInterop.cs | COM interop for Windows Network List Manager adapter categories | NetworkListManagerInterop | -
 host/src/PhantomPad.Windows/Network/WifiNativeProbe.cs | powrprof/registry Wi-Fi power-save and wlanapi 2.4 GHz probes | WifiNativeProbe | -
 host/src/PhantomPad.Windows/Network/NetworkInfo.cs | Adapter listing, NetworkCheck diagnostics, and NetworkAdapterWatcher | NetworkInfo, NetworkCheckResult, NetworkAdapterWatcher | NetworkInfoTests
+host/src/PhantomPad.Windows/Network/NetworkRemediation.cs | Whitelisted elevated CLI tasks, scoped netsh firewall & Set-NetConnectionProfile specs | ElevatedTask, NetworkRemediation, ElevatedTaskRunner | NetworkRemediationTests
 host/src/PhantomPad.Windows/Trust/DpapiDataProtector.cs | CurrentUser Windows DPAPI CryptProtectData protector | IDataProtector, DpapiDataProtector | -
 host/src/PhantomPad.Windows/Trust/TrustedStoreCodec.cs | Non-throwing JSON codec for trusted devices and host identity | TrustedStoreCodec | WindowsTrustedStoreTests
 host/src/PhantomPad.Windows/Trust/WindowsTrustedStore.cs | Atomic DPAPI ITrustedStore with corrupt recovery | WindowsTrustedStore | WindowsTrustedStoreTests
@@ -180,6 +181,7 @@ host/tests/PhantomPad.Windows.Tests/Runtime/HostRuntimeTests.cs | Unit tests for
 host/tests/PhantomPad.Windows.Tests/Tray/TrayShellTests.cs | Unit tests for SingleInstanceGuard, TrayIconFactory, TrayApplicationContext | TrayShellTests | TrayShellTests
 host/tests/PhantomPad.Windows.Tests/PhantomPad.Windows.Tests.csproj | Windows xUnit test project referencing Core, Windows, App, Cli, FakePhone, FaultProxy | - | -
 host/tests/PhantomPad.Windows.Tests/Network/NetworkInfoTests.cs | Unit tests for adapter classification, USB tether, and NetworkCheck warnings | NetworkInfoTests | NetworkInfoTests
+host/tests/PhantomPad.Windows.Tests/Network/NetworkRemediationTests.cs | Unit tests for whitelisted tasks, runas elevation, netsh rule, and NetworkCheck UI | NetworkRemediationTests | NetworkRemediationTests
 host/tests/PhantomPad.Windows.Tests/ProgramArgsTests.cs | Host CLI --listen/--network-check/--allow-public and --dev-link tests | ProgramArgsTests | ProgramArgsTests
 host/tests/PhantomPad.Windows.Tests/Pad/XInputNative.cs | xinput1_4.dll XInputGetState P/Invoke and state mapping | XInputNative, XInputState | ViGemPadDeviceTests
 host/tests/PhantomPad.Windows.Tests/Pad/DeviceFactAttribute.cs | xUnit fact that skips cleanly when ViGEmBus is missing | DeviceFactAttribute, DeviceTestCase | ViGemPadDeviceTests
@@ -188,11 +190,12 @@ host/tests/PhantomPad.Windows.Tests/Pad/FakePhoneFaultProxyDeviceTests.cs | Fake
 
 ## Host app & cli (host/src/PhantomPad.App, host/src/PhantomPad.Cli)
 host/src/PhantomPad.App/PhantomPad.App.csproj | WinForms host app (net10.0-windows, references Core & Windows) | - | -
-host/src/PhantomPad.App/Program.cs | Single-instance tray-only WinForms entry point with dark mode | Program | TrayShellTests
+host/src/PhantomPad.App/Program.cs | Single-instance tray-only WinForms entry point with dark mode and elevated task CLI | Program | TrayShellTests
 host/src/PhantomPad.App/DesignTokens.cs | DESIGN.md colours, 8px spacing, 6px radius, Segoe UI Variable, form/button helpers | DesignTokens | TrayShellTests
 host/src/PhantomPad.App/SingleInstanceGuard.cs | Named mutex + focus event single-instance guard | SingleInstanceGuard | TrayShellTests
 host/src/PhantomPad.App/TrayIconFactory.cs | Original gamepad+arc state icons (Idle, Listening, Connected, Error) at 16/20/24/32 px | TrayIconFactory | TrayShellTests
 host/src/PhantomPad.App/TrayApplicationContext.cs | Minimized-to-tray context, menu, settings, logs, windows, and HostRuntime orchestration | TrayApplicationContext | TrayShellTests
+host/src/PhantomPad.App/NetworkCheckForm.cs | Plain-language Network Check WinForms dialog with 3 remediation buttons | NetworkCheckForm | NetworkRemediationTests
 host/src/PhantomPad.App/HostStatusForm.cs | Lazy status, settings, and pairing confirmation WinForms dialog (DesignTokens themed) | HostStatusForm | -
 host/src/PhantomPad.App/StatusForm.cs | Simple Status WinForms window bound to StatusViewModel (DesignTokens themed) | StatusForm | -
 host/src/PhantomPad.App/PairForm.cs | Simple Pair WinForms window with 6-digit code and 120s toggle (DesignTokens themed) | PairForm | -
@@ -202,6 +205,7 @@ host/src/PhantomPad.App/ViewModels/StatusViewModel.cs | Pure view-model for conn
 host/src/PhantomPad.App/ViewModels/PairViewModel.cs | Pure view-model for 120s pairing window and 6-digit request state | PairViewModel | ViewModelTests
 host/src/PhantomPad.App/ViewModels/DevicesViewModel.cs | Pure view-model for trusted device list, Revoke, and Rename over ITrustedStore | DevicesViewModel, TrustedDeviceItem | ViewModelTests
 host/src/PhantomPad.App/ViewModels/SettingsViewModel.cs | Pure view-model for Settings validation, bounds, and diagnostics feedback | SettingsViewModel | SettingsViewModelTests
+host/src/PhantomPad.App/ViewModels/NetworkCheckViewModel.cs | Pure plain-language NetworkCheck formatter and remediation action runner | NetworkCheckViewModel | NetworkRemediationTests
 host/tests/PhantomPad.Windows.Tests/Tray/ViewModelTests.cs | Unit tests for StatusViewModel, PairViewModel, and DevicesViewModel | ViewModelTests | ViewModelTests
 host/tests/PhantomPad.Windows.Tests/Tray/SettingsViewModelTests.cs | Unit tests for SettingsViewModel bounds validation and HostSettings mapping | SettingsViewModelTests | SettingsViewModelTests
 host/src/PhantomPad.Cli/PhantomPad.Cli.csproj | Console host CLI (net10.0-windows, Exe, references Core & Windows) | - | ProgramArgsTests

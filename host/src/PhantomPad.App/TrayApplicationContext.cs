@@ -29,10 +29,12 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private PairForm? _pairForm;
     private DevicesForm? _devicesForm;
     private SettingsForm? _settingsForm;
+    private NetworkCheckForm? _networkCheckForm;
     private readonly StatusViewModel _statusViewModel = new();
     private readonly PairViewModel _pairViewModel = new();
     private readonly DevicesViewModel _devicesViewModel;
     private readonly SettingsViewModel _settingsViewModel = new();
+    private readonly NetworkCheckViewModel _networkCheckViewModel;
     private PairingSessionHandle? _activePairing;
     private string? _pairingMessage;
     private bool _hasActivePairingRequest;
@@ -59,6 +61,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _executablePath = executablePath ?? Environment.ProcessPath ?? string.Empty;
         _settings = _settingsStore.Load();
         _devicesViewModel = new DevicesViewModel(_runtime.Store);
+        _networkCheckViewModel = new NetworkCheckViewModel(executablePath: _executablePath);
         _icons = TrayIconFactory.CreateStateIcons();
 
         _runtime.StateChanged += OnRuntimeStateChanged;
@@ -80,6 +83,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             menu.Items.Add(new ToolStripMenuItem("Pair", null, (_, _) => ShowPairWindow()));
             menu.Items.Add(new ToolStripMenuItem("Devices", null, (_, _) => ShowDevicesWindow()));
             menu.Items.Add(new ToolStripMenuItem("Settings", null, (_, _) => ShowSettingsWindow()));
+            menu.Items.Add(new ToolStripMenuItem("Network Check", null, (_, _) => ShowNetworkCheckWindow()));
             menu.Items.Add(new ToolStripMenuItem("Pair new device", null, (_, _) => StartPairingFlow()));
             menu.Items.Add(_pauseResumeMenuItem);
             menu.Items.Add(new ToolStripSeparator());
@@ -178,6 +182,22 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
 
         ShowAndActivate(_settingsForm);
+    }
+
+    public void ShowNetworkCheckWindow()
+    {
+        if (_disposed)
+            return;
+
+        _networkCheckViewModel.Refresh();
+
+        if (_networkCheckForm is null || _networkCheckForm.IsDisposed)
+        {
+            _networkCheckForm = new NetworkCheckForm(_networkCheckViewModel);
+            _networkCheckForm.FormClosed += (_, _) => _networkCheckForm = null;
+        }
+
+        ShowAndActivate(_networkCheckForm);
     }
 
     private static void ShowAndActivate(Form form)
@@ -358,6 +378,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             CloseAndDisposePairForm();
             CloseAndDisposeForm(ref _devicesForm);
             CloseAndDisposeSettingsForm();
+            CloseAndDisposeForm(ref _networkCheckForm);
 
             HostStatusForm? statusForm = _statusForm;
             _statusForm = null;
