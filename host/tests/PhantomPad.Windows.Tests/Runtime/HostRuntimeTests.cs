@@ -66,6 +66,49 @@ public sealed class HostRuntimeTests
         Assert.NotNull(pairing.LocalEndPoint);
     }
 
+    [Fact]
+    public void IdleListening_NoSession_SchedulesZeroTimers()
+    {
+        var clock = new CountingClock();
+        using var runtime = new HostRuntime(
+            new InMemoryTrustedStore(),
+            clock,
+            static () => new FakePad(),
+            static (ep, _, _) => new FakeTransport(ep));
+
+        Assert.True(runtime.TryStartListening(new HostRuntimeOptions { EnableStatsCsv = false }));
+        Assert.Equal(HostRuntimeState.Listening, runtime.State);
+        Assert.Equal(0, clock.ScheduleCalls);
+        Assert.Equal(0, clock.ActiveTimers);
+
+        runtime.StopListening();
+        Assert.Equal(0, clock.ActiveTimers);
+    }
+
+    private sealed class CountingClock : IClock
+    {
+        public int ScheduleCalls { get; private set; }
+        public int ActiveTimers;
+        public DateTimeOffset UtcNow { get; } = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+        public IDisposable Schedule(TimeSpan delay, Action callback)
+        {
+            ScheduleCalls++;
+            Interlocked.Increment(ref ActiveTimers);
+            return new TimerHandle(this);
+        }
+
+        private sealed class TimerHandle(CountingClock owner) : IDisposable
+        {
+            private int _disposed;
+            public void Dispose()
+            {
+                if (Interlocked.Exchange(ref _disposed, 1) == 0)
+                    Interlocked.Decrement(ref owner.ActiveTimers);
+            }
+        }
+    }
+
     private sealed class FakePad : IVirtualPad
     {
         public bool IsPlugged { get; private set; }

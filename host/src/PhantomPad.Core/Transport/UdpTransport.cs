@@ -13,6 +13,7 @@ public sealed class UdpTransport : ITransport
     private readonly EndPoint _remoteEndPointTemplate;
     private readonly InterfacePolicy? _interfacePolicy;
 
+    private CachedSendTarget? _cachedSendTarget;
     private long _droppedByPolicyCount;
     private int _running;
     private volatile bool _disposed;
@@ -42,8 +43,8 @@ public sealed class UdpTransport : ITransport
         LocalEndPoint = _socket.LocalEndPoint!;
         _receiveBuffer = new byte[ProtocolConstants.MaxFrameSize + 1];
         _remoteEndPointTemplate = bindEndPoint.AddressFamily == AddressFamily.InterNetworkV6
-            ? new IPEndPoint(IPAddress.IPv6Any, 0)
-            : new IPEndPoint(IPAddress.Any, 0);
+            ? new CachingIpEndPointTemplate(IPAddress.IPv6Any, 0)
+            : new CachingIpEndPointTemplate(IPAddress.Any, 0);
     }
 
     public EndPoint LocalEndPoint { get; }
@@ -60,7 +61,14 @@ public sealed class UdpTransport : ITransport
 
         try
         {
-            return _socket.SendTo(frame, SocketFlags.None, remoteEndPoint);
+            CachedSendTarget? cached = Volatile.Read(ref _cachedSendTarget);
+            if (cached is null || (!ReferenceEquals(cached.EndPoint, remoteEndPoint) && !cached.EndPoint.Equals(remoteEndPoint)))
+            {
+                cached = new CachedSendTarget(remoteEndPoint, remoteEndPoint.Serialize());
+                Volatile.Write(ref _cachedSendTarget, cached);
+            }
+
+            return _socket.SendTo(frame, SocketFlags.None, cached.SocketAddress);
         }
         catch (ObjectDisposedException) when (_disposed)
         {
@@ -178,4 +186,38 @@ public sealed class UdpTransport : ITransport
         SocketError.MessageSize or
         SocketError.Interrupted or
         SocketError.OperationAborted;
+
+    private sealed class CachedSendTarget(EndPoint endPoint, SocketAddress socketAddress)
+    {
+        public EndPoint EndPoint { get; } = endPoint;
+        public SocketAddress SocketAddress { get; } = socketAddress;
+    }
+
+    private sealed class CachingIpEndPointTemplate(IPAddress address, int port) : IPEndPoint(address, port)
+    {
+        private readonly byte[] _lastAddrBytes = new byte[32];
+        private int _lastAddrSize;
+        private EndPoint? _cachedEndPoint;
+
+        public override EndPoint Create(SocketAddress socketAddress)
+        {
+            int size = socketAddress.Size;
+            if (_cachedEndPoint is not null &&
+                size == _lastAddrSize &&
+                socketAddress.Buffer.Span.Slice(0, size).SequenceEqual(_lastAddrBytes.AsSpan(0, size)))
+            {
+                return _cachedEndPoint;
+            }
+
+            EndPoint created = base.Create(socketAddress);
+            if (size <= _lastAddrBytes.Length)
+            {
+                socketAddress.Buffer.Span.Slice(0, size).CopyTo(_lastAddrBytes);
+                _lastAddrSize = size;
+                _cachedEndPoint = created;
+            }
+
+            return created;
+        }
+    }
 }

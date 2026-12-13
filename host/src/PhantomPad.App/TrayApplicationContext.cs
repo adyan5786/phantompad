@@ -33,6 +33,10 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private SettingsForm? _settingsForm;
     private NetworkCheckForm? _networkCheckForm;
     private DriverMissingForm? _driverMissingForm;
+#if DEBUG
+    private DebugCountersForm? _debugCountersForm;
+    private readonly DebugCountersViewModel _debugCountersViewModel = new();
+#endif
     private readonly StatusViewModel _statusViewModel = new();
     private readonly PairViewModel _pairViewModel = new();
     private readonly DevicesViewModel _devicesViewModel;
@@ -88,6 +92,9 @@ internal sealed class TrayApplicationContext : ApplicationContext
             menu.Items.Add(new ToolStripMenuItem("Devices", null, (_, _) => ShowDevicesWindow()));
             menu.Items.Add(new ToolStripMenuItem("Settings", null, (_, _) => ShowSettingsWindow()));
             menu.Items.Add(new ToolStripMenuItem("Network Check", null, (_, _) => ShowNetworkCheckWindow()));
+#if DEBUG
+            menu.Items.Add(new ToolStripMenuItem("Debug Counters", null, (_, _) => ShowDebugCountersWindow()));
+#endif
             menu.Items.Add(new ToolStripMenuItem("Pair new device", null, (_, _) => StartPairingFlow()));
             menu.Items.Add(_pauseResumeMenuItem);
             menu.Items.Add(new ToolStripSeparator());
@@ -223,6 +230,22 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
         ShowAndActivate(_driverMissingForm);
     }
+
+#if DEBUG
+    public void ShowDebugCountersWindow()
+    {
+        if (_disposed)
+            return;
+
+        if (_debugCountersForm is null || _debugCountersForm.IsDisposed)
+        {
+            _debugCountersForm = new DebugCountersForm(_debugCountersViewModel);
+            _debugCountersForm.FormClosed += (_, _) => _debugCountersForm = null;
+        }
+
+        ShowAndActivate(_debugCountersForm);
+    }
+#endif
 
     private static void ShowAndActivate(Form form)
     {
@@ -404,6 +427,9 @@ internal sealed class TrayApplicationContext : ApplicationContext
             CloseAndDisposeSettingsForm();
             CloseAndDisposeForm(ref _networkCheckForm);
             CloseAndDisposeForm(ref _driverMissingForm);
+#if DEBUG
+            CloseAndDisposeForm(ref _debugCountersForm);
+#endif
 
             HostStatusForm? statusForm = _statusForm;
             _statusForm = null;

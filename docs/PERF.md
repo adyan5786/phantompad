@@ -66,3 +66,12 @@ Findings: seconds where the phone shows an RTT spike are the same seconds where 
 | 2026-12-11 | Lab (Noise IK, host restart) | 2.3s | 0.14 | 0.19 | 0.20 | 0.00 | 1504.98 | PASS; watchdog=15ms; reconnect=1319ms; mem=0KB |
 | 2026-12-11 | Lab (Noise IK, network switch) | 1.2s | 0.17 | 0.22 | 0.23 | 0.00 | 47.51 | PASS; watchdog=264ms; reconnect=30ms; mem=3KB |
 | 2026-12-11 | Lab (Noise IK, 30m soak) | 30m | n/a | n/a | n/a | 0.00 | n/a | PASS; stuck=0; exc=0; pad_err=0; disc=0; mem=0KB |
+
+## Host Resource Cost (Idle & 10-Minute Active, 2026-12-13)
+
+Runtime config (`PhantomPad.App` & `PhantomPad.Cli`): `ServerGarbageCollection=false`, `ConcurrentGarbageCollection=false`, `TieredCompilation=false`. Hot-path `UdpTransport` caches `IPEndPoint` on receive and `SocketAddress` on send (0 B wrapper allocations; .NET `Socket.SendTo` allocates 448 B/call internally). Idle listening schedules 0 timers and performs 0 polling.
+
+| Mode | Setup | Duration | CPU (%) | Working Set (MB) | Managed Growth | Section 4.5 Budget | Result |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Idle (listening, no session) | Release `PhantomPad.App.exe` (12 logical cores) | 60s | 0.00% | 64.91–64.99 | n/a | ~0% CPU, <80 MB RAM | Met |
+| Active (10m soak) | Release `StabilityLab.exe --soak --soak-seconds 600` (in-process `SecureFakePhoneClient` + `UdpFaultProxy` + `SecureLinkHost`) | 600s | 0.06% (sampled 55s in-loop) | 36.48–43.93 | 0 KB (`stuck=0 exc=0 pad_err=0 disc=0`) | ~1–2% CPU, <80 MB RAM | Met (upper bound; phone+proxy+host share process) |

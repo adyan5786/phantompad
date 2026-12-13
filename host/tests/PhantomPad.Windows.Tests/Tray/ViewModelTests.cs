@@ -2,6 +2,7 @@ using PhantomPad.App.ViewModels;
 using PhantomPad.Core.Pad;
 using PhantomPad.Core.Session;
 using PhantomPad.Core.Stats;
+using PhantomPad.Core.Time;
 using PhantomPad.Core.Trust;
 using PhantomPad.Windows.Runtime;
 using Xunit;
@@ -119,6 +120,51 @@ public sealed class ViewModelTests
         Assert.False(vm.Revoke("missing"));
         Assert.True(vm.Revoke("dev-2"));
         Assert.True(vm.Devices.Single(d => d.DeviceId == "dev-2").Revoked);
+    }
+
+    [Fact]
+    public void DebugCountersViewModel_ComputesDeltaCpuAndAllocationsPerSecond()
+    {
+        var clock = new StepClock(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        long workingSet = 42L * 1024 * 1024;
+        TimeSpan cpu = TimeSpan.FromSeconds(1);
+        long allocBytes = 10_240;
+        (int, int, int) gc = (3, 1, 0);
+
+        var vm = new DebugCountersViewModel(
+            clock,
+            () => workingSet,
+            () => cpu,
+            () => allocBytes,
+            () => gc,
+            processorCount: 2);
+
+        DebugCountersSnapshot s1 = vm.Sample();
+        Assert.Equal(42.0, s1.WorkingSetMb, 1);
+        Assert.Equal(0.0, s1.CpuPct, 2);
+        Assert.Equal(0.0, s1.AllocationsPerSecKb, 1);
+        Assert.Equal("G0: 3 | G1: 1 | G2: 0", vm.GcCollectionsText);
+
+        clock.Advance(TimeSpan.FromSeconds(2));
+        workingSet = 44L * 1024 * 1024;
+        cpu += TimeSpan.FromMilliseconds(400);
+        allocBytes += 20_480;
+        gc = (4, 1, 0);
+
+        DebugCountersSnapshot s2 = vm.Sample();
+        Assert.Equal(44.0, s2.WorkingSetMb, 1);
+        Assert.Equal(10.0, s2.CpuPct, 2);
+        Assert.Equal(10.0, s2.AllocationsPerSecKb, 1);
+        Assert.Equal("44.0 MB", vm.WorkingSetText);
+        Assert.Equal("10.00 %", vm.CpuText);
+        Assert.Equal("10.0 KB/s", vm.AllocationsPerSecText);
+    }
+
+    private sealed class StepClock(DateTimeOffset initial) : IClock
+    {
+        public DateTimeOffset UtcNow { get; private set; } = initial;
+        public void Advance(TimeSpan delta) => UtcNow += delta;
+        public IDisposable Schedule(TimeSpan delay, Action callback) => throw new NotSupportedException();
     }
 
     private static byte[] CreateKey(byte seed)

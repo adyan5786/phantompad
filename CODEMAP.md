@@ -126,7 +126,7 @@ host/src/PhantomPad.Core/Stats/RollingStatsCsvLogger.cs | Daily stats CSV format
 host/src/PhantomPad.Core/Transport/ITransport.cs | Datagram transport interface with endpoint and ifIndex | ITransport | UdpTransportTests
 host/src/PhantomPad.Core/Transport/NetworkAdapterInfo.cs | Network adapter type, Windows category, and adapter info record | NetworkAdapterType, NetworkCategory, NetworkAdapterInfo | InterfacePolicyTests
 host/src/PhantomPad.Core/Transport/InterfacePolicy.cs | Lock-free interface index receive policy (Private/Tether/AllowPublic) | InterfacePolicy | InterfacePolicyTests
-host/src/PhantomPad.Core/Transport/UdpTransport.cs | Single-socket UDP transport using ReceiveMessageFromAsync and InterfacePolicy | UdpTransport | UdpTransportTests, InterfacePolicyTests
+host/src/PhantomPad.Core/Transport/UdpTransport.cs | Single-socket UDP transport with cached EndPoint/SocketAddress hot path and InterfacePolicy | UdpTransport | UdpTransportTests, InterfacePolicyTests
 host/src/PhantomPad.Core/Transport/INetworkChangeSource.cs | Injectable network address/availability change event source | INetworkChangeSource, SystemNetworkChangeSource | SupervisedUdpTransportTests
 host/src/PhantomPad.Core/Transport/SupervisedUdpTransport.cs | Debounced (500ms) and backoff-retrying UDP socket supervisor | SupervisedUdpTransport | SupervisedUdpTransportTests
 host/src/PhantomPad.Core/Trust/TrustedStoreModels.cs | Trusted device, identity, warning models | TrustedDeviceRecord, HostIdentityKeyPair | -
@@ -155,7 +155,7 @@ host/tests/PhantomPad.Core.Tests/Session/PairingTests.cs | PairingWindow/Host te
 host/tests/PhantomPad.Core.Tests/Discovery/DiscoveryResponderTests.cs | Armed, short-drop, no-amp, rate-limit, and host wiring discovery tests | DiscoveryResponderTests | DiscoveryResponderTests
 host/tests/PhantomPad.Core.Tests/Stats/LinkStatsCalculatorTests.cs | Unit tests for RTT, jitter, loss window, and host load calculators | LinkStatsCalculatorTests | LinkStatsCalculatorTests
 host/tests/PhantomPad.Core.Tests/Stats/RollingStatsCsvLoggerTests.cs | Unit tests for CSV formatting, daily rollover, and 7-file retention | RollingStatsCsvLoggerTests | RollingStatsCsvLoggerTests
-host/tests/PhantomPad.Core.Tests/Transport/UdpTransportTests.cs | 127.0.0.1 loopback, ifIndex, oversize, Send SocketException tests | UdpTransportTests | UdpTransportTests
+host/tests/PhantomPad.Core.Tests/Transport/UdpTransportTests.cs | 127.0.0.1 loopback, ifIndex, oversize, Send SocketException, steady-state 0-alloc tests | UdpTransportTests | UdpTransportTests
 host/tests/PhantomPad.Core.Tests/Transport/InterfacePolicyTests.cs | InterfacePolicy, USB tether subnet, and UdpTransport mid-session drop tests | InterfacePolicyTests | InterfacePolicyTests
 host/tests/PhantomPad.Core.Tests/Transport/SupervisedUdpTransportTests.cs | Debounce, burst, backoff, receive continuation, and timer dispose tests | SupervisedUdpTransportTests | SupervisedUdpTransportTests
 
@@ -177,7 +177,7 @@ host/tests/PhantomPad.Windows.Tests/Diagnostics/DiagnosticsAndLoggingTests.cs | 
 host/src/PhantomPad.Windows/Settings/StartupRegistration.cs | Per-user HKCU Run registry startup registration (no admin) | IStartupRegistration, WindowsStartupRegistration | -
 host/src/PhantomPad.Windows/Runtime/HostRuntime.cs | Shared composition root for listen/pair pipelines (+grace/tapHold/logging) | HostRuntime, HostRuntimeOptions, HostRuntimeState, PairingSessionHandle | HostRuntimeTests
 host/tests/PhantomPad.Windows.Tests/Settings/HostSettingsStoreTests.cs | Unit tests for HostSettingsStore defaults, round-trip, corrupt/oversize | HostSettingsStoreTests | HostSettingsStoreTests
-host/tests/PhantomPad.Windows.Tests/Runtime/HostRuntimeTests.cs | Unit tests for HostRuntime listen, error, and pairing lifecycle | HostRuntimeTests | HostRuntimeTests
+host/tests/PhantomPad.Windows.Tests/Runtime/HostRuntimeTests.cs | Unit tests for HostRuntime listen, 0-timer idle, error, and pairing lifecycle | HostRuntimeTests | HostRuntimeTests
 host/tests/PhantomPad.Windows.Tests/Tray/TrayShellTests.cs | Unit tests for SingleInstanceGuard, TrayIconFactory, TrayApplicationContext | TrayShellTests | TrayShellTests
 host/tests/PhantomPad.Windows.Tests/PhantomPad.Windows.Tests.csproj | Windows xUnit test project referencing Core, Windows, App, Cli, FakePhone, FaultProxy | - | -
 host/tests/PhantomPad.Windows.Tests/Network/NetworkInfoTests.cs | Unit tests for adapter classification, USB tether, and NetworkCheck warnings | NetworkInfoTests | NetworkInfoTests
@@ -189,17 +189,18 @@ host/tests/PhantomPad.Windows.Tests/Pad/ViGemPadDeviceTests.cs | ViGemPad XInput
 host/tests/PhantomPad.Windows.Tests/Pad/FakePhoneFaultProxyDeviceTests.cs | FakePhone/FaultProxy->ViGemPad XInput test | FakePhoneFaultProxyDeviceTests | -
 
 ## Host app & cli (host/src/PhantomPad.App, host/src/PhantomPad.Cli)
-host/src/PhantomPad.App/PhantomPad.App.csproj | WinForms host app (net10.0-windows, references Core & Windows) | - | -
+host/src/PhantomPad.App/PhantomPad.App.csproj | WinForms host app (net10.0-windows, workstation non-concurrent GC, TieredCompilation=false) | - | -
 host/src/PhantomPad.App/Program.cs | Single-instance tray-only WinForms entry point with dark mode and elevated task CLI | Program | TrayShellTests
 host/src/PhantomPad.App/DesignTokens.cs | DESIGN.md colours, 8px spacing, 6px radius, Segoe UI Variable, form/button helpers | DesignTokens | TrayShellTests
 host/src/PhantomPad.App/SingleInstanceGuard.cs | Named mutex + focus event single-instance guard | SingleInstanceGuard | TrayShellTests
 host/src/PhantomPad.App/TrayIconFactory.cs | Original gamepad+arc state icons (Idle, Listening, Connected, Error) at 16/20/24/32 px | TrayIconFactory | TrayShellTests
-host/src/PhantomPad.App/TrayApplicationContext.cs | Tray context, menu, settings, logs, notifications, driver check | TrayApplicationContext | TrayShellTests
+host/src/PhantomPad.App/TrayApplicationContext.cs | Tray context, menu, settings, logs, notifications, driver check, #if DEBUG counters | TrayApplicationContext | TrayShellTests
 host/src/PhantomPad.App/Resources/Strings.resx | Single resource file for tray notifications and first-run driver prompt | - | -
 host/src/PhantomPad.App/Resources/AppStrings.cs | Strongly-typed ResourceManager wrapper over Strings.resx | AppStrings | -
 host/src/PhantomPad.App/DriverMissingForm.cs | DesignTokens-themed first-run ViGEmBus missing instructions dialog | DriverMissingForm | -
 host/src/PhantomPad.App/NetworkCheckForm.cs | Plain-language Network Check WinForms dialog with 3 remediation buttons | NetworkCheckForm | NetworkRemediationTests
 host/src/PhantomPad.App/HostStatusForm.cs | Lazy status, settings, and pairing confirmation WinForms dialog (DesignTokens themed) | HostStatusForm | -
+host/src/PhantomPad.App/DebugCountersForm.cs | #if DEBUG live 1s counters window (working set, CPU, allocs/s, GC) | DebugCountersForm | -
 host/src/PhantomPad.App/StatusForm.cs | Simple Status WinForms window bound to StatusViewModel (DesignTokens themed) | StatusForm | -
 host/src/PhantomPad.App/PairForm.cs | Simple Pair WinForms window with 6-digit code and 120s toggle (DesignTokens themed) | PairForm | -
 host/src/PhantomPad.App/DevicesForm.cs | Simple Devices WinForms window with Revoke and Rename (DesignTokens themed) | DevicesForm | -
@@ -208,10 +209,11 @@ host/src/PhantomPad.App/ViewModels/StatusViewModel.cs | Pure view-model for conn
 host/src/PhantomPad.App/ViewModels/PairViewModel.cs | Pure view-model for 120s pairing window and 6-digit request state | PairViewModel | ViewModelTests
 host/src/PhantomPad.App/ViewModels/DevicesViewModel.cs | Pure view-model for trusted device list, Revoke, and Rename over ITrustedStore | DevicesViewModel, TrustedDeviceItem | ViewModelTests
 host/src/PhantomPad.App/ViewModels/SettingsViewModel.cs | Pure view-model for Settings validation, bounds, and diagnostics feedback | SettingsViewModel | SettingsViewModelTests
+host/src/PhantomPad.App/ViewModels/DebugCountersViewModel.cs | Pure debug counters VM computing working set, delta CPU %, allocs/s, GC counts | DebugCountersViewModel, DebugCountersSnapshot | ViewModelTests
 host/src/PhantomPad.App/ViewModels/NetworkCheckViewModel.cs | Pure plain-language NetworkCheck formatter and remediation action runner | NetworkCheckViewModel | NetworkRemediationTests
-host/tests/PhantomPad.Windows.Tests/Tray/ViewModelTests.cs | Unit tests for StatusViewModel, PairViewModel, and DevicesViewModel | ViewModelTests | ViewModelTests
+host/tests/PhantomPad.Windows.Tests/Tray/ViewModelTests.cs | Unit tests for Status, Pair, Devices, and DebugCounters ViewModels | ViewModelTests | ViewModelTests
 host/tests/PhantomPad.Windows.Tests/Tray/SettingsViewModelTests.cs | Unit tests for SettingsViewModel bounds validation and HostSettings mapping | SettingsViewModelTests | SettingsViewModelTests
-host/src/PhantomPad.Cli/PhantomPad.Cli.csproj | Console host CLI (net10.0-windows, Exe, references Core & Windows) | - | ProgramArgsTests
+host/src/PhantomPad.Cli/PhantomPad.Cli.csproj | Console host CLI (net10.0-windows, workstation non-concurrent GC, TieredCompilation=false) | - | ProgramArgsTests
 host/src/PhantomPad.Cli/Program.cs | CLI entry point delegating --listen/--pair to HostRuntime | Program | ProgramArgsTests
 
 ## Tools, protocol, scripts
@@ -246,7 +248,7 @@ tools/StatsSummary/StatsAnalyzer.cs | Pure CSV parser (host/phone), trim, per-mi
 tools/StatsSummary/Program.cs | CLI entry point printing overall, FPS, traffic_class, host load, per-minute stats | - | StatsSummaryTests
 host/tests/PhantomPad.Core.Tests/Stats/StatsSummaryTests.cs | Unit and console-run tests for StatsSummary | StatsSummaryTests | StatsSummaryTests
 host/tests/PhantomPad.Core.Tests/Stats/StabilityLabTests.cs | Unit tests for LabMatrix, LabAssertions, PerfTableFormatter, LabCliParser | StabilityLabTests | StabilityLabTests
-docs/PERF.md | Real-device perf runs, clean P5.6/P5.7 soaks, TEST-5B, Run B (EF 0xB8), StabilityLab | - | -
+docs/PERF.md | Real-device perf runs, clean P5.6/P5.7 soaks, TEST-5B, Run B (EF 0xB8), StabilityLab, idle/active host cost | - | -
 docs/TESTING.md | Test environment baseline, Bluetooth hardware, and USB tether testing notes | - | -
 docs/DECISIONS.md | Architectural decisions D-001 through D-037 including D-008 crypto, D-036 DSCP EF, D-037 dark mode | - | -
 docs/spikes/bluetooth.md | P6.1 Bluetooth RFCOMM spike report, measurements, and library comparison | - | -

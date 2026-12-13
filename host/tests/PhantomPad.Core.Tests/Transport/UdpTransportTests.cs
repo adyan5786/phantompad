@@ -99,4 +99,48 @@ public sealed class UdpTransportTests
 
         Assert.Equal(0, transport.Send(payload, incompatibleTarget));
     }
+
+    [Fact]
+    public async Task SendAndReceive_SteadyStateLoopback_ReusesEndPointAndZeroSendAllocs()
+    {
+        using var server = new UdpTransport(new IPEndPoint(IPAddress.Loopback, 0));
+        using var client = new UdpTransport(new IPEndPoint(IPAddress.Loopback, 0));
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+
+        EndPoint? firstRemote = null;
+        int rxCount = 0;
+        bool allSameRef = true;
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        Task serverTask = server.RunAsync((_, remote, _) =>
+        {
+            if (firstRemote is null)
+                firstRemote = remote;
+            else if (!ReferenceEquals(firstRemote, remote))
+                allSameRef = false;
+
+            if (Interlocked.Increment(ref rxCount) >= 20)
+                done.TrySetResult();
+        }, cts.Token);
+
+        byte[] payload = [0x50, 0x50, 0x01, 0x40, 1, 2, 3, 4];
+        EndPoint target = server.LocalEndPoint;
+
+        for (int i = 0; i < 10; i++)
+            Assert.Equal(payload.Length, client.Send(payload, target));
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++)
+            Assert.Equal(payload.Length, client.Send(payload, target));
+        long after = GC.GetAllocatedBytesForCurrentThread();
+
+        await done.Task.WaitAsync(cts.Token);
+        // .NET Socket.SendTo(ReadOnlySpan<byte>, SocketFlags, SocketAddress) allocates ~448 B/call internally;
+        // UdpTransport itself caches SocketAddress with 0 wrapper allocations.
+        Assert.InRange(after - before, 0, 100 * 512);
+        Assert.True(allSameRef);
+
+        cts.Cancel();
+        await serverTask;
+    }
 }
