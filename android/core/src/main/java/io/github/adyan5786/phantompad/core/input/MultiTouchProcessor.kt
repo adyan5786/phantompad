@@ -54,6 +54,34 @@ class MultiTouchProcessor(
     var rightTrigger: Int = 0
         private set
 
+    var leftStickEngaged: Boolean = false
+        private set
+    var leftStickBaseX: Float = findDefaultStickBase(StickTarget.LEFT, isX = true)
+        private set
+    var leftStickBaseY: Float = findDefaultStickBase(StickTarget.LEFT, isX = false)
+        private set
+    var rightStickEngaged: Boolean = false
+        private set
+    var rightStickBaseX: Float = findDefaultStickBase(StickTarget.RIGHT, isX = true)
+        private set
+    var rightStickBaseY: Float = findDefaultStickBase(StickTarget.RIGHT, isX = false)
+        private set
+    var visualStateVersion: Int = 0
+        private set
+
+    fun isWidgetPressed(widgetIdx: Int): Boolean =
+        widgetIdx in widgets.indices && findPrimarySlotForWidget(widgetIdx) >= 0
+
+    private fun findDefaultStickBase(target: StickTarget, isX: Boolean): Float {
+        for (i in widgets.indices) {
+            val w = widgets[i]
+            if (w is StickWidget && w.target == target) {
+                return if (isX) w.spec.baseCx else w.spec.baseCy
+            }
+        }
+        return 0f
+    }
+
     fun ownerWidgetId(pointerId: Long): Int {
         val slot = findSlot(pointerId)
         if (slot < 0) return NO_WIDGET
@@ -182,6 +210,10 @@ class MultiTouchProcessor(
         var newRightPacked = 0L
         var hasLeftStick = false
         var hasRightStick = false
+        var newLeftBaseX = findDefaultStickBase(StickTarget.LEFT, isX = true)
+        var newLeftBaseY = findDefaultStickBase(StickTarget.LEFT, isX = false)
+        var newRightBaseX = findDefaultStickBase(StickTarget.RIGHT, isX = true)
+        var newRightBaseY = findDefaultStickBase(StickTarget.RIGHT, isX = false)
         var newLt = 0
         var newRt = 0
 
@@ -211,6 +243,8 @@ class MultiTouchProcessor(
                 is StickWidget -> {
                     if (w.target == StickTarget.LEFT && !hasLeftStick) {
                         hasLeftStick = true
+                        newLeftBaseX = StickMath.visualBaseX(w.spec, pointerDownX[s], engaged = true)
+                        newLeftBaseY = StickMath.visualBaseY(w.spec, pointerDownY[s], engaged = true)
                         newLeftPacked = StickMath.computePacked(
                             w.spec,
                             pointerDownX[s],
@@ -220,6 +254,8 @@ class MultiTouchProcessor(
                         )
                     } else if (w.target == StickTarget.RIGHT && !hasRightStick) {
                         hasRightStick = true
+                        newRightBaseX = StickMath.visualBaseX(w.spec, pointerDownX[s], engaged = true)
+                        newRightBaseY = StickMath.visualBaseY(w.spec, pointerDownY[s], engaged = true)
                         newRightPacked = StickMath.computePacked(
                             w.spec,
                             pointerDownX[s],
@@ -273,6 +309,14 @@ class MultiTouchProcessor(
             newLt != leftTrigger ||
             newRt != rightTrigger
 
+        val visualChanged = changed ||
+            hasLeftStick != leftStickEngaged ||
+            newLeftBaseX != leftStickBaseX ||
+            newLeftBaseY != leftStickBaseY ||
+            hasRightStick != rightStickEngaged ||
+            newRightBaseX != rightStickBaseX ||
+            newRightBaseY != rightStickBaseY
+
         buttons = newButtons
         leftX = newLX
         leftY = newLY
@@ -280,6 +324,15 @@ class MultiTouchProcessor(
         rightY = newRY
         leftTrigger = newLt
         rightTrigger = newRt
+        leftStickEngaged = hasLeftStick
+        leftStickBaseX = newLeftBaseX
+        leftStickBaseY = newLeftBaseY
+        rightStickEngaged = hasRightStick
+        rightStickBaseX = newRightBaseX
+        rightStickBaseY = newRightBaseY
+        if (visualChanged) {
+            visualStateVersion++
+        }
         return changed
     }
 
