@@ -4,6 +4,7 @@ import io.github.adyan5786.phantompad.core.pad.StateSenderOptions
 import io.github.adyan5786.phantompad.core.protocol.AckPayload
 import io.github.adyan5786.phantompad.core.protocol.ByeReason
 import io.github.adyan5786.phantompad.core.protocol.ProtocolVersionRange
+import io.github.adyan5786.phantompad.core.protocol.RumblePayload
 import io.github.adyan5786.phantompad.core.time.IClock
 import io.github.adyan5786.phantompad.core.time.ScheduledTask
 import io.github.adyan5786.phantompad.core.trust.IKeyStore
@@ -26,6 +27,7 @@ class PhoneLinkSession(
     private val onSensorsChanged: ((Boolean) -> Unit)? = null,
     private val probeTagProvider: (() -> Long)? = null,
     private val onRebindSocket: (() -> Unit)? = null,
+    private val onRumbleReceived: ((RumblePayload) -> Unit)? = null,
 ) : Closeable {
 
     private val actionQueue = ArrayDeque<PhoneAction>()
@@ -233,6 +235,13 @@ class PhoneLinkSession(
                 if (!closed && gen == clientGeneration) {
                     session.onAckReceived()
                     onAckReceived?.invoke(ack)
+                }
+            },
+            onRumbleReceived = { rumble ->
+                if (!closed && gen == clientGeneration &&
+                    (session.state == PhoneSessionState.Active || session.state == PhoneSessionState.Weak)
+                ) {
+                    onRumbleReceived?.invoke(rumble)
                 }
             },
             stateSenderOptions = stateSenderOptions,

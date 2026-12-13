@@ -22,7 +22,9 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import kotlin.math.roundToInt
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -46,6 +48,8 @@ fun HomeScreen(
     onHostInputChange: (String) -> Unit,
     selectedLayout: LayoutId,
     onLayoutSelected: (LayoutId) -> Unit,
+    pressHapticsStrength: Int = 50,
+    onPressHapticsStrengthChange: (Int) -> Unit = {},
     isConnecting: Boolean,
     isDiscovering: Boolean = false,
     errorMessage: String?,
@@ -152,6 +156,33 @@ fun HomeScreen(
                 label = { Text("Xbox") },
             )
         }
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(0.85f),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = if (pressHapticsStrength <= 0) "Press haptics: Off" else "Press haptics: $pressHapticsStrength%",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FilterChip(
+                selected = pressHapticsStrength <= 0,
+                onClick = {
+                    onPressHapticsStrengthChange(if (pressHapticsStrength <= 0) 50 else 0)
+                },
+                enabled = !isConnecting,
+                label = { Text("Off") },
+            )
+        }
+        Slider(
+            value = pressHapticsStrength.coerceIn(0, 100).toFloat(),
+            onValueChange = { onPressHapticsStrengthChange(it.roundToInt().coerceIn(0, 100)) },
+            valueRange = 0f..100f,
+            enabled = !isConnecting,
+            modifier = Modifier.fillMaxWidth(0.85f),
+        )
         if (showDevLinkOption) {
             Spacer(modifier = Modifier.height(8.dp))
             Row(

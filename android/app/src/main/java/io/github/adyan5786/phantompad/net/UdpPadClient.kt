@@ -4,6 +4,8 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.util.Log
+import io.github.adyan5786.phantompad.core.pad.RumbleController
+import io.github.adyan5786.phantompad.core.pad.RumbleSink
 import io.github.adyan5786.phantompad.core.pad.StateFrameSink
 import io.github.adyan5786.phantompad.core.pad.StateSender
 import io.github.adyan5786.phantompad.core.protocol.ByePayload
@@ -63,6 +65,7 @@ class UdpPadClient(
     private val statsDir: File? = null,
     private val isDebugBuild: Boolean = BuildConfig.DEBUG,
     private val networkLayer: NetworkLayer? = null,
+    private val rumbleSink: RumbleSink? = null,
 ) : Closeable {
 
     init {
@@ -99,6 +102,9 @@ class UdpPadClient(
 
     @Volatile
     private var phoneLinkSession: PhoneLinkSession? = null
+
+    @Volatile
+    private var rumbleController: RumbleController? = null
 
     @Volatile
     private var pairingClient: PairingClient? = null
@@ -393,6 +399,7 @@ class UdpPadClient(
         val activeRebindable = rebindableSocket
         val activeSessionId = sessionId
         val activeLinkSession = phoneLinkSession
+        val activeRumble = rumbleController
         val addr = remoteAddress
         val port = remotePort
 
@@ -400,11 +407,15 @@ class UdpPadClient(
         txThread = null
         rebindableSocket = null
         phoneLinkSession = null
+        rumbleController = null
         sessionId = 0L
+
+        rumbleSink?.cancel()
 
         if (handler != null && thread != null && thread.isAlive) {
             handler.removeCallbacksAndMessages(null)
             handler.post {
+                activeRumble?.close()
                 if (activeLinkSession != null) {
                     activeLinkSession.userDisconnect()
                     activeLinkSession.close()
@@ -423,6 +434,7 @@ class UdpPadClient(
                 thread.quitSafely()
             }
         } else {
+            activeRumble?.close()
             activeLinkSession?.userDisconnect()
             activeLinkSession?.close()
             reconnectClient?.close()
@@ -463,6 +475,8 @@ class UdpPadClient(
             remotePort = port
 
             val clock = HandlerClock(handler)
+            val rumbleCtrl = rumbleSink?.let { RumbleController(clock, it) }
+            rumbleController = rumbleCtrl
             lateinit var linkSession: PhoneLinkSession
             val rebindable = RebindableUdpSocket(
                 address = address,
@@ -516,6 +530,9 @@ class UdpPadClient(
                 onAckReceived = { ackPayload ->
                     lastUiNotifyNs = recordAckStats(ackPayload, lastUiNotifyNs, onStatsUpdated)
                 },
+                onRumbleReceived = { rumble ->
+                    rumbleCtrl?.onRumble(rumble)
+                },
                 onLocksChanged = { held ->
                     networkLayer?.setSessionActive(held)
                 },
@@ -527,6 +544,7 @@ class UdpPadClient(
                 },
                 onStateChanged = { newState ->
                     if (closed) return@PhoneLinkSession
+                    rumbleCtrl?.onSessionStateChanged(newState)
                     when (newState) {
                         PhoneSessionState.Active -> {
                             sessionId = linkSession.sessionId
@@ -595,6 +613,8 @@ class UdpPadClient(
         statsExecutor = null
         rebindableSocket = null
         phoneLinkSession = null
+        rumbleController?.close()
+        rumbleController = null
         sessionId = 0L
         linkSession.close()
         secureSocket.close()

@@ -17,6 +17,7 @@ import io.github.adyan5786.phantompad.core.protocol.ProtocolConstants
 import io.github.adyan5786.phantompad.core.protocol.ProtocolErrorCode
 import io.github.adyan5786.phantompad.core.protocol.ProtocolVersionRange
 import io.github.adyan5786.phantompad.core.protocol.ReliablePrefix
+import io.github.adyan5786.phantompad.core.protocol.RumblePayload
 import io.github.adyan5786.phantompad.core.time.IClock
 import io.github.adyan5786.phantompad.core.time.ScheduledTask
 import io.github.adyan5786.phantompad.core.trust.HostResolver
@@ -41,6 +42,7 @@ class ReconnectClient(
     private val onFailedWithReason: ((FailReason, String) -> Unit)? = null,
     private val onRemoteBye: ((ByeReason) -> Unit)? = null,
     private val probeTagProvider: (() -> Long)? = null,
+    private val onRumbleReceived: ((RumblePayload) -> Unit)? = null,
 ) : Closeable {
 
     init {
@@ -350,6 +352,7 @@ class ReconnectClient(
 
     private fun handleEncryptedDatagram(frame: ByteArray, length: Int, sessionId: Long) {
         var ackPayload: AckPayload? = null
+        var rumblePayload: RumblePayload? = null
         var sender: StateSender? = null
         var byeAckFrame: ByteArray? = null
         var remoteByeReason: ByeReason? = null
@@ -372,6 +375,12 @@ class ReconnectClient(
                         sender = stateSender
                     }
                 }
+                MessageType.RUMBLE -> {
+                    val rumble = FrameReaderPayloads.tryReadRumble(rxPlainBuf, innerHeaderRes.bodyOffset, innerHeaderRes.bodyLength)
+                    if (rumble.isOk) {
+                        rumblePayload = rumble.value
+                    }
+                }
                 MessageType.BYE -> {
                     if ((innerHeader.flags and FrameFlags.RELIABLE) != 0) {
                         byeAckFrame = buildEncryptedAckLocked(s, innerHeaderRes.reliable.msgId)
@@ -387,6 +396,9 @@ class ReconnectClient(
         if (ackPayload != null) {
             sender?.onAck(ackPayload!!.ackCounter)
             onAckReceived?.invoke(ackPayload!!)
+        }
+        if (rumblePayload != null) {
+            onRumbleReceived?.invoke(rumblePayload!!)
         }
         if (byeAckFrame != null) {
             onTransmit(byeAckFrame!!, byeAckFrame!!.size)

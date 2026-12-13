@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import io.github.adyan5786.phantompad.core.discovery.DiscoveryResult
@@ -19,6 +21,7 @@ import io.github.adyan5786.phantompad.core.session.PhoneSessionState
 import io.github.adyan5786.phantompad.core.session.SessionMessage
 import io.github.adyan5786.phantompad.core.stats.LinkStatsSnapshot
 import io.github.adyan5786.phantompad.core.trust.PairedHostRecord
+import io.github.adyan5786.phantompad.haptics.AndroidHaptics
 import io.github.adyan5786.phantompad.net.LanDiscoveryScanner
 import io.github.adyan5786.phantompad.net.NetworkLayer
 import io.github.adyan5786.phantompad.net.UdpPadClient
@@ -40,7 +43,9 @@ class MainActivity : ComponentActivity() {
             onScreenOn = { handleForegroundOrScreenOn() },
         )
     }
-    private val udpClient: UdpPadClient by lazy { UdpPadClient(filesDir, networkLayer = networkLayer) }
+    private val haptics: AndroidHaptics by lazy { AndroidHaptics(this) }
+    private val udpClient: UdpPadClient by lazy { UdpPadClient(filesDir, networkLayer = networkLayer, rumbleSink = haptics) }
+    private val prefs by lazy { getSharedPreferences("phantompad_prefs", MODE_PRIVATE) }
     private val discoveryScanner by lazy { LanDiscoveryScanner(networkLayer = networkLayer) }
     private val keyStore by lazy { AndroidKeyStore(File(filesDir, "trust")) }
 
@@ -61,9 +66,11 @@ class MainActivity : ComponentActivity() {
     private var linkStats by mutableStateOf(LinkStatsSnapshot.EMPTY)
     private var discoveredHostId by mutableStateOf<String?>(null)
     private var hostChoices by mutableStateOf<List<PairedHostRecord>>(emptyList())
+    private var pressHapticsStrength by mutableIntStateOf(50)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pressHapticsStrength = prefs.getInt("press_haptics_strength", 50).coerceIn(0, 100)
         networkLayer.startMonitoring()
         keyStore.setCorruptionListener { warning ->
             runOnUiThread { errorMessage = warning.reason }
@@ -105,6 +112,7 @@ class MainActivity : ComponentActivity() {
                                 udpClient.setTrafficClassEf(enabled)
                             }
                         },
+                        onPressHaptic = { haptics.triggerPress(pressHapticsStrength) },
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else if (isPairing) {
@@ -148,6 +156,12 @@ class MainActivity : ComponentActivity() {
                             },
                             selectedLayout = selectedLayout,
                             onLayoutSelected = { selectedLayout = it },
+                            pressHapticsStrength = pressHapticsStrength,
+                            onPressHapticsStrengthChange = { strength ->
+                                val clamped = strength.coerceIn(0, 100)
+                                pressHapticsStrength = clamped
+                                prefs.edit().putInt("press_haptics_strength", clamped).apply()
+                            },
                             isConnecting = isConnecting,
                             isDiscovering = isDiscovering,
                             errorMessage = errorMessage,
@@ -198,12 +212,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         if (!isChangingConfigurations) {
+            haptics.cancel()
             udpClient.onAppBackground()
         }
         super.onStop()
     }
 
     override fun onDestroy() {
+        haptics.cancel()
         discoveryScanner.close()
         udpClient.close()
         networkLayer.close()

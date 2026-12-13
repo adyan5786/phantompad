@@ -31,8 +31,10 @@ public sealed class SecureLinkHost : IDisposable
 
     private readonly ITransport _transport;
     private readonly ITrustedStore _trustedStore;
+    private readonly IVirtualPad _pad;
     private readonly IClock _clock;
     private readonly PadLifecycle _padLifecycle;
+    private readonly RumbleSender _rumbleSender;
     private readonly StateReceiverOptions _receiverOptions;
     private readonly IHostLoadMonitor _hostLoadMonitor;
     private readonly HandshakeRateLimiter _rateLimiter;
@@ -83,6 +85,7 @@ public sealed class SecureLinkHost : IDisposable
 
         _transport = transport;
         _trustedStore = trustedStore;
+        _pad = pad;
         _clock = clock;
         _versionRange = options.VersionRange;
         _receiverOptions = options.ReceiverOptions ?? new StateReceiverOptions();
@@ -102,6 +105,8 @@ public sealed class SecureLinkHost : IDisposable
         _linkLostGrace = effectiveLifecycle.LinkLostGrace;
         _padLifecycle = new PadLifecycle(pad, clock, effectiveLifecycle with { LinkLostGrace = TimeSpan.Zero });
         _hostSession = new HostSession(_padLifecycle, _clock, _linkLostGrace);
+        _rumbleSender = new RumbleSender(clock, payload => SendEncryptedRumble(in payload));
+        _pad.Rumble += OnPadRumble;
     }
 
     public event Action<string>? DeviceConnected;
@@ -199,6 +204,8 @@ public sealed class SecureLinkHost : IDisposable
             hostSessionToDispose = _hostSession;
         }
 
+        _pad.Rumble -= OnPadRumble;
+        _rumbleSender.Dispose();
         receiverToDispose?.Dispose();
         sessionToDispose?.Dispose();
         hostSessionToDispose.Dispose();
@@ -364,6 +371,7 @@ public sealed class SecureLinkHost : IDisposable
             Interlocked.Exchange(ref _lastStateAckTicks, NoAckSentTicks);
         }
 
+        _rumbleSender.Stop(sendZero: false);
         oldReceiver?.Dispose();
         oldSession?.Dispose();
         oldHostSession?.Dispose();
@@ -470,6 +478,7 @@ public sealed class SecureLinkHost : IDisposable
             _stateReceiver = null;
         }
 
+        _rumbleSender.Stop(sendZero: false);
         receiverToDispose?.Dispose();
         sessionToDispose?.Dispose();
         hostSession.OnByeReceived(reason);
@@ -495,7 +504,59 @@ public sealed class SecureLinkHost : IDisposable
                 return;
         }
 
+        _rumbleSender.Stop(sendZero: false);
         session.OnWatchdogTimeout();
+    }
+
+    private void OnPadRumble(byte largeMotor, byte smallMotor)
+    {
+        lock (_gate)
+        {
+            if (_disposed ||
+                _session is null ||
+                !_session.IsEstablished ||
+                _hostSession.State != SessionState.Active ||
+                _activeEndPoint is null)
+            {
+                return;
+            }
+        }
+
+        _rumbleSender.Update(largeMotor, smallMotor);
+    }
+
+    private void SendEncryptedRumble(in RumblePayload payload)
+    {
+        SecureSession? session;
+        uint sessionId;
+        EndPoint? remoteEndPoint;
+
+        lock (_gate)
+        {
+            if (_disposed ||
+                _session is null ||
+                !_session.IsEstablished ||
+                _hostSession.State != SessionState.Active ||
+                _activeEndPoint is null)
+            {
+                return;
+            }
+
+            session = _session;
+            sessionId = _sessionId;
+            remoteEndPoint = _activeEndPoint;
+        }
+
+        Span<byte> plain = stackalloc byte[ProtocolConstants.HeaderSize + ProtocolConstants.RumblePayloadSize];
+        Span<byte> enc = stackalloc byte[ProtocolConstants.HeaderSize + ProtocolConstants.RumblePayloadSize + ProtocolConstants.AeadTagSize];
+        ulong counter = (ulong)Interlocked.Increment(ref _hostTxCounter);
+        var hdr = new FrameHeader(ProtocolConstants.Version1, MessageType.Rumble, FrameFlags.None, sessionId, counter);
+
+        if (FrameWriter.TryWriteRumble(plain, in hdr, in payload, out int plainLen) &&
+            session.Encrypt(plain[..plainLen], enc, out int encLen, out _))
+        {
+            _transport.Send(enc[..encLen], remoteEndPoint);
+        }
     }
 
     private void HandleVersionMismatch(MessageType offendingType, byte offendingVersion, ulong counter, EndPoint remoteEndPoint, string source)

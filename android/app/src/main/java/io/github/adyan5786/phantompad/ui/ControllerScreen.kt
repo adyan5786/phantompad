@@ -78,6 +78,7 @@ fun ControllerScreen(
     isDevBuild: Boolean = BuildConfig.DEBUG,
     trafficClassEf: Boolean = true,
     onTrafficClassToggled: (Boolean) -> Unit = {},
+    onPressHaptic: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -241,7 +242,9 @@ fun ControllerScreen(
                                         ) {
                                             false
                                         } else {
-                                            processor.onPointerDown(id, c.position.x, c.position.y)
+                                            val hit = processor.onPointerDown(id, c.position.x, c.position.y)
+                                            if (hit) onPressHaptic()
+                                            hit
                                         }
                                     }
                                     wasPressed && isPressed ->
