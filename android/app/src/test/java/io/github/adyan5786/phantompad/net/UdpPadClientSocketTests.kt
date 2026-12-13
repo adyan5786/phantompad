@@ -1,8 +1,10 @@
 package io.github.adyan5786.phantompad.net
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.DatagramPacket
@@ -110,5 +112,84 @@ class UdpPadClientSocketTests {
         } finally {
             rebindable.close()
         }
+    }
+
+    @Test
+    fun rebindableUdpSocket_setTrafficClass_updatesActiveSocketWithoutDroppingSession() {
+        val loopback = InetAddress.getByName("127.0.0.1")
+        val peerSocket = DatagramSocket(0, loopback)
+        val received = CopyOnWriteArrayList<ByteArray>()
+        var rxLatch = CountDownLatch(1)
+
+        val rebindable = RebindableUdpSocket(
+            address = loopback,
+            port = peerSocket.localPort,
+            socketFactory = { DatagramSocket(0, loopback) },
+            onPacketReceived = { bytes, len ->
+                received.add(bytes.copyOf(len))
+                rxLatch.countDown()
+            },
+        )
+
+        try {
+            rebindable.bindAndStartRx()
+            val activeSocket = rebindable.socket!!
+            val activeRx = rebindable.rxThread!!
+            assertEquals(0, activeSocket.trafficClass)
+
+            // Toggle Traffic class EF mid-session without rebinding or closing
+            assertTrue(rebindable.setTrafficClass(UdpPadClient.TRAFFIC_CLASS_EF))
+            assertSame(activeSocket, rebindable.socket)
+            assertSame(activeRx, rebindable.rxThread)
+            assertFalse(activeSocket.isClosed)
+            assertTrue(activeRx.isAlive)
+            assertEquals(UdpPadClient.TRAFFIC_CLASS_EF, activeSocket.trafficClass)
+
+            // Traffic still flows both ways on the same socket
+            val out = byteArrayOf(10, 20, 30)
+            rebindable.send(out, out.size)
+            val peerRx = DatagramPacket(ByteArray(16), 16)
+            peerSocket.soTimeout = 2000
+            peerSocket.receive(peerRx)
+            assertEquals(activeSocket.localPort, peerRx.port)
+
+            val reply = byteArrayOf(40, 50)
+            peerSocket.send(DatagramPacket(reply, reply.size, loopback, activeSocket.localPort))
+            assertTrue(rxLatch.await(2, TimeUnit.SECONDS))
+            assertTrue(received[0].contentEquals(reply))
+
+            // Toggle Traffic class back to Off mid-session
+            assertTrue(rebindable.setTrafficClass(0))
+            assertSame(activeSocket, rebindable.socket)
+            assertEquals(0, activeSocket.trafficClass)
+            assertFalse(activeSocket.isClosed)
+        } finally {
+            rebindable.close()
+            peerSocket.close()
+        }
+    }
+
+    @Test
+    fun inputCoalescer_resetOnDisconnect_allowsActiveInputAfterReconnect() {
+        val coalescer = InputCoalescer()
+        val out = IntArray(InputCoalescer.FIELD_COUNT)
+
+        // Pending input before disconnect (never drained because txHandler was torn down)
+        assertTrue(coalescer.offer(1, 100, -200, 300, -400, 50, 60))
+        assertFalse(coalescer.offer(2, 150, -250, 350, -450, 70, 80))
+
+        // Disconnect / reconnect resets dirty flag so new session accepts active input
+        coalescer.reset()
+        assertFalse(coalescer.drain(out))
+
+        assertTrue(coalescer.offer(4, 1234, -5678, 90, -10, 255, 128))
+        assertTrue(coalescer.drain(out))
+        assertEquals(4, out[0])
+        assertEquals(1234, out[1])
+        assertEquals(-5678, out[2])
+        assertEquals(90, out[3])
+        assertEquals(-10, out[4])
+        assertEquals(255, out[5])
+        assertEquals(128, out[6])
     }
 }

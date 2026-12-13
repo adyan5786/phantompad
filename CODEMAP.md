@@ -71,12 +71,12 @@ android/app/src/main/AndroidManifest.xml | App manifest with INTERNET, ACCESS_NE
 android/app/src/main/java/io/github/adyan5786/phantompad/MainActivity.kt | Home/Pairing/Controller router, host picker, discovery, IK & trust errors | MainActivity | -
 android/app/src/main/java/io/github/adyan5786/phantompad/net/NetworkSelector.kt | Private IPv4 subnet selector, LinkKind mapping, API 37+ diagnosis | NetworkSelector, NetworkInterfaceCandidate, SelectedInterface | NetworkSelectorTests
 android/app/src/main/java/io/github/adyan5786/phantompad/net/NetworkLayer.kt | ConnectivityManager, WifiLock, bind, Screen/Net | NetworkLayer | -
-android/app/src/main/java/io/github/adyan5786/phantompad/net/UdpPadClient.kt | UDP PhoneLinkSession, rebindable socket (+trafficClass), IK, Pairing, dev-link | UdpPadClient, RebindableUdpSocket | UdpPadClientSocketTests
+android/app/src/main/java/io/github/adyan5786/phantompad/net/UdpPadClient.kt | UDP PhoneLinkSession, rebindable socket (+trafficClass), InputCoalescer, IK, Pairing | UdpPadClient, RebindableUdpSocket, InputCoalescer | UdpPadClientSocketTests
 android/app/src/main/java/io/github/adyan5786/phantompad/net/LanDiscoveryScanner.kt | Interface-bound UDP discovery scanner for paired hosts (no mDNS) | LanDiscoveryScanner | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/HomeScreen.kt | Host IP:port input, Find Host, Wide/Xbox selector, Connect/Pair UI | HomeScreen | -
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/HomeScreen.kt | Host IP:port input, Find Host, Wide/Xbox, dev link & traffic class UI | HomeScreen | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/HostPickerDialog.kt | Material3 dialog to choose among multiple paired hosts by name/id | HostPickerDialog | -
 android/app/src/test/java/io/github/adyan5786/phantompad/net/NetworkSelectorTests.kt | Subnet match, preference order, LinkKind, labels, API 37+ tests | NetworkSelectorTests | NetworkSelectorTests
-android/app/src/test/java/io/github/adyan5786/phantompad/net/UdpPadClientSocketTests.kt | RebindableUdpSocket close, rx restart, and fresh-socket traffic tests | UdpPadClientSocketTests | UdpPadClientSocketTests
+android/app/src/test/java/io/github/adyan5786/phantompad/net/UdpPadClientSocketTests.kt | RebindableUdpSocket close/rebind/trafficClass & InputCoalescer tests | UdpPadClientSocketTests | UdpPadClientSocketTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/PairingScreen.kt | 6-digit pairing verification screen with Confirm and Cancel actions | PairingScreen | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerScreen.kt | Landscape pad, Paused overlay, dev stats (+traffic class), wake | ControllerScreen | -
 android/app/src/main/java/io/github/adyan5786/phantompad/trust/KeyWrapper.kt | AndroidKeyStore AES-GCM key wrapper | KeyWrapper, AndroidKeystoreAesGcmWrapper | -

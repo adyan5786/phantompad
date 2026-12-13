@@ -376,6 +376,8 @@ class PhoneLinkSessionTests {
         var faultSim: FaultSim? = null
         var handshakesCompleted = 0
         var statesReceived = 0
+        var lastButtons = 0
+        var lastLeftX: Short = 0
         val receivedByes = ArrayList<ByeReason>()
 
         fun onDatagramFromPhone(frame: ByteArray) {
@@ -439,6 +441,8 @@ class PhoneLinkSessionTests {
                 MessageType.STATE -> {
                     if (FrameReader.tryReadStateFrame(plain, 0, plainLen, stateHdr, statePayload) == ProtocolErrorCode.NONE) {
                         statesReceived++
+                        lastButtons = statePayload.buttons
+                        lastLeftX = statePayload.leftX
                         sendEncryptedAck(s, stateHdr.counter, statePayload.phoneTimestampUs, 0)
                     }
                 }

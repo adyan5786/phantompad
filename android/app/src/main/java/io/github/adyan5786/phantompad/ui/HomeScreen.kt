@@ -53,6 +53,8 @@ fun HomeScreen(
     showDevLinkOption: Boolean = false,
     devLinkSelected: Boolean = false,
     onDevLinkToggled: (Boolean) -> Unit = {},
+    trafficClassEf: Boolean = false,
+    onTrafficClassToggled: (Boolean) -> Unit = {},
     onConnectRequested: () -> Unit,
     onPairRequested: () -> Unit = {},
     onDiscoverRequested: () -> Unit = {},
@@ -152,12 +154,23 @@ fun HomeScreen(
         }
         if (showDevLinkOption) {
             Spacer(modifier = Modifier.height(8.dp))
-            FilterChip(
-                selected = devLinkSelected,
-                onClick = { onDevLinkToggled(!devLinkSelected) },
-                enabled = !isConnecting,
-                label = { Text("Dev Link (insecure)") },
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilterChip(
+                    selected = devLinkSelected,
+                    onClick = { onDevLinkToggled(!devLinkSelected) },
+                    enabled = !isConnecting,
+                    label = { Text("Dev Link (insecure)") },
+                )
+                FilterChip(
+                    selected = trafficClassEf,
+                    onClick = { onTrafficClassToggled(!trafficClassEf) },
+                    enabled = !isConnecting,
+                    label = { Text(if (trafficClassEf) "Traffic: EF" else "Traffic: Off") },
+                )
+            }
         }
         Spacer(modifier = Modifier.height(16.dp))
         Button(

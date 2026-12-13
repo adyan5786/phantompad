@@ -157,6 +157,13 @@ class MainActivity : ComponentActivity() {
                             onDevLinkToggled = { enabled ->
                                 devLinkSelected = BuildConfig.DEBUG && enabled
                             },
+                            trafficClassEf = BuildConfig.DEBUG && devTrafficClassEf,
+                            onTrafficClassToggled = { enabled ->
+                                if (BuildConfig.DEBUG) {
+                                    devTrafficClassEf = enabled
+                                    udpClient.setTrafficClassEf(enabled)
+                                }
+                            },
                             onConnectRequested = { startConnect() },
                             onPairRequested = { startPairing() },
                             onDiscoverRequested = { startDiscovery() },

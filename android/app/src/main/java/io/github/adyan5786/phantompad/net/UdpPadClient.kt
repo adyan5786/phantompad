@@ -72,7 +72,6 @@ class UdpPadClient(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val random = SecureRandom()
     private val clientId: Bytes16 = nextRandomBytes16()
-    private val inputLock = Any()
     private val statsCalculator = LinkStatsCalculator()
     private val statsSampleLock = Any()
     private val rttRing = DoubleArray(RTT_RING_CAPACITY)
@@ -111,18 +110,32 @@ class UdpPadClient(
     private var closed: Boolean = false
 
     @Volatile
+    private var rebindableSocket: RebindableUdpSocket? = null
+
+    @Volatile
     private var trafficClassValue: Int = 0
 
     fun setTrafficClassEf(enabled: Boolean) {
         val value = if (isDebugBuild && enabled) TRAFFIC_CLASS_EF else 0
         trafficClassValue = value
-        val s = socket ?: return
         val h = txHandler
         if (h != null) {
-            h.post { applyTrafficClass(s, value) }
+            h.post { applyTrafficClassToActiveSocket(value) }
         } else {
-            applyTrafficClass(s, value)
+            applyTrafficClassToActiveSocket(value)
         }
+    }
+
+    private fun applyTrafficClassToActiveSocket(value: Int) {
+        val rebindable = rebindableSocket
+        if (rebindable != null) {
+            if (!rebindable.setTrafficClass(value)) {
+                Log.w(TAG, "setTrafficClass($value) failed on rebindable socket")
+            }
+            return
+        }
+        val s = socket ?: return
+        applyTrafficClass(s, value)
     }
 
     private fun applyTrafficClass(s: DatagramSocket, value: Int) {
@@ -141,37 +154,22 @@ class UdpPadClient(
     private var remoteAddress: InetAddress? = null
     private var remotePort: Int = ProtocolConstants.DEFAULT_UDP_PORT
 
-    private var inputDirty: Boolean = false
-    private var pendingButtons: Int = 0
-    private var pendingLeftX: Int = 0
-    private var pendingLeftY: Int = 0
-    private var pendingRightX: Int = 0
-    private var pendingRightY: Int = 0
-    private var pendingLeftTrigger: Int = 0
-    private var pendingRightTrigger: Int = 0
+    private val inputCoalescer = InputCoalescer()
+    private val drainedInput = IntArray(InputCoalescer.FIELD_COUNT)
 
     private val submitInputRunnable = Runnable {
+        if (!inputCoalescer.drain(drainedInput)) return@Runnable
         val pls = phoneLinkSession
         val rc = reconnectClient
         val sender = stateSender
         if (pls == null && rc == null && sender == null) return@Runnable
-        val b: Int
-        val lx: Int
-        val ly: Int
-        val rx: Int
-        val ry: Int
-        val lt: Int
-        val rt: Int
-        synchronized(inputLock) {
-            inputDirty = false
-            b = pendingButtons
-            lx = pendingLeftX
-            ly = pendingLeftY
-            rx = pendingRightX
-            ry = pendingRightY
-            lt = pendingLeftTrigger
-            rt = pendingRightTrigger
-        }
+        val b = drainedInput[0]
+        val lx = drainedInput[1]
+        val ly = drainedInput[2]
+        val rx = drainedInput[3]
+        val ry = drainedInput[4]
+        val lt = drainedInput[5]
+        val rt = drainedInput[6]
         if (pls != null) {
             pls.submitInput(b, lx.toShort(), ly.toShort(), rx.toShort(), ry.toShort(), lt, rt)
         } else if (rc != null) {
@@ -197,6 +195,7 @@ class UdpPadClient(
     ) {
         close()
         closed = false
+        inputCoalescer.reset()
         sessionId = 0L
         framesSentCount.set(0L)
         framesReceivedCount.set(0L)
@@ -339,20 +338,15 @@ class UdpPadClient(
     ) {
         if (closed) return
         val handler = txHandler ?: return
-        var shouldPost = false
-        synchronized(inputLock) {
-            pendingButtons = buttons
-            pendingLeftX = leftX.toInt()
-            pendingLeftY = leftY.toInt()
-            pendingRightX = rightX.toInt()
-            pendingRightY = rightY.toInt()
-            pendingLeftTrigger = leftTrigger
-            pendingRightTrigger = rightTrigger
-            if (!inputDirty) {
-                inputDirty = true
-                shouldPost = true
-            }
-        }
+        val shouldPost = inputCoalescer.offer(
+            buttons,
+            leftX.toInt(),
+            leftY.toInt(),
+            rightX.toInt(),
+            rightY.toInt(),
+            leftTrigger,
+            rightTrigger,
+        )
         if (shouldPost) {
             handler.post(submitInputRunnable)
         }
@@ -389,12 +383,14 @@ class UdpPadClient(
 
     override fun close() {
         closed = true
+        inputCoalescer.reset()
         networkLayer?.setSessionActive(false)
         statsExecutor?.shutdownNow()
         statsExecutor = null
         val handler = txHandler
         val thread = txThread
         val activeSocket = socket
+        val activeRebindable = rebindableSocket
         val activeSessionId = sessionId
         val activeLinkSession = phoneLinkSession
         val addr = remoteAddress
@@ -402,6 +398,7 @@ class UdpPadClient(
 
         txHandler = null
         txThread = null
+        rebindableSocket = null
         phoneLinkSession = null
         sessionId = 0L
 
@@ -420,6 +417,7 @@ class UdpPadClient(
                 pairingClient = null
                 stateSender?.close()
                 stateSender = null
+                activeRebindable?.close()
                 activeSocket?.close()
                 socket = null
                 thread.quitSafely()
@@ -433,6 +431,7 @@ class UdpPadClient(
             pairingClient = null
             stateSender?.close()
             stateSender = null
+            activeRebindable?.close()
             activeSocket?.close()
             socket = null
         }
@@ -485,6 +484,7 @@ class UdpPadClient(
                 trafficClassProvider = { trafficClassValue },
             )
             secureSocket = rebindable
+            rebindableSocket = rebindable
             rebindable.bindAndStartRx()
             socket = rebindable.socket
             rxThread = rebindable.rxThread
@@ -575,6 +575,7 @@ class UdpPadClient(
 
             linkSession.connect()
         } catch (e: Exception) {
+            rebindableSocket = null
             secureSocket?.close()
             socket = null
             rxThread = null
@@ -588,9 +589,11 @@ class UdpPadClient(
 
     private fun cleanupEndedSecureSession(linkSession: PhoneLinkSession, secureSocket: RebindableUdpSocket) {
         closed = true
+        inputCoalescer.reset()
         networkLayer?.setSessionActive(false)
         statsExecutor?.shutdownNow()
         statsExecutor = null
+        rebindableSocket = null
         phoneLinkSession = null
         sessionId = 0L
         linkSession.close()
@@ -1147,6 +1150,17 @@ internal class RebindableUdpSocket(
         rx.start()
     }
 
+    fun setTrafficClass(tc: Int): Boolean {
+        val active = socket ?: return false
+        if (closed || active.isClosed) return false
+        return try {
+            active.trafficClass = tc
+            true
+        } catch (_: IOException) {
+            false
+        }
+    }
+
     fun send(bytes: ByteArray, length: Int) {
         val active = socket ?: return
         if (closed || active.isClosed) return
@@ -1170,5 +1184,73 @@ internal class RebindableUdpSocket(
     override fun close() {
         closed = true
         closeCurrentSocketAndRx()
+    }
+}
+
+/** 0-alloc single-slot input coalescer between UI touch events and the UDP sender thread. */
+internal class InputCoalescer {
+    private val lock = Any()
+    private var dirty = false
+    private var buttons = 0
+    private var leftX = 0
+    private var leftY = 0
+    private var rightX = 0
+    private var rightY = 0
+    private var leftTrigger = 0
+    private var rightTrigger = 0
+
+    fun offer(
+        buttons: Int,
+        leftX: Int,
+        leftY: Int,
+        rightX: Int,
+        rightY: Int,
+        leftTrigger: Int,
+        rightTrigger: Int,
+    ): Boolean {
+        synchronized(lock) {
+            this.buttons = buttons
+            this.leftX = leftX
+            this.leftY = leftY
+            this.rightX = rightX
+            this.rightY = rightY
+            this.leftTrigger = leftTrigger
+            this.rightTrigger = rightTrigger
+            if (dirty) return false
+            dirty = true
+            return true
+        }
+    }
+
+    fun drain(out: IntArray): Boolean {
+        synchronized(lock) {
+            if (!dirty) return false
+            dirty = false
+            out[0] = buttons
+            out[1] = leftX
+            out[2] = leftY
+            out[3] = rightX
+            out[4] = rightY
+            out[5] = leftTrigger
+            out[6] = rightTrigger
+            return true
+        }
+    }
+
+    fun reset() {
+        synchronized(lock) {
+            dirty = false
+            buttons = 0
+            leftX = 0
+            leftY = 0
+            rightX = 0
+            rightY = 0
+            leftTrigger = 0
+            rightTrigger = 0
+        }
+    }
+
+    companion object {
+        const val FIELD_COUNT = 7
     }
 }
