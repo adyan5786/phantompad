@@ -1,0 +1,218 @@
+using System.Drawing;
+using System.Net;
+using PhantomPad.App;
+using PhantomPad.Core.Pad;
+using PhantomPad.Core.Session;
+using PhantomPad.Core.Time;
+using PhantomPad.Core.Transport;
+using PhantomPad.Core.Trust;
+using PhantomPad.Windows.Runtime;
+using PhantomPad.Windows.Settings;
+using Xunit;
+
+namespace PhantomPad.Windows.Tests.Tray;
+
+public sealed class TrayShellTests : IDisposable
+{
+    private readonly string _tempDir;
+
+    public TrayShellTests()
+    {
+        _tempDir = Path.Combine(Path.GetTempPath(), "PhantomPadTrayTests_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_tempDir);
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_tempDir))
+            Directory.Delete(_tempDir, recursive: true);
+    }
+
+    [Fact]
+    public void SingleInstanceGuard_SecondInstanceSignalsFirst()
+    {
+        string suffix = Guid.NewGuid().ToString("N");
+        string mutexName = @"Local\PhantomPadTestMutex_" + suffix;
+        string eventName = @"Local\PhantomPadTestEvent_" + suffix;
+
+        using var signaled = new ManualResetEventSlim(false);
+        using var first = new SingleInstanceGuard(mutexName, eventName);
+        Assert.True(first.IsPrimaryInstance);
+        first.FocusRequested += () => signaled.Set();
+
+        using var second = new SingleInstanceGuard(mutexName, eventName);
+        Assert.False(second.IsPrimaryInstance);
+        Assert.True(signaled.Wait(TimeSpan.FromSeconds(2)));
+    }
+
+    [Fact]
+    public void TrayIconFactory_CreatesAllStateIcons()
+    {
+        Dictionary<HostRuntimeState, Icon> icons = TrayIconFactory.CreateStateIcons();
+        try
+        {
+            Assert.Equal(4, icons.Count);
+            foreach (HostRuntimeState state in Enum.GetValues<HostRuntimeState>())
+            {
+                Assert.True(icons.TryGetValue(state, out Icon? icon));
+                Assert.NotNull(icon);
+                Assert.Equal(new Size(16, 16), icon.Size);
+            }
+        }
+        finally
+        {
+            foreach (Icon icon in icons.Values)
+                icon.Dispose();
+        }
+    }
+
+    [Fact]
+    public void TrayApplicationContext_StartsWithoutWindowAndTogglesListening()
+    {
+        var store = new HostSettingsStore(Path.Combine(_tempDir, "settings.json"));
+        var startup = new FakeStartupRegistration();
+        using var runtime = new HostRuntime(
+            new InMemoryTrustedStore(),
+            SystemClock.Instance,
+            static () => new FakePad(),
+            static (ep, _, _) => new FakeTransport(ep));
+
+        using var context = new TrayApplicationContext(
+            runtime,
+            store,
+            startup,
+            showTrayIcon: false);
+
+        Assert.False(context.IsWindowCreated);
+        Assert.Equal(HostRuntimeState.Listening, context.CurrentState);
+
+        context.ToggleListening();
+        Assert.Equal(HostRuntimeState.Idle, context.CurrentState);
+        Assert.False(store.Load().StartListening);
+
+        context.ToggleListening();
+        Assert.Equal(HostRuntimeState.Listening, context.CurrentState);
+        Assert.True(store.Load().StartListening);
+
+        context.Quit();
+        Assert.Equal(HostRuntimeState.Idle, context.CurrentState);
+    }
+
+    [Fact]
+    public void TrayApplicationContext_QuitAndDispose_BeforeOpeningStatusForm_StopsRuntimeAndIsIdempotent()
+    {
+        var store = new HostSettingsStore(Path.Combine(_tempDir, "settings.json"));
+        var startup = new FakeStartupRegistration();
+        FakeTransport? createdTransport = null;
+        using var runtime = new HostRuntime(
+            new InMemoryTrustedStore(),
+            SystemClock.Instance,
+            static () => new FakePad(),
+            (ep, _, _) => createdTransport = new FakeTransport(ep));
+
+        using var context = new TrayApplicationContext(
+            runtime,
+            store,
+            startup,
+            showTrayIcon: true);
+
+        Assert.False(context.IsWindowCreated);
+        Assert.Equal(HostRuntimeState.Listening, context.CurrentState);
+        Assert.NotNull(createdTransport);
+        Assert.False(createdTransport!.Disposed);
+
+        context.Quit();
+        context.Quit();
+        context.Dispose();
+
+        Assert.False(context.IsWindowCreated);
+        Assert.Equal(HostRuntimeState.Idle, context.CurrentState);
+        Assert.True(createdTransport.Disposed);
+    }
+
+    [Fact]
+    public void TrayApplicationContext_QuitAndDispose_WhileStatusFormIsOpen_ClosesCleanlyAndStopsRuntime()
+    {
+        var store = new HostSettingsStore(Path.Combine(_tempDir, "settings.json"));
+        var startup = new FakeStartupRegistration();
+        FakeTransport? createdTransport = null;
+        using var runtime = new HostRuntime(
+            new InMemoryTrustedStore(),
+            SystemClock.Instance,
+            static () => new FakePad(),
+            (ep, _, _) => createdTransport = new FakeTransport(ep));
+
+        using var context = new TrayApplicationContext(
+            runtime,
+            store,
+            startup,
+            showTrayIcon: true);
+
+        context.ShowStatusWindow();
+        Assert.True(context.IsWindowCreated);
+        Assert.NotNull(createdTransport);
+
+        context.Quit();
+        context.Dispose();
+
+        Assert.False(context.IsWindowCreated);
+        Assert.Equal(HostRuntimeState.Idle, context.CurrentState);
+        Assert.True(createdTransport!.Disposed);
+    }
+
+    private sealed class FakeStartupRegistration : IStartupRegistration
+    {
+        public bool Enabled { get; private set; }
+        public bool IsEnabled() => Enabled;
+        public void SetEnabled(bool enabled, string executablePath) => Enabled = enabled;
+    }
+
+    private sealed class FakePad : IVirtualPad
+    {
+        public bool IsPlugged { get; private set; }
+        public event Action<byte, byte>? Rumble { add { } remove { } }
+        public PadResult Plug() { IsPlugged = true; return PadResult.Ok(); }
+        public PadResult Submit(in PadState state) => PadResult.Ok();
+        public void Unplug() => IsPlugged = false;
+        public void Dispose() => IsPlugged = false;
+    }
+
+    private sealed class FakeTransport(EndPoint localEndPoint) : ITransport, IDisposable
+    {
+        public EndPoint LocalEndPoint { get; } = localEndPoint;
+        public bool Disposed { get; private set; }
+        public int Send(ReadOnlySpan<byte> frame, EndPoint remoteEndPoint) => frame.Length;
+
+        public async Task RunAsync(DatagramReceiveHandler onReceive, CancellationToken ct)
+        {
+            try { await Task.Delay(Timeout.Infinite, ct).ConfigureAwait(false); }
+            catch (OperationCanceledException) { }
+        }
+
+        public void Dispose() => Disposed = true;
+    }
+
+    private sealed class InMemoryTrustedStore : ITrustedStore
+    {
+        private readonly HostIdentityKeyPair _identity = CreateIdentity();
+        private readonly List<TrustedDeviceRecord> _devices = [];
+
+        private static HostIdentityKeyPair CreateIdentity()
+        {
+            using Torann.KeyPair kp = SecureSession.GenerateStaticKeyPair();
+            return new HostIdentityKeyPair(kp.PublicKey.ToArray(), kp.PrivateKey.ToArray());
+        }
+
+        public event EventHandler<StoreCorruptedEventArgs>? StoreCorrupted { add { } remove { } }
+        public IReadOnlyList<TrustedDeviceRecord> GetDevices() => _devices;
+        public bool TryGetDevice(string deviceId, out TrustedDeviceRecord? record) { record = null; return false; }
+        public bool TryFindDeviceByPublicKey(ReadOnlySpan<byte> publicKey, out TrustedDeviceRecord? record) { record = null; return false; }
+        public void SaveDevice(TrustedDeviceRecord record) => _devices.Add(record);
+        public bool RevokeDevice(string deviceId) => false;
+        public bool ForgetDevice(string deviceId) => false;
+        public HostIdentityKeyPair? GetHostIdentity() => _identity;
+        public void SaveHostIdentity(HostIdentityKeyPair identity) { }
+        public HostIdentityKeyPair GetOrCreateHostIdentity() => _identity;
+        public bool DeleteHostIdentity() => false;
+    }
+}

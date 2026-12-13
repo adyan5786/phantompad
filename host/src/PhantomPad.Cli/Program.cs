@@ -1,13 +1,15 @@
 using System.Net;
 using PhantomPad.Core.Protocol;
-using PhantomPad.Core.Session;
 using PhantomPad.Core.Stats;
-using PhantomPad.Core.Time;
-using PhantomPad.Core.Transport;
 using PhantomPad.Core.Trust;
 using PhantomPad.Windows.Network;
 using PhantomPad.Windows.Pad;
-using PhantomPad.Windows.Trust;
+using PhantomPad.Windows.Runtime;
+#if DEV_INSECURE_LINK
+using PhantomPad.Core.Session;
+using PhantomPad.Core.Time;
+using PhantomPad.Core.Transport;
+#endif
 
 namespace PhantomPad.Cli;
 
@@ -138,17 +140,15 @@ internal static class Program
 
     private static async Task<int> RunPairingConsoleAsync(int port, string? hostName, bool allowPublic)
     {
-        var store = new WindowsTrustedStore();
-        _ = store.GetOrCreateHostIdentity();
-
-        var policy = new InterfacePolicy(allowPublic);
-        using var transport = new SupervisedUdpTransport(
-            new IPEndPoint(IPAddress.Any, port),
-            policy,
-            refreshPolicy: static p => p.UpdateAdapters(NetworkInfo.GetAdapters()),
-            log: Console.WriteLine);
-        using var window = new PairingWindow(SystemClock.Instance);
-        using var pairingHost = new PairingHost(transport, store, window, SystemClock.Instance, hostName);
+        using var runtime = new HostRuntime();
+        using PairingSessionHandle pairing = runtime.StartPairing(new HostRuntimeOptions
+        {
+            Port = (ushort)port,
+            HostName = hostName,
+            AllowPublic = allowPublic,
+            EnableStatsCsv = false,
+            Log = Console.WriteLine,
+        });
         using var cts = new CancellationTokenSource();
 
         ConsoleCancelEventHandler cancelHandler = (_, e) =>
@@ -158,33 +158,32 @@ internal static class Program
         };
         Console.CancelKeyPress += cancelHandler;
 
-        window.RequestReceived += (deviceName, code6) =>
+        pairing.Window.RequestReceived += (deviceName, code6) =>
         {
             Console.WriteLine();
             Console.WriteLine($"Pairing request from '{deviceName}' | Code: {code6}");
             Console.Write("Confirm pairing? [y/n]: ");
         };
 
-        window.Closed += reason =>
+        pairing.Window.Closed += reason =>
         {
             Console.WriteLine($"Pairing window closed ({reason}).");
         };
 
-        pairingHost.PairingSucceeded += record =>
+        pairing.Host.PairingSucceeded += record =>
         {
             Console.WriteLine($"Paired and saved '{record.Name}' ({record.DeviceId[..12]}...).");
         };
 
-        pairingHost.PairingFailed += reason =>
+        pairing.Host.PairingFailed += reason =>
         {
             Console.WriteLine($"Pairing failed: {reason}");
         };
 
         try
         {
-            Task rxTask = transport.RunAsync(pairingHost.OnDatagramReceived, cts.Token);
-            window.Open();
-            Console.WriteLine($"PhantomPad pairing listening on UDP {transport.LocalEndPoint} (120 s window open)");
+            pairing.Window.Open();
+            Console.WriteLine($"PhantomPad pairing listening on UDP {pairing.LocalEndPoint} (120 s window open)");
             Console.WriteLine("Commands: [p]air (open 120s), [c]lose, [l]ist paired devices, [q]uit");
 
             while (!cts.IsCancellationRequested)
@@ -194,18 +193,18 @@ internal static class Program
                     break;
 
                 string cmd = line.Trim().ToLowerInvariant();
-                if (window.HasActiveRequest && !string.IsNullOrEmpty(window.ActiveCode6))
+                if (pairing.Window.HasActiveRequest && !string.IsNullOrEmpty(pairing.Window.ActiveCode6))
                 {
                     if (cmd is "y" or "yes")
                     {
-                        if (window.ConfirmActiveRequest())
+                        if (pairing.Window.ConfirmActiveRequest())
                             Console.WriteLine("Host confirmed. Waiting for phone confirmation...");
                         continue;
                     }
 
                     if (cmd is "n" or "no")
                     {
-                        window.DeclineActiveRequest();
+                        pairing.Window.DeclineActiveRequest();
                         continue;
                     }
                 }
@@ -214,18 +213,18 @@ internal static class Program
                 {
                     case "p":
                     case "pair":
-                        window.Open();
+                        pairing.Window.Open();
                         Console.WriteLine("Pairing window opened for 120 s.");
                         break;
 
                     case "c":
                     case "close":
-                        window.Close();
+                        pairing.Window.Close();
                         break;
 
                     case "l":
                     case "list":
-                        IReadOnlyList<TrustedDeviceRecord> devices = store.GetDevices();
+                        IReadOnlyList<TrustedDeviceRecord> devices = pairing.Store.GetDevices();
                         Console.WriteLine($"Trusted devices ({devices.Count}):");
                         for (int i = 0; i < devices.Count; i++)
                             Console.WriteLine($"  - {devices[i].Name} ({devices[i].DeviceId[..12]}...) revoked={devices[i].Revoked}");
@@ -245,7 +244,6 @@ internal static class Program
                 }
             }
 
-            await rxTask.ConfigureAwait(false);
             return 0;
         }
         catch (OperationCanceledException)
@@ -260,24 +258,7 @@ internal static class Program
 
     private static async Task<int> RunSecureLinkAsync(int port, string? hostName, bool allowPublic)
     {
-        var store = new WindowsTrustedStore();
-        _ = store.GetOrCreateHostIdentity();
-
-        var policy = new InterfacePolicy(allowPublic);
-        using var pad = new ViGemPad();
-        using var transport = new SupervisedUdpTransport(
-            new IPEndPoint(IPAddress.Any, port),
-            policy,
-            refreshPolicy: static p => p.UpdateAdapters(NetworkInfo.GetAdapters()),
-            log: Console.WriteLine);
-        var options = new SecureLinkHostOptions
-        {
-            HostName = hostName,
-            UdpPort = (ushort)port,
-            DiscoveryArmed = true,
-        };
-        using var host = new SecureLinkHost(transport, store, pad, SystemClock.Instance, options);
-        using var csvLogger = new RollingStatsCsvLogger(RollingStatsCsvLogger.GetDefaultLogDirectory(), SystemClock.Instance);
+        using var runtime = new HostRuntime();
         using var cts = new CancellationTokenSource();
 
         ConsoleCancelEventHandler cancelHandler = (_, e) =>
@@ -287,29 +268,44 @@ internal static class Program
         };
         Console.CancelKeyPress += cancelHandler;
 
-        host.DeviceConnected += name => Console.WriteLine($"Device authenticated (Noise IK): {name}");
-        host.VersionMismatch += msg => Console.Error.WriteLine(msg);
+        runtime.DeviceConnected += name => Console.WriteLine($"Device authenticated (Noise IK): {name}");
+        runtime.VersionMismatch += msg => Console.Error.WriteLine(msg);
 
         try
         {
-            Console.WriteLine($"PhantomPad secure host listening on UDP {transport.LocalEndPoint} (Noise IK)");
-            Task rxTask = transport.RunAsync(host.OnDatagramReceived, cts.Token);
+            var options = new HostRuntimeOptions
+            {
+                Port = (ushort)port,
+                HostName = hostName,
+                AllowPublic = allowPublic,
+                DiscoveryArmed = true,
+                EnableStatsCsv = true,
+                Log = Console.WriteLine,
+            };
+
+            if (!runtime.TryStartListening(options))
+            {
+                Console.Error.WriteLine(runtime.LastError ?? "Failed to start host.");
+                return 1;
+            }
+
+            Console.WriteLine($"PhantomPad secure host listening on UDP {runtime.LocalEndPoint} (Noise IK)");
 
             using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
             try
             {
                 while (await timer.WaitForNextTickAsync(cts.Token).ConfigureAwait(false))
                 {
-                    HostStatsSample sample = host.TakeStatsSample();
-                    csvLogger.WriteSample(in sample);
-                    Console.WriteLine($"frames/s={sample.FramesPerSec} stale_drops={sample.StaleDrops} longest_gap_ms={sample.LongestGapMs:F1} loss={sample.LossPct:F1}% load={sample.HostLoadPct}%");
+                    HostStatsSample? maybeSample = runtime.TakeStatsSample();
+                    if (maybeSample is HostStatsSample sample)
+                        Console.WriteLine($"frames/s={sample.FramesPerSec} stale_drops={sample.StaleDrops} longest_gap_ms={sample.LongestGapMs:F1} loss={sample.LossPct:F1}% load={sample.HostLoadPct}%");
                 }
             }
             catch (OperationCanceledException)
             {
             }
 
-            await rxTask.ConfigureAwait(false);
+            runtime.StopListening();
             return 0;
         }
         finally

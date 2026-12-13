@@ -64,7 +64,7 @@ Phase 6
 - [-] P6.5 (cancelled)
 - [x] GATE 6 (tag v0.6.0-beta.1)
 Phase 7
-- [ ] P7.1
+- [x] P7.1
 - [ ] P7.2
 - [ ] P7.3
 - [ ] P7.4

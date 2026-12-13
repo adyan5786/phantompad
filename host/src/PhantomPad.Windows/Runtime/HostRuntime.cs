@@ -1,0 +1,468 @@
+using System.Net;
+using PhantomPad.Core.Pad;
+using PhantomPad.Core.Protocol;
+using PhantomPad.Core.Session;
+using PhantomPad.Core.Stats;
+using PhantomPad.Core.Time;
+using PhantomPad.Core.Transport;
+using PhantomPad.Core.Trust;
+using PhantomPad.Windows.Network;
+using PhantomPad.Windows.Pad;
+using PhantomPad.Windows.Trust;
+
+namespace PhantomPad.Windows.Runtime;
+
+public enum HostRuntimeState
+{
+    Idle = 0,
+    Listening = 1,
+    Connected = 2,
+    Error = 3,
+}
+
+public sealed record HostRuntimeOptions
+{
+    public ushort Port { get; init; } = ProtocolConstants.DefaultUdpPort;
+    public string? HostName { get; init; }
+    public bool AllowPublic { get; init; }
+    public bool DiscoveryArmed { get; init; } = true;
+    public bool EnableStatsCsv { get; init; } = true;
+    public string? StatsDirectory { get; init; }
+    public Action<string>? Log { get; init; }
+}
+
+public sealed class PairingSessionHandle : IDisposable
+{
+    private readonly ITransport _transport;
+    private readonly CancellationTokenSource _cts;
+    private readonly Task _rxTask;
+    private readonly Action _onDisposed;
+    private int _disposed;
+
+    internal PairingSessionHandle(
+        ITransport transport,
+        PairingWindow window,
+        PairingHost host,
+        ITrustedStore store,
+        CancellationTokenSource cts,
+        Task rxTask,
+        Action onDisposed)
+    {
+        _transport = transport;
+        Window = window;
+        Host = host;
+        Store = store;
+        _cts = cts;
+        _rxTask = rxTask;
+        _onDisposed = onDisposed;
+    }
+
+    public PairingWindow Window { get; }
+    public PairingHost Host { get; }
+    public ITrustedStore Store { get; }
+    public EndPoint LocalEndPoint => _transport.LocalEndPoint;
+    public Task ReceiveTask => _rxTask;
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
+
+        try { _cts.Cancel(); } catch (ObjectDisposedException) { }
+        try { _rxTask.Wait(TimeSpan.FromSeconds(2)); } catch { }
+        Window.Dispose();
+        Host.Dispose();
+        if (_transport is IDisposable disposableTransport)
+            disposableTransport.Dispose();
+        _cts.Dispose();
+        _onDisposed();
+    }
+}
+
+public sealed class HostRuntime : IDisposable
+{
+    private readonly ITrustedStore _store;
+    private readonly IClock _clock;
+    private readonly Func<IVirtualPad> _padFactory;
+    private readonly Func<IPEndPoint, InterfacePolicy, Action<string>?, ITransport> _transportFactory;
+    private readonly Lock _gate = new();
+
+    private HostRuntimeState _state = HostRuntimeState.Idle;
+    private string? _connectedDeviceName;
+    private string? _lastError;
+
+    private CancellationTokenSource? _listenCts;
+    private Task? _rxTask;
+    private ITransport? _transport;
+    private IVirtualPad? _pad;
+    private SecureLinkHost? _secureHost;
+    private RollingStatsCsvLogger? _csvLogger;
+
+    private CancellationTokenSource? _statsCts;
+    private Task? _statsTask;
+    private PairingSessionHandle? _activePairing;
+    private bool _disposed;
+
+    public HostRuntime(
+        ITrustedStore? store = null,
+        IClock? clock = null,
+        Func<IVirtualPad>? padFactory = null,
+        Func<IPEndPoint, InterfacePolicy, Action<string>?, ITransport>? transportFactory = null)
+    {
+        _store = store ?? new WindowsTrustedStore();
+        _clock = clock ?? SystemClock.Instance;
+        _padFactory = padFactory ?? (static () => new ViGemPad());
+        _transportFactory = transportFactory ?? CreateDefaultTransport;
+    }
+
+    public event Action<HostRuntimeState>? StateChanged;
+    public event Action<string>? DeviceConnected;
+    public event Action? DeviceDisconnected;
+    public event Action<string>? VersionMismatch;
+    public event Action<HostStatsSample>? StatsSampled;
+    public event Action<string>? ErrorOccurred;
+
+    public ITrustedStore Store => _store;
+
+    public HostRuntimeState State
+    {
+        get { lock (_gate) return _state; }
+    }
+
+    public string? ConnectedDeviceName
+    {
+        get { lock (_gate) return _connectedDeviceName; }
+    }
+
+    public string? LastError
+    {
+        get { lock (_gate) return _lastError; }
+    }
+
+    public EndPoint? LocalEndPoint
+    {
+        get
+        {
+            lock (_gate)
+                return _transport?.LocalEndPoint ?? _activePairing?.LocalEndPoint;
+        }
+    }
+
+    public bool TryStartListening(HostRuntimeOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        StopAll();
+
+        IVirtualPad? pad = null;
+        ITransport? transport = null;
+        SecureLinkHost? host = null;
+        RollingStatsCsvLogger? csvLogger = null;
+        CancellationTokenSource? cts = null;
+
+        try
+        {
+            _ = _store.GetOrCreateHostIdentity();
+
+            var policy = new InterfacePolicy(options.AllowPublic);
+            pad = _padFactory();
+            transport = _transportFactory(new IPEndPoint(IPAddress.Any, options.Port), policy, options.Log);
+
+            var hostOptions = new SecureLinkHostOptions
+            {
+                HostName = options.HostName,
+                UdpPort = options.Port,
+                DiscoveryArmed = options.DiscoveryArmed,
+            };
+            host = new SecureLinkHost(transport, _store, pad, _clock, hostOptions);
+
+            if (options.EnableStatsCsv)
+            {
+                string logDir = string.IsNullOrWhiteSpace(options.StatsDirectory)
+                    ? RollingStatsCsvLogger.GetDefaultLogDirectory()
+                    : options.StatsDirectory;
+                csvLogger = new RollingStatsCsvLogger(logDir, _clock);
+            }
+
+            cts = new CancellationTokenSource();
+            host.DeviceConnected += OnHostDeviceConnected;
+            host.PadLifecycle.Unplugged += OnPadUnplugged;
+            host.VersionMismatch += msg => VersionMismatch?.Invoke(msg);
+
+            Task rxTask = transport.RunAsync(host.OnDatagramReceived, cts.Token);
+
+            lock (_gate)
+            {
+                _pad = pad;
+                _transport = transport;
+                _secureHost = host;
+                _csvLogger = csvLogger;
+                _listenCts = cts;
+                _rxTask = rxTask;
+                _connectedDeviceName = null;
+                _lastError = null;
+            }
+
+            SetState(HostRuntimeState.Listening);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            cts?.Dispose();
+            host?.Dispose();
+            csvLogger?.Dispose();
+            if (transport is IDisposable dt)
+                dt.Dispose();
+            if (pad is IDisposable dp)
+                dp.Dispose();
+
+            lock (_gate)
+                _lastError = ex.Message;
+
+            SetState(HostRuntimeState.Error);
+            ErrorOccurred?.Invoke(ex.Message);
+            return false;
+        }
+    }
+
+    public void StopListening() => StopAll();
+
+    public HostStatsSample? TakeStatsSample()
+    {
+        SecureLinkHost? host;
+        RollingStatsCsvLogger? logger;
+        lock (_gate)
+        {
+            host = _secureHost;
+            logger = _csvLogger;
+        }
+
+        if (host is null)
+            return null;
+
+        HostStatsSample sample = host.TakeStatsSample();
+        logger?.WriteSample(in sample);
+        return sample;
+    }
+
+    public PairingSessionHandle StartPairing(HostRuntimeOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        StopAll();
+
+        ITransport? transport = null;
+        PairingWindow? window = null;
+        PairingHost? pairingHost = null;
+        CancellationTokenSource? cts = null;
+
+        try
+        {
+            _ = _store.GetOrCreateHostIdentity();
+
+            var policy = new InterfacePolicy(options.AllowPublic);
+            transport = _transportFactory(new IPEndPoint(IPAddress.Any, options.Port), policy, options.Log);
+            window = new PairingWindow(_clock);
+            pairingHost = new PairingHost(transport, _store, window, _clock, options.HostName);
+            cts = new CancellationTokenSource();
+
+            Task rxTask = transport.RunAsync(pairingHost.OnDatagramReceived, cts.Token);
+            PairingSessionHandle handle = new(transport, window, pairingHost, _store, cts, rxTask, () =>
+            {
+                lock (_gate)
+                    _activePairing = null;
+            });
+
+            lock (_gate)
+            {
+                _activePairing = handle;
+                _lastError = null;
+            }
+
+            return handle;
+        }
+        catch (Exception ex)
+        {
+            cts?.Dispose();
+            window?.Dispose();
+            pairingHost?.Dispose();
+            if (transport is IDisposable dt)
+                dt.Dispose();
+
+            lock (_gate)
+                _lastError = ex.Message;
+
+            SetState(HostRuntimeState.Error);
+            ErrorOccurred?.Invoke(ex.Message);
+            throw;
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+        _disposed = true;
+        StopAll();
+    }
+
+    private void OnHostDeviceConnected(string deviceName)
+    {
+        lock (_gate)
+        {
+            if (_secureHost is null)
+                return;
+            _connectedDeviceName = deviceName;
+        }
+
+        StartStatsLoop();
+        SetState(HostRuntimeState.Connected);
+        DeviceConnected?.Invoke(deviceName);
+    }
+
+    private void OnPadUnplugged()
+    {
+        bool wasConnected;
+        lock (_gate)
+        {
+            wasConnected = _connectedDeviceName is not null || _state == HostRuntimeState.Connected;
+            _connectedDeviceName = null;
+            if (_secureHost is null)
+                return;
+        }
+
+        StopStatsLoop();
+        if (wasConnected)
+        {
+            SetState(HostRuntimeState.Listening);
+            DeviceDisconnected?.Invoke();
+        }
+    }
+
+    private void StartStatsLoop()
+    {
+        StopStatsLoop();
+        var cts = new CancellationTokenSource();
+        Task task = RunStatsLoopAsync(cts.Token);
+        lock (_gate)
+        {
+            _statsCts = cts;
+            _statsTask = task;
+        }
+    }
+
+    private void StopStatsLoop()
+    {
+        CancellationTokenSource? cts;
+        Task? task;
+        lock (_gate)
+        {
+            cts = _statsCts;
+            task = _statsTask;
+            _statsCts = null;
+            _statsTask = null;
+        }
+
+        if (cts is null)
+            return;
+
+        try { cts.Cancel(); } catch (ObjectDisposedException) { }
+        if (task is not null)
+        {
+            try { task.Wait(TimeSpan.FromSeconds(1)); } catch { }
+        }
+        cts.Dispose();
+    }
+
+    private async Task RunStatsLoopAsync(CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
+            {
+                HostStatsSample? sample = TakeStatsSample();
+                if (sample is HostStatsSample s)
+                    StatsSampled?.Invoke(s);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private void StopAll()
+    {
+        StopStatsLoop();
+
+        PairingSessionHandle? pairing;
+        CancellationTokenSource? listenCts;
+        Task? rxTask;
+        SecureLinkHost? host;
+        ITransport? transport;
+        IVirtualPad? pad;
+        RollingStatsCsvLogger? csvLogger;
+
+        lock (_gate)
+        {
+            pairing = _activePairing;
+            _activePairing = null;
+            listenCts = _listenCts;
+            _listenCts = null;
+            rxTask = _rxTask;
+            _rxTask = null;
+            host = _secureHost;
+            _secureHost = null;
+            transport = _transport;
+            _transport = null;
+            pad = _pad;
+            _pad = null;
+            csvLogger = _csvLogger;
+            _csvLogger = null;
+            _connectedDeviceName = null;
+        }
+
+        pairing?.Dispose();
+
+        if (listenCts is not null)
+        {
+            try { listenCts.Cancel(); } catch (ObjectDisposedException) { }
+        }
+        if (rxTask is not null)
+        {
+            try { rxTask.Wait(TimeSpan.FromSeconds(2)); } catch { }
+        }
+        listenCts?.Dispose();
+        host?.Dispose();
+        csvLogger?.Dispose();
+        if (transport is IDisposable dt)
+            dt.Dispose();
+        if (pad is IDisposable dp)
+            dp.Dispose();
+
+        if (!_disposed)
+            SetState(HostRuntimeState.Idle);
+    }
+
+    private void SetState(HostRuntimeState next)
+    {
+        bool changed;
+        lock (_gate)
+        {
+            changed = _state != next;
+            _state = next;
+        }
+
+        if (changed)
+            StateChanged?.Invoke(next);
+    }
+
+    private static ITransport CreateDefaultTransport(IPEndPoint bindEndPoint, InterfacePolicy policy, Action<string>? log) =>
+        new SupervisedUdpTransport(
+            bindEndPoint,
+            policy,
+            refreshPolicy: static p => p.UpdateAdapters(NetworkInfo.GetAdapters()),
+            log: log);
+}
