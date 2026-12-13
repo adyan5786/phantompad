@@ -95,7 +95,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
 #if DEBUG
             menu.Items.Add(new ToolStripMenuItem("Debug Counters", null, (_, _) => ShowDebugCountersWindow()));
 #endif
-            menu.Items.Add(new ToolStripMenuItem("Pair new device", null, (_, _) => StartPairingFlow()));
             menu.Items.Add(_pauseResumeMenuItem);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(new ToolStripMenuItem("Quit", null, (_, _) => Quit()));
@@ -128,6 +127,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     internal HostRuntimeState CurrentState => _runtime.State;
     internal bool IsPairingActive => _activePairing is not null;
     internal HostSettings CurrentSettings => _settings;
+    internal ContextMenuStrip? TrayMenu => _notifyIcon?.ContextMenuStrip;
 
     public void ShowStatusDetailsWindow()
     {
@@ -144,7 +144,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
             _runtime.State,
             _runtime.LocalEndPoint?.ToString(),
             _runtime.ConnectedDeviceName,
-            _runtime.LastError);
+            _runtime.LastError,
+            _runtime.ConnectedEndPoint?.ToString());
 
         ShowAndActivate(_statusDetailsForm);
     }
@@ -415,11 +416,13 @@ internal sealed class TrayApplicationContext : ApplicationContext
             if (_singleInstanceGuard is not null)
             {
                 _singleInstanceGuard.FocusRequested -= OnFocusRequested;
+                _singleInstanceGuard.Dispose();
                 _singleInstanceGuard = null;
             }
 
             StopActivePairing();
             _runtime.StopListening();
+            _runtime.Dispose();
 
             CloseAndDisposeForm(ref _statusDetailsForm);
             CloseAndDisposePairForm();
@@ -743,17 +746,24 @@ internal sealed class TrayApplicationContext : ApplicationContext
             return;
 
         HostRuntimeState state = _runtime.State;
-        if (_notifyIcon is not null)
+        NotifyIcon? notifyIcon = _notifyIcon;
+        if (notifyIcon is not null && !_disposed && _icons.TryGetValue(state, out Icon? icon))
         {
-            _notifyIcon.Icon = _icons[state];
-            _notifyIcon.Text = state switch
+            try
             {
-                HostRuntimeState.Idle => "PhantomPad (Idle)",
-                HostRuntimeState.Listening => "PhantomPad (Listening)",
-                HostRuntimeState.Connected => TruncateTooltip($"PhantomPad ({_runtime.ConnectedDeviceName ?? "Connected"})"),
-                HostRuntimeState.Error => "PhantomPad (Error)",
-                _ => "PhantomPad",
-            };
+                notifyIcon.Icon = icon;
+                notifyIcon.Text = state switch
+                {
+                    HostRuntimeState.Idle => "PhantomPad (Idle)",
+                    HostRuntimeState.Listening => "PhantomPad (Listening)",
+                    HostRuntimeState.Connected => TruncateTooltip($"PhantomPad ({_runtime.ConnectedDeviceName ?? "Connected"})"),
+                    HostRuntimeState.Error => "PhantomPad (Error)",
+                    _ => "PhantomPad",
+                };
+            }
+            catch (ObjectDisposedException)
+            {
+            }
         }
 
         if (_pauseResumeMenuItem is not null)
@@ -767,7 +777,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
             state,
             _runtime.LocalEndPoint?.ToString(),
             _runtime.ConnectedDeviceName,
-            _runtime.LastError);
+            _runtime.LastError,
+            _runtime.ConnectedEndPoint?.ToString());
 
         if (_statusForm is not null && !_statusForm.IsDisposed)
         {

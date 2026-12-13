@@ -8,6 +8,7 @@ internal sealed class StatusViewModel
 {
     private HostRuntimeState _state = HostRuntimeState.Idle;
     private string? _endpoint;
+    private string? _connectedEndpoint;
     private string? _connectedDevice;
     private string? _lastError;
     private HostStatsSample? _stats;
@@ -27,8 +28,16 @@ internal sealed class StatusViewModel
     public string ConnectedDeviceText =>
         string.IsNullOrWhiteSpace(_connectedDevice) ? "None" : _connectedDevice;
 
-    public string TransportText =>
-        string.IsNullOrWhiteSpace(_endpoint) ? "UDP (not bound)" : $"UDP {_endpoint}";
+    public string TransportText => _state switch
+    {
+        HostRuntimeState.Connected => string.IsNullOrWhiteSpace(_connectedEndpoint)
+            ? "UDP (Connected)"
+            : $"UDP {_connectedEndpoint}",
+        HostRuntimeState.Listening => string.IsNullOrWhiteSpace(_endpoint)
+            ? "UDP (not bound)"
+            : $"UDP {_endpoint}",
+        _ => "UDP (not bound)",
+    };
 
     public string RttAndLossText => _stats is HostStatsSample s
         ? $"Gap/RTT: {s.LongestGapMs:F1} ms | Loss: {s.LossPct:F1}% ({s.RxLost} lost / {s.RxReceived} rx) | {s.FramesPerSec} fps"
@@ -46,10 +55,12 @@ internal sealed class StatusViewModel
         HostRuntimeState state,
         string? endpoint,
         string? connectedDevice,
-        string? lastError)
+        string? lastError,
+        string? connectedEndpoint = null)
     {
         _state = state;
         _endpoint = endpoint;
+        _connectedEndpoint = connectedEndpoint;
         _connectedDevice = connectedDevice;
         _lastError = lastError;
 

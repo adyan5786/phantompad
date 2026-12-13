@@ -1,5 +1,6 @@
 using System.Net;
 using PhantomPad.Core.Pad;
+using PhantomPad.Core.Protocol;
 using PhantomPad.Core.Session;
 using PhantomPad.Core.Time;
 using PhantomPad.Core.Transport;
@@ -85,6 +86,51 @@ public sealed class HostRuntimeTests
         Assert.Equal(0, clock.ActiveTimers);
     }
 
+    [Fact]
+    public void ConnectedEndPoint_IsNullWhileListening_AndMatchesPeerWhenConnected()
+    {
+        var store = new InMemoryTrustedStore();
+        HostIdentityKeyPair hostIdentity = store.GetOrCreateHostIdentity();
+        using Torann.KeyPair phoneKeyPair = SecureSession.GenerateStaticKeyPair();
+        store.SaveDevice(new TrustedDeviceRecord(
+            "dev-1",
+            "Pixel 8",
+            phoneKeyPair.PublicKey.ToArray(),
+            DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow));
+
+        FakeTransport? transport = null;
+        using var runtime = new HostRuntime(
+            store,
+            SystemClock.Instance,
+            static () => new FakePad(),
+            (ep, _, _) => transport = new FakeTransport(ep));
+
+        Assert.True(runtime.TryStartListening(new HostRuntimeOptions { EnableStatsCsv = false }));
+        Assert.Null(runtime.ConnectedEndPoint);
+
+        using SecureSession phoneSession = SecureSession.CreateReconnectInitiator(
+            phoneKeyPair,
+            hostIdentity.PublicKey,
+            versionRange: ProtocolVersionRange.Current);
+        byte[] msg0 = new byte[ProtocolConstants.MaxFrameSize];
+        Assert.True(phoneSession.TryWriteHandshakeFrame(
+            new ReliablePrefix(1, 0),
+            frameCounter: 1,
+            msg0,
+            out int msg0Len,
+            out _));
+
+        var peerEndPoint = new IPEndPoint(IPAddress.Parse("10.70.86.12"), 51234);
+        transport!.Deliver(msg0.AsSpan(0, msg0Len), peerEndPoint);
+
+        Assert.Equal(HostRuntimeState.Connected, runtime.State);
+        Assert.Equal(peerEndPoint, runtime.ConnectedEndPoint);
+
+        runtime.StopListening();
+        Assert.Null(runtime.ConnectedEndPoint);
+    }
+
     private sealed class CountingClock : IClock
     {
         public int ScheduleCalls { get; private set; }
@@ -121,11 +167,17 @@ public sealed class HostRuntimeTests
 
     private sealed class FakeTransport(EndPoint localEndPoint) : ITransport, IDisposable
     {
+        private DatagramReceiveHandler? _onReceive;
+
         public EndPoint LocalEndPoint { get; } = localEndPoint;
         public int Send(ReadOnlySpan<byte> frame, EndPoint remoteEndPoint) => frame.Length;
 
+        public void Deliver(ReadOnlySpan<byte> datagram, EndPoint remoteEndPoint) =>
+            _onReceive?.Invoke(datagram, remoteEndPoint, interfaceIndex: 0);
+
         public async Task RunAsync(DatagramReceiveHandler onReceive, CancellationToken ct)
         {
+            _onReceive = onReceive;
             try { await Task.Delay(Timeout.Infinite, ct).ConfigureAwait(false); }
             catch (OperationCanceledException) { }
         }
@@ -147,7 +199,20 @@ public sealed class HostRuntimeTests
         public event EventHandler<StoreCorruptedEventArgs>? StoreCorrupted { add { } remove { } }
         public IReadOnlyList<TrustedDeviceRecord> GetDevices() => _devices;
         public bool TryGetDevice(string deviceId, out TrustedDeviceRecord? record) { record = null; return false; }
-        public bool TryFindDeviceByPublicKey(ReadOnlySpan<byte> publicKey, out TrustedDeviceRecord? record) { record = null; return false; }
+        public bool TryFindDeviceByPublicKey(ReadOnlySpan<byte> publicKey, out TrustedDeviceRecord? record)
+        {
+            foreach (TrustedDeviceRecord candidate in _devices)
+            {
+                if (candidate.PublicKey.AsSpan().SequenceEqual(publicKey))
+                {
+                    record = candidate;
+                    return true;
+                }
+            }
+
+            record = null;
+            return false;
+        }
         public void SaveDevice(TrustedDeviceRecord record) => _devices.Add(record);
         public bool RevokeDevice(string deviceId) => false;
         public bool ForgetDevice(string deviceId) => false;

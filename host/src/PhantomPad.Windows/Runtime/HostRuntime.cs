@@ -152,6 +152,15 @@ public sealed class HostRuntime : IDisposable
         }
     }
 
+    public EndPoint? ConnectedEndPoint
+    {
+        get
+        {
+            lock (_gate)
+                return _secureHost?.ActiveEndPoint;
+        }
+    }
+
     public bool TryStartListening(HostRuntimeOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);

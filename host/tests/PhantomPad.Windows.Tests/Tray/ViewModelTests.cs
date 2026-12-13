@@ -24,10 +24,13 @@ public sealed class ViewModelTests
         Assert.Equal("Gap/RTT: - | Loss: -", vm.RttAndLossText);
         Assert.Equal("None", vm.PadButtonsText);
 
-        vm.UpdateRuntime(HostRuntimeState.Connected, "0.0.0.0:26760", "Pixel 8", null);
+        vm.UpdateRuntime(HostRuntimeState.Connected, "0.0.0.0:26760", "Pixel 8", null, "10.70.86.15:54321");
         Assert.Equal("Connected", vm.StateText);
         Assert.Equal("Pixel 8", vm.ConnectedDeviceText);
-        Assert.Equal("UDP 0.0.0.0:26760", vm.TransportText);
+        Assert.Equal("UDP 10.70.86.15:54321", vm.TransportText);
+
+        vm.UpdateRuntime(HostRuntimeState.Connected, "0.0.0.0:26760", "Pixel 8", null);
+        Assert.Equal("UDP (Connected)", vm.TransportText);
 
         var sample = new HostStatsSample(
             DateTimeOffset.UtcNow,
@@ -53,9 +56,13 @@ public sealed class ViewModelTests
         vm.UpdateRuntime(HostRuntimeState.Listening, "0.0.0.0:26760", null, null);
         Assert.Equal("Listening", vm.StateText);
         Assert.Equal("None", vm.ConnectedDeviceText);
+        Assert.Equal("UDP 0.0.0.0:26760", vm.TransportText);
         Assert.Equal("Gap/RTT: - | Loss: -", vm.RttAndLossText);
         Assert.Equal(PadState.Neutral, vm.CurrentPadState);
-        Assert.Equal(4, changes);
+        Assert.Equal(5, changes);
+
+        vm.UpdateRuntime(HostRuntimeState.Idle, "0.0.0.0:26760", null, null);
+        Assert.Equal("UDP (not bound)", vm.TransportText);
     }
 
     [Fact]

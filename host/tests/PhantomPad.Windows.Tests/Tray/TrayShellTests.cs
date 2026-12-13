@@ -1,5 +1,7 @@
 using System.Drawing;
 using System.Net;
+using System.Net.Sockets;
+using System.Windows.Forms;
 using PhantomPad.App;
 using PhantomPad.Core.Pad;
 using PhantomPad.Core.Session;
@@ -227,6 +229,86 @@ public sealed class TrayShellTests : IDisposable
         Assert.False(context.IsWindowCreated);
         Assert.Equal(HostRuntimeState.Idle, context.CurrentState);
         Assert.True(createdTransport!.Disposed);
+    }
+
+    [Fact]
+    public void TrayApplicationContext_TrayMenu_HasSinglePairItemAndDebugOnlyCounters()
+    {
+        var store = new HostSettingsStore(Path.Combine(_tempDir, "settings.json"));
+        var startup = new FakeStartupRegistration();
+        using var runtime = new HostRuntime(
+            new InMemoryTrustedStore(),
+            SystemClock.Instance,
+            static () => new FakePad(),
+            static (ep, _, _) => new FakeTransport(ep));
+
+        using var context = new TrayApplicationContext(
+            runtime,
+            store,
+            startup,
+            showTrayIcon: true,
+            isDriverInstalled: static () => true);
+
+        ContextMenuStrip menu = Assert.IsType<ContextMenuStrip>(context.TrayMenu);
+        string[] itemTexts = menu.Items
+            .OfType<ToolStripMenuItem>()
+            .Select(static item => item.Text ?? string.Empty)
+            .ToArray();
+
+        Assert.Single(itemTexts, static text => text == "Pair");
+        Assert.DoesNotContain("Pair new device", itemTexts);
+#if DEBUG
+        Assert.Contains("Debug Counters", itemTexts);
+#else
+        Assert.DoesNotContain("Debug Counters", itemTexts);
+#endif
+    }
+
+    [Fact]
+    public void TrayApplicationContext_QuitMenuItem_DisposesRuntimeReleasesUdpPortAndSingleInstanceGuard()
+    {
+        string suffix = Guid.NewGuid().ToString("N");
+        string mutexName = @"Local\PhantomPadQuitTestMutex_" + suffix;
+        string eventName = @"Local\PhantomPadQuitTestEvent_" + suffix;
+
+        var store = new HostSettingsStore(Path.Combine(_tempDir, "settings.json"));
+        store.TrySave(new HostSettings { Port = 0, StartListening = true });
+        var startup = new FakeStartupRegistration();
+        using var singleInstance = new SingleInstanceGuard(mutexName, eventName);
+        Assert.True(singleInstance.IsPrimaryInstance);
+
+        using var runtime = new HostRuntime(
+            new InMemoryTrustedStore(),
+            SystemClock.Instance,
+            static () => new FakePad(),
+            static (ep, policy, _) => new UdpTransport(new IPEndPoint(IPAddress.Loopback, ep.Port), policy));
+
+        using var context = new TrayApplicationContext(
+            runtime,
+            store,
+            startup,
+            singleInstanceGuard: singleInstance,
+            showTrayIcon: true,
+            isDriverInstalled: static () => true);
+
+        Assert.Equal(HostRuntimeState.Listening, runtime.State);
+        int boundPort = Assert.IsType<IPEndPoint>(runtime.LocalEndPoint).Port;
+        Assert.True(boundPort > 0);
+
+        ContextMenuStrip menu = Assert.IsType<ContextMenuStrip>(context.TrayMenu);
+        ToolStripMenuItem quitItem = Assert.Single(
+            menu.Items.OfType<ToolStripMenuItem>(),
+            static item => item.Text == "Quit");
+
+        quitItem.PerformClick();
+
+        Assert.Equal(HostRuntimeState.Idle, runtime.State);
+
+        using var rebindSocket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+        rebindSocket.Bind(new IPEndPoint(IPAddress.Loopback, boundPort));
+
+        using var secondInstance = new SingleInstanceGuard(mutexName, eventName);
+        Assert.True(secondInstance.IsPrimaryInstance);
     }
 
     private sealed class FakeStartupRegistration : IStartupRegistration
