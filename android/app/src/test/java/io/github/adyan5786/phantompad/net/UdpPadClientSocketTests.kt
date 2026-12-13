@@ -115,6 +115,27 @@ class UdpPadClientSocketTests {
     }
 
     @Test
+    fun rebindableUdpSocket_defaultsToTrafficClassEfOnCreateAndRebind() {
+        val loopback = InetAddress.getByName("127.0.0.1")
+        val rebindable = RebindableUdpSocket(
+            address = loopback,
+            port = 45821,
+            socketFactory = { DatagramSocket(0, loopback) },
+            onPacketReceived = { _, _ -> },
+        )
+
+        try {
+            rebindable.bindAndStartRx()
+            assertEquals(0xB8, rebindable.socket!!.trafficClass)
+
+            rebindable.bindAndStartRx()
+            assertEquals(0xB8, rebindable.socket!!.trafficClass)
+        } finally {
+            rebindable.close()
+        }
+    }
+
+    @Test
     fun rebindableUdpSocket_setTrafficClass_updatesActiveSocketWithoutDroppingSession() {
         val loopback = InetAddress.getByName("127.0.0.1")
         val peerSocket = DatagramSocket(0, loopback)
@@ -135,15 +156,15 @@ class UdpPadClientSocketTests {
             rebindable.bindAndStartRx()
             val activeSocket = rebindable.socket!!
             val activeRx = rebindable.rxThread!!
-            assertEquals(0, activeSocket.trafficClass)
+            assertEquals(UdpPadClient.TRAFFIC_CLASS_EF, activeSocket.trafficClass)
 
-            // Toggle Traffic class EF mid-session without rebinding or closing
-            assertTrue(rebindable.setTrafficClass(UdpPadClient.TRAFFIC_CLASS_EF))
+            // Toggle Traffic class Off mid-session without rebinding or closing
+            assertTrue(rebindable.setTrafficClass(0))
             assertSame(activeSocket, rebindable.socket)
             assertSame(activeRx, rebindable.rxThread)
             assertFalse(activeSocket.isClosed)
             assertTrue(activeRx.isAlive)
-            assertEquals(UdpPadClient.TRAFFIC_CLASS_EF, activeSocket.trafficClass)
+            assertEquals(0, activeSocket.trafficClass)
 
             // Traffic still flows both ways on the same socket
             val out = byteArrayOf(10, 20, 30)
@@ -158,10 +179,10 @@ class UdpPadClientSocketTests {
             assertTrue(rxLatch.await(2, TimeUnit.SECONDS))
             assertTrue(received[0].contentEquals(reply))
 
-            // Toggle Traffic class back to Off mid-session
-            assertTrue(rebindable.setTrafficClass(0))
+            // Toggle Traffic class back to EF mid-session
+            assertTrue(rebindable.setTrafficClass(UdpPadClient.TRAFFIC_CLASS_EF))
             assertSame(activeSocket, rebindable.socket)
-            assertEquals(0, activeSocket.trafficClass)
+            assertEquals(UdpPadClient.TRAFFIC_CLASS_EF, activeSocket.trafficClass)
             assertFalse(activeSocket.isClosed)
         } finally {
             rebindable.close()

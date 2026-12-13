@@ -34,3 +34,4 @@ D-032 The host rebinds its sockets after network changes; WLAN AutoConfig scanni
 D-033 Claude pool is small: Sonnet 5.5 alone is the fallback for Tier A and B; Opus only for short read-only reviews or one hard design question.
 D-034 Congestion experiments (traffic class EF, watchdog 400 ms) run one change at a time against the TEST-5B reference; defaults change only if measurements show a benefit.
 D-035 Bluetooth: RFCOMM transport cancelled (P6.2-P6.5); Bluetooth PAN documented as a zero-code fallback for slow-paced games (median RTT about 30 ms, gap p99 about 153 ms); BLE spike deferred to optional phase F11.
+D-036 DSCP EF (0xB8) is enabled by default on Android controller UDP sockets after Run B cut hotspot download RTT p99 by >60% and kept all gaps under 150 ms with zero watchdog trips; default 250 ms watchdog is unchanged.

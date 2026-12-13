@@ -28,7 +28,16 @@ Chosen defaults: heartbeat 30 Hz, send cap 125 Hz.
 | During Upload | 19:55–19:59 | 1.7 Mbps | 4.86–16.25 | — | 157.98–432.40 | 119.93–216.61 | 0.00 | 0 |
 | After stress test | 20:00–20:06 | 7 min | 4.34–5.72 | — | 18.78–121.63 | 45.26–116.33 | 0.00 | 0 |
 
-Note: Because saturated 2.4 GHz traffic pushed gaps >150 ms and RTT p99 >100 ms, DSCP / QoS prioritization (D-023) is queued as a single-change follow-up.
+Note: Because saturated 2.4 GHz traffic pushed gaps >150 ms and RTT p99 >100 ms, DSCP / QoS prioritization (D-023) was tested in Run B below.
+
+## Run B — Mobile Hotspot + DSCP EF (0xB8) Congestion Experiment (2026-12-13 03:58–04:13 UTC)
+
+| Phase / Comparison | Window (UTC) | Detail | RTT p50 (ms) | RTT p95 (ms) | RTT p99 (ms) | Longest Gap (ms) | Loss (%) | Watchdogs |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Run B (EF 0xB8, Download) | 03:58–04:13 | 15 min active play, 42.5 fps median | 4.86–18.46 | 62.47–96.90 | 94.00–148.52 | 77.54–140.22 | 0.00 (overall) | 0 |
+| TEST-5B (Off, Download ref) | 19:46–19:52 | 36.8 Mbps | 6.15–43.00 | — | 143.05–405.35 | 165.26–258.81 | 0.00–0.09 | 1 |
+
+Outcome: DSCP EF (0xB8) cut hotspot download RTT p99 by >60% and kept all gaps under 150 ms with 0.00% overall loss and 0 watchdogs. EF (0xB8) was adopted as the default traffic class on Android controller UDP sockets, and P5.12 (400 ms watchdog) was skipped as unnecessary.
 
 ## Hotspot run, 2026-12-10, by phase (UTC)
 

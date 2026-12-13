@@ -79,7 +79,7 @@ fun ControllerScreen(
     statusBanner: String? = null,
     onResumeFromIdle: () -> Unit = {},
     isDevBuild: Boolean = BuildConfig.DEBUG,
-    trafficClassEf: Boolean = false,
+    trafficClassEf: Boolean = true,
     onTrafficClassToggled: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {

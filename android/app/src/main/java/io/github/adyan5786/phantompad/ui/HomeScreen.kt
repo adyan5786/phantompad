@@ -53,7 +53,7 @@ fun HomeScreen(
     showDevLinkOption: Boolean = false,
     devLinkSelected: Boolean = false,
     onDevLinkToggled: (Boolean) -> Unit = {},
-    trafficClassEf: Boolean = false,
+    trafficClassEf: Boolean = true,
     onTrafficClassToggled: (Boolean) -> Unit = {},
     onConnectRequested: () -> Unit,
     onPairRequested: () -> Unit = {},

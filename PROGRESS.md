@@ -54,7 +54,7 @@ Phase 5
 - [x] TEST-5B
 - [x] GATE 5 (tag v0.5.0-beta.1)
 - [x] P5.11
-- [] P5.12
+- [-] P5.12 (skipped — EF resolved congestion without raising watchdog)
 - [x] P5.13
 Phase 6
 - [x] P6.1

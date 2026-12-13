@@ -113,10 +113,10 @@ class UdpPadClient(
     private var rebindableSocket: RebindableUdpSocket? = null
 
     @Volatile
-    private var trafficClassValue: Int = 0
+    private var trafficClassValue: Int = TRAFFIC_CLASS_EF
 
     fun setTrafficClassEf(enabled: Boolean) {
-        val value = if (isDebugBuild && enabled) TRAFFIC_CLASS_EF else 0
+        val value = if (!isDebugBuild || enabled) TRAFFIC_CLASS_EF else 0
         trafficClassValue = value
         val h = txHandler
         if (h != null) {
@@ -1100,7 +1100,7 @@ internal class RebindableUdpSocket(
     private val onFrameSent: () -> Unit = {},
     private val onSendError: ((IOException) -> Unit)? = null,
     private val onReceiveCounted: () -> Unit = {},
-    private val trafficClassProvider: () -> Int = { 0 },
+    private val trafficClassProvider: () -> Int = { UdpPadClient.TRAFFIC_CLASS_EF },
 ) : Closeable {
     @Volatile
     var socket: DatagramSocket? = null
