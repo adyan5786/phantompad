@@ -64,6 +64,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         networkLayer.startMonitoring()
+        keyStore.setCorruptionListener { warning ->
+            runOnUiThread { errorMessage = warning.reason }
+        }
         if (savedInstanceState == null) {
             keyStore.getPairedHosts().filter { !it.revoked }.singleOrNull()?.addressHints()?.firstOrNull()?.let {
                 hostInput = it

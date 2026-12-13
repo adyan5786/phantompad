@@ -63,13 +63,17 @@ enum class FailReason(val isFatalOnReconnect: Boolean) {
     TRANSPORT_ERROR(isFatalOnReconnect = false),
 }
 
-enum class EndReason(val allowsAutoReconnect: Boolean) {
-    USER(allowsAutoReconnect = false),
-    SUSPEND(allowsAutoReconnect = true),
-    IDLE(allowsAutoReconnect = true),
-    LINK_LOSS(allowsAutoReconnect = true),
-    NETWORK_CHANGE(allowsAutoReconnect = false),
-    HANDSHAKE_FAILED(allowsAutoReconnect = false),
+enum class EndReason(val code: Int, val allowsAutoReconnect: Boolean) {
+    USER(code = 0, allowsAutoReconnect = false),
+    SUSPEND(code = 1, allowsAutoReconnect = true),
+    IDLE(code = 2, allowsAutoReconnect = true),
+    LINK_LOSS(code = 3, allowsAutoReconnect = true),
+    NETWORK_CHANGE(code = 4, allowsAutoReconnect = false),
+    HANDSHAKE_FAILED(code = 5, allowsAutoReconnect = false);
+
+    companion object {
+        fun fromCode(code: Int): EndReason? = entries.firstOrNull { it.code == code }
+    }
 }
 
 enum class PhoneSessionEventKind {

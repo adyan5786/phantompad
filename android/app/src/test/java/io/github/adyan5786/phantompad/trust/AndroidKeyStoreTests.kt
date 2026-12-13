@@ -21,6 +21,7 @@ import java.io.File
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.security.SecureRandom
+import java.util.Random
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -219,9 +220,19 @@ class AndroidKeyStoreTests {
         assertTrue(store.getPairedHosts().isEmpty())
         assertEquals(1, warnings.size)
         assertEquals(store.hostsFile.absolutePath, warnings[0].filePath)
-        assertNotNull(warnings[0].backupPath)
-        assertTrue(File(warnings[0].backupPath!!).exists())
+        assertEquals("Pairing data was unreadable; please pair again", warnings[0].reason)
+        val expectedBackup = File(tempDir, "paired-hosts.dat.corrupt")
+        assertEquals(expectedBackup.absolutePath, warnings[0].backupPath)
+        assertTrue(expectedBackup.exists())
         assertFalse(store.hostsFile.exists())
+
+        // Second corruption keeps a single paired-hosts.dat.corrupt copy.
+        store.hostsFile.writeBytes(byteArrayOf(1, 2, 3, 4))
+        assertTrue(store.getPairedHosts().isEmpty())
+        assertEquals(2, warnings.size)
+        val corruptFiles = tempDir.listFiles { _, name -> name.contains(".corrupt") } ?: emptyArray()
+        assertEquals(1, corruptFiles.size)
+        assertEquals("paired-hosts.dat.corrupt", corruptFiles[0].name)
 
         store.savePairedHost(PairedHostRecord.create("PC2", host.publicKey))
         assertEquals(1, store.getPairedHosts().size)
@@ -317,6 +328,168 @@ class AndroidKeyStoreTests {
             assertEquals(0, leftoverTmp.size)
         } finally {
             pool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun enumCodes_arePinnedToExplicitStableValues() {
+        assertEquals(listOf(0, 1, 2), LinkKind.entries.map { it.code })
+        assertEquals(0, LinkKind.USB.code)
+        assertEquals(1, LinkKind.HOTSPOT.code)
+        assertEquals(2, LinkKind.WIFI.code)
+        assertEquals(LinkKind.USB, LinkKind.fromCode(0))
+        assertEquals(LinkKind.HOTSPOT, LinkKind.fromCode(1))
+        assertEquals(LinkKind.WIFI, LinkKind.fromCode(2))
+        assertNull(LinkKind.fromCode(-1))
+        assertNull(LinkKind.fromCode(99))
+
+        assertEquals(listOf(0, 1, 2, 3, 4, 5), EndReason.entries.map { it.code })
+        assertEquals(0, EndReason.USER.code)
+        assertEquals(1, EndReason.SUSPEND.code)
+        assertEquals(2, EndReason.IDLE.code)
+        assertEquals(3, EndReason.LINK_LOSS.code)
+        assertEquals(4, EndReason.NETWORK_CHANGE.code)
+        assertEquals(5, EndReason.HANDSHAKE_FAILED.code)
+        for (reason in EndReason.entries) {
+            assertEquals(reason, EndReason.fromCode(reason.code))
+        }
+        assertNull(EndReason.fromCode(-1))
+        assertNull(EndReason.fromCode(99))
+    }
+
+    @Test
+    fun v2HostsFile_stillDecodesCorrectly() {
+        val host = IdentityKeySupport.generateKeyPair()
+        val hostId = HostIdHash.hexFromPublicKey(host.publicKey)
+        val out = ByteArrayOutputStream()
+        out.write(byteArrayOf('P'.code.toByte(), 'P'.code.toByte(), 'H'.code.toByte(), 'D'.code.toByte()))
+        out.write(2) // v2
+        out.write(byteArrayOf(0, 0, 0, 1)) // count = 1
+        fun writeUtf8(s: String) {
+            val b = s.toByteArray(StandardCharsets.UTF_8)
+            out.write((b.size ushr 8) and 0xFF)
+            out.write(b.size and 0xFF)
+            out.write(b)
+        }
+        writeUtf8(hostId)
+        writeUtf8("V2 Host")
+        out.write(host.publicKey)
+        out.write(2) // 2 hints
+        out.write(LinkKind.USB.code)
+        writeUtf8("192.168.42.10:49730")
+        out.write(LinkKind.WIFI.code)
+        writeUtf8("192.168.1.50:49730")
+        out.write(1) // hasEndReason
+        out.write(EndReason.LINK_LOSS.code)
+        out.write(1) // revoked = true
+        val body = out.toByteArray()
+        val crc = CRC32().apply { update(body, 0, body.size) }.value.toInt()
+        out.write((crc ushr 24) and 0xFF)
+        out.write((crc ushr 16) and 0xFF)
+        out.write((crc ushr 8) and 0xFF)
+        out.write(crc and 0xFF)
+
+        val decoded = KeyStoreBinaryCodec.decodeHosts(out.toByteArray())
+        assertNotNull(decoded)
+        assertEquals(1, decoded!!.size)
+        val rec = decoded[0]
+        assertEquals(hostId, rec.hostId)
+        assertEquals("V2 Host", rec.name)
+        assertArrayEquals(host.publicKey, rec.publicKey)
+        assertEquals(
+            mapOf(LinkKind.USB to "192.168.42.10:49730", LinkKind.WIFI to "192.168.1.50:49730"),
+            rec.lastAddresses,
+        )
+        assertEquals(EndReason.LINK_LOSS, rec.lastEndReason)
+        assertTrue(rec.revoked)
+    }
+
+    @Test
+    fun v3HostsCodec_writesVersion3AndRoundTripsAllFields() {
+        val host = IdentityKeySupport.generateKeyPair()
+        val record = PairedHostRecord.create(
+            name = "V3 Host",
+            publicKey = host.publicKey,
+            lastAddresses = mapOf(
+                LinkKind.USB to "192.168.42.2:49730",
+                LinkKind.HOTSPOT to "192.168.43.2:49730",
+                LinkKind.WIFI to "192.168.1.2:49730",
+            ),
+            lastEndReason = EndReason.HANDSHAKE_FAILED,
+            revoked = true,
+        )
+        val encoded = KeyStoreBinaryCodec.encodeHosts(listOf(record))
+        assertEquals(3.toByte(), encoded[4])
+
+        val decoded = KeyStoreBinaryCodec.decodeHosts(encoded)
+        assertNotNull(decoded)
+        assertEquals(listOf(record), decoded)
+    }
+
+    @Test
+    fun encodeHosts_rejectsInconsistentRecordBeforeWriting() {
+        val host = IdentityKeySupport.generateKeyPair()
+        val record = PairedHostRecord.create(name = "Mutated", publicKey = host.publicKey)
+        // Mutate the underlying key array so hostId no longer matches publicKey.
+        record.publicKey[0] = (record.publicKey[0].toInt() xor 0xFF).toByte()
+
+        var threw = false
+        try {
+            KeyStoreBinaryCodec.encodeHosts(listOf(record))
+        } catch (_: IllegalArgumentException) {
+            threw = true
+        }
+        assertTrue("Expected IllegalArgumentException for inconsistent hostId/publicKey", threw)
+    }
+
+    @Test
+    fun decode_1000SeededRandomAndMutatedBuffers_neverThrows() {
+        val rng = Random(0x5EED1234L)
+        val host = IdentityKeySupport.generateKeyPair()
+        val validHosts = KeyStoreBinaryCodec.encodeHosts(
+            listOf(
+                PairedHostRecord.create(
+                    name = "Seed Host",
+                    publicKey = host.publicKey,
+                    lastAddresses = mapOf(LinkKind.WIFI to "192.168.1.10:49730"),
+                    lastEndReason = EndReason.USER,
+                ),
+            ),
+        )
+        val validIdentity = KeyStoreBinaryCodec.encodeIdentity(host.publicKey, byteArrayOf(1, 2, 3, 4))
+
+        for (i in 0 until 500) {
+            val len = rng.nextInt(513)
+            val randomBuf = ByteArray(len).also { rng.nextBytes(it) }
+            KeyStoreBinaryCodec.decodeHosts(randomBuf)
+            KeyStoreBinaryCodec.decodeIdentity(randomBuf)
+        }
+
+        for (i in 0 until 500) {
+            val base = if (i % 2 == 0) validHosts else validIdentity
+            val mutated = when (rng.nextInt(3)) {
+                0 -> base.copyOf(rng.nextInt(base.size + 1))
+                1 -> base.copyOf().also { buf ->
+                    val flips = 1 + rng.nextInt(4)
+                    repeat(flips) {
+                        val idx = rng.nextInt(buf.size)
+                        buf[idx] = (buf[idx].toInt() xor (1 + rng.nextInt(255))).toByte()
+                    }
+                }
+                else -> base.copyOf().also { buf ->
+                    if (buf.size > 4) {
+                        val idx = rng.nextInt(buf.size - 4)
+                        buf[idx] = (buf[idx].toInt() xor 0x5A).toByte()
+                        val crc = CRC32().apply { update(buf, 0, buf.size - 4) }.value.toInt()
+                        buf[buf.size - 4] = ((crc ushr 24) and 0xFF).toByte()
+                        buf[buf.size - 3] = ((crc ushr 16) and 0xFF).toByte()
+                        buf[buf.size - 2] = ((crc ushr 8) and 0xFF).toByte()
+                        buf[buf.size - 1] = (crc and 0xFF).toByte()
+                    }
+                }
+            }
+            KeyStoreBinaryCodec.decodeHosts(mutated)
+            KeyStoreBinaryCodec.decodeIdentity(mutated)
         }
     }
 

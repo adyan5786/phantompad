@@ -55,7 +55,7 @@ Phase 5
 - [x] GATE 5 (tag v0.5.0-beta.1)
 - [] P5.11
 - [] P5.12
-- [] P5.13
+- [x] P5.13
 Phase 6
 - [x] P6.1
 - [-] P6.2 (cancelled — RFCOMM transport dropped; Bluetooth PAN documented)

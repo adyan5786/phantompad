@@ -18,7 +18,8 @@ internal object KeyStoreBinaryCodec {
     private val IDENTITY_MAGIC = byteArrayOf('P'.code.toByte(), 'P'.code.toByte(), 'I'.code.toByte(), 'D'.code.toByte())
     private val HOSTS_MAGIC = byteArrayOf('P'.code.toByte(), 'P'.code.toByte(), 'H'.code.toByte(), 'D'.code.toByte())
     private const val FORMAT_VERSION: Byte = 1
-    private const val HOSTS_FORMAT_VERSION: Byte = 2
+    private const val HOSTS_FORMAT_VERSION_V2: Byte = 2
+    private const val HOSTS_FORMAT_VERSION: Byte = 3
     private const val LEGACY_TRANSPORT_COUNT = 3
     private const val MAX_WRAPPED_KEY_BYTES = 4096
     private const val MAX_HOST_COUNT = 1024
@@ -58,6 +59,14 @@ internal object KeyStoreBinaryCodec {
 
     fun encodeHosts(hosts: List<PairedHostRecord>): ByteArray {
         require(hosts.size <= MAX_HOST_COUNT)
+        for (host in hosts) {
+            require(host.publicKey.size == SecureSession.STATIC_KEY_SIZE) {
+                "publicKey must be ${SecureSession.STATIC_KEY_SIZE} bytes"
+            }
+            require(host.hostId == HostIdHash.hexFromPublicKey(host.publicKey)) {
+                "hostId must equal HostIdHash.hexFromPublicKey(publicKey)"
+            }
+        }
         val out = ByteArrayOutputStream(64 + hosts.size * 96)
         out.write(HOSTS_MAGIC)
         out.write(HOSTS_FORMAT_VERSION.toInt())
@@ -70,13 +79,13 @@ internal object KeyStoreBinaryCodec {
             val hints = LinkKind.entries.filter { !host.lastAddresses[it].isNullOrBlank() }
             out.write(hints.size)
             for (kind in hints) {
-                out.write(kind.ordinal)
+                out.write(kind.code)
                 writeUtf8(out, host.lastAddresses.getValue(kind))
             }
             val endReason = host.lastEndReason
             if (endReason != null) {
                 out.write(1)
-                out.write(endReason.ordinal)
+                out.write(endReason.code)
             } else {
                 out.write(0)
                 out.write(0)
@@ -95,7 +104,7 @@ internal object KeyStoreBinaryCodec {
         val reader = ByteReader(data, data.size - CRC_SIZE)
         if (!reader.expectMagic(HOSTS_MAGIC)) return null
         val version = reader.readByte() ?: return null
-        if (version != FORMAT_VERSION && version != HOSTS_FORMAT_VERSION) return null
+        if (version != FORMAT_VERSION && version != HOSTS_FORMAT_VERSION_V2 && version != HOSTS_FORMAT_VERSION) return null
         val legacy = version == FORMAT_VERSION
 
         val count = reader.readIntBE() ?: return null
@@ -103,7 +112,6 @@ internal object KeyStoreBinaryCodec {
 
         val hosts = ArrayList<PairedHostRecord>(count)
         val seenIds = HashSet<String>(count)
-        val endReasons = EndReason.entries
 
         for (i in 0 until count) {
             val storedId = reader.readUtf8() ?: return null
@@ -119,10 +127,10 @@ internal object KeyStoreBinaryCodec {
             hints ?: return null
 
             val hasEndReason = reader.readUnsignedByte() ?: return null
-            val endReasonOrd = reader.readUnsignedByte() ?: return null
+            val endReasonCode = reader.readUnsignedByte() ?: return null
             val endReason = when (hasEndReason) {
                 0 -> null
-                1 -> if (endReasonOrd < endReasons.size) endReasons[endReasonOrd] else return null
+                1 -> EndReason.fromCode(endReasonCode) ?: return null
                 else -> return null
             }
 
@@ -153,9 +161,8 @@ internal object KeyStoreBinaryCodec {
         if (hintCount > LinkKind.entries.size) return null
         val hints = LinkedHashMap<LinkKind, String>()
         for (k in 0 until hintCount) {
-            val kindOrd = reader.readUnsignedByte() ?: return null
-            if (kindOrd >= LinkKind.entries.size) return null
-            val kind = LinkKind.entries[kindOrd]
+            val kindCode = reader.readUnsignedByte() ?: return null
+            val kind = LinkKind.fromCode(kindCode) ?: return null
             val address = reader.readUtf8() ?: return null
             if (hints.put(kind, address) != null) return null
         }

@@ -13,10 +13,6 @@ import java.io.IOException
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.TimeZone
 import java.util.UUID
 
 class AndroidKeyStore(
@@ -191,13 +187,13 @@ class AndroidKeyStore(
     private fun loadHostsLocked(): HostsLoadResult {
         val raw = readBoundedBytes(hostsFile, MAX_HOSTS_FILE_BYTES)
             ?: return if (hostsFile.exists()) {
-                HostsLoadResult(emptyList(), quarantineCorruptFile(hostsFile, "Invalid paired hosts file size or unreadable"))
+                HostsLoadResult(emptyList(), quarantineCorruptFile(hostsFile, HOSTS_CORRUPT_MESSAGE))
             } else {
                 HostsLoadResult(emptyList(), null)
             }
 
         val hosts = KeyStoreBinaryCodec.decodeHosts(raw)
-            ?: return HostsLoadResult(emptyList(), quarantineCorruptFile(hostsFile, "Corrupt paired hosts file header or checksum"))
+            ?: return HostsLoadResult(emptyList(), quarantineCorruptFile(hostsFile, HOSTS_CORRUPT_MESSAGE))
 
         return HostsLoadResult(hosts, null)
     }
@@ -219,15 +215,12 @@ class AndroidKeyStore(
     }
 
     private fun quarantineCorruptFile(file: File, reason: String): KeyStoreCorruptionWarning {
-        val fmt = SimpleDateFormat("yyyyMMddHHmmssSSS", Locale.US).apply {
-            timeZone = TimeZone.getTimeZone("UTC")
-        }
-        val stamp = fmt.format(Date(currentTimeMs()))
-        val backup = File(file.parentFile, "${file.name}.corrupt-$stamp-${UUID.randomUUID()}.bak")
+        val backup = File(file.parentFile, "${file.name}.corrupt")
         val movedPath = try {
             Files.move(file.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING)
             backup.absolutePath
         } catch (_: IOException) {
+            if (backup.exists()) backup.delete()
             if (file.renameTo(backup)) backup.absolutePath else null
         }
         return KeyStoreCorruptionWarning(file.absolutePath, movedPath, reason)
@@ -259,6 +252,7 @@ class AndroidKeyStore(
     companion object {
         const val IDENTITY_FILE_NAME = "phone-identity.dat"
         const val HOSTS_FILE_NAME = "paired-hosts.dat"
+        const val HOSTS_CORRUPT_MESSAGE = "Pairing data was unreadable; please pair again"
         const val MAX_IDENTITY_FILE_BYTES = 16 * 1024
         const val MAX_HOSTS_FILE_BYTES = 4 * 1024 * 1024
     }
