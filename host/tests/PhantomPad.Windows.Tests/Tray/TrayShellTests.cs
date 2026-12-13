@@ -66,6 +66,75 @@ public sealed class TrayShellTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(16)]
+    [InlineData(20)]
+    [InlineData(24)]
+    [InlineData(32)]
+    public void TrayIconFactory_CreatesAllStatesAndSizesWithDistinctDesignTokens(int size)
+    {
+        Dictionary<HostRuntimeState, Icon> icons = TrayIconFactory.CreateStateIcons(size);
+        try
+        {
+            Assert.Equal(4, icons.Count);
+            var signatures = new HashSet<string>();
+
+            foreach (HostRuntimeState state in Enum.GetValues<HostRuntimeState>())
+            {
+                Assert.True(icons.TryGetValue(state, out Icon? icon));
+                Assert.NotNull(icon);
+                Assert.Equal(new Size(size, size), icon.Size);
+
+                using Bitmap bmp = icon.ToBitmap();
+                int nonTransparent = 0;
+                int accentPixels = 0;
+                int errorPixels = 0;
+
+                for (int y = 0; y < bmp.Height; y++)
+                {
+                    for (int x = 0; x < bmp.Width; x++)
+                    {
+                        Color px = bmp.GetPixel(x, y);
+                        if (px.A > 16)
+                            nonTransparent++;
+                        if (px.A > 128 && px.R < 40 && px.G > 180 && px.B > 200)
+                            accentPixels++;
+                        if (px.A > 128 && px.R > 200 && px.G < 140 && px.B < 140)
+                            errorPixels++;
+                    }
+                }
+
+                Assert.True(nonTransparent > 0, $"Expected visible pixels for {state} at {size}px");
+                if (state == HostRuntimeState.Listening || state == HostRuntimeState.Connected)
+                    Assert.True(accentPixels > 0, $"Expected accent pixels for {state} at {size}px");
+                if (state == HostRuntimeState.Error)
+                    Assert.True(errorPixels > 0, $"Expected error pixels for {state} at {size}px");
+
+                signatures.Add($"{state}:{nonTransparent}:{accentPixels}:{errorPixels}");
+            }
+
+            Assert.Equal(4, signatures.Count);
+        }
+        finally
+        {
+            foreach (Icon icon in icons.Values)
+                icon.Dispose();
+        }
+    }
+
+    [Fact]
+    public void TrayIconFactory_CreatesAppIcon_AndDesignTokensMatchSpec()
+    {
+        using Icon appIcon = TrayIconFactory.CreateAppIcon(32);
+        Assert.Equal(new Size(32, 32), appIcon.Size);
+
+        Assert.Equal(ColorTranslator.FromHtml("#0B1620"), DesignTokens.Bg);
+        Assert.Equal(ColorTranslator.FromHtml("#00D4F0"), DesignTokens.Accent);
+        Assert.Equal(ColorTranslator.FromHtml("#F87171"), DesignTokens.Error);
+        Assert.Equal(6, DesignTokens.CornerRadiusPx);
+        Assert.Equal(8, DesignTokens.Space1);
+    }
+
     [Fact]
     public void TrayApplicationContext_StartsWithoutWindowAndTogglesListening()
     {

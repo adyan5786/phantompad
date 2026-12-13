@@ -185,14 +185,15 @@ host/tests/PhantomPad.Windows.Tests/Pad/FakePhoneFaultProxyDeviceTests.cs | Fake
 
 ## Host app & cli (host/src/PhantomPad.App, host/src/PhantomPad.Cli)
 host/src/PhantomPad.App/PhantomPad.App.csproj | WinForms host app (net10.0-windows, references Core & Windows) | - | -
-host/src/PhantomPad.App/Program.cs | Single-instance tray-only WinForms entry point (no console code) | Program | TrayShellTests
+host/src/PhantomPad.App/Program.cs | Single-instance tray-only WinForms entry point with dark mode | Program | TrayShellTests
+host/src/PhantomPad.App/DesignTokens.cs | DESIGN.md colours, 8px spacing, 6px radius, Segoe UI Variable, form/button helpers | DesignTokens | TrayShellTests
 host/src/PhantomPad.App/SingleInstanceGuard.cs | Named mutex + focus event single-instance guard | SingleInstanceGuard | TrayShellTests
-host/src/PhantomPad.App/TrayIconFactory.cs | Generated 16x16 state icons (Idle, Listening, Connected, Error) | TrayIconFactory | TrayShellTests
+host/src/PhantomPad.App/TrayIconFactory.cs | Original gamepad+arc state icons (Idle, Listening, Connected, Error) at 16/20/24/32 px | TrayIconFactory | TrayShellTests
 host/src/PhantomPad.App/TrayApplicationContext.cs | Minimized-to-tray context, menu, settings, windows, and HostRuntime orchestration | TrayApplicationContext | TrayShellTests
-host/src/PhantomPad.App/HostStatusForm.cs | Lazy status, settings, and pairing confirmation WinForms dialog | HostStatusForm | -
-host/src/PhantomPad.App/StatusForm.cs | Simple Status WinForms window bound to StatusViewModel | StatusForm | -
-host/src/PhantomPad.App/PairForm.cs | Simple Pair WinForms window with 6-digit code and 120s window toggle | PairForm | -
-host/src/PhantomPad.App/DevicesForm.cs | Simple Devices WinForms window with Revoke and Rename | DevicesForm | -
+host/src/PhantomPad.App/HostStatusForm.cs | Lazy status, settings, and pairing confirmation WinForms dialog (DesignTokens themed) | HostStatusForm | -
+host/src/PhantomPad.App/StatusForm.cs | Simple Status WinForms window bound to StatusViewModel (DesignTokens themed) | StatusForm | -
+host/src/PhantomPad.App/PairForm.cs | Simple Pair WinForms window with 6-digit code and 120s toggle (DesignTokens themed) | PairForm | -
+host/src/PhantomPad.App/DevicesForm.cs | Simple Devices WinForms window with Revoke and Rename (DesignTokens themed) | DevicesForm | -
 host/src/PhantomPad.App/ViewModels/StatusViewModel.cs | Pure view-model for connected device, transport, live RTT/loss, and pad state | StatusViewModel | ViewModelTests
 host/src/PhantomPad.App/ViewModels/PairViewModel.cs | Pure view-model for 120s pairing window and 6-digit request state | PairViewModel | ViewModelTests
 host/src/PhantomPad.App/ViewModels/DevicesViewModel.cs | Pure view-model for trusted device list, Revoke, and Rename over ITrustedStore | DevicesViewModel, TrustedDeviceItem | ViewModelTests
@@ -234,7 +235,7 @@ host/tests/PhantomPad.Core.Tests/Stats/StatsSummaryTests.cs | Unit and console-r
 host/tests/PhantomPad.Core.Tests/Stats/StabilityLabTests.cs | Unit tests for LabMatrix, LabAssertions, PerfTableFormatter, LabCliParser | StabilityLabTests | StabilityLabTests
 docs/PERF.md | Real-device perf runs, clean P5.6/P5.7 soaks, TEST-5B, Run B (EF 0xB8), StabilityLab | - | -
 docs/TESTING.md | Test environment baseline, Bluetooth hardware, and USB tether testing notes | - | -
-docs/DECISIONS.md | Architectural decisions D-001 through D-036 including D-008 crypto and D-036 DSCP EF | - | -
+docs/DECISIONS.md | Architectural decisions D-001 through D-037 including D-008 crypto, D-036 DSCP EF, D-037 dark mode | - | -
 docs/spikes/bluetooth.md | P6.1 Bluetooth RFCOMM spike report, measurements, and library comparison | - | -
 docs/spikes/bluetooth/host/BtSpikeHost.csproj | Throwaway .NET 10 BT spike host project (32feet + Winsock AF_BTH) | - | -
 docs/spikes/bluetooth/host/Program.cs | Spike CLI framing 40-byte 125 Hz echo/paced BT RFCOMM server | Program | -

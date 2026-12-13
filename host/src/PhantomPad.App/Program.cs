@@ -10,6 +10,9 @@ internal static class Program
     private static int Main()
     {
         ApplicationConfiguration.Initialize();
+#pragma warning disable WFO5001
+        Application.SetColorMode(SystemColorMode.Dark);
+#pragma warning restore WFO5001
 
         using var singleInstance = new SingleInstanceGuard();
         if (!singleInstance.IsPrimaryInstance)

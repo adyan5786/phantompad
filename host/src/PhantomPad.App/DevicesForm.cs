@@ -22,7 +22,9 @@ internal sealed class DevicesForm : Form
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(520, 320);
+        ClientSize = new Size(540, 336);
+        Padding = new Padding(DesignTokens.Space2);
+        DesignTokens.ApplyFormTheme(this);
 
         _deviceList = new ListView
         {
@@ -32,15 +34,20 @@ internal sealed class DevicesForm : Form
             MultiSelect = false,
             HideSelection = false,
         };
+        DesignTokens.StyleListView(_deviceList);
         _deviceList.Columns.Add("Name", 160);
         _deviceList.Columns.Add("Status", 80);
         _deviceList.Columns.Add("Device ID", 130);
         _deviceList.Columns.Add("Last Seen", 120);
 
-        _renameBox = new TextBox { Width = 180 };
+        _renameBox = new TextBox { Width = 180, Margin = new Padding(0, 2, DesignTokens.Space1, 0) };
+        DesignTokens.StyleInput(_renameBox);
         _renameButton = new Button { Text = "Rename", AutoSize = true, Enabled = false };
         _revokeButton = new Button { Text = "Revoke", AutoSize = true, Enabled = false };
         _refreshButton = new Button { Text = "Refresh", AutoSize = true };
+        DesignTokens.StylePrimaryButton(_renameButton);
+        DesignTokens.StyleSecondaryButton(_revokeButton);
+        DesignTokens.StyleSecondaryButton(_refreshButton);
 
         _deviceList.SelectedIndexChanged += (_, _) => UpdateSelectionControls();
         _renameButton.Click += (_, _) =>
@@ -59,7 +66,7 @@ internal sealed class DevicesForm : Form
         {
             Dock = DockStyle.Bottom,
             AutoSize = true,
-            Padding = new Padding(8),
+            Padding = new Padding(0, DesignTokens.Space1, 0, 0),
             FlowDirection = FlowDirection.LeftToRight,
         };
         bottomBar.Controls.Add(_renameBox);

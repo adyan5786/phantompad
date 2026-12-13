@@ -24,30 +24,34 @@ internal sealed class PairForm : Form
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(440, 220);
+        ClientSize = new Size(460, 232);
+        DesignTokens.ApplyFormTheme(this);
 
         var layout = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            Padding = new Padding(12),
+            Padding = new Padding(DesignTokens.Space2),
             ColumnCount = 2,
         };
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 128));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
-        _statusLabel = new Label { AutoSize = true, MaximumSize = new Size(400, 0) };
+        _statusLabel = new Label { AutoSize = true, MaximumSize = new Size(420, 0) };
+        DesignTokens.StylePrimaryLabel(_statusLabel);
         _deviceLabel = new Label { AutoSize = true };
-        _codeLabel = new Label
-        {
-            AutoSize = true,
-            Font = new Font(Font.FontFamily, 18f, FontStyle.Bold),
-            ForeColor = Color.DarkBlue,
-        };
+        DesignTokens.StylePrimaryLabel(_deviceLabel);
+        _codeLabel = new Label { AutoSize = true };
+        DesignTokens.StyleAccentLabel(_codeLabel, DesignTokens.FontSizeHeading, FontStyle.Bold);
 
         _openButton = new Button { Text = "Open 120 s Window", AutoSize = true };
         _acceptButton = new Button { Text = "Accept", AutoSize = true };
         _declineButton = new Button { Text = "Decline", AutoSize = true };
         _closeWindowButton = new Button { Text = "Close Window", AutoSize = true };
+
+        DesignTokens.StylePrimaryButton(_openButton);
+        DesignTokens.StylePrimaryButton(_acceptButton);
+        DesignTokens.StyleSecondaryButton(_declineButton);
+        DesignTokens.StyleSecondaryButton(_closeWindowButton);
 
         _openButton.Click += (_, _) => OpenWindowRequested?.Invoke();
         _acceptButton.Click += (_, _) => AcceptRequested?.Invoke();
@@ -58,7 +62,12 @@ internal sealed class PairForm : Form
         AddRow(layout, "Device:", _deviceLabel);
         AddRow(layout, "6-Digit Code:", _codeLabel);
 
-        var actions = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight };
+        var actions = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            FlowDirection = FlowDirection.LeftToRight,
+            Margin = new Padding(0, DesignTokens.Space1, 0, 0),
+        };
         actions.Controls.Add(_openButton);
         actions.Controls.Add(_acceptButton);
         actions.Controls.Add(_declineButton);
@@ -95,7 +104,16 @@ internal sealed class PairForm : Form
     {
         int row = panel.RowCount++;
         panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        panel.Controls.Add(new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left }, 0, row);
+        var caption = new Label
+        {
+            Text = label,
+            AutoSize = true,
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(0, 0, DesignTokens.Space1, DesignTokens.Space1),
+        };
+        DesignTokens.StyleSecondaryLabel(caption);
+        control.Margin = new Padding(0, 0, 0, DesignTokens.Space1);
+        panel.Controls.Add(caption, 0, row);
         panel.Controls.Add(control, 1, row);
     }
 
@@ -103,6 +121,7 @@ internal sealed class PairForm : Form
     {
         int row = panel.RowCount++;
         panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        control.Margin = new Padding(0, 0, 0, DesignTokens.Space1);
         panel.Controls.Add(control, 0, row);
         panel.SetColumnSpan(control, 2);
     }

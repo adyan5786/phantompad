@@ -23,23 +23,30 @@ internal sealed class StatusForm : Form
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(460, 230);
+        ClientSize = new Size(460, 232);
+        DesignTokens.ApplyFormTheme(this);
 
         var layout = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            Padding = new Padding(12),
+            Padding = new Padding(DesignTokens.Space2),
             ColumnCount = 2,
         };
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 140));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
-        _stateLabel = new Label { AutoSize = true, Font = new Font(Font, FontStyle.Bold) };
+        _stateLabel = new Label { AutoSize = true };
+        DesignTokens.StylePrimaryLabel(_stateLabel, DesignTokens.FontSizeSubheading, FontStyle.Bold);
         _deviceLabel = new Label { AutoSize = true };
+        DesignTokens.StylePrimaryLabel(_deviceLabel);
         _transportLabel = new Label { AutoSize = true };
+        DesignTokens.StylePrimaryLabel(_transportLabel);
         _rttLossLabel = new Label { AutoSize = true };
+        DesignTokens.StylePrimaryLabel(_rttLossLabel);
         _padButtonsLabel = new Label { AutoSize = true };
+        DesignTokens.StylePrimaryLabel(_padButtonsLabel);
         _padAxesLabel = new Label { AutoSize = true };
+        DesignTokens.StylePrimaryLabel(_padAxesLabel);
 
         AddRow(layout, "Status:", _stateLabel);
         AddRow(layout, "Connected Device:", _deviceLabel);
@@ -72,7 +79,16 @@ internal sealed class StatusForm : Form
     {
         int row = panel.RowCount++;
         panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        panel.Controls.Add(new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left }, 0, row);
+        var caption = new Label
+        {
+            Text = label,
+            AutoSize = true,
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(0, 0, DesignTokens.Space1, DesignTokens.Space1),
+        };
+        DesignTokens.StyleSecondaryLabel(caption);
+        control.Margin = new Padding(0, 0, 0, DesignTokens.Space1);
+        panel.Controls.Add(caption, 0, row);
         panel.Controls.Add(control, 1, row);
     }
 }
