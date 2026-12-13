@@ -1,7 +1,10 @@
+using System.Collections.Specialized;
 using System.Drawing;
 using System.Windows.Forms;
 using PhantomPad.App.ViewModels;
 using PhantomPad.Core.Stats;
+using PhantomPad.Windows.Diagnostics;
+using PhantomPad.Windows.Logging;
 using PhantomPad.Windows.Runtime;
 using PhantomPad.Windows.Settings;
 
@@ -12,6 +15,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly HostRuntime _runtime;
     private readonly HostSettingsStore _settingsStore;
     private readonly IStartupRegistration _startupRegistration;
+    private readonly RollingFileLogger _fileLogger;
     private readonly string _executablePath;
     private SingleInstanceGuard? _singleInstanceGuard;
     private readonly SynchronizationContext? _uiSyncContext;
@@ -24,9 +28,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private StatusForm? _statusDetailsForm;
     private PairForm? _pairForm;
     private DevicesForm? _devicesForm;
+    private SettingsForm? _settingsForm;
     private readonly StatusViewModel _statusViewModel = new();
     private readonly PairViewModel _pairViewModel = new();
     private readonly DevicesViewModel _devicesViewModel;
+    private readonly SettingsViewModel _settingsViewModel = new();
     private PairingSessionHandle? _activePairing;
     private string? _pairingMessage;
     private bool _hasActivePairingRequest;
@@ -38,7 +44,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
         IStartupRegistration startupRegistration,
         SingleInstanceGuard? singleInstanceGuard = null,
         string? executablePath = null,
-        bool showTrayIcon = true)
+        bool showTrayIcon = true,
+        RollingFileLogger? fileLogger = null)
     {
         ArgumentNullException.ThrowIfNull(runtime);
         ArgumentNullException.ThrowIfNull(settingsStore);
@@ -47,6 +54,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _runtime = runtime;
         _settingsStore = settingsStore;
         _startupRegistration = startupRegistration;
+        _fileLogger = fileLogger ?? new RollingFileLogger();
         _singleInstanceGuard = singleInstanceGuard;
         _executablePath = executablePath ?? Environment.ProcessPath ?? string.Empty;
         _settings = _settingsStore.Load();
@@ -71,6 +79,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             menu.Items.Add(new ToolStripMenuItem("Status", null, (_, _) => ShowStatusDetailsWindow()));
             menu.Items.Add(new ToolStripMenuItem("Pair", null, (_, _) => ShowPairWindow()));
             menu.Items.Add(new ToolStripMenuItem("Devices", null, (_, _) => ShowDevicesWindow()));
+            menu.Items.Add(new ToolStripMenuItem("Settings", null, (_, _) => ShowSettingsWindow()));
             menu.Items.Add(new ToolStripMenuItem("Pair new device", null, (_, _) => StartPairingFlow()));
             menu.Items.Add(_pauseResumeMenuItem);
             menu.Items.Add(new ToolStripSeparator());
@@ -151,6 +160,24 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
 
         ShowAndActivate(_devicesForm);
+    }
+
+    public void ShowSettingsWindow()
+    {
+        if (_disposed)
+            return;
+
+        _settingsViewModel.Load(_settings, _startupRegistration.IsEnabled());
+
+        if (_settingsForm is null || _settingsForm.IsDisposed)
+        {
+            _settingsForm = new SettingsForm(_settingsViewModel);
+            _settingsForm.SaveRequested += OnSettingsSaveRequested;
+            _settingsForm.CopyDiagnosticsRequested += OnCopyDiagnosticsRequested;
+            _settingsForm.FormClosed += OnSettingsFormClosed;
+        }
+
+        ShowAndActivate(_settingsForm);
     }
 
     private static void ShowAndActivate(Form form)
@@ -330,6 +357,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             CloseAndDisposeForm(ref _statusDetailsForm);
             CloseAndDisposePairForm();
             CloseAndDisposeForm(ref _devicesForm);
+            CloseAndDisposeSettingsForm();
 
             HostStatusForm? statusForm = _statusForm;
             _statusForm = null;
@@ -361,6 +389,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
             foreach (Icon? icon in _icons.Values)
                 icon?.Dispose();
             _icons.Clear();
+
+            _fileLogger.Dispose();
         }
 
         base.Dispose(disposing);
@@ -386,11 +416,68 @@ internal sealed class TrayApplicationContext : ApplicationContext
         UpdateTrayAndWindow();
     }
 
+    private void OnSettingsSaveRequested()
+    {
+        if (!_settingsViewModel.TryValidateAndBuild(_settings, out HostSettings updated, out _))
+            return;
+
+        bool linkSettingsChanged = updated.Port != _settings.Port
+            || updated.HostName != _settings.HostName
+            || updated.AllowPublic != _settings.AllowPublic
+            || updated.SuspendGraceSec != _settings.SuspendGraceSec
+            || updated.IdleGraceSec != _settings.IdleGraceSec
+            || updated.LinkLostGraceSec != _settings.LinkLostGraceSec
+            || updated.TapHoldMs != _settings.TapHoldMs;
+
+        bool deferred = linkSettingsChanged && _runtime.State == HostRuntimeState.Connected;
+        ApplySettings(updated);
+
+        _settingsViewModel.SetFeedback(
+            deferred
+                ? "Settings saved. Link/timing changes apply after disconnect."
+                : "Settings saved and applied.",
+            isError: false);
+    }
+
+    private void OnCopyDiagnosticsRequested()
+    {
+        try
+        {
+            DiagnosticsBundleResult result = DiagnosticsBundleBuilder.CreateBundle(new DiagnosticsBundleOptions
+            {
+                LogsDirectory = _fileLogger.DirectoryPath,
+                Settings = _settings,
+            });
+
+            try
+            {
+                var files = new StringCollection { result.ZipPath };
+                Clipboard.SetFileDropList(files);
+                _settingsViewModel.SetFeedback($"Diagnostics copied: {result.ZipPath}", isError: false);
+            }
+            catch (Exception)
+            {
+                _settingsViewModel.SetFeedback($"Diagnostics saved: {result.ZipPath}", isError: false);
+            }
+
+            _fileLogger.Info("Diagnostics", $"Created diagnostics bundle ({result.Entries.Count} entries)");
+        }
+        catch (Exception ex)
+        {
+            _settingsViewModel.SetFeedback($"Failed to create diagnostics: {ex.Message}", isError: true);
+            _fileLogger.Error("Diagnostics", $"Failed to create bundle: {ex.Message}");
+        }
+    }
+
     private void ApplySettings(HostSettings updated)
     {
         bool restartNeeded = updated.Port != _settings.Port
             || updated.HostName != _settings.HostName
-            || updated.AllowPublic != _settings.AllowPublic;
+            || updated.AllowPublic != _settings.AllowPublic
+            || updated.SuspendGraceSec != _settings.SuspendGraceSec
+            || updated.IdleGraceSec != _settings.IdleGraceSec
+            || updated.LinkLostGraceSec != _settings.LinkLostGraceSec
+            || updated.TapHoldMs != _settings.TapHoldMs;
 
         _settings = updated with { StartListening = _settings.StartListening };
         _settingsStore.TrySave(_settings);
@@ -398,9 +485,10 @@ internal sealed class TrayApplicationContext : ApplicationContext
         if (!string.IsNullOrWhiteSpace(_executablePath))
             _startupRegistration.SetEnabled(updated.StartWithWindows, _executablePath);
 
-        if (restartNeeded && _runtime.State is HostRuntimeState.Listening or HostRuntimeState.Connected)
+        if (restartNeeded && _runtime.State == HostRuntimeState.Listening)
             StartListeningInternal();
 
+        _fileLogger.Info("Settings", $"Saved settings (port={_settings.Port}, allowPublic={_settings.AllowPublic}, startWithWindows={_settings.StartWithWindows})");
         UpdateTrayAndWindow();
     }
 
@@ -432,6 +520,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
         AllowPublic = _settings.AllowPublic,
         DiscoveryArmed = true,
         EnableStatsCsv = true,
+        SuspendGrace = TimeSpan.FromSeconds(_settings.SuspendGraceSec),
+        IdleGrace = TimeSpan.FromSeconds(_settings.IdleGraceSec),
+        LinkLostGrace = TimeSpan.FromSeconds(_settings.LinkLostGraceSec),
+        TapHoldMs = _settings.TapHoldMs,
+        Log = msg => _fileLogger.Info("Runtime", msg),
     };
 
     private void OnFocusRequested() => PostToUi(ShowStatusWindow);
@@ -487,6 +580,35 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
     }
 
+    private void OnSettingsFormClosed(object? sender, FormClosedEventArgs e)
+    {
+        if (sender is SettingsForm form)
+        {
+            form.SaveRequested -= OnSettingsSaveRequested;
+            form.CopyDiagnosticsRequested -= OnCopyDiagnosticsRequested;
+            form.FormClosed -= OnSettingsFormClosed;
+        }
+        if (ReferenceEquals(_settingsForm, sender))
+            _settingsForm = null;
+    }
+
+    private void CloseAndDisposeSettingsForm()
+    {
+        SettingsForm? form = _settingsForm;
+        _settingsForm = null;
+        if (form is null)
+            return;
+        form.SaveRequested -= OnSettingsSaveRequested;
+        form.CopyDiagnosticsRequested -= OnCopyDiagnosticsRequested;
+        form.FormClosed -= OnSettingsFormClosed;
+        if (!form.IsDisposed)
+        {
+            form.Close();
+            if (!form.IsDisposed)
+                form.Dispose();
+        }
+    }
+
     private static void CloseAndDisposeForm<TForm>(ref TForm? formField) where TForm : Form
     {
         TForm? form = formField;
@@ -499,11 +621,31 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
     }
 
-    private void OnRuntimeStateChanged(HostRuntimeState _) => PostToUi(UpdateTrayAndWindow);
-    private void OnDeviceChanged(string _) => PostToUi(UpdateTrayAndWindow);
-    private void OnDeviceDisconnected() => PostToUi(UpdateTrayAndWindow);
+    private void OnRuntimeStateChanged(HostRuntimeState state)
+    {
+        _fileLogger.Info("Runtime", $"State changed: {state}");
+        PostToUi(UpdateTrayAndWindow);
+    }
+
+    private void OnDeviceChanged(string deviceName)
+    {
+        _fileLogger.Info("Runtime", $"Device connected: {deviceName}");
+        PostToUi(UpdateTrayAndWindow);
+    }
+
+    private void OnDeviceDisconnected()
+    {
+        _fileLogger.Info("Runtime", "Device disconnected");
+        PostToUi(UpdateTrayAndWindow);
+    }
+
     private void OnStatsSampled(HostStatsSample sample) => PostToUi(() => _statusViewModel.UpdateStats(sample));
-    private void OnErrorOccurred(string _) => PostToUi(UpdateTrayAndWindow);
+
+    private void OnErrorOccurred(string error)
+    {
+        _fileLogger.Error("Runtime", error);
+        PostToUi(UpdateTrayAndWindow);
+    }
 
     private void UpdateTrayAndWindow()
     {

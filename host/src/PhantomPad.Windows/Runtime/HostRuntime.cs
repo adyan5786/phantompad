@@ -28,6 +28,10 @@ public sealed record HostRuntimeOptions
     public bool DiscoveryArmed { get; init; } = true;
     public bool EnableStatsCsv { get; init; } = true;
     public string? StatsDirectory { get; init; }
+    public TimeSpan? SuspendGrace { get; init; }
+    public TimeSpan? IdleGrace { get; init; }
+    public TimeSpan? LinkLostGrace { get; init; }
+    public int? TapHoldMs { get; init; }
     public Action<string>? Log { get; init; }
 }
 
@@ -174,6 +178,15 @@ public sealed class HostRuntime : IDisposable
                 HostName = options.HostName,
                 UdpPort = options.Port,
                 DiscoveryArmed = options.DiscoveryArmed,
+                ReceiverOptions = options.TapHoldMs is int tapHoldMs
+                    ? new StateReceiverOptions { TapHoldMs = tapHoldMs }
+                    : null,
+                LifecycleOptions = new PadLifecycleOptions
+                {
+                    SuspendGrace = options.SuspendGrace ?? PhantomPad.Core.PhantomPadDefaults.SuspendGrace,
+                    IdleGrace = options.IdleGrace ?? PhantomPad.Core.PhantomPadDefaults.IdleGrace,
+                    LinkLostGrace = options.LinkLostGrace ?? PhantomPad.Core.PhantomPadDefaults.LinkLostGrace,
+                },
             };
             host = new SecureLinkHost(transport, _store, pad, _clock, hostOptions);
 

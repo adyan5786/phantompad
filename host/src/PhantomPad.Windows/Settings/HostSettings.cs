@@ -1,16 +1,28 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using PhantomPad.Core;
 using PhantomPad.Core.Protocol;
 
 namespace PhantomPad.Windows.Settings;
 
 public sealed record HostSettings
 {
+    public const int MinPort = 1024;
+    public const int MaxPort = 65535;
+    public const int MinGraceSec = 0;
+    public const int MaxGraceSec = 300;
+    public const int MinTapHoldMs = 0;
+    public const int MaxTapHoldMs = 500;
+
     public ushort Port { get; init; } = ProtocolConstants.DefaultUdpPort;
     public string? HostName { get; init; }
     public bool AllowPublic { get; init; }
     public bool StartWithWindows { get; init; }
     public bool StartListening { get; init; } = true;
+    public int SuspendGraceSec { get; init; } = (int)PhantomPadDefaults.SuspendGrace.TotalSeconds;
+    public int IdleGraceSec { get; init; } = (int)PhantomPadDefaults.IdleGrace.TotalSeconds;
+    public int LinkLostGraceSec { get; init; } = (int)PhantomPadDefaults.LinkLostGrace.TotalSeconds;
+    public int TapHoldMs { get; init; } = PhantomPadDefaults.TapHoldMs;
 }
 
 public sealed class HostSettingsStore
@@ -93,6 +105,19 @@ public sealed class HostSettingsStore
     {
         ushort port = settings.Port == 0 ? ProtocolConstants.DefaultUdpPort : settings.Port;
         string? hostName = string.IsNullOrWhiteSpace(settings.HostName) ? null : settings.HostName.Trim();
-        return settings with { Port = port, HostName = hostName };
+        int suspendGraceSec = Math.Clamp(settings.SuspendGraceSec, HostSettings.MinGraceSec, HostSettings.MaxGraceSec);
+        int idleGraceSec = Math.Clamp(settings.IdleGraceSec, HostSettings.MinGraceSec, HostSettings.MaxGraceSec);
+        int linkLostGraceSec = Math.Clamp(settings.LinkLostGraceSec, HostSettings.MinGraceSec, HostSettings.MaxGraceSec);
+        int tapHoldMs = Math.Clamp(settings.TapHoldMs, HostSettings.MinTapHoldMs, HostSettings.MaxTapHoldMs);
+
+        return settings with
+        {
+            Port = port,
+            HostName = hostName,
+            SuspendGraceSec = suspendGraceSec,
+            IdleGraceSec = idleGraceSec,
+            LinkLostGraceSec = linkLostGraceSec,
+            TapHoldMs = tapHoldMs,
+        };
     }
 }
