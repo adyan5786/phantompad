@@ -1,4 +1,4 @@
-﻿# PROGRESS.md
+# PROGRESS.md
 Phase 0
 - [x] P0.1
 - [x] P0.2
@@ -37,6 +37,7 @@ Phase 4
 - [x] P4.5
 - [x] P4.6
 - [x] P4.7
+- [x] P4.8
 - [x] GATE 4 (tag v0.4.0-alpha.1)
 Phase 5
 - [x] P5.1
@@ -44,21 +45,24 @@ Phase 5
 - [x] P5.3
 - [x] P5.4
 - [x] P5.5
-- [ ] P5.6
+- [x] P5.6
 - [x] P5.7
 - [x] P5.8
 - [x] P5.9
 - [x] P5.10
 - [x] REVIEW-5
 - [x] TEST-5B
-- [ ] GATE 5 (tag v0.5.0-beta.1)
+- [x] GATE 5 (tag v0.5.0-beta.1)
+- [] P5.11
+- [] P5.12
+- [] P5.13
 Phase 6
 - [x] P6.1
-- [ ] P6.2
-- [ ] P6.3
-- [ ] P6.4
-- [ ] P6.5
-- [ ] GATE 6 (tag v0.6.0-beta.1)
+- [-] P6.2 (cancelled — RFCOMM transport dropped; Bluetooth PAN documented)
+- [-] P6.3 (cancelled)
+- [-] P6.4 (cancelled)
+- [-] P6.5 (cancelled)
+- [x] GATE 6 (tag v0.6.0-beta.1)
 Phase 7
 - [ ] P7.1
 - [ ] P7.2

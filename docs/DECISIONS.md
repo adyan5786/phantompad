@@ -31,3 +31,6 @@ D-029 Torann 0.3.2 pinned on both platforms; SecureSession is the only code that
 D-030 Allocation tests warm up at least 20,000 iterations (10,000 on the host), run several rounds, assert on the smallest round, and fail loudly when the counter is unsupported. Supersedes the wording of D-027.
 D-031 Paired hosts are identified by host id (hash of the static public key); IP addresses are per-transport hints only.
 D-032 The host rebinds its sockets after network changes; WLAN AutoConfig scanning on no-internet hotspots is a documented cause of drops, handled by Network Check guidance rather than by disabling the service.
+D-033 Claude pool is small: Sonnet 5.5 alone is the fallback for Tier A and B; Opus only for short read-only reviews or one hard design question.
+D-034 Congestion experiments (traffic class EF, watchdog 400 ms) run one change at a time against the TEST-5B reference; defaults change only if measurements show a benefit.
+D-035 Bluetooth: RFCOMM transport cancelled (P6.2-P6.5); Bluetooth PAN documented as a zero-code fallback for slow-paced games (median RTT about 30 ms, gap p99 about 153 ms); BLE spike deferred to optional phase F11.

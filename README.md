@@ -1,5 +1,12 @@
 # PhantomPad
-Virtual Gamepad - WIP
 
-## Network & Hotspot Notes
-- **Mobile Hotspot with Mobile Data off:** When Mobile Data is off on the phone, Windows marks the hotspot as "No Internet" and `WLAN AutoConfig` periodically scans other channels, which can knock single-antenna Wi-Fi dongles offline. Keep Mobile Data on during hotspot sessions or use USB tethering for uninterrupted link stability.
+Turn an Android phone into a virtual Xbox 360 controller for a Windows PC, with touch, motion, custom layouts and a secure local connection over Wi-Fi hotspot or USB tethering. No internet, accounts or telemetry.
+
+**Status:** pre-release (v0.5.x). Not ready for general use. The installer and full documentation arrive with v1.0.
+
+- Design and protocol: docs/ARCHITECTURE.md, docs/PROTOCOL.md
+- Security model: docs/THREAT_MODEL.md
+- Measured performance: docs/PERF.md
+- Network and hotspot notes: docs/NETWORK_NOTES.md
+
+License: GPL-3.0-or-later.

@@ -7,6 +7,7 @@ All RTT values are round trip, measured on the phone. One-way is about half.
 | 2026-12-03 | Samsung Galaxy S21 FE (Mobile Hotspot) + Windows 11 PC (Wi-Fi) | 11m | n/a | n/a | n/a | 0.00 | 63.44 | Phase 3 first-playable baseline (`--dev-link`); host CSV only, RTT was not measured yet; 0 watchdogs |
 | 2026-12-10 | Samsung Galaxy S21 FE (USB Tethering) + Windows 11 PC | 9m16s | 3.24 | 4.53 | 7.58 | 0.00 | 79.79 | Wide layout (`--dev-link`, `10.37.33.19`); phone log 556 s; 0 watchdogs. Corrects an earlier version of this row that included a 27 s hotspot verification run |
 | 2026-12-10 | Samsung Galaxy S21 FE (Mobile Hotspot) + Windows 11 PC (Wi-Fi) | 8m07s | 4.41 | 55.87 | 123.23 | 0.00 | 199.55 | Wide layout (`--dev-link`, `10.251.236.163`); phone log 487 s; 0 watchdogs; see phases below |
+| 2026-12-12 | Samsung Galaxy S21 FE (Bluetooth PAN tethering, PC Wi-Fi off) + Windows 11 PC | about 14m | 30.36 | 84.22 | 238.40 | 0.00 | 349.15 | Existing authenticated UDP stack, no code changes; steady minutes p50 27.9 to 32.5, p99 83 to 298; 3 watchdog trips only at the final disconnect; 399 s above 40 fps, median 39 fps |
 
 ## Measured Soak Runs & Chosen Defaults (P5.6 / P5.7)
 
@@ -36,7 +37,7 @@ Note: Because saturated 2.4 GHz traffic pushed gaps >150 ms and RTT p99 >100 ms,
 | 19:50 to 19:53 (first 3 minutes) | 61 to 90 | 117 to 155 |
 | 19:53 to 19:58 (remaining) | 20 to 25 | 31 to 42 |
 
-Findings: seconds where the phone shows an RTT spike are the same seconds where the host saw 100 to 200 ms between frames (for example host gap 199.55 ms and phone p99 165 ms at 19:52:07 UTC). Frames arrived late, not lost: loss 0%, stale drops 0. Cause of the bad first 3 minutes is not yet known; not reproduced in the 12-12 soak (data off, background scanning paused) and settled by TEST-5B (data on, default WLAN AutoConfig: 30 min active session, 0 disconnects).
+Findings: seconds where the phone shows an RTT spike are the same seconds where the host saw 100 to 200 ms between frames (for example host gap 199.55 ms and phone p99 165 ms at 19:52:07 UTC). Frames arrived late, not lost: loss 0%, stale drops 0. Cause of the bad first 3 minutes is not yet known; not reproduced in the 12-12 soak (data off, background scanning paused) and not reproduced in TEST-5B (data on, default WLAN AutoConfig, 30 minutes, 0 disconnects); likely Windows background scanning or other PC traffic, unproven.
 
 ## StabilityLab (simulated, in-process)
 
