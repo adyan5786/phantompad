@@ -188,8 +188,15 @@ host/src/PhantomPad.App/PhantomPad.App.csproj | WinForms host app (net10.0-windo
 host/src/PhantomPad.App/Program.cs | Single-instance tray-only WinForms entry point (no console code) | Program | TrayShellTests
 host/src/PhantomPad.App/SingleInstanceGuard.cs | Named mutex + focus event single-instance guard | SingleInstanceGuard | TrayShellTests
 host/src/PhantomPad.App/TrayIconFactory.cs | Generated 16x16 state icons (Idle, Listening, Connected, Error) | TrayIconFactory | TrayShellTests
-host/src/PhantomPad.App/TrayApplicationContext.cs | Minimized-to-tray context, menu, settings, and HostRuntime orchestration | TrayApplicationContext | TrayShellTests
+host/src/PhantomPad.App/TrayApplicationContext.cs | Minimized-to-tray context, menu, settings, windows, and HostRuntime orchestration | TrayApplicationContext | TrayShellTests
 host/src/PhantomPad.App/HostStatusForm.cs | Lazy status, settings, and pairing confirmation WinForms dialog | HostStatusForm | -
+host/src/PhantomPad.App/StatusForm.cs | Simple Status WinForms window bound to StatusViewModel | StatusForm | -
+host/src/PhantomPad.App/PairForm.cs | Simple Pair WinForms window with 6-digit code and 120s window toggle | PairForm | -
+host/src/PhantomPad.App/DevicesForm.cs | Simple Devices WinForms window with Revoke and Rename | DevicesForm | -
+host/src/PhantomPad.App/ViewModels/StatusViewModel.cs | Pure view-model for connected device, transport, live RTT/loss, and pad state | StatusViewModel | ViewModelTests
+host/src/PhantomPad.App/ViewModels/PairViewModel.cs | Pure view-model for 120s pairing window and 6-digit request state | PairViewModel | ViewModelTests
+host/src/PhantomPad.App/ViewModels/DevicesViewModel.cs | Pure view-model for trusted device list, Revoke, and Rename over ITrustedStore | DevicesViewModel, TrustedDeviceItem | ViewModelTests
+host/tests/PhantomPad.Windows.Tests/Tray/ViewModelTests.cs | Unit tests for StatusViewModel, PairViewModel, and DevicesViewModel | ViewModelTests | ViewModelTests
 host/src/PhantomPad.Cli/PhantomPad.Cli.csproj | Console host CLI (net10.0-windows, Exe, references Core & Windows) | - | ProgramArgsTests
 host/src/PhantomPad.Cli/Program.cs | CLI entry point delegating --listen/--pair to HostRuntime | Program | ProgramArgsTests
 

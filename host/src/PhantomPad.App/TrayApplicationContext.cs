@@ -1,5 +1,7 @@
 using System.Drawing;
 using System.Windows.Forms;
+using PhantomPad.App.ViewModels;
+using PhantomPad.Core.Stats;
 using PhantomPad.Windows.Runtime;
 using PhantomPad.Windows.Settings;
 
@@ -19,6 +21,12 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     private HostSettings _settings;
     private HostStatusForm? _statusForm;
+    private StatusForm? _statusDetailsForm;
+    private PairForm? _pairForm;
+    private DevicesForm? _devicesForm;
+    private readonly StatusViewModel _statusViewModel = new();
+    private readonly PairViewModel _pairViewModel = new();
+    private readonly DevicesViewModel _devicesViewModel;
     private PairingSessionHandle? _activePairing;
     private string? _pairingMessage;
     private bool _hasActivePairingRequest;
@@ -42,11 +50,13 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _singleInstanceGuard = singleInstanceGuard;
         _executablePath = executablePath ?? Environment.ProcessPath ?? string.Empty;
         _settings = _settingsStore.Load();
+        _devicesViewModel = new DevicesViewModel(_runtime.Store);
         _icons = TrayIconFactory.CreateStateIcons();
 
         _runtime.StateChanged += OnRuntimeStateChanged;
         _runtime.DeviceConnected += OnDeviceChanged;
         _runtime.DeviceDisconnected += OnDeviceDisconnected;
+        _runtime.StatsSampled += OnStatsSampled;
         _runtime.ErrorOccurred += OnErrorOccurred;
 
         if (_singleInstanceGuard is not null)
@@ -58,6 +68,9 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
             var menu = new ContextMenuStrip();
             menu.Items.Add(new ToolStripMenuItem("Open", null, (_, _) => ShowStatusWindow()));
+            menu.Items.Add(new ToolStripMenuItem("Status", null, (_, _) => ShowStatusDetailsWindow()));
+            menu.Items.Add(new ToolStripMenuItem("Pair", null, (_, _) => ShowPairWindow()));
+            menu.Items.Add(new ToolStripMenuItem("Devices", null, (_, _) => ShowDevicesWindow()));
             menu.Items.Add(new ToolStripMenuItem("Pair new device", null, (_, _) => StartPairingFlow()));
             menu.Items.Add(_pauseResumeMenuItem);
             menu.Items.Add(new ToolStripSeparator());
@@ -85,6 +98,69 @@ internal sealed class TrayApplicationContext : ApplicationContext
     internal HostRuntimeState CurrentState => _runtime.State;
     internal bool IsPairingActive => _activePairing is not null;
     internal HostSettings CurrentSettings => _settings;
+
+    public void ShowStatusDetailsWindow()
+    {
+        if (_disposed)
+            return;
+
+        if (_statusDetailsForm is null || _statusDetailsForm.IsDisposed)
+        {
+            _statusDetailsForm = new StatusForm(_statusViewModel);
+            _statusDetailsForm.FormClosed += (_, _) => _statusDetailsForm = null;
+        }
+
+        _statusViewModel.UpdateRuntime(
+            _runtime.State,
+            _runtime.LocalEndPoint?.ToString(),
+            _runtime.ConnectedDeviceName,
+            _runtime.LastError);
+
+        ShowAndActivate(_statusDetailsForm);
+    }
+
+    public void ShowPairWindow()
+    {
+        if (_disposed)
+            return;
+
+        if (_pairForm is null || _pairForm.IsDisposed)
+        {
+            _pairForm = new PairForm(_pairViewModel);
+            _pairForm.OpenWindowRequested += OpenPairingWindowOnDemand;
+            _pairForm.AcceptRequested += ConfirmActivePairing;
+            _pairForm.DeclineRequested += DeclineActivePairing;
+            _pairForm.CloseWindowRequested += FinishPairingAndResume;
+            _pairForm.FormClosed += OnPairFormClosed;
+        }
+
+        ShowAndActivate(_pairForm);
+    }
+
+    public void ShowDevicesWindow()
+    {
+        if (_disposed)
+            return;
+
+        _devicesViewModel.Refresh();
+
+        if (_devicesForm is null || _devicesForm.IsDisposed)
+        {
+            _devicesForm = new DevicesForm(_devicesViewModel);
+            _devicesForm.FormClosed += (_, _) => _devicesForm = null;
+        }
+
+        ShowAndActivate(_devicesForm);
+    }
+
+    private static void ShowAndActivate(Form form)
+    {
+        if (!form.Visible)
+            form.Show();
+        if (form.WindowState == FormWindowState.Minimized)
+            form.WindowState = FormWindowState.Normal;
+        form.Activate();
+    }
 
     public void ShowStatusWindow()
     {
@@ -155,6 +231,15 @@ internal sealed class TrayApplicationContext : ApplicationContext
         if (_disposed)
             return;
 
+        OpenPairingWindowOnDemand();
+        ShowStatusWindow();
+    }
+
+    private void OpenPairingWindowOnDemand()
+    {
+        if (_disposed)
+            return;
+
         StopActivePairing();
 
         try
@@ -163,11 +248,13 @@ internal sealed class TrayApplicationContext : ApplicationContext
             _activePairing = pairing;
             _pairingMessage = $"Pairing window open on {pairing.LocalEndPoint}. Waiting for phone...";
             _hasActivePairingRequest = false;
+            _pairViewModel.OnWindowOpened(pairing.LocalEndPoint.ToString());
 
             pairing.Window.RequestReceived += (deviceName, code6) => PostToUi(() =>
             {
                 _pairingMessage = $"Request from '{deviceName}' | Code: {code6}";
                 _hasActivePairingRequest = true;
+                _pairViewModel.OnRequestReceived(deviceName, code6);
                 UpdateTrayAndWindow();
             });
 
@@ -175,6 +262,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
             {
                 _pairingMessage = $"Paired '{record.Name}'.";
                 _hasActivePairingRequest = false;
+                _pairViewModel.OnPairingSucceeded(record.Name);
+                _devicesViewModel.Refresh();
                 FinishPairingAndResume();
             });
 
@@ -182,6 +271,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             {
                 _pairingMessage = $"Pairing failed: {reason}";
                 _hasActivePairingRequest = false;
+                _pairViewModel.OnPairingFailed(reason);
                 UpdateTrayAndWindow();
             });
 
@@ -191,17 +281,17 @@ internal sealed class TrayApplicationContext : ApplicationContext
                     return;
                 _pairingMessage = $"Pairing closed ({reason}).";
                 _hasActivePairingRequest = false;
+                _pairViewModel.OnWindowClosed(reason.ToString());
                 FinishPairingAndResume();
             });
 
             pairing.Window.Open();
-            ShowStatusWindow();
         }
         catch (Exception ex)
         {
             _pairingMessage = $"Unable to start pairing: {ex.Message}";
             _hasActivePairingRequest = false;
-            ShowStatusWindow();
+            _pairViewModel.OnError(ex.Message);
         }
     }
 
@@ -225,6 +315,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             _runtime.StateChanged -= OnRuntimeStateChanged;
             _runtime.DeviceConnected -= OnDeviceChanged;
             _runtime.DeviceDisconnected -= OnDeviceDisconnected;
+            _runtime.StatsSampled -= OnStatsSampled;
             _runtime.ErrorOccurred -= OnErrorOccurred;
 
             if (_singleInstanceGuard is not null)
@@ -235,6 +326,10 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
             StopActivePairing();
             _runtime.StopListening();
+
+            CloseAndDisposeForm(ref _statusDetailsForm);
+            CloseAndDisposePairForm();
+            CloseAndDisposeForm(ref _devicesForm);
 
             HostStatusForm? statusForm = _statusForm;
             _statusForm = null;
@@ -277,6 +372,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         {
             _pairingMessage = "Confirmed. Waiting for phone...";
             _hasActivePairingRequest = false;
+            _pairViewModel.OnAcceptedLocally();
             UpdateTrayAndWindow();
         }
     }
@@ -286,6 +382,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _activePairing?.Window.DeclineActiveRequest();
         _pairingMessage = "Pairing declined.";
         _hasActivePairingRequest = false;
+        _pairViewModel.OnDeclinedLocally();
         UpdateTrayAndWindow();
     }
 
@@ -358,9 +455,54 @@ internal sealed class TrayApplicationContext : ApplicationContext
         form.FormClosed -= OnStatusFormClosed;
     }
 
+    private void OnPairFormClosed(object? sender, FormClosedEventArgs e)
+    {
+        if (sender is PairForm form)
+            DetachPairFormHandlers(form);
+        if (ReferenceEquals(_pairForm, sender))
+            _pairForm = null;
+    }
+
+    private void DetachPairFormHandlers(PairForm form)
+    {
+        form.OpenWindowRequested -= OpenPairingWindowOnDemand;
+        form.AcceptRequested -= ConfirmActivePairing;
+        form.DeclineRequested -= DeclineActivePairing;
+        form.CloseWindowRequested -= FinishPairingAndResume;
+        form.FormClosed -= OnPairFormClosed;
+    }
+
+    private void CloseAndDisposePairForm()
+    {
+        PairForm? form = _pairForm;
+        _pairForm = null;
+        if (form is null)
+            return;
+        DetachPairFormHandlers(form);
+        if (!form.IsDisposed)
+        {
+            form.Close();
+            if (!form.IsDisposed)
+                form.Dispose();
+        }
+    }
+
+    private static void CloseAndDisposeForm<TForm>(ref TForm? formField) where TForm : Form
+    {
+        TForm? form = formField;
+        formField = null;
+        if (form is not null && !form.IsDisposed)
+        {
+            form.Close();
+            if (!form.IsDisposed)
+                form.Dispose();
+        }
+    }
+
     private void OnRuntimeStateChanged(HostRuntimeState _) => PostToUi(UpdateTrayAndWindow);
     private void OnDeviceChanged(string _) => PostToUi(UpdateTrayAndWindow);
     private void OnDeviceDisconnected() => PostToUi(UpdateTrayAndWindow);
+    private void OnStatsSampled(HostStatsSample sample) => PostToUi(() => _statusViewModel.UpdateStats(sample));
     private void OnErrorOccurred(string _) => PostToUi(UpdateTrayAndWindow);
 
     private void UpdateTrayAndWindow()
@@ -388,6 +530,12 @@ internal sealed class TrayApplicationContext : ApplicationContext
                 ? "Pause listening"
                 : "Resume listening";
         }
+
+        _statusViewModel.UpdateRuntime(
+            state,
+            _runtime.LocalEndPoint?.ToString(),
+            _runtime.ConnectedDeviceName,
+            _runtime.LastError);
 
         if (_statusForm is not null && !_statusForm.IsDisposed)
         {
