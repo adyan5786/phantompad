@@ -16,6 +16,23 @@ public sealed class ViGemPad : IVirtualPad
 
     public event Action<byte, byte>? Rumble;
 
+    public static bool IsDriverInstalled()
+    {
+        try
+        {
+            using var client = new ViGEmClient();
+            return true;
+        }
+        catch (VigemBusNotFoundException)
+        {
+            return false;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
     public PadResult Plug()
     {
         if (_disposed)

@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AppTitle" xml:space="preserve">
+    <value>PhantomPad</value>
+  </data>
+  <data name="ControllerConnectedFormat" xml:space="preserve">
+    <value>Controller connected ({0})</value>
+  </data>
+  <data name="ControllerDisconnected" xml:space="preserve">
+    <value>Controller disconnected</value>
+  </data>
+  <data name="DriverMissingWindowTitle" xml:space="preserve">
+    <value>PhantomPad - Virtual controller driver missing</value>
+  </data>
+  <data name="DriverMissingBadge" xml:space="preserve">
+    <value>Driver required</value>
+  </data>
+  <data name="DriverMissingHeading" xml:space="preserve">
+    <value>Virtual controller driver missing</value>
+  </data>
+  <data name="DriverMissingBody" xml:space="preserve">
+    <value>PhantomPad needs the ViGEmBus driver to create a virtual Xbox 360 controller on Windows. Until the installer bundles it, please install ViGEmBus manually:
+
+1. Open the ViGEmBus releases page and download the latest ViGEmBus_Setup installer.
+2. Run the installer and finish setup.
+3. Restart PhantomPad after installation completes.</value>
+  </data>
+  <data name="DriverMissingDownloadUrl" xml:space="preserve">
+    <value>https://github.com/nefarius/ViGEmBus/releases</value>
+  </data>
+  <data name="DriverMissingOpenDownloadButton" xml:space="preserve">
+    <value>Open download page</value>
+  </data>
+  <data name="DriverMissingCloseButton" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="DriverMissingLogMessage" xml:space="preserve">
+    <value>Virtual controller driver (ViGEmBus) is missing; first-run instructions shown.</value>
+  </data>
+</root>

@@ -161,7 +161,7 @@ host/tests/PhantomPad.Core.Tests/Transport/SupervisedUdpTransportTests.cs | Debo
 
 ## Host windows (host/src/PhantomPad.Windows)
 host/src/PhantomPad.Windows/PhantomPad.Windows.csproj | Windows library (net10.0-windows, references Core & Nefarius.ViGEm.Client) | - | -
-host/src/PhantomPad.Windows/Pad/ViGemPad.cs | ViGEmBus Xbox 360 virtual pad implementation | ViGemPad | ViGemPadDeviceTests, tools/PadSmoke
+host/src/PhantomPad.Windows/Pad/ViGemPad.cs | ViGEmBus Xbox 360 virtual pad & driver availability check | ViGemPad | ViGemPadDeviceTests, tools/PadSmoke
 host/src/PhantomPad.Windows/Network/NetworkListManagerInterop.cs | COM interop for Windows Network List Manager adapter categories | NetworkListManagerInterop | -
 host/src/PhantomPad.Windows/Network/WifiNativeProbe.cs | powrprof/registry Wi-Fi power-save and wlanapi 2.4 GHz probes | WifiNativeProbe | -
 host/src/PhantomPad.Windows/Network/NetworkInfo.cs | Adapter listing, NetworkCheck diagnostics, and NetworkAdapterWatcher | NetworkInfo, NetworkCheckResult, NetworkAdapterWatcher | NetworkInfoTests
@@ -194,7 +194,10 @@ host/src/PhantomPad.App/Program.cs | Single-instance tray-only WinForms entry po
 host/src/PhantomPad.App/DesignTokens.cs | DESIGN.md colours, 8px spacing, 6px radius, Segoe UI Variable, form/button helpers | DesignTokens | TrayShellTests
 host/src/PhantomPad.App/SingleInstanceGuard.cs | Named mutex + focus event single-instance guard | SingleInstanceGuard | TrayShellTests
 host/src/PhantomPad.App/TrayIconFactory.cs | Original gamepad+arc state icons (Idle, Listening, Connected, Error) at 16/20/24/32 px | TrayIconFactory | TrayShellTests
-host/src/PhantomPad.App/TrayApplicationContext.cs | Minimized-to-tray context, menu, settings, logs, windows, and HostRuntime orchestration | TrayApplicationContext | TrayShellTests
+host/src/PhantomPad.App/TrayApplicationContext.cs | Tray context, menu, settings, logs, notifications, driver check | TrayApplicationContext | TrayShellTests
+host/src/PhantomPad.App/Resources/Strings.resx | Single resource file for tray notifications and first-run driver prompt | - | -
+host/src/PhantomPad.App/Resources/AppStrings.cs | Strongly-typed ResourceManager wrapper over Strings.resx | AppStrings | -
+host/src/PhantomPad.App/DriverMissingForm.cs | DesignTokens-themed first-run ViGEmBus missing instructions dialog | DriverMissingForm | -
 host/src/PhantomPad.App/NetworkCheckForm.cs | Plain-language Network Check WinForms dialog with 3 remediation buttons | NetworkCheckForm | NetworkRemediationTests
 host/src/PhantomPad.App/HostStatusForm.cs | Lazy status, settings, and pairing confirmation WinForms dialog (DesignTokens themed) | HostStatusForm | -
 host/src/PhantomPad.App/StatusForm.cs | Simple Status WinForms window bound to StatusViewModel (DesignTokens themed) | StatusForm | -

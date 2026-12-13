@@ -1,10 +1,12 @@
 using System.Collections.Specialized;
 using System.Drawing;
 using System.Windows.Forms;
+using PhantomPad.App.Resources;
 using PhantomPad.App.ViewModels;
 using PhantomPad.Core.Stats;
 using PhantomPad.Windows.Diagnostics;
 using PhantomPad.Windows.Logging;
+using PhantomPad.Windows.Pad;
 using PhantomPad.Windows.Runtime;
 using PhantomPad.Windows.Settings;
 
@@ -30,6 +32,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private DevicesForm? _devicesForm;
     private SettingsForm? _settingsForm;
     private NetworkCheckForm? _networkCheckForm;
+    private DriverMissingForm? _driverMissingForm;
     private readonly StatusViewModel _statusViewModel = new();
     private readonly PairViewModel _pairViewModel = new();
     private readonly DevicesViewModel _devicesViewModel;
@@ -47,7 +50,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
         SingleInstanceGuard? singleInstanceGuard = null,
         string? executablePath = null,
         bool showTrayIcon = true,
-        RollingFileLogger? fileLogger = null)
+        RollingFileLogger? fileLogger = null,
+        Func<bool>? isDriverInstalled = null)
     {
         ArgumentNullException.ThrowIfNull(runtime);
         ArgumentNullException.ThrowIfNull(settingsStore);
@@ -105,6 +109,12 @@ internal sealed class TrayApplicationContext : ApplicationContext
             StartListeningInternal();
         else
             UpdateTrayAndWindow();
+
+        if ((showTrayIcon || isDriverInstalled is not null) && !(isDriverInstalled ?? ViGemPad.IsDriverInstalled)())
+        {
+            _fileLogger.Warn("Driver", AppStrings.DriverMissingLogMessage);
+            ShowDriverMissingWindow();
+        }
     }
 
     internal bool IsWindowCreated => _statusForm is not null && !_statusForm.IsDisposed;
@@ -198,6 +208,20 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
 
         ShowAndActivate(_networkCheckForm);
+    }
+
+    public void ShowDriverMissingWindow()
+    {
+        if (_disposed)
+            return;
+
+        if (_driverMissingForm is null || _driverMissingForm.IsDisposed)
+        {
+            _driverMissingForm = new DriverMissingForm();
+            _driverMissingForm.FormClosed += (_, _) => _driverMissingForm = null;
+        }
+
+        ShowAndActivate(_driverMissingForm);
     }
 
     private static void ShowAndActivate(Form form)
@@ -379,6 +403,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             CloseAndDisposeForm(ref _devicesForm);
             CloseAndDisposeSettingsForm();
             CloseAndDisposeForm(ref _networkCheckForm);
+            CloseAndDisposeForm(ref _driverMissingForm);
 
             HostStatusForm? statusForm = _statusForm;
             _statusForm = null;
@@ -650,14 +675,32 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     private void OnDeviceChanged(string deviceName)
     {
-        _fileLogger.Info("Runtime", $"Device connected: {deviceName}");
-        PostToUi(UpdateTrayAndWindow);
+        string message = AppStrings.FormatControllerConnected(deviceName);
+        _fileLogger.Info("Runtime", message);
+        PostToUi(() =>
+        {
+            UpdateTrayAndWindow();
+            ShowTrayNotification(message, ToolTipIcon.Info);
+        });
     }
 
     private void OnDeviceDisconnected()
     {
-        _fileLogger.Info("Runtime", "Device disconnected");
-        PostToUi(UpdateTrayAndWindow);
+        string message = AppStrings.ControllerDisconnected;
+        _fileLogger.Info("Runtime", message);
+        PostToUi(() =>
+        {
+            UpdateTrayAndWindow();
+            ShowTrayNotification(message, ToolTipIcon.Info);
+        });
+    }
+
+    private void ShowTrayNotification(string message, ToolTipIcon icon)
+    {
+        if (_disposed || _notifyIcon is null)
+            return;
+
+        _notifyIcon.ShowBalloonTip(3000, AppStrings.AppTitle, message, icon);
     }
 
     private void OnStatsSampled(HostStatsSample sample) => PostToUi(() => _statusViewModel.UpdateStats(sample));
