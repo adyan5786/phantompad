@@ -36,3 +36,6 @@ D-034 Congestion experiments (traffic class EF, watchdog 400 ms) run one change 
 D-035 Bluetooth: RFCOMM transport cancelled (P6.2-P6.5); Bluetooth PAN documented as a zero-code fallback for slow-paced games (median RTT about 30 ms, gap p99 about 153 ms); BLE spike deferred to optional phase F11.
 D-036 DSCP EF (0xB8) is enabled by default on Android controller UDP sockets after Run B cut hotspot download RTT p99 by >60% and kept all gaps under 150 ms with zero watchdog trips; default 250 ms watchdog is unchanged.
 D-037 PC app enables WinForms dark mode (`Application.SetColorMode(SystemColorMode.Dark)`, guarded with `#pragma warning disable WFO5001` on .NET 10) for native dark window chrome/scrollbars and applies explicit `DesignTokens` colours (`#0B1620` bg, `#12212E` surface, `#00D4F0` accent) across Status, Pair, Devices, and HostStatus forms.
+D-038 Sticks default to the FIXED origin with the enlarged touch zone (tested on the S21 FE); supersedes the relative-default wording in Addendum 7.
+D-039 The PC windows move to WPF in one main window with a left menu; the tray icon stays a WinForms NotifyIcon; view-models are reused.
+D-040 No hand-written cryptographic primitives. The P8.4 cipher was removed (P8.4-1).

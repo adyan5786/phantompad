@@ -2,8 +2,7 @@
 Direction: simple, dark-first, calm. One accent colour. Big touch targets. Plain words. Original artwork only.
 
 ## Colours (tokens)
-bg #0B1620; surface #12212E; surfaceRaised #182B3A; outline #1F4B5C; accent #00D4F0; onAccent #04222A; textPrimary #E6F1F5; textSecondary #8FA6B2; success #4ADE80; warning #FBBF24; error #F87171.
-Body text at least 4.5:1 contrast against its background. Never show a state by colour alone; pair it with an icon or a word.
+bg #101112; surface #17181a; surfaceRaised #1f2124; line #2c2e32; textPrimary #edebe6; textSecondary #a29f98; textMuted #85827c; accent #dc2626 (fills only, text on accent #ffffff, 4.8:1); success #86c58a; warning #e3ad45; errorText #ff8a84 (red text on the dark background uses this lighter tone to pass contrast).
 
 ## Shape and spacing
 Corner radius 12 dp (phone), 6 px (PC). 1 dp outline in the outline colour. No shadows or blur. Spacing grid 8 dp or 8 px. Touch targets at least 48 dp.
