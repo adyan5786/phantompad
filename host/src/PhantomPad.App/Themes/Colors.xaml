@@ -1,0 +1,27 @@
+﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+    <Color x:Key="BgColor">#101112</Color>
+    <SolidColorBrush x:Key="BgBrush" Color="#101112" />
+    <Color x:Key="SurfaceColor">#17181a</Color>
+    <SolidColorBrush x:Key="SurfaceBrush" Color="#17181a" />
+    <Color x:Key="SurfaceRaisedColor">#1f2124</Color>
+    <SolidColorBrush x:Key="SurfaceRaisedBrush" Color="#1f2124" />
+    <Color x:Key="LineColor">#2c2e32</Color>
+    <SolidColorBrush x:Key="LineBrush" Color="#2c2e32" />
+    <Color x:Key="TextPrimaryColor">#edebe6</Color>
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#edebe6" />
+    <Color x:Key="TextSecondaryColor">#a29f98</Color>
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#a29f98" />
+    <Color x:Key="TextMutedColor">#85827c</Color>
+    <SolidColorBrush x:Key="TextMutedBrush" Color="#85827c" />
+    <Color x:Key="AccentColor">#dc2626</Color>
+    <SolidColorBrush x:Key="AccentBrush" Color="#dc2626" />
+    <Color x:Key="OnAccentColor">#ffffff</Color>
+    <SolidColorBrush x:Key="OnAccentBrush" Color="#ffffff" />
+    <Color x:Key="SuccessColor">#86c58a</Color>
+    <SolidColorBrush x:Key="SuccessBrush" Color="#86c58a" />
+    <Color x:Key="WarningColor">#e3ad45</Color>
+    <SolidColorBrush x:Key="WarningBrush" Color="#e3ad45" />
+    <Color x:Key="ErrorTextColor">#ff8a84</Color>
+    <SolidColorBrush x:Key="ErrorTextBrush" Color="#ff8a84" />
+</ResourceDictionary>
+

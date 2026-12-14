@@ -1,0 +1,5 @@
+﻿<UserControl x:Class="PhantomPad.App.Pages.PhonesPage" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel Margin="{StaticResource Pad3}">
+        <TextBlock Style="{StaticResource HeadingText}" Text="Phones" />
+    </StackPanel>
+</UserControl>

@@ -1,0 +1,32 @@
+﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+    <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="Colors.xaml" /></ResourceDictionary.MergedDictionaries>
+    <!-- Geist / Geist Mono embedded in Fonts/. Sizes are 9, 10, 12, 16 pt converted to DIPs. -->
+    <FontFamily x:Key="UiFont">pack://application:,,,/Fonts/#Geist, Segoe UI Variable Text, Segoe UI</FontFamily>
+    <FontFamily x:Key="MonoFont">pack://application:,,,/Fonts/#Geist Mono, Consolas</FontFamily>
+    <sys:Double x:Key="FontSizeSmall">12</sys:Double>
+    <sys:Double x:Key="FontSizeBody">13.333</sys:Double>
+    <sys:Double x:Key="FontSizeSubheading">16</sys:Double>
+    <sys:Double x:Key="FontSizeHeading">21.333</sys:Double>
+    <Style x:Key="TextBase" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
+        <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+    </Style>
+    <Style x:Key="HeadingText" TargetType="TextBlock" BasedOn="{StaticResource TextBase}">
+        <Setter Property="FontSize" Value="{StaticResource FontSizeHeading}" />
+    </Style>
+    <Style x:Key="SubheadingText" TargetType="TextBlock" BasedOn="{StaticResource TextBase}">
+        <Setter Property="FontSize" Value="{StaticResource FontSizeSubheading}" />
+    </Style>
+    <Style x:Key="SecondaryText" TargetType="TextBlock" BasedOn="{StaticResource TextBase}">
+        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+    </Style>
+    <Style x:Key="SmallText" TargetType="TextBlock" BasedOn="{StaticResource TextBase}">
+        <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}" />
+        <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
+    </Style>
+    <Style x:Key="MonoText" TargetType="TextBlock" BasedOn="{StaticResource TextBase}">
+        <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
+    </Style>
+</ResourceDictionary>
+

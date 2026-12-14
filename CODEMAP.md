@@ -1,4 +1,4 @@
-# CODEMAP.md
+﻿# CODEMAP.md
 One line per file or module: path | purpose | key types | tests. Under 160 characters per line. Update only entries you touched.
 
 ## Android core (android/core)
@@ -206,8 +206,8 @@ host/tests/PhantomPad.Windows.Tests/Pad/ViGemPadDeviceTests.cs | ViGemPad XInput
 host/tests/PhantomPad.Windows.Tests/Pad/FakePhoneFaultProxyDeviceTests.cs | FakePhone/FaultProxy->ViGemPad XInput test | FakePhoneFaultProxyDeviceTests | -
 
 ## Host app & cli (host/src/PhantomPad.App, host/src/PhantomPad.Cli)
-host/src/PhantomPad.App/PhantomPad.App.csproj | WinForms host app (net10.0-windows, workstation non-concurrent GC, TieredCompilation=false) | - | -
-host/src/PhantomPad.App/Program.cs | Single-instance tray-only WinForms entry point with dark mode and elevated task CLI | Program | TrayShellTests
+host/src/PhantomPad.App/PhantomPad.App.csproj | WPF + WinForms (tray only) host app (net10.0-windows, workstation non-concurrent GC, TieredCompilation=false) | - | -
+host/src/PhantomPad.App/Program.cs | Single-instance WPF Application entry (explicit shutdown, PHANTOMPAD_HIDDEN_START=1 skips window) with dark mode and elevated task CLI | Program | TrayShellTests
 host/src/PhantomPad.App/DesignTokens.cs | DESIGN.md colours, 8px spacing, 6px radius, Segoe UI Variable, form/button helpers | DesignTokens | TrayShellTests
 host/src/PhantomPad.App/SingleInstanceGuard.cs | Named mutex + focus event single-instance guard | SingleInstanceGuard | TrayShellTests
 host/src/PhantomPad.App/TrayIconFactory.cs | Original gamepad+arc state icons (Idle, Listening, Connected, Error) at 16/20/24/32 px | TrayIconFactory | TrayShellTests
@@ -222,6 +222,15 @@ host/src/PhantomPad.App/StatusForm.cs | Simple Status WinForms window bound to S
 host/src/PhantomPad.App/PairForm.cs | Simple Pair WinForms window with 6-digit code and 120s toggle (DesignTokens themed) | PairForm | -
 host/src/PhantomPad.App/DevicesForm.cs | Simple Devices WinForms window with Revoke and Rename (DesignTokens themed) | DevicesForm | -
 host/src/PhantomPad.App/SettingsForm.cs | Simple Settings WinForms window with validation, live apply, and Copy diagnostics | SettingsForm | -
+host/src/PhantomPad.App/Themes/Colors.xaml | WPF DESIGN.md colour tokens as Color and SolidColorBrush | - | -
+host/src/PhantomPad.App/Themes/Spacing.xaml | WPF 8 px spacing, 6 px radius, outline, rail width tokens | - | -
+host/src/PhantomPad.App/Themes/Type.xaml | WPF Geist/Geist Mono families, 9/10/12/16 pt sizes, text styles | - | -
+host/src/PhantomPad.App/Themes/Controls.xaml | WPF styles: Primary/SecondaryButton, Tag, NavItem, ListRow, Toggle, TextInput | - | -
+host/src/PhantomPad.App/Fonts/*.ttf | Geist and Geist Mono Regular, embedded WPF Resource (OFL, see THIRD_PARTY_NOTICES.md) | - | -
+host/src/PhantomPad.App/MainWindow.xaml(.cs) | WPF single window: left rail, status line, page host; unhooks and drops pages on close | MainWindow | TrayShellTests
+host/src/PhantomPad.App/Pages/*Page.xaml(.cs) | Empty Connect, Phones, Network, Settings, About pages | ConnectPage etc. | -
+host/src/PhantomPad.App/TrayApplicationContext.MainWindow.cs | Open/close MainWindow, tray left-click, Pair new phone, memory release after close | TrayApplicationContext | TrayShellTests
+THIRD_PARTY_NOTICES.md | Geist and Geist Mono SIL OFL 1.1 licence | - | -
 host/src/PhantomPad.App/ViewModels/StatusViewModel.cs | Pure view-model for connected device, transport, live RTT/loss, and pad state | StatusViewModel | ViewModelTests
 host/src/PhantomPad.App/ViewModels/PairViewModel.cs | Pure view-model for 120s pairing window and 6-digit request state | PairViewModel | ViewModelTests
 host/src/PhantomPad.App/ViewModels/DevicesViewModel.cs | Pure view-model for trusted device list, Revoke, and Rename over ITrustedStore | DevicesViewModel, TrustedDeviceItem | ViewModelTests
@@ -280,3 +289,4 @@ docs/spikes/crypto/dotnet/Program.cs | Noise XX/IK vector, out-of-order nonce, a
 docs/spikes/crypto/kotlin/build.gradle.kts | Throwaway JVM 17 crypto spike (Torann, emeraldpay, lazysodium) + :trancee | - | CryptoSpikeTests, TranceeSpikeTests
 docs/spikes/crypto/kotlin/src/test/kotlin/CryptoSpikeTests.kt | Vector, out-of-order nonce, and Kotlin<->C# Torann interop spike tests | CryptoSpikeTests | CryptoSpikeTests
 docs/spikes/crypto/kotlin/trancee/src/test/kotlin/TranceeSpikeTests.kt | JVM 21 ch.trancee:noise-protocol vector and out-of-order nonce spike tests | TranceeSpikeTests | TranceeSpikeTests
+

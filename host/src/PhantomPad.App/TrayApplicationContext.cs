@@ -1,4 +1,4 @@
-using System.Collections.Specialized;
+﻿using System.Collections.Specialized;
 using System.Drawing;
 using System.Windows.Forms;
 using PhantomPad.App.Resources;
@@ -12,7 +12,7 @@ using PhantomPad.Windows.Settings;
 
 namespace PhantomPad.App;
 
-internal sealed class TrayApplicationContext : ApplicationContext
+internal sealed partial class TrayApplicationContext : ApplicationContext
 {
     private readonly HostRuntime _runtime;
     private readonly HostSettingsStore _settingsStore;
@@ -86,15 +86,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
             _pauseResumeMenuItem = new ToolStripMenuItem("Pause listening", null, (_, _) => ToggleListening());
 
             var menu = new ContextMenuStrip();
-            menu.Items.Add(new ToolStripMenuItem("Open", null, (_, _) => ShowStatusWindow()));
-            menu.Items.Add(new ToolStripMenuItem("Status", null, (_, _) => ShowStatusDetailsWindow()));
-            menu.Items.Add(new ToolStripMenuItem("Pair", null, (_, _) => ShowPairWindow()));
-            menu.Items.Add(new ToolStripMenuItem("Devices", null, (_, _) => ShowDevicesWindow()));
-            menu.Items.Add(new ToolStripMenuItem("Settings", null, (_, _) => ShowSettingsWindow()));
-            menu.Items.Add(new ToolStripMenuItem("Network Check", null, (_, _) => ShowNetworkCheckWindow()));
-#if DEBUG
-            menu.Items.Add(new ToolStripMenuItem("Debug Counters", null, (_, _) => ShowDebugCountersWindow()));
-#endif
+            menu.Items.Add(new ToolStripMenuItem("Open", null, (_, _) => ShowMainWindow()));
+            menu.Items.Add(new ToolStripMenuItem("Pair new phone", null, (_, _) => PairNewPhone()));
             menu.Items.Add(_pauseResumeMenuItem);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(new ToolStripMenuItem("Quit", null, (_, _) => Quit()));
@@ -106,7 +99,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
                 ContextMenuStrip = menu,
                 Visible = true,
             };
-            _notifyIcon.DoubleClick += OnNotifyIconDoubleClick;
+            _notifyIcon.MouseClick += OnNotifyIconMouseClick;
         }
 
         _uiSyncContext = SynchronizationContext.Current;
@@ -397,6 +390,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
         Dispose();
         ExitThread();
+        QuitRequested?.Invoke();
     }
 
     protected override void Dispose(bool disposing)
@@ -419,6 +413,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
                 _singleInstanceGuard.Dispose();
                 _singleInstanceGuard = null;
             }
+
+            CloseMainWindow();
 
             StopActivePairing();
             _runtime.StopListening();
@@ -451,7 +447,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             _notifyIcon = null;
             if (notifyIcon is not null)
             {
-                notifyIcon.DoubleClick -= OnNotifyIconDoubleClick;
+                notifyIcon.MouseClick -= OnNotifyIconMouseClick;
                 notifyIcon.Visible = false;
                 notifyIcon.ContextMenuStrip?.Dispose();
                 notifyIcon.ContextMenuStrip = null;
@@ -602,8 +598,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         Log = msg => _fileLogger.Info("Runtime", msg),
     };
 
-    private void OnFocusRequested() => PostToUi(ShowStatusWindow);
-    private void OnNotifyIconDoubleClick(object? sender, EventArgs e) => ShowStatusWindow();
+    private void OnFocusRequested() => PostToUi(ShowMainWindow);
 
     private void OnStatusFormClosed(object? sender, FormClosedEventArgs e)
     {
@@ -815,3 +810,5 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private static string TruncateTooltip(string text) =>
         text.Length <= 63 ? text : text[..63];
 }
+
+

@@ -1,4 +1,4 @@
-using System.Drawing;
+﻿using System.Drawing;
 using System.Net;
 using System.Net.Sockets;
 using System.Windows.Forms;
@@ -232,7 +232,7 @@ public sealed class TrayShellTests : IDisposable
     }
 
     [Fact]
-    public void TrayApplicationContext_TrayMenu_HasSinglePairItemAndDebugOnlyCounters()
+    public void TrayApplicationContext_TrayMenu_HasOpenPairPauseQuit()
     {
         var store = new HostSettingsStore(Path.Combine(_tempDir, "settings.json"));
         var startup = new FakeStartupRegistration();
@@ -255,13 +255,7 @@ public sealed class TrayShellTests : IDisposable
             .Select(static item => item.Text ?? string.Empty)
             .ToArray();
 
-        Assert.Single(itemTexts, static text => text == "Pair");
-        Assert.DoesNotContain("Pair new device", itemTexts);
-#if DEBUG
-        Assert.Contains("Debug Counters", itemTexts);
-#else
-        Assert.DoesNotContain("Debug Counters", itemTexts);
-#endif
+        Assert.Equal(["Open", "Pair new phone", "Pause listening", "Quit"], itemTexts);
     }
 
     [Fact]
@@ -367,3 +361,4 @@ public sealed class TrayShellTests : IDisposable
         public bool DeleteHostIdentity() => false;
     }
 }
+
