@@ -113,8 +113,10 @@ class PhoneLinkSessionTests {
         h.link.submitInput(PadButtons.A, 0, 0, 0, 0, 0, 0)
         assertEquals(txWhileIdle, h.txCount)
 
-        // First touch resumes via fast-path reconnect.
+        // First touch resumes via fast-path reconnect and triggers socket rebind.
+        val rebindsBefore = h.rebindCount
         h.link.onUserTouch()
+        assertEquals(rebindsBefore + 1, h.rebindCount)
         assertEquals(PhoneSessionState.Active, h.link.state)
         assertTrue(h.link.isSensorsActive)
         assertTrue(h.link.isSenderRunning)

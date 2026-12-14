@@ -76,7 +76,7 @@ Phase 8
 - [x] P8.1
 - [x] P8.2
 - [x] P8.3
-- [ ] P8.4
+- [x] P8.4
 - [ ] P8.5
 - [ ] GATE 8 (tag v0.8.0-beta.1)
 Phase 9

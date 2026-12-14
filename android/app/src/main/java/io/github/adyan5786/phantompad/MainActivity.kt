@@ -67,10 +67,12 @@ class MainActivity : ComponentActivity() {
     private var discoveredHostId by mutableStateOf<String?>(null)
     private var hostChoices by mutableStateOf<List<PairedHostRecord>>(emptyList())
     private var pressHapticsStrength by mutableIntStateOf(50)
+    private var refreshRateCapHz by mutableIntStateOf(60)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pressHapticsStrength = prefs.getInt("press_haptics_strength", 50).coerceIn(0, 100)
+        refreshRateCapHz = if (prefs.getInt("refresh_rate_cap_hz", 60) == 0) 0 else 60
         networkLayer.startMonitoring()
         keyStore.setCorruptionListener { warning ->
             runOnUiThread { errorMessage = warning.reason }
@@ -113,6 +115,7 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         onPressHaptic = { haptics.triggerPress(pressHapticsStrength) },
+                        refreshRateCapHz = refreshRateCapHz,
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else if (isPairing) {
@@ -161,6 +164,12 @@ class MainActivity : ComponentActivity() {
                                 val clamped = strength.coerceIn(0, 100)
                                 pressHapticsStrength = clamped
                                 prefs.edit().putInt("press_haptics_strength", clamped).apply()
+                            },
+                            refreshRateCapHz = refreshRateCapHz,
+                            onRefreshRateCapChange = { capHz ->
+                                val normalized = if (capHz == 0) 0 else 60
+                                refreshRateCapHz = normalized
+                                prefs.edit().putInt("refresh_rate_cap_hz", normalized).apply()
                             },
                             isConnecting = isConnecting,
                             isDiscovering = isDiscovering,

@@ -50,6 +50,8 @@ fun HomeScreen(
     onLayoutSelected: (LayoutId) -> Unit,
     pressHapticsStrength: Int = 50,
     onPressHapticsStrengthChange: (Int) -> Unit = {},
+    refreshRateCapHz: Int = 60,
+    onRefreshRateCapChange: (Int) -> Unit = {},
     isConnecting: Boolean,
     isDiscovering: Boolean = false,
     errorMessage: String?,
@@ -183,6 +185,31 @@ fun HomeScreen(
             enabled = !isConnecting,
             modifier = Modifier.fillMaxWidth(0.85f),
         )
+        Spacer(modifier = Modifier.height(4.dp))
+        Row(
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Refresh:",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            FilterChip(
+                selected = refreshRateCapHz == 60,
+                onClick = { onRefreshRateCapChange(60) },
+                enabled = !isConnecting,
+                label = { Text("60 Hz") },
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            FilterChip(
+                selected = refreshRateCapHz == 0,
+                onClick = { onRefreshRateCapChange(0) },
+                enabled = !isConnecting,
+                label = { Text("Native") },
+            )
+        }
         if (showDevLinkOption) {
             Spacer(modifier = Modifier.height(8.dp))
             Row(

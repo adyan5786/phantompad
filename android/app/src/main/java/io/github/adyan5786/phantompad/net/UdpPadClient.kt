@@ -548,6 +548,9 @@ class UdpPadClient(
                     when (newState) {
                         PhoneSessionState.Active -> {
                             sessionId = linkSession.sessionId
+                            if (statsExecutor == null) {
+                                startStatsLoggerIfDev()
+                            }
                             val firstConnect = !everActive
                             everActive = true
                             if (firstConnect) {
@@ -581,6 +584,17 @@ class UdpPadClient(
                                     onSessionMessage?.invoke(null, reasonMsg)
                                 }
                             }
+                        }
+                        PhoneSessionState.Suspended,
+                        PhoneSessionState.Idle -> {
+                            rebindable.pause()
+                            socket = null
+                            rxThread = null
+                            statsExecutor?.shutdownNow()
+                            statsExecutor = null
+                            networkLayer?.setSessionActive(false)
+                            sessionId = linkSession.sessionId
+                            mainHandler.post { onSessionStateChanged?.invoke(newState) }
                         }
                         else -> {
                             sessionId = linkSession.sessionId
@@ -1191,6 +1205,10 @@ internal class RebindableUdpSocket(
         } catch (e: IOException) {
             if (!closed) onSendError?.invoke(e)
         }
+    }
+
+    fun pause() {
+        closeCurrentSocketAndRx()
     }
 
     private fun closeCurrentSocketAndRx() {

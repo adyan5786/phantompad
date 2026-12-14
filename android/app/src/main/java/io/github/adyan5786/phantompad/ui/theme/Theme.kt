@@ -10,11 +10,21 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
+import io.github.adyan5786.phantompad.ui.DesignColors
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
+    primary = DesignColors.Accent,
+    onPrimary = DesignColors.OnAccent,
+    secondary = DesignColors.SurfaceRaised,
+    onSecondary = DesignColors.TextPrimary,
+    tertiary = DesignColors.Outline,
+    background = DesignColors.Bg,
+    onBackground = DesignColors.TextPrimary,
+    surface = DesignColors.Surface,
+    onSurface = DesignColors.TextPrimary,
+    surfaceVariant = DesignColors.SurfaceRaised,
+    onSurfaceVariant = DesignColors.TextSecondary,
+    outline = DesignColors.Outline,
 )
 
 private val LightColorScheme = lightColorScheme(
@@ -35,9 +45,8 @@ private val LightColorScheme = lightColorScheme(
 
 @Composable
 fun PhantomPadTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
+    darkTheme: Boolean = true,
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val colorScheme = when {

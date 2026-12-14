@@ -32,7 +32,7 @@ android/core/src/main/java/io/github/adyan5786/phantompad/core/session/PhoneSess
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/PhoneSession.kt | Pure phone lifecycle state machine with auto-reconnect guard and IClock timers | PhoneSession | PhoneSessionTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/ISession.kt | Session encryption seam and mutable result holder | ISession, MutableSessionResult | SecureSessionTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/ReplayWindow.kt | 64-entry anti-replay sliding window over u64 frame counters | ReplayWindow | SecureSessionTests
-android/core/src/main/java/io/github/adyan5786/phantompad/core/session/SecureSession.kt | ChaCha20-Poly1305 AEAD transport (counter nonce, header AAD, 64-entry replay) | SecureSession, PeerStaticValidator | SecureSessionTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/session/SecureSession.kt | Torann Noise AEAD transport (header AAD, 64-entry replay) | SecureSession, PeerStaticValidator | SecureSessionTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/SecureSessionHandshake.kt | Noise XX pairing and version-negotiated Noise IK reconnect over HS_MSG | HandshakeWriteMessageResult, HandshakeFrameReadResult | SecureSessionTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/PairingCodec.kt | Non-throwing pairing op codec over encrypted Layout frames | PairingOp, DecodedPairingOp, PairingCodec | PairingClientTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/PairingClient.kt | Pure Noise XX pairing initiator with IClock retries, hostId/hint save | PairingClient | PairingClientTests
@@ -86,12 +86,13 @@ android/app/src/main/java/io/github/adyan5786/phantompad/net/NetworkSelector.kt 
 android/app/src/main/java/io/github/adyan5786/phantompad/net/NetworkLayer.kt | ConnectivityManager, WifiLock, bind, Screen/Net | NetworkLayer | -
 android/app/src/main/java/io/github/adyan5786/phantompad/net/UdpPadClient.kt | UDP PhoneLinkSession, rebindable socket (DSCP EF 0xB8 default), InputCoalescer, rumble, IK, Pairing | UdpPadClient, RebindableUdpSocket, InputCoalescer | UdpPadClientSocketTests
 android/app/src/main/java/io/github/adyan5786/phantompad/net/LanDiscoveryScanner.kt | Interface-bound UDP discovery scanner for paired hosts (no mDNS) | LanDiscoveryScanner | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/HomeScreen.kt | Host IP:port input, Find Host, Wide/Xbox, press haptics, dev link & traffic class UI | HomeScreen | -
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/theme/Theme.kt | Dark-default Material3 theme using DesignColors | PhantomPadTheme | -
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/HomeScreen.kt | Host IP:port input, Find Host, Wide/Xbox, haptics, 60 Hz/Native refresh cap, dev link UI | HomeScreen | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/HostPickerDialog.kt | Material3 dialog to choose among multiple paired hosts by name/id | HostPickerDialog | -
 android/app/src/test/java/io/github/adyan5786/phantompad/net/NetworkSelectorTests.kt | Subnet match, preference order, LinkKind, labels, API 37+ tests | NetworkSelectorTests | NetworkSelectorTests
 android/app/src/test/java/io/github/adyan5786/phantompad/net/UdpPadClientSocketTests.kt | RebindableUdpSocket close/rebind/default EF trafficClass & InputCoalescer tests | UdpPadClientSocketTests | UdpPadClientSocketTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/PairingScreen.kt | 6-digit pairing verification screen with Confirm and Cancel actions | PairingScreen | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerScreen.kt | P8.1 widget Canvas, cutout/gesture insets, edge guard, press haptics, dev stats & hitboxes | ControllerScreen | -
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerScreen.kt | P8.1 widget Canvas, 60 Hz preferredRefreshRate cap, cutout/edge guard, haptics, dev stats | ControllerScreen | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerCanvasRenderer.kt | 0-alloc DESIGN.md flat widget renderer and dashed dev hitbox overlay | DesignColors, CanvasDrawResources, drawControllerWidgets | -
 android/app/src/main/java/io/github/adyan5786/phantompad/trust/KeyWrapper.kt | AndroidKeyStore AES-GCM key wrapper | KeyWrapper, AndroidKeystoreAesGcmWrapper | -
 android/app/src/main/java/io/github/adyan5786/phantompad/trust/KeyStoreBinaryCodec.kt | CRC32 v3 code-pinned & v1/v2-reading codec with record validation | KeyStoreBinaryCodec | AndroidKeyStoreTests

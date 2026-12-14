@@ -86,7 +86,10 @@ class PhoneLinkSession(
     fun onUserTouch() {
         if (closed) return
         when (session.state) {
-            PhoneSessionState.Idle -> session.apply(PhoneSessionEvent.FirstTouchAfterIdle)
+            PhoneSessionState.Idle -> {
+                pendingSocketRebind = session.canAutoReconnect
+                session.apply(PhoneSessionEvent.FirstTouchAfterIdle)
+            }
             PhoneSessionState.Active, PhoneSessionState.Weak -> session.onInputActivity()
             else -> Unit
         }

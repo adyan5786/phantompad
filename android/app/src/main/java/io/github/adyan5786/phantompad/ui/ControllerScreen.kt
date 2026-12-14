@@ -79,6 +79,7 @@ fun ControllerScreen(
     trafficClassEf: Boolean = true,
     onTrafficClassToggled: (Boolean) -> Unit = {},
     onPressHaptic: () -> Unit = {},
+    refreshRateCapHz: Int = 60,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -149,6 +150,23 @@ fun ControllerScreen(
         }
         onDispose {
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    DisposableEffect(activity, refreshRateCapHz) {
+        val window = activity?.window
+        val prevRate = window?.attributes?.preferredRefreshRate ?: 0f
+        if (window != null) {
+            val attrs = window.attributes
+            attrs.preferredRefreshRate = if (refreshRateCapHz > 0) refreshRateCapHz.toFloat() else 0f
+            window.attributes = attrs
+        }
+        onDispose {
+            if (window != null) {
+                val attrs = window.attributes
+                attrs.preferredRefreshRate = prevRate
+                window.attributes = attrs
+            }
         }
     }
 

@@ -75,3 +75,28 @@ Runtime config (`PhantomPad.App` & `PhantomPad.Cli`): `ServerGarbageCollection=f
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | Idle (listening, no session) | Release `PhantomPad.App.exe` (12 logical cores) | 60s | 0.00% | 64.91–64.99 | n/a | ~0% CPU, <80 MB RAM | Met |
 | Active (10m soak) | Release `StabilityLab.exe --soak --soak-seconds 600` (in-process `SecureFakePhoneClient` + `UdpFaultProxy` + `SecureLinkHost`) | 600s | 0.06% (sampled 55s in-loop) | 36.48–43.93 | 0 KB (`stuck=0 exc=0 pad_err=0 disc=0`) | ~1–2% CPU, <80 MB RAM | Met (upper bound; phone+proxy+host share process) |
+
+## Phone Resource Cost & Profiled Allocations (2026-12-13)
+
+- **Encrypted STATE hot path**: Uses library-based Torann `CipherState` AEAD (`SecureSession.kt`). `SecureSessionTests.reportStateEncryptAndDecryptAllocations` (2,000 warmed frames): **5,744.0 B/op** (`11,488,000 B / 2,000`) for `encrypt` and **5,784.0 B/op** (`11,568,000 B / 2,000`) for `tryDecrypt`.
+- **Idle & Suspended gating**: When input is unchanged, `StateSender` transmits only the 30 Hz heartbeat (`33 ms`). On `Suspended` or `Idle`, `PhoneLinkSession` + `UdpPadClient` stop `StateSender`, release `WifiLock`, pause `RebindableUdpSocket` (closing socket + interrupting RX thread), and shut down `statsExecutor`, re-binding on resume.
+- **Display & UI power**: `PhantomPadTheme` defaults to dark mode (`#0B1620` background, `#12212E` surface, `#00D4F0` accent); `ControllerScreen` sets `window.attributes.preferredRefreshRate` to `60 Hz` by default (configurable `60 Hz` / `Native` on `HomeScreen`).
+
+### Android Profiling Commands
+
+```powershell
+$pkg = "io.github.adyan5786.phantompad"
+adb shell dumpsys batterystats --reset
+adb shell dumpsys gfxinfo $pkg reset
+# Run 30-minute baseline (screen-on idle) or Active session, then capture:
+adb shell dumpsys gfxinfo $pkg
+adb shell dumpsys batterystats $pkg
+adb shell dumpsys thermalservice
+```
+
+### 30-Minute Phone Session (Section 4.5)
+
+| Mode | Setup | Duration | Battery Delta (%) | Temperature Trend | Jank (%) | Section 4.5 Budget | Result |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Screen-on idle baseline | Samsung Galaxy S21 FE (degraded battery), screen on at Home, ~50% brightness, 60 Hz, dark UI, hotspot on (PC connected, idle) | 31m 23s | -5% (`89% → 84%`; `193 mAh` device, `0.16 mAh` app CPU) | Status `0` (`BAT 36.4°C → 34.8°C`, `SKIN 36.6°C → 38.4°C`) | n/a | Baseline | Recorded |
+| Active controller | Samsung Galaxy S21 FE Active (60 Hz cap, dark UI, Torann crypto, hotspot) + Windows host | 31m 28s | -7% (`84% → 77%`; **`+2%` delta** over idle; `269 mAh` device, `12.4 mAh` app CPU) | Status `0 → 1` (`BAT 35.1°C → 37.8°C`, `SKIN 38.4°C → 39.0°C`, `AP 42.2°C`) | 0.01% (`6 / 45,657` frames; `p50=5 ms`, `p95=8 ms`, `p99=11 ms`) | <= 8%/30m delta over idle, < 1% jank | Met (`+2%` delta, `0.01%` jank, `0` ART GC pauses; 2 sub-second hotspot Wi-Fi poll reconnects, rumble slightly strong) |

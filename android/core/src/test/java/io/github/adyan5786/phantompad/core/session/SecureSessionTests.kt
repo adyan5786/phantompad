@@ -610,7 +610,9 @@ class SecureSessionTests {
                         }
                         val decBytes = mxBean.currentThreadAllocatedBytes - beforeDec
 
-                        println("ANDROID_CRYPTO_ALLOC: encrypt=${encBytes / measureCount.toDouble()} B/op ($encBytes B / $measureCount), decrypt=${decBytes / measureCount.toDouble()} B/op ($decBytes B / $measureCount)")
+                        val encPerOp = encBytes / measureCount.toDouble()
+                        val decPerOp = decBytes / measureCount.toDouble()
+                        println("ANDROID_CRYPTO_ALLOC: encrypt=$encPerOp B/op ($encBytes B / $measureCount), decrypt=$decPerOp B/op ($decBytes B / $measureCount)")
                     }
                 }
             }
