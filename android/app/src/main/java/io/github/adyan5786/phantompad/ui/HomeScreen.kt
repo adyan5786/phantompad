@@ -253,8 +253,24 @@ private fun ConnectTabContent(
     onDiscoverRequested: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val primaryPc = remember(pairedHosts, hostInput, selectedHostId) {
-        resolvePrimaryPc(pairedHosts, hostInput, selectedHostId)
+    val connectState = remember(
+        pairedHosts,
+        hostInput,
+        selectedHostId,
+        isConnecting,
+        isDiscovering,
+        errorMessage,
+        statusMessage,
+    ) {
+        resolveConnectTabState(
+            pairedHosts = pairedHosts,
+            hostInput = hostInput,
+            selectedHostId = selectedHostId,
+            isConnecting = isConnecting,
+            isDiscovering = isDiscovering,
+            errorMessage = errorMessage,
+            statusMessage = statusMessage,
+        )
     }
     var advancedExpanded by remember { mutableStateOf(false) }
 
@@ -272,7 +288,7 @@ private fun ConnectTabContent(
             color = DesignColors.TextPrimary,
         )
 
-        if (!primaryPc.hasPairedPc) {
+        if (connectState.showFirstRunGuide) {
             FlatCard {
                 Box(
                     modifier = Modifier
@@ -307,36 +323,29 @@ private fun ConnectTabContent(
             }
         }
 
-        if (errorMessage != null) {
-            StatusBanner(
-                tone = BannerTone.ERROR,
-                tag = "Error",
-                message = errorMessage,
-            )
-        } else if (statusMessage != null) {
-            StatusBanner(
-                tone = BannerTone.INFO,
-                tag = "Status",
-                message = statusMessage,
-            )
+        val statusColor = when (connectState.statusTone) {
+            ConnectStatusTone.ERROR -> DesignColors.ErrorText
+            ConnectStatusTone.SUCCESS -> DesignColors.Success
+            ConnectStatusTone.INFO -> DesignColors.TextPrimary
+            ConnectStatusTone.NEUTRAL -> DesignColors.TextSecondary
         }
 
         FlatCard {
             Text(
-                text = primaryPc.name,
+                text = connectState.title,
                 style = MaterialTheme.typography.headlineMedium,
                 color = DesignColors.TextPrimary,
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = primaryPc.lastConnectionInfo,
-                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = GeistMonoFamily),
-                color = DesignColors.TextSecondary,
+                text = connectState.statusLine,
+                style = MaterialTheme.typography.bodySmall,
+                color = statusColor,
             )
             Spacer(modifier = Modifier.height(16.dp))
             Button(
-                onClick = onConnectRequested,
-                enabled = !isConnecting && !isDiscovering && hostInput.isNotBlank(),
+                onClick = if (connectState.primaryActionOpensPairing) onPairRequested else onConnectRequested,
+                enabled = connectState.primaryActionEnabled,
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = DesignColors.Accent,
@@ -346,46 +355,48 @@ private fun ConnectTabContent(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 56.dp),
             ) {
-                if (isConnecting) {
+                if (connectState.connectionState == ConnectConnectionState.CONNECTING) {
                     CircularProgressIndicator(
                         color = DesignColors.OnAccent,
                         modifier = Modifier.size(18.dp),
                         strokeWidth = 2.dp,
                     )
-                    Text("  Connecting...")
+                    Text("  ${connectState.primaryActionLabel}")
                 } else {
-                    Text("Connect", style = MaterialTheme.typography.titleMedium)
+                    Text(connectState.primaryActionLabel, style = MaterialTheme.typography.titleMedium)
                 }
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            OutlinedButton(
-                onClick = onPairRequested,
-                enabled = !isConnecting && !isDiscovering,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, DesignColors.Outline),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = DesignColors.TextPrimary),
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp),
+        if (connectState.showSecondaryActions) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("Pair a new PC")
-            }
-            OutlinedButton(
-                onClick = onDiscoverRequested,
-                enabled = !isConnecting && !isDiscovering,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, DesignColors.Outline),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = DesignColors.TextPrimary),
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp),
-            ) {
-                Text(if (isDiscovering) "Scanning..." else "Find PC")
+                OutlinedButton(
+                    onClick = onPairRequested,
+                    enabled = !isConnecting && !isDiscovering,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, DesignColors.Outline),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = DesignColors.TextPrimary),
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text("Pair a new PC")
+                }
+                OutlinedButton(
+                    onClick = onDiscoverRequested,
+                    enabled = !isConnecting && !isDiscovering,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, DesignColors.Outline),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = DesignColors.TextPrimary),
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text(if (isDiscovering) "Scanning..." else "Find PC")
+                }
             }
         }
 
@@ -441,7 +452,7 @@ private fun ConnectTabContent(
                     value = hostInput,
                     onValueChange = onHostInputChange,
                     label = { Text("PC IP:port") },
-                    placeholder = { Text("192.168.1.100:45821") },
+                    placeholder = { Text(ConnectTabUiState.ADDRESS_HINT) },
                     textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = GeistMonoFamily),
                     singleLine = true,
                     enabled = !isConnecting && !isDiscovering,

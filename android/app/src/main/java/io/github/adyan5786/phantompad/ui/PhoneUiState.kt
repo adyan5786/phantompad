@@ -95,6 +95,103 @@ fun resolvePrimaryPc(
     )
 }
 
+enum class ConnectConnectionState {
+    UNPAIRED,
+    PAIRED_IDLE,
+    CONNECTING,
+    CONNECTED,
+    ERROR,
+}
+
+enum class ConnectStatusTone {
+    NEUTRAL,
+    INFO,
+    SUCCESS,
+    ERROR,
+}
+
+data class ConnectTabUiState(
+    val connectionState: ConnectConnectionState,
+    val title: String,
+    val statusLine: String,
+    val statusTone: ConnectStatusTone,
+    val primaryActionLabel: String,
+    val primaryActionOpensPairing: Boolean,
+    val primaryActionEnabled: Boolean,
+    val showSecondaryActions: Boolean,
+    val showFirstRunGuide: Boolean,
+    val showConnectButton: Boolean,
+    val addressPlaceholder: String = ADDRESS_HINT,
+) {
+    companion object {
+        const val ADDRESS_HINT = "for example 192.168.1.20:45821"
+    }
+}
+
+fun resolveConnectTabState(
+    pairedHosts: List<PairedHostRecord>,
+    hostInput: String,
+    selectedHostId: String? = null,
+    isConnecting: Boolean = false,
+    isDiscovering: Boolean = false,
+    isConnected: Boolean = false,
+    errorMessage: String? = null,
+    statusMessage: String? = null,
+): ConnectTabUiState {
+    val primaryPc = resolvePrimaryPc(pairedHosts, hostInput, selectedHostId)
+    val trimmedError = errorMessage?.trim()?.takeIf { it.isNotEmpty() }
+    val trimmedStatus = statusMessage?.trim()?.takeIf { it.isNotEmpty() }
+
+    if (!primaryPc.hasPairedPc) {
+        val state = if (trimmedError != null) ConnectConnectionState.ERROR else ConnectConnectionState.UNPAIRED
+        return ConnectTabUiState(
+            connectionState = state,
+            title = primaryPc.name,
+            statusLine = trimmedError ?: trimmedStatus ?: "Pair a PC to get started",
+            statusTone = if (trimmedError != null) ConnectStatusTone.ERROR else ConnectStatusTone.NEUTRAL,
+            primaryActionLabel = "Pair a new PC",
+            primaryActionOpensPairing = true,
+            primaryActionEnabled = !isConnecting && !isDiscovering,
+            showSecondaryActions = false,
+            showFirstRunGuide = true,
+            showConnectButton = false,
+        )
+    }
+
+    val state = when {
+        trimmedError != null -> ConnectConnectionState.ERROR
+        isConnected -> ConnectConnectionState.CONNECTED
+        isConnecting -> ConnectConnectionState.CONNECTING
+        else -> ConnectConnectionState.PAIRED_IDLE
+    }
+    val (statusLine, statusTone) = when (state) {
+        ConnectConnectionState.ERROR -> trimmedError!! to ConnectStatusTone.ERROR
+        ConnectConnectionState.CONNECTED -> "Connected" to ConnectStatusTone.SUCCESS
+        ConnectConnectionState.CONNECTING -> "Connecting..." to ConnectStatusTone.INFO
+        ConnectConnectionState.PAIRED_IDLE -> {
+            if (trimmedStatus != null) {
+                trimmedStatus to ConnectStatusTone.INFO
+            } else {
+                primaryPc.lastConnectionInfo to ConnectStatusTone.NEUTRAL
+            }
+        }
+        ConnectConnectionState.UNPAIRED -> "Pair a PC to get started" to ConnectStatusTone.NEUTRAL
+    }
+
+    return ConnectTabUiState(
+        connectionState = state,
+        title = primaryPc.name,
+        statusLine = statusLine,
+        statusTone = statusTone,
+        primaryActionLabel = if (isConnecting) "Connecting..." else "Connect",
+        primaryActionOpensPairing = false,
+        primaryActionEnabled = !isConnecting && !isDiscovering && hostInput.isNotBlank(),
+        showSecondaryActions = true,
+        showFirstRunGuide = false,
+        showConnectButton = true,
+    )
+}
+
 data class DeveloperUnlockState(
     val tapCount: Int = 0,
     val unlocked: Boolean = false,

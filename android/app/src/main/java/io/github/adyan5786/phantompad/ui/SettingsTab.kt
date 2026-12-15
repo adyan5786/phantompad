@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.adyan5786.phantompad.BuildConfig
+import io.github.adyan5786.phantompad.core.protocol.ProtocolConstants
 import io.github.adyan5786.phantompad.core.trust.PairedHostRecord
 import io.github.adyan5786.phantompad.ui.theme.GeistMonoFamily
 import kotlin.math.roundToInt
@@ -330,6 +331,11 @@ fun SettingsTab(
         ) {
             Text(
                 text = "PhantomPad ${BuildConfig.VERSION_NAME}",
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = GeistMonoFamily),
+                color = DesignColors.TextMuted,
+            )
+            Text(
+                text = "Protocol v${ProtocolConstants.VERSION_1}",
                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = GeistMonoFamily),
                 color = DesignColors.TextMuted,
             )

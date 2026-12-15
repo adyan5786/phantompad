@@ -207,6 +207,109 @@ class PhoneUiStateTests {
         }
     }
 
+    @Test
+    fun connectTabState_unpaired_showsPairButtonAndNoConnectOrAddress() {
+        val state = resolveConnectTabState(
+            pairedHosts = emptyList(),
+            hostInput = "",
+        )
+
+        assertEquals(ConnectConnectionState.UNPAIRED, state.connectionState)
+        assertEquals("No PC paired", state.title)
+        assertEquals("Pair a PC to get started", state.statusLine)
+        assertEquals(ConnectStatusTone.NEUTRAL, state.statusTone)
+        assertEquals("Pair a new PC", state.primaryActionLabel)
+        assertTrue(state.primaryActionOpensPairing)
+        assertTrue(state.primaryActionEnabled)
+        assertFalse(state.showConnectButton)
+        assertFalse(state.showSecondaryActions)
+        assertTrue(state.showFirstRunGuide)
+        assertEquals("for example 192.168.1.20:45821", state.addressPlaceholder)
+    }
+
+    @Test
+    fun connectTabState_pairedIdle_showsPcNameStatusAndConnectButton() {
+        val pc = host(10, "Gaming PC", mapOf(LinkKind.WIFI to "192.168.1.20:45821"))
+        val state = resolveConnectTabState(
+            pairedHosts = listOf(pc),
+            hostInput = "192.168.1.20:45821",
+        )
+
+        assertEquals(ConnectConnectionState.PAIRED_IDLE, state.connectionState)
+        assertEquals("Gaming PC", state.title)
+        assertEquals("Wi-Fi · 192.168.1.20:45821", state.statusLine)
+        assertEquals(ConnectStatusTone.NEUTRAL, state.statusTone)
+        assertEquals("Connect", state.primaryActionLabel)
+        assertFalse(state.primaryActionOpensPairing)
+        assertTrue(state.primaryActionEnabled)
+        assertTrue(state.showConnectButton)
+        assertTrue(state.showSecondaryActions)
+        assertFalse(state.showFirstRunGuide)
+    }
+
+    @Test
+    fun connectTabState_connecting_showsConnectingStatusAndDisablesPrimaryButton() {
+        val pc = host(11, "Gaming PC", mapOf(LinkKind.USB to "10.37.1.2:45821"))
+        val state = resolveConnectTabState(
+            pairedHosts = listOf(pc),
+            hostInput = "10.37.1.2:45821",
+            isConnecting = true,
+        )
+
+        assertEquals(ConnectConnectionState.CONNECTING, state.connectionState)
+        assertEquals("Gaming PC", state.title)
+        assertEquals("Connecting...", state.statusLine)
+        assertEquals(ConnectStatusTone.INFO, state.statusTone)
+        assertEquals("Connecting...", state.primaryActionLabel)
+        assertFalse(state.primaryActionEnabled)
+        assertTrue(state.showConnectButton)
+    }
+
+    @Test
+    fun connectTabState_connected_showsConnectedSuccessLine() {
+        val pc = host(12, "Gaming PC", mapOf(LinkKind.WIFI to "192.168.1.20:45821"))
+        val state = resolveConnectTabState(
+            pairedHosts = listOf(pc),
+            hostInput = "192.168.1.20:45821",
+            isConnected = true,
+        )
+
+        assertEquals(ConnectConnectionState.CONNECTED, state.connectionState)
+        assertEquals("Gaming PC", state.title)
+        assertEquals("Connected", state.statusLine)
+        assertEquals(ConnectStatusTone.SUCCESS, state.statusTone)
+        assertTrue(state.showConnectButton)
+    }
+
+    @Test
+    fun connectTabState_error_showsErrorUnderPcNameForPairedAndUnpaired() {
+        val pc = host(13, "Gaming PC", mapOf(LinkKind.WIFI to "192.168.1.20:45821"))
+        val pairedError = resolveConnectTabState(
+            pairedHosts = listOf(pc),
+            hostInput = "192.168.1.20:45821",
+            errorMessage = "Host did not respond.",
+        )
+
+        assertEquals(ConnectConnectionState.ERROR, pairedError.connectionState)
+        assertEquals("Gaming PC", pairedError.title)
+        assertEquals("Host did not respond.", pairedError.statusLine)
+        assertEquals(ConnectStatusTone.ERROR, pairedError.statusTone)
+        assertTrue(pairedError.showConnectButton)
+
+        val unpairedError = resolveConnectTabState(
+            pairedHosts = emptyList(),
+            hostInput = "",
+            errorMessage = "Pairing timed out.",
+        )
+
+        assertEquals(ConnectConnectionState.ERROR, unpairedError.connectionState)
+        assertEquals("No PC paired", unpairedError.title)
+        assertEquals("Pairing timed out.", unpairedError.statusLine)
+        assertEquals(ConnectStatusTone.ERROR, unpairedError.statusTone)
+        assertFalse(unpairedError.showConnectButton)
+        assertEquals("Pair a new PC", unpairedError.primaryActionLabel)
+    }
+
     private fun rectsOverlap(l: Float, t: Float, r: Float, b: Float, zone: RectZone): Boolean {
         return l < zone.right && r > zone.left && t < zone.bottom && b > zone.top
     }

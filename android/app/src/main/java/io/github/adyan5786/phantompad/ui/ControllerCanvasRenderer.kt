@@ -175,12 +175,22 @@ private fun DrawScope.drawFlatRectWidget(
         style = if (pressed) res.activeOutlineStroke else res.outlineStroke,
     )
     if (label.isNotEmpty()) {
+        val paint = if (pressed) res.activeLabelPaint else res.labelPaint
+        val maxTextWidth = w * 0.78f
+        val baseSize = h * 0.38f
+        paint.textSize = baseSize
+        val measured = paint.measureText(label)
+        val fittedSize = if (measured > maxTextWidth && measured > 0f) {
+            baseSize * (maxTextWidth / measured)
+        } else {
+            baseSize
+        }
         drawCenteredLabel(
             text = label,
             cx = (rect.left + rect.right) * 0.5f,
             cy = (rect.top + rect.bottom) * 0.5f,
-            textSizePx = h * 0.38f,
-            paint = if (pressed) res.activeLabelPaint else res.labelPaint,
+            textSizePx = fittedSize,
+            paint = paint,
         )
     }
 }

@@ -72,7 +72,7 @@ fun PairingScreen(
                 color = DesignColors.TextPrimary,
             )
             Text(
-                text = "Open PhantomPad on your PC and click Pair new phone.",
+                text = "Open PhantomPad on your PC and click Start pairing.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = DesignColors.TextSecondary,
             )
@@ -158,7 +158,7 @@ fun PairingScreen(
                     value = hostEndpoint,
                     onValueChange = onHostEndpointChange,
                     label = { Text("PC IP:port") },
-                    placeholder = { Text("192.168.1.100:45821") },
+                    placeholder = { Text(ConnectTabUiState.ADDRESS_HINT) },
                     textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = GeistMonoFamily),
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(

@@ -3,6 +3,13 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val appVersion = rootProject.file("../VERSION").readText().trim()
+val versionCore = appVersion.substringBefore('-')
+val versionParts = versionCore.split('.')
+require(versionParts.size == 3) { "Invalid VERSION '$appVersion': expected major.minor.patch[-prerelease]" }
+val derivedVersionCode =
+    versionParts[0].toInt() * 10000 + versionParts[1].toInt() * 100 + versionParts[2].toInt()
+
 android {
     namespace = "io.github.adyan5786.phantompad"
     compileSdk {
@@ -13,8 +20,8 @@ android {
         applicationId = "io.github.adyan5786.phantompad"
         minSdk = 31
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = derivedVersionCode
+        versionName = appVersion
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

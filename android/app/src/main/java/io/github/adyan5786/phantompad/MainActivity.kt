@@ -62,7 +62,8 @@ class MainActivity : ComponentActivity() {
     private val discoveryScanner by lazy { LanDiscoveryScanner(networkLayer = networkLayer) }
     private val keyStore by lazy { AndroidKeyStore(File(filesDir, "trust")) }
 
-    private var hostInput by mutableStateOf("192.168.1.100:45821")
+    private var hostInput by mutableStateOf("")
+    private var pairingEndpoint by mutableStateOf("")
     private var selectedLayout by mutableStateOf(LayoutId.WIDE)
     private var isConnecting by mutableStateOf(false)
     private var isDiscovering by mutableStateOf(false)
@@ -152,8 +153,8 @@ class MainActivity : ComponentActivity() {
                 } else if (isPairing) {
                     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                         PairingScreen(
-                            hostEndpoint = hostInput,
-                            onHostEndpointChange = { hostInput = it },
+                            hostEndpoint = pairingEndpoint,
+                            onHostEndpointChange = { pairingEndpoint = it },
                             pairingActive = pairingActive,
                             isScanning = isPairingScanning,
                             discoveredHosts = discoveredPairingHosts,
@@ -373,6 +374,7 @@ class MainActivity : ComponentActivity() {
     private fun openPairingScreen() {
         isPairing = true
         pairingActive = false
+        pairingEndpoint = ""
         pairingCode = null
         pairingConfirmSent = false
         errorMessage = null
@@ -409,7 +411,8 @@ class MainActivity : ComponentActivity() {
     private fun startPairing(endpoint: String) {
         discoveryScanner.close()
         isPairingScanning = false
-        hostInput = endpoint.trim()
+        val trimmedEndpoint = endpoint.trim()
+        pairingEndpoint = trimmedEndpoint
         isPairing = true
         pairingActive = true
         pairingCode = null
@@ -418,7 +421,7 @@ class MainActivity : ComponentActivity() {
         statusMessage = null
         val deviceName = Build.MODEL?.takeIf { it.isNotBlank() } ?: "Android Phone"
         udpClient.pair(
-            endpoint = hostInput,
+            endpoint = trimmedEndpoint,
             deviceName = deviceName,
             keyStore = keyStore,
             onCodeReady = { code6 ->
@@ -430,6 +433,7 @@ class MainActivity : ComponentActivity() {
                 pairingCode = null
                 pairingConfirmSent = false
                 discoveredHostId = record.hostId
+                hostInput = record.addressHints().firstOrNull() ?: trimmedEndpoint
                 refreshPairedHosts()
                 statusMessage = "Paired with ${record.name}"
             },
@@ -494,6 +498,9 @@ class MainActivity : ComponentActivity() {
                 discoveredHostId = null
             }
             refreshPairedHosts()
+            if (pairedHosts.none { !it.revoked }) {
+                hostInput = ""
+            }
             statusMessage = "PC removed."
         }
     }
