@@ -293,6 +293,113 @@ public sealed class ViewModelTests
     }
 
     [Fact]
+    public void DevicesViewModel_TracksTrustedDevicesLastSeenLinkAndRemoveConfirmationFlow()
+    {
+        var store = new InMemoryTrustedStore();
+        DateTimeOffset now = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+        var clock = new StepClock(now);
+        store.SaveDevice(new TrustedDeviceRecord("dev-1", "Pixel 8", CreateKey(1), now.AddDays(-2), now.AddMinutes(-10)));
+        store.SaveDevice(new TrustedDeviceRecord("dev-2", "Old Tablet", CreateKey(2), now.AddDays(-5), now.AddHours(-3), revoked: true));
+
+        var vm = new DevicesViewModel(
+            store,
+            clock,
+            id => id == "dev-1" ? "Connected" : "Paired");
+
+        Assert.Single(vm.TrustedDevices);
+        Assert.Equal("Pixel 8", vm.TrustedDevices[0].DisplayName);
+        Assert.Equal("10 min ago", vm.TrustedDevices[0].LastSeenText);
+        Assert.Equal("Connected", vm.TrustedDevices[0].LinkText);
+        Assert.False(vm.HasPendingRemove);
+        Assert.False(vm.ConfirmRemove());
+        Assert.False(vm.RequestRemove("missing"));
+        Assert.False(vm.RequestRemove("dev-2"));
+
+        Assert.True(vm.RequestRemove("dev-1"));
+        Assert.True(vm.HasPendingRemove);
+        Assert.Equal("dev-1", vm.PendingRemoveDeviceId);
+        Assert.Contains("Pixel 8", vm.PendingRemoveConfirmationText, StringComparison.Ordinal);
+        Assert.Contains("pair again", vm.PendingRemoveConfirmationText, StringComparison.OrdinalIgnoreCase);
+
+        vm.CancelRemove();
+        Assert.False(vm.HasPendingRemove);
+        Assert.Single(vm.TrustedDevices);
+
+        Assert.True(vm.RequestRemove("dev-1"));
+        Assert.True(vm.ConfirmRemove());
+        Assert.False(vm.HasPendingRemove);
+        Assert.Empty(vm.TrustedDevices);
+        Assert.True(vm.Devices.Single(d => d.DeviceId == "dev-1").Revoked);
+    }
+
+    [Fact]
+    public void NetworkCheckViewModel_ClassifiesAdapterStatusesAndAllowPublicToggle()
+    {
+        bool allowPublic = false;
+        WifiBand band = WifiBand.Band5GHz;
+        WifiPowerSaveState powerSave = WifiPowerSaveState.MaximumPerformance;
+
+        var adapters = new[]
+        {
+            new NetworkAdapterInfo(1, "{1}", "Ethernet", "Realtek PCIe", "192.168.1.10", NetworkAdapterType.Ethernet, NetworkCategory.Private, true),
+            new NetworkAdapterInfo(2, "{2}", "Wi-Fi", "Intel Wi-Fi", "192.168.1.20", NetworkAdapterType.Wifi, NetworkCategory.Private, true),
+            new NetworkAdapterInfo(3, "{3}", "Guest Wi-Fi", "Intel Wi-Fi", "10.0.0.5", NetworkAdapterType.Wifi, NetworkCategory.Public, true),
+            new NetworkAdapterInfo(4, "{4}", "USB Tether", "Android RNDIS", "192.168.42.10", NetworkAdapterType.Tether, NetworkCategory.Public, true),
+            new NetworkAdapterInfo(5, "{5}", "Offline NIC", "Intel", "172.16.0.1", NetworkAdapterType.Ethernet, NetworkCategory.Private, false),
+        };
+
+        var vm = new NetworkCheckViewModel(
+            () => new NetworkCheckResult(adapters, powerSave, band, []),
+            getAllowPublic: () => allowPublic,
+            setAllowPublic: val => allowPublic = val);
+
+        vm.Refresh();
+
+        Assert.Equal(4, vm.Adapters.Count);
+        Assert.True(vm.HasPublicAdapter);
+        Assert.False(vm.AllowPublic);
+        Assert.Contains("Public networks", vm.AllowPublicWarningText, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("2.4 GHz", vm.WifiGuidanceText, StringComparison.Ordinal);
+        Assert.Contains("power saving", vm.WifiGuidanceText, StringComparison.OrdinalIgnoreCase);
+
+        Assert.Equal(NetworkAdapterStatus.Ready, vm.Adapters[0].Status);
+        Assert.Equal("Ready", vm.Adapters[0].StatusLabel);
+        Assert.False(vm.Adapters[0].CanMakePrivate);
+
+        Assert.Equal(NetworkAdapterStatus.Ready, vm.Adapters[1].Status);
+        Assert.Equal("Ready", vm.Adapters[1].StatusLabel);
+
+        Assert.Equal(NetworkAdapterStatus.NeedsFix, vm.Adapters[2].Status);
+        Assert.Equal("Needs a fix", vm.Adapters[2].StatusLabel);
+        Assert.True(vm.Adapters[2].CanMakePrivate);
+
+        Assert.Equal(NetworkAdapterStatus.Ready, vm.Adapters[3].Status);
+        Assert.False(vm.Adapters[3].CanMakePrivate);
+
+        // 2.4 GHz marks Wi-Fi adapters as Not recommended
+        band = WifiBand.Band24GHz;
+        vm.Refresh();
+        Assert.Equal(NetworkAdapterStatus.Ready, vm.Adapters[0].Status);
+        Assert.Equal(NetworkAdapterStatus.NotRecommended, vm.Adapters[1].Status);
+        Assert.Equal("Not recommended", vm.Adapters[1].StatusLabel);
+        Assert.Equal(NetworkAdapterStatus.NeedsFix, vm.Adapters[2].Status);
+
+        // Power saving enabled also marks Wi-Fi as Not recommended even on 5 GHz
+        band = WifiBand.Band5GHz;
+        powerSave = WifiPowerSaveState.PowerSavingEnabled;
+        vm.Refresh();
+        Assert.Equal(NetworkAdapterStatus.NotRecommended, vm.Adapters[1].Status);
+
+        // AllowPublic flips Public adapter from Needs a fix to Not recommended
+        powerSave = WifiPowerSaveState.MaximumPerformance;
+        vm.SetAllowPublic(true);
+        Assert.True(allowPublic);
+        Assert.True(vm.AllowPublic);
+        Assert.Equal(NetworkAdapterStatus.NotRecommended, vm.Adapters[2].Status);
+        Assert.Equal("Not recommended", vm.Adapters[2].StatusLabel);
+    }
+
+    [Fact]
     public void DebugCountersViewModel_ComputesDeltaCpuAndAllocationsPerSecond()
     {
         var clock = new StepClock(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));

@@ -1,5 +1,116 @@
-﻿<UserControl x:Class="PhantomPad.App.Pages.NetworkPage" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <StackPanel Margin="{StaticResource Pad3}">
-        <TextBlock Style="{StaticResource HeadingText}" Text="Network" />
-    </StackPanel>
+<UserControl x:Class="PhantomPad.App.Pages.NetworkPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="{StaticResource Pad3}">
+            <TextBlock Style="{StaticResource HeadingText}" Text="Network" />
+            <TextBlock x:Name="HeadlineText" Style="{StaticResource SecondaryText}" Margin="0,4,0,0"
+                       Text="Run a check to inspect your network." TextWrapping="Wrap" />
+
+            <!-- Feedback banner -->
+            <Border x:Name="FeedbackBanner" Background="{StaticResource SurfaceRaisedBrush}"
+                    BorderBrush="{StaticResource LineBrush}" BorderThickness="{StaticResource Outline}"
+                    CornerRadius="{StaticResource Radius}" Padding="{StaticResource Pad2}"
+                    Margin="0,16,0,0" Visibility="Collapsed">
+                <TextBlock x:Name="FeedbackText" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" />
+            </Border>
+
+            <!-- Adapters -->
+            <TextBlock Style="{StaticResource SubheadingText}" Text="Adapters" Margin="0,20,0,8" />
+            <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}"
+                    BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}">
+                <StackPanel>
+                    <ItemsControl x:Name="AdaptersList">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="{StaticResource PadRow}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                            <TextBlock Style="{StaticResource TextBase}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                            <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                                <TextBlock Style="{StaticResource SmallText}" Text="{Binding LinkType}" />
+                                                <TextBlock Style="{StaticResource SmallText}" Text=" · " />
+                                                <TextBlock Style="{StaticResource SmallText}" Text="{Binding ProfileText}" />
+                                                <TextBlock Style="{StaticResource SmallText}" Text=" · " />
+                                                <TextBlock Style="{StaticResource SmallText}" Text="{Binding AddressText}" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <Label Grid.Column="1" Content="{Binding StatusLabel}" VerticalAlignment="Center" Margin="0,0,8,0">
+                                            <Label.Style>
+                                                <Style TargetType="Label" BasedOn="{StaticResource Tag}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Status}" Value="Ready">
+                                                            <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Status}" Value="NeedsFix">
+                                                            <Setter Property="Foreground" Value="{StaticResource ErrorTextBrush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Status}" Value="NotRecommended">
+                                                            <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Label.Style>
+                                        </Label>
+                                        <Button Grid.Column="2" Style="{StaticResource SecondaryButton}" Content="Make private"
+                                                Click="OnMakePrivateClick" VerticalAlignment="Center">
+                                            <Button.Visibility>
+                                                <Binding Path="CanMakePrivate">
+                                                    <Binding.Converter>
+                                                        <BooleanToVisibilityConverter />
+                                                    </Binding.Converter>
+                                                </Binding>
+                                            </Button.Visibility>
+                                        </Button>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock x:Name="NoAdaptersText" Style="{StaticResource SecondaryText}"
+                               Padding="{StaticResource Pad2}" Visibility="Collapsed"
+                               Text="No active network adapters detected." />
+                </StackPanel>
+            </Border>
+
+            <!-- Fixes & Wi-Fi guidance -->
+            <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}"
+                    BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}"
+                    Padding="{StaticResource Pad2}" Margin="0,16,0,0">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource SubheadingText}" Text="Wi-Fi and firewall" />
+                    <TextBlock x:Name="WifiGuidanceText" Style="{StaticResource SecondaryText}"
+                               Margin="0,6,0,0" TextWrapping="Wrap" />
+                    <WrapPanel Margin="0,12,0,0">
+                        <Button x:Name="CreateFirewallButton" Style="{StaticResource SecondaryButton}"
+                                Content="Create firewall rule" Click="OnCreateFirewallClick" Margin="0,0,8,8" />
+                        <Button x:Name="ShowWifiPowerButton" Style="{StaticResource SecondaryButton}"
+                                Content="Show Wi-Fi power settings" Click="OnShowWifiPowerClick" Margin="0,0,8,8" />
+                        <Button x:Name="RefreshButton" Style="{StaticResource SecondaryButton}"
+                                Content="Refresh" Click="OnRefreshClick" Margin="0,0,0,8" />
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Advanced -->
+            <TextBlock Style="{StaticResource SubheadingText}" Text="Advanced" Margin="0,24,0,8" />
+            <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}"
+                    BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}"
+                    Padding="{StaticResource Pad2}">
+                <StackPanel>
+                    <CheckBox x:Name="AllowPublicToggle" Style="{StaticResource Toggle}"
+                              Content="Allow public networks"
+                              Checked="OnAllowPublicChanged" Unchecked="OnAllowPublicChanged" />
+                    <TextBlock x:Name="AllowPublicWarningText" Style="{StaticResource SmallText}"
+                               Foreground="{StaticResource WarningBrush}"
+                               Margin="0,8,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
 </UserControl>

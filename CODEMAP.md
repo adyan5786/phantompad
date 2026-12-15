@@ -229,17 +229,19 @@ host/src/PhantomPad.App/Themes/Controls.xaml | WPF styles: Primary/SecondaryButt
 host/src/PhantomPad.App/Fonts/*.ttf | Geist and Geist Mono Regular, embedded WPF Resource (OFL, see THIRD_PARTY_NOTICES.md) | - | -
 host/src/PhantomPad.App/MainWindow.xaml(.cs) | WPF single window: left rail, status line, page host; unhooks and drops pages on close | MainWindow | TrayShellTests
 host/src/PhantomPad.App/Pages/ConnectPage.xaml(.cs) | Connect page: status line, inline 6-digit pairing, adapter list with Ready/Fix tags, last connected | ConnectPage | ViewModelTests
-host/src/PhantomPad.App/Pages/*Page.xaml(.cs) | Empty Phones, Network, Settings, About pages | PhonesPage etc. | -
+host/src/PhantomPad.App/Pages/PhonesPage.xaml(.cs) | Phones page: trusted list, last seen, link, inline Rename and Remove confirmation | PhonesPage | ViewModelTests
+host/src/PhantomPad.App/Pages/NetworkPage.xaml(.cs) | Network page: adapter statuses, fixes, Wi-Fi guidance, Allow public toggle | NetworkPage | ViewModelTests
+host/src/PhantomPad.App/Pages/*Page.xaml(.cs) | Empty Settings, About pages | SettingsPage, AboutPage | -
 host/src/PhantomPad.App/TrayApplicationContext.MainWindow.cs | Open/close MainWindow, tray left-click, Pair new phone -> Connect, memory release after close | TrayApplicationContext | TrayShellTests
 THIRD_PARTY_NOTICES.md | Geist and Geist Mono SIL OFL 1.1 licence | - | -
 host/src/PhantomPad.App/ViewModels/StatusViewModel.cs | Pure view-model for connected device, transport, live RTT/loss, and pad state | StatusViewModel | ViewModelTests
 host/src/PhantomPad.App/ViewModels/PairViewModel.cs | Pure view-model for 120s pairing window, PairFlowState, countdown, and 6-digit request state | PairViewModel, PairFlowState | ViewModelTests
 host/src/PhantomPad.App/ViewModels/ConnectViewModel.cs | Pure view-model for Connect page status, inline pairing, adapter Ready/Fix rows, and last connected | ConnectViewModel, NetworkAdapterRow | ViewModelTests
-host/src/PhantomPad.App/ViewModels/DevicesViewModel.cs | Pure view-model for trusted device list, Revoke, and Rename over ITrustedStore | DevicesViewModel, TrustedDeviceItem | ViewModelTests
+host/src/PhantomPad.App/ViewModels/DevicesViewModel.cs | Trusted device VM: last seen, link, Rename, Remove confirm | DevicesViewModel | ViewModelTests
 host/src/PhantomPad.App/ViewModels/SettingsViewModel.cs | Pure view-model for Settings validation, bounds, and diagnostics feedback | SettingsViewModel | SettingsViewModelTests
 host/src/PhantomPad.App/ViewModels/DebugCountersViewModel.cs | Pure debug counters VM computing working set, delta CPU %, allocs/s, GC counts | DebugCountersViewModel, DebugCountersSnapshot | ViewModelTests
-host/src/PhantomPad.App/ViewModels/NetworkCheckViewModel.cs | Pure plain-language NetworkCheck formatter, remediation runner, and NetworkProfileChanged | NetworkCheckViewModel | NetworkRemediationTests, TrayShellTests
-host/tests/PhantomPad.Windows.Tests/Tray/ViewModelTests.cs | Unit tests for Status, Pair, Devices, and DebugCounters ViewModels | ViewModelTests | ViewModelTests
+host/src/PhantomPad.App/ViewModels/NetworkCheckViewModel.cs | NetworkCheck VM: adapter statuses, fixes, Allow public | NetworkCheckViewModel | ViewModelTests
+host/tests/PhantomPad.Windows.Tests/Tray/ViewModelTests.cs | Unit tests for Status, Pair, Devices, NetworkCheck, Debug VMs | ViewModelTests | ViewModelTests
 host/tests/PhantomPad.Windows.Tests/Tray/SettingsViewModelTests.cs | Unit tests for SettingsViewModel bounds validation and HostSettings mapping | SettingsViewModelTests | SettingsViewModelTests
 host/src/PhantomPad.Cli/PhantomPad.Cli.csproj | Console host CLI (net10.0-windows, workstation non-concurrent GC, TieredCompilation=false) | - | ProgramArgsTests
 host/src/PhantomPad.Cli/Program.cs | CLI entry point delegating --listen/--pair to HostRuntime | Program | ProgramArgsTests

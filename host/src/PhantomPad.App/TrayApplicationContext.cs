@@ -69,8 +69,11 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
         _singleInstanceGuard = singleInstanceGuard;
         _executablePath = executablePath ?? Environment.ProcessPath ?? string.Empty;
         _settings = _settingsStore.Load();
-        _devicesViewModel = new DevicesViewModel(_runtime.Store);
-        _networkCheckViewModel = networkCheckViewModel ?? new NetworkCheckViewModel(executablePath: _executablePath);
+        _devicesViewModel = new DevicesViewModel(_runtime.Store, resolveLink: ResolveDeviceLink);
+        _networkCheckViewModel = networkCheckViewModel ?? new NetworkCheckViewModel(
+            executablePath: _executablePath,
+            getAllowPublic: () => _settings.AllowPublic,
+            setAllowPublic: allow => ApplySettings(_settings with { AllowPublic = allow }));
         _networkCheckViewModel.NetworkProfileChanged += OnNetworkProfileChanged;
         _icons = TrayIconFactory.CreateStateIcons();
 
@@ -706,6 +709,7 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
         _fileLogger.Info("Runtime", message);
         PostToUi(() =>
         {
+            _devicesViewModel.Refresh();
             UpdateTrayAndWindow();
             ShowTrayNotification(message, ToolTipIcon.Info);
         });
@@ -717,9 +721,23 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
         _fileLogger.Info("Runtime", message);
         PostToUi(() =>
         {
+            _devicesViewModel.Refresh();
             UpdateTrayAndWindow();
             ShowTrayNotification(message, ToolTipIcon.Info);
         });
+    }
+
+    private string ResolveDeviceLink(string deviceId)
+    {
+        if (_runtime.State == HostRuntimeState.Connected &&
+            _runtime.Store.TryGetDevice(deviceId, out Core.Trust.TrustedDeviceRecord? record) &&
+            record is not null &&
+            string.Equals(record.Name, _runtime.ConnectedDeviceName, StringComparison.Ordinal))
+        {
+            return "Connected";
+        }
+
+        return "Paired";
     }
 
     private void ShowTrayNotification(string message, ToolTipIcon icon)

@@ -16,6 +16,8 @@ public partial class MainWindow : Window
     private readonly StatusViewModel _status;
     private readonly Func<HostRuntimeState> _getState;
     private readonly ConnectViewModel _connect;
+    private readonly DevicesViewModel _devices;
+    private readonly NetworkCheckViewModel _network;
     private readonly Action _startPairing;
     private readonly Action _confirmPairing;
     private readonly Action _cancelPairing;
@@ -25,6 +27,8 @@ public partial class MainWindow : Window
         StatusViewModel status,
         Func<HostRuntimeState> getState,
         ConnectViewModel connect,
+        DevicesViewModel devices,
+        NetworkCheckViewModel network,
         Action startPairing,
         Action confirmPairing,
         Action cancelPairing,
@@ -33,6 +37,8 @@ public partial class MainWindow : Window
         _status = status;
         _getState = getState;
         _connect = connect;
+        _devices = devices;
+        _network = network;
         _startPairing = startPairing;
         _confirmPairing = confirmPairing;
         _cancelPairing = cancelPairing;
@@ -85,8 +91,8 @@ public partial class MainWindow : Window
 
     private System.Windows.Controls.UserControl CreatePage(string key) => key switch
     {
-        "Phones" => new PhonesPage(),
-        "Network" => new NetworkPage(),
+        "Phones" => new PhonesPage(_devices),
+        "Network" => new NetworkPage(_network),
         "Settings" => new SettingsPage(),
         "About" => new AboutPage(),
         _ => new ConnectPage(_connect, _startPairing, _confirmPairing, _cancelPairing, _getRemainingPairingTime),

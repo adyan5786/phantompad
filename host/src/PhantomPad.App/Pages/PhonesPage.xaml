@@ -1,5 +1,84 @@
-﻿<UserControl x:Class="PhantomPad.App.Pages.PhonesPage" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <StackPanel Margin="{StaticResource Pad3}">
-        <TextBlock Style="{StaticResource HeadingText}" Text="Phones" />
-    </StackPanel>
+<UserControl x:Class="PhantomPad.App.Pages.PhonesPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="{StaticResource Pad3}">
+            <TextBlock Style="{StaticResource HeadingText}" Text="Phones" />
+            <TextBlock Style="{StaticResource SecondaryText}" Margin="0,4,0,0"
+                       Text="Phones you have paired with this PC." />
+
+            <!-- Inline rename panel -->
+            <Border x:Name="RenamePanel" Background="{StaticResource SurfaceRaisedBrush}"
+                    BorderBrush="{StaticResource LineBrush}" BorderThickness="{StaticResource Outline}"
+                    CornerRadius="{StaticResource Radius}" Padding="{StaticResource Pad2}"
+                    Margin="0,16,0,0" Visibility="Collapsed">
+                <StackPanel>
+                    <TextBlock x:Name="RenameTitleText" Style="{StaticResource SubheadingText}" Text="Rename phone" />
+                    <TextBox x:Name="RenameInput" Style="{StaticResource TextInput}" Margin="0,8,0,0" MaxLength="64" />
+                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                        <Button x:Name="SaveRenameButton" Style="{StaticResource PrimaryButton}"
+                                Content="Save" Click="OnSaveRenameClick" Margin="0,0,8,0" />
+                        <Button Style="{StaticResource SecondaryButton}"
+                                Content="Cancel" Click="OnCancelRenameClick" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Inline remove confirmation panel -->
+            <Border x:Name="RemoveConfirmPanel" Background="{StaticResource SurfaceRaisedBrush}"
+                    BorderBrush="{StaticResource LineBrush}" BorderThickness="{StaticResource Outline}"
+                    CornerRadius="{StaticResource Radius}" Padding="{StaticResource Pad2}"
+                    Margin="0,16,0,0" Visibility="Collapsed">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource SubheadingText}" Text="Remove trusted phone?" />
+                    <TextBlock x:Name="RemoveConfirmText" Style="{StaticResource SecondaryText}"
+                               Margin="0,6,0,0" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                        <Button x:Name="ConfirmRemoveButton" Style="{StaticResource PrimaryButton}"
+                                Content="Remove" Click="OnConfirmRemoveClick" Margin="0,0,8,0" />
+                        <Button Style="{StaticResource SecondaryButton}"
+                                Content="Cancel" Click="OnCancelRemoveClick" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Trusted phones list -->
+            <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}"
+                    BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}"
+                    Margin="0,16,0,0">
+                <StackPanel>
+                    <ItemsControl x:Name="PhonesList">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="{StaticResource PadRow}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                            <TextBlock Style="{StaticResource TextBase}" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
+                                            <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                                <TextBlock Style="{StaticResource SmallText}" Text="{Binding LastSeenText}" />
+                                                <TextBlock Style="{StaticResource SmallText}" Text=" · " />
+                                                <TextBlock Style="{StaticResource SmallText}" Text="{Binding LinkText}" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <Button Grid.Column="1" Style="{StaticResource SecondaryButton}" Content="Rename"
+                                                Tag="{Binding DeviceId}" Click="OnRenameClick" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <Button Grid.Column="2" Style="{StaticResource SecondaryButton}" Content="Remove"
+                                                Tag="{Binding DeviceId}" Click="OnRemoveClick" VerticalAlignment="Center" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock x:Name="EmptyPhonesText" Style="{StaticResource SecondaryText}"
+                               Padding="{StaticResource Pad2}" Visibility="Collapsed"
+                               Text="No trusted phones yet. Pair a phone from Connect to get started." TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
 </UserControl>

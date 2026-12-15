@@ -30,6 +30,8 @@ internal sealed partial class TrayApplicationContext
                 _statusViewModel,
                 () => _runtime.State,
                 _connectViewModel,
+                _devicesViewModel,
+                _networkCheckViewModel,
                 OpenPairingWindowOnDemand,
                 ConfirmActivePairing,
                 CancelActivePairing,
