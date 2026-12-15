@@ -24,7 +24,8 @@ internal sealed partial class TrayApplicationContext
                 _pairViewModel,
                 _runtime.Store,
                 getPort: () => _settings.Port,
-                getAllowPublic: () => _settings.AllowPublic);
+                getAllowPublic: () => _settings.AllowPublic,
+                isDriverInstalled: _isDriverInstalled);
 
             _mainWindow = new MainWindow(
                 _statusViewModel,
@@ -32,10 +33,14 @@ internal sealed partial class TrayApplicationContext
                 _connectViewModel,
                 _devicesViewModel,
                 _networkCheckViewModel,
+                _settingsViewModel,
                 OpenPairingWindowOnDemand,
                 ConfirmActivePairing,
                 CancelActivePairing,
-                () => _activePairing?.Window.RemainingTime ?? TimeSpan.Zero);
+                () => _activePairing?.Window.RemainingTime ?? TimeSpan.Zero,
+                OnSettingsSaveRequested,
+                OnCopyDiagnosticsRequested,
+                () => _settingsViewModel.Load(_settings, _startupRegistration.IsEnabled()));
             _mainWindow.Closed += OnMainWindowClosed;
             _mainWindow.Show();
         }

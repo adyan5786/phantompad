@@ -19,6 +19,7 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
     private readonly IStartupRegistration _startupRegistration;
     private readonly RollingFileLogger _fileLogger;
     private readonly string _executablePath;
+    private readonly Func<bool> _isDriverInstalled;
     private SingleInstanceGuard? _singleInstanceGuard;
     private readonly SynchronizationContext? _uiSyncContext;
     private readonly Dictionary<HostRuntimeState, Icon> _icons;
@@ -26,15 +27,7 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
     private ToolStripMenuItem? _pauseResumeMenuItem;
 
     private HostSettings _settings;
-    private HostStatusForm? _statusForm;
-    private StatusForm? _statusDetailsForm;
-    private PairForm? _pairForm;
-    private DevicesForm? _devicesForm;
-    private SettingsForm? _settingsForm;
-    private NetworkCheckForm? _networkCheckForm;
-    private DriverMissingForm? _driverMissingForm;
 #if DEBUG
-    private DebugCountersForm? _debugCountersForm;
     private readonly DebugCountersViewModel _debugCountersViewModel = new();
 #endif
     private readonly StatusViewModel _statusViewModel = new();
@@ -68,6 +61,7 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
         _fileLogger = fileLogger ?? new RollingFileLogger();
         _singleInstanceGuard = singleInstanceGuard;
         _executablePath = executablePath ?? Environment.ProcessPath ?? string.Empty;
+        _isDriverInstalled = isDriverInstalled ?? ViGemPad.IsDriverInstalled;
         _settings = _settingsStore.Load();
         _devicesViewModel = new DevicesViewModel(_runtime.Store, resolveLink: ResolveDeviceLink);
         _networkCheckViewModel = networkCheckViewModel ?? new NetworkCheckViewModel(
@@ -114,187 +108,16 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
         else
             UpdateTrayAndWindow();
 
-        if ((showTrayIcon || isDriverInstalled is not null) && !(isDriverInstalled ?? ViGemPad.IsDriverInstalled)())
+        if ((showTrayIcon || isDriverInstalled is not null) && !_isDriverInstalled())
         {
             _fileLogger.Warn("Driver", AppStrings.DriverMissingLogMessage);
-            ShowDriverMissingWindow();
         }
     }
 
-    internal bool IsWindowCreated => _statusForm is not null && !_statusForm.IsDisposed;
     internal HostRuntimeState CurrentState => _runtime.State;
     internal bool IsPairingActive => _activePairing is not null;
     internal HostSettings CurrentSettings => _settings;
     internal ContextMenuStrip? TrayMenu => _notifyIcon?.ContextMenuStrip;
-
-    public void ShowStatusDetailsWindow()
-    {
-        if (_disposed)
-            return;
-
-        if (_statusDetailsForm is null || _statusDetailsForm.IsDisposed)
-        {
-            _statusDetailsForm = new StatusForm(_statusViewModel);
-            _statusDetailsForm.FormClosed += (_, _) => _statusDetailsForm = null;
-        }
-
-        _statusViewModel.UpdateRuntime(
-            _runtime.State,
-            _runtime.LocalEndPoint?.ToString(),
-            _runtime.ConnectedDeviceName,
-            _runtime.LastError,
-            _runtime.ConnectedEndPoint?.ToString());
-
-        ShowAndActivate(_statusDetailsForm);
-    }
-
-    public void ShowPairWindow()
-    {
-        if (_disposed)
-            return;
-
-        if (_pairForm is null || _pairForm.IsDisposed)
-        {
-            _pairForm = new PairForm(_pairViewModel);
-            _pairForm.OpenWindowRequested += OpenPairingWindowOnDemand;
-            _pairForm.AcceptRequested += ConfirmActivePairing;
-            _pairForm.DeclineRequested += DeclineActivePairing;
-            _pairForm.CloseWindowRequested += FinishPairingAndResume;
-            _pairForm.FormClosed += OnPairFormClosed;
-        }
-
-        ShowAndActivate(_pairForm);
-    }
-
-    public void ShowDevicesWindow()
-    {
-        if (_disposed)
-            return;
-
-        _devicesViewModel.Refresh();
-
-        if (_devicesForm is null || _devicesForm.IsDisposed)
-        {
-            _devicesForm = new DevicesForm(_devicesViewModel);
-            _devicesForm.FormClosed += (_, _) => _devicesForm = null;
-        }
-
-        ShowAndActivate(_devicesForm);
-    }
-
-    public void ShowSettingsWindow()
-    {
-        if (_disposed)
-            return;
-
-        _settingsViewModel.Load(_settings, _startupRegistration.IsEnabled());
-
-        if (_settingsForm is null || _settingsForm.IsDisposed)
-        {
-            _settingsForm = new SettingsForm(_settingsViewModel);
-            _settingsForm.SaveRequested += OnSettingsSaveRequested;
-            _settingsForm.CopyDiagnosticsRequested += OnCopyDiagnosticsRequested;
-            _settingsForm.FormClosed += OnSettingsFormClosed;
-        }
-
-        ShowAndActivate(_settingsForm);
-    }
-
-    public void ShowNetworkCheckWindow()
-    {
-        if (_disposed)
-            return;
-
-        _networkCheckViewModel.Refresh();
-
-        if (_networkCheckForm is null || _networkCheckForm.IsDisposed)
-        {
-            _networkCheckForm = new NetworkCheckForm(_networkCheckViewModel);
-            _networkCheckForm.FormClosed += (_, _) => _networkCheckForm = null;
-        }
-
-        ShowAndActivate(_networkCheckForm);
-    }
-
-    public void ShowDriverMissingWindow()
-    {
-        if (_disposed)
-            return;
-
-        if (_driverMissingForm is null || _driverMissingForm.IsDisposed)
-        {
-            _driverMissingForm = new DriverMissingForm();
-            _driverMissingForm.FormClosed += (_, _) => _driverMissingForm = null;
-        }
-
-        ShowAndActivate(_driverMissingForm);
-    }
-
-#if DEBUG
-    public void ShowDebugCountersWindow()
-    {
-        if (_disposed)
-            return;
-
-        if (_debugCountersForm is null || _debugCountersForm.IsDisposed)
-        {
-            _debugCountersForm = new DebugCountersForm(_debugCountersViewModel);
-            _debugCountersForm.FormClosed += (_, _) => _debugCountersForm = null;
-        }
-
-        ShowAndActivate(_debugCountersForm);
-    }
-#endif
-
-    private static void ShowAndActivate(Form form)
-    {
-        if (!form.Visible)
-            form.Show();
-        if (form.WindowState == FormWindowState.Minimized)
-            form.WindowState = FormWindowState.Normal;
-        form.Activate();
-    }
-
-    public void ShowStatusWindow()
-    {
-        if (_disposed)
-            return;
-
-        if (_statusForm is null || _statusForm.IsDisposed)
-        {
-            bool startupEnabled = _startupRegistration.IsEnabled();
-            _statusForm = new HostStatusForm(
-                _settings,
-                _runtime.State,
-                _runtime.LocalEndPoint?.ToString(),
-                _runtime.ConnectedDeviceName,
-                _runtime.LastError,
-                startupEnabled);
-
-            _statusForm.ToggleListeningRequested += ToggleListening;
-            _statusForm.PairRequested += StartPairingFlow;
-            _statusForm.ConfirmPairingRequested += ConfirmActivePairing;
-            _statusForm.DeclinePairingRequested += DeclineActivePairing;
-            _statusForm.SaveSettingsRequested += ApplySettings;
-            _statusForm.FormClosed += OnStatusFormClosed;
-        }
-
-        _statusForm.UpdateStatus(
-            _runtime.State,
-            _runtime.LocalEndPoint?.ToString(),
-            _runtime.ConnectedDeviceName,
-            _runtime.LastError,
-            _activePairing is not null);
-        _statusForm.SetPairingPrompt(_pairingMessage, _hasActivePairingRequest);
-
-        if (!_statusForm.Visible)
-            _statusForm.Show();
-
-        if (_statusForm.WindowState == FormWindowState.Minimized)
-            _statusForm.WindowState = FormWindowState.Normal;
-
-        _statusForm.Activate();
-    }
 
     public void ToggleListening()
     {
@@ -317,15 +140,6 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
         }
 
         UpdateTrayAndWindow();
-    }
-
-    public void StartPairingFlow()
-    {
-        if (_disposed)
-            return;
-
-        OpenPairingWindowOnDemand();
-        ShowStatusWindow();
     }
 
     private void OpenPairingWindowOnDemand()
@@ -425,29 +239,6 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
             StopActivePairing();
             _runtime.StopListening();
             _runtime.Dispose();
-
-            CloseAndDisposeForm(ref _statusDetailsForm);
-            CloseAndDisposePairForm();
-            CloseAndDisposeForm(ref _devicesForm);
-            CloseAndDisposeSettingsForm();
-            CloseAndDisposeForm(ref _networkCheckForm);
-            CloseAndDisposeForm(ref _driverMissingForm);
-#if DEBUG
-            CloseAndDisposeForm(ref _debugCountersForm);
-#endif
-
-            HostStatusForm? statusForm = _statusForm;
-            _statusForm = null;
-            if (statusForm is not null)
-            {
-                DetachStatusFormHandlers(statusForm);
-                if (!statusForm.IsDisposed)
-                {
-                    statusForm.Close();
-                    if (!statusForm.IsDisposed)
-                        statusForm.Dispose();
-                }
-            }
 
             NotifyIcon? notifyIcon = _notifyIcon;
             _notifyIcon = null;
@@ -606,97 +397,6 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
 
     private void OnFocusRequested() => PostToUi(ShowMainWindow);
 
-    private void OnStatusFormClosed(object? sender, FormClosedEventArgs e)
-    {
-        if (sender is HostStatusForm form)
-            DetachStatusFormHandlers(form);
-        if (ReferenceEquals(_statusForm, sender))
-            _statusForm = null;
-    }
-
-    private void DetachStatusFormHandlers(HostStatusForm form)
-    {
-        form.ToggleListeningRequested -= ToggleListening;
-        form.PairRequested -= StartPairingFlow;
-        form.ConfirmPairingRequested -= ConfirmActivePairing;
-        form.DeclinePairingRequested -= DeclineActivePairing;
-        form.SaveSettingsRequested -= ApplySettings;
-        form.FormClosed -= OnStatusFormClosed;
-    }
-
-    private void OnPairFormClosed(object? sender, FormClosedEventArgs e)
-    {
-        if (sender is PairForm form)
-            DetachPairFormHandlers(form);
-        if (ReferenceEquals(_pairForm, sender))
-            _pairForm = null;
-    }
-
-    private void DetachPairFormHandlers(PairForm form)
-    {
-        form.OpenWindowRequested -= OpenPairingWindowOnDemand;
-        form.AcceptRequested -= ConfirmActivePairing;
-        form.DeclineRequested -= DeclineActivePairing;
-        form.CloseWindowRequested -= FinishPairingAndResume;
-        form.FormClosed -= OnPairFormClosed;
-    }
-
-    private void CloseAndDisposePairForm()
-    {
-        PairForm? form = _pairForm;
-        _pairForm = null;
-        if (form is null)
-            return;
-        DetachPairFormHandlers(form);
-        if (!form.IsDisposed)
-        {
-            form.Close();
-            if (!form.IsDisposed)
-                form.Dispose();
-        }
-    }
-
-    private void OnSettingsFormClosed(object? sender, FormClosedEventArgs e)
-    {
-        if (sender is SettingsForm form)
-        {
-            form.SaveRequested -= OnSettingsSaveRequested;
-            form.CopyDiagnosticsRequested -= OnCopyDiagnosticsRequested;
-            form.FormClosed -= OnSettingsFormClosed;
-        }
-        if (ReferenceEquals(_settingsForm, sender))
-            _settingsForm = null;
-    }
-
-    private void CloseAndDisposeSettingsForm()
-    {
-        SettingsForm? form = _settingsForm;
-        _settingsForm = null;
-        if (form is null)
-            return;
-        form.SaveRequested -= OnSettingsSaveRequested;
-        form.CopyDiagnosticsRequested -= OnCopyDiagnosticsRequested;
-        form.FormClosed -= OnSettingsFormClosed;
-        if (!form.IsDisposed)
-        {
-            form.Close();
-            if (!form.IsDisposed)
-                form.Dispose();
-        }
-    }
-
-    private static void CloseAndDisposeForm<TForm>(ref TForm? formField) where TForm : Form
-    {
-        TForm? form = formField;
-        formField = null;
-        if (form is not null && !form.IsDisposed)
-        {
-            form.Close();
-            if (!form.IsDisposed)
-                form.Dispose();
-        }
-    }
-
     private void OnRuntimeStateChanged(HostRuntimeState state)
     {
         _fileLogger.Info("Runtime", $"State changed: {state}");
@@ -806,29 +506,12 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
             _runtime.ConnectedDeviceName,
             _runtime.LastError,
             _runtime.ConnectedEndPoint?.ToString());
-
-        if (_statusForm is not null && !_statusForm.IsDisposed)
-        {
-            _statusForm.UpdateStatus(
-                state,
-                _runtime.LocalEndPoint?.ToString(),
-                _runtime.ConnectedDeviceName,
-                _runtime.LastError,
-                _activePairing is not null);
-            _statusForm.SetPairingPrompt(_pairingMessage, _hasActivePairingRequest);
-        }
     }
 
     private void PostToUi(Action action)
     {
         if (_disposed)
             return;
-
-        if (_statusForm is not null && !_statusForm.IsDisposed && _statusForm.IsHandleCreated)
-        {
-            _statusForm.BeginInvoke(action);
-            return;
-        }
 
         if (_uiSyncContext is not null)
         {

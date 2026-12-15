@@ -292,20 +292,6 @@ public sealed class NetworkRemediationTests
         Assert.Contains("network probe failed", vm.FeedbackMessage, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void NetworkCheckForm_ExposesExpectedPlainLanguageButtons()
-    {
-        var check = new NetworkCheckResult([], WifiPowerSaveState.MaximumPerformance, WifiBand.Band5GHz, []);
-        var vm = new NetworkCheckViewModel(() => check, new RecordingExecutor(), SampleExe);
-        vm.Refresh();
-
-        using var form = new NetworkCheckForm(vm);
-
-        Assert.Equal("Mark this network Private", form.MarkPrivateButton.Text);
-        Assert.Equal("Create firewall rule", form.CreateFirewallButton.Text);
-        Assert.Equal("Show Wi-Fi power settings", form.ShowWifiPowerButton.Text);
-    }
-
     private sealed class RecordingExecutor : ICommandExecutor
     {
         private readonly Queue<int> _exitCodes;

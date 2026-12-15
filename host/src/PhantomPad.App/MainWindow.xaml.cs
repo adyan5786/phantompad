@@ -18,10 +18,14 @@ public partial class MainWindow : Window
     private readonly ConnectViewModel _connect;
     private readonly DevicesViewModel _devices;
     private readonly NetworkCheckViewModel _network;
+    private readonly SettingsViewModel _settings;
     private readonly Action _startPairing;
     private readonly Action _confirmPairing;
     private readonly Action _cancelPairing;
     private readonly Func<TimeSpan> _getRemainingPairingTime;
+    private readonly Action _saveSettings;
+    private readonly Action _copyDiagnostics;
+    private readonly Action _refreshSettings;
 
     internal MainWindow(
         StatusViewModel status,
@@ -29,20 +33,28 @@ public partial class MainWindow : Window
         ConnectViewModel connect,
         DevicesViewModel devices,
         NetworkCheckViewModel network,
+        SettingsViewModel settings,
         Action startPairing,
         Action confirmPairing,
         Action cancelPairing,
-        Func<TimeSpan> getRemainingPairingTime)
+        Func<TimeSpan> getRemainingPairingTime,
+        Action saveSettings,
+        Action copyDiagnostics,
+        Action refreshSettings)
     {
         _status = status;
         _getState = getState;
         _connect = connect;
         _devices = devices;
         _network = network;
+        _settings = settings;
         _startPairing = startPairing;
         _confirmPairing = confirmPairing;
         _cancelPairing = cancelPairing;
         _getRemainingPairingTime = getRemainingPairingTime;
+        _saveSettings = saveSettings;
+        _copyDiagnostics = copyDiagnostics;
+        _refreshSettings = refreshSettings;
         InitializeComponent();
         Nav.AddHandler(RadioButton.CheckedEvent, new RoutedEventHandler(OnNavChecked));
         SourceInitialized += OnSourceInitialized;
@@ -93,7 +105,7 @@ public partial class MainWindow : Window
     {
         "Phones" => new PhonesPage(_devices),
         "Network" => new NetworkPage(_network),
-        "Settings" => new SettingsPage(),
+        "Settings" => new SettingsPage(_settings, _saveSettings, _copyDiagnostics, _refreshSettings),
         "About" => new AboutPage(),
         _ => new ConnectPage(_connect, _startPairing, _confirmPairing, _cancelPairing, _getRemainingPairingTime),
     };

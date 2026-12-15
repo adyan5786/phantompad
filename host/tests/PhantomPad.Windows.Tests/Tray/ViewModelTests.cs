@@ -81,6 +81,13 @@ public sealed class ViewModelTests
         Assert.False(vm.CanOpenWindow);
         Assert.True(vm.CanCloseWindow);
         Assert.False(vm.CanAcceptOrDecline);
+        Assert.Equal("Pairing window open on port 26760 (120 s). Waiting for phone...", vm.StatusMessage);
+        Assert.DoesNotContain("0.0.0.0", vm.StatusMessage, StringComparison.Ordinal);
+
+        vm.OnWindowOpened("0.0.0.0");
+        Assert.Equal("Pairing window open (120 s). Waiting for phone...", vm.StatusMessage);
+
+        vm.OnWindowOpened("0.0.0.0:26760");
 
         vm.OnRequestReceived("Pixel 8", "482910");
         Assert.True(vm.HasPendingRequest);
@@ -103,6 +110,7 @@ public sealed class ViewModelTests
         Assert.Contains("Pixel 8", vm.StatusMessage);
 
         vm.OnWindowOpened(null);
+        Assert.Equal("Pairing window open (120 s). Waiting for phone...", vm.StatusMessage);
         vm.OnWindowClosed("Timeout");
         Assert.False(vm.IsWindowOpen);
         Assert.Contains("Timeout", vm.StatusMessage);
@@ -182,6 +190,8 @@ public sealed class ViewModelTests
         Assert.True(vm.IsPairingOpen);
         Assert.False(vm.CanStartPairing);
         Assert.Equal("120 s remaining", vm.PairingRemainingText);
+        Assert.Equal("Pairing window open on port 26760 (120 s). Waiting for phone...", vm.PairingStatusMessage);
+        Assert.DoesNotContain("0.0.0.0", vm.PairingStatusMessage, StringComparison.Ordinal);
 
         vm.UpdatePairingRemaining(TimeSpan.FromSeconds(42.2));
         Assert.Equal("43 s remaining", vm.PairingRemainingText);
@@ -267,6 +277,40 @@ public sealed class ViewModelTests
         pair.OnAcceptedLocally();
         vm.CancelPairing();
         Assert.True(vm.CanStartPairing);
+    }
+
+    [Fact]
+    public void ConnectViewModel_TracksFirstRunGuideAndMissingDriver()
+    {
+        var status = new StatusViewModel();
+        var pair = new PairViewModel();
+        var store = new InMemoryTrustedStore();
+        DateTimeOffset now = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+        var check = new NetworkCheckResult([], WifiPowerSaveState.Unknown, WifiBand.Unknown, []);
+        bool driverInstalled = false;
+
+        using var vm = new ConnectViewModel(
+            status,
+            pair,
+            store,
+            new StepClock(now),
+            () => check,
+            isDriverInstalled: () => driverInstalled);
+
+        Assert.True(vm.IsDriverMissing);
+        Assert.True(vm.ShowFirstRunGuide);
+
+        // Revoked device alone does not hide the first-run guide.
+        store.SaveDevice(new TrustedDeviceRecord("dev-revoked", "Old Phone", CreateKey(1), now, now, revoked: true));
+        vm.Refresh();
+        Assert.True(vm.ShowFirstRunGuide);
+
+        // A paired, non-revoked device hides the guide, and driver installed clears the banner.
+        store.SaveDevice(new TrustedDeviceRecord("dev-1", "Pixel 8", CreateKey(2), now, now));
+        driverInstalled = true;
+        vm.Refresh();
+        Assert.False(vm.IsDriverMissing);
+        Assert.False(vm.ShowFirstRunGuide);
     }
 
     [Fact]

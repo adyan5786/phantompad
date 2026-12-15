@@ -211,32 +211,25 @@ host/src/PhantomPad.App/Program.cs | Single-instance WPF Application entry (expl
 host/src/PhantomPad.App/DesignTokens.cs | DESIGN.md colours, 8px spacing, 6px radius, Segoe UI Variable, form/button helpers | DesignTokens | TrayShellTests
 host/src/PhantomPad.App/SingleInstanceGuard.cs | Named mutex + focus event single-instance guard | SingleInstanceGuard | TrayShellTests
 host/src/PhantomPad.App/TrayIconFactory.cs | Original gamepad+arc state icons (Idle, Listening, Connected, Error) at 16/20/24/32 px | TrayIconFactory | TrayShellTests
-host/src/PhantomPad.App/TrayApplicationContext.cs | Tray context, menu, settings, logs, notifications, driver check, #if DEBUG counters | TrayApplicationContext | TrayShellTests
-host/src/PhantomPad.App/Resources/Strings.resx | Single resource file for tray notifications and first-run driver prompt | - | -
+host/src/PhantomPad.App/TrayApplicationContext.cs | Tray context, menu, settings, logs, notifications, driver check, runtime wiring | TrayApplicationContext | TrayShellTests
+host/src/PhantomPad.App/Resources/Strings.resx | Single resource file for tray notifications and driver download URL | - | -
 host/src/PhantomPad.App/Resources/AppStrings.cs | Strongly-typed ResourceManager wrapper over Strings.resx | AppStrings | -
-host/src/PhantomPad.App/DriverMissingForm.cs | DesignTokens-themed first-run ViGEmBus missing instructions dialog | DriverMissingForm | -
-host/src/PhantomPad.App/NetworkCheckForm.cs | Plain-language Network Check WinForms dialog with 3 remediation buttons | NetworkCheckForm | NetworkRemediationTests
-host/src/PhantomPad.App/HostStatusForm.cs | Lazy status, settings, and pairing confirmation WinForms dialog (DesignTokens themed) | HostStatusForm | -
-host/src/PhantomPad.App/DebugCountersForm.cs | #if DEBUG live 1s counters window (working set, CPU, allocs/s, GC) | DebugCountersForm | -
-host/src/PhantomPad.App/StatusForm.cs | Simple Status WinForms window bound to StatusViewModel (DesignTokens themed) | StatusForm | -
-host/src/PhantomPad.App/PairForm.cs | Simple Pair WinForms window with 6-digit code and 120s toggle (DesignTokens themed) | PairForm | -
-host/src/PhantomPad.App/DevicesForm.cs | Simple Devices WinForms window with Revoke and Rename (DesignTokens themed) | DevicesForm | -
-host/src/PhantomPad.App/SettingsForm.cs | Simple Settings WinForms window with validation, live apply, and Copy diagnostics | SettingsForm | -
 host/src/PhantomPad.App/Themes/Colors.xaml | WPF DESIGN.md colour tokens as Color and SolidColorBrush | - | -
 host/src/PhantomPad.App/Themes/Spacing.xaml | WPF 8 px spacing, 6 px radius, outline, rail width tokens | - | -
 host/src/PhantomPad.App/Themes/Type.xaml | WPF Geist/Geist Mono families, 9/10/12/16 pt sizes, text styles | - | -
 host/src/PhantomPad.App/Themes/Controls.xaml | WPF styles: Primary/SecondaryButton, Tag, NavItem, ListRow, Toggle, TextInput | - | -
 host/src/PhantomPad.App/Fonts/*.ttf | Geist and Geist Mono Regular, embedded WPF Resource (OFL, see THIRD_PARTY_NOTICES.md) | - | -
 host/src/PhantomPad.App/MainWindow.xaml(.cs) | WPF single window: left rail, status line, page host; unhooks and drops pages on close | MainWindow | TrayShellTests
-host/src/PhantomPad.App/Pages/ConnectPage.xaml(.cs) | Connect page: status line, inline 6-digit pairing, adapter list with Ready/Fix tags, last connected | ConnectPage | ViewModelTests
+host/src/PhantomPad.App/Pages/ConnectPage.xaml(.cs) | Connect page: missing-driver banner, 3-step first-run guide, status, pairing, adapters | ConnectPage | ViewModelTests
 host/src/PhantomPad.App/Pages/PhonesPage.xaml(.cs) | Phones page: trusted list, last seen, link, inline Rename and Remove confirmation | PhonesPage | ViewModelTests
 host/src/PhantomPad.App/Pages/NetworkPage.xaml(.cs) | Network page: adapter statuses, fixes, Wi-Fi guidance, Allow public toggle | NetworkPage | ViewModelTests
-host/src/PhantomPad.App/Pages/*Page.xaml(.cs) | Empty Settings, About pages | SettingsPage, AboutPage | -
+host/src/PhantomPad.App/Pages/SettingsPage.xaml(.cs) | Settings page: Start with Windows, collapsed Advanced (port, grace, tap hold, diagnostics) | SettingsPage | SettingsViewModelTests
+host/src/PhantomPad.App/Pages/AboutPage.xaml(.cs) | About page: version, GPL-3.0-or-later licence, project link, third-party notices | AboutPage | -
 host/src/PhantomPad.App/TrayApplicationContext.MainWindow.cs | Open/close MainWindow, tray left-click, Pair new phone -> Connect, memory release after close | TrayApplicationContext | TrayShellTests
 THIRD_PARTY_NOTICES.md | Geist and Geist Mono SIL OFL 1.1 licence | - | -
 host/src/PhantomPad.App/ViewModels/StatusViewModel.cs | Pure view-model for connected device, transport, live RTT/loss, and pad state | StatusViewModel | ViewModelTests
 host/src/PhantomPad.App/ViewModels/PairViewModel.cs | Pure view-model for 120s pairing window, PairFlowState, countdown, and 6-digit request state | PairViewModel, PairFlowState | ViewModelTests
-host/src/PhantomPad.App/ViewModels/ConnectViewModel.cs | Pure view-model for Connect page status, inline pairing, adapter Ready/Fix rows, and last connected | ConnectViewModel, NetworkAdapterRow | ViewModelTests
+host/src/PhantomPad.App/ViewModels/ConnectViewModel.cs | Connect page VM: status, pairing, adapters, missing-driver & first-run guide flags | ConnectViewModel, NetworkAdapterRow | ViewModelTests
 host/src/PhantomPad.App/ViewModels/DevicesViewModel.cs | Trusted device VM: last seen, link, Rename, Remove confirm | DevicesViewModel | ViewModelTests
 host/src/PhantomPad.App/ViewModels/SettingsViewModel.cs | Pure view-model for Settings validation, bounds, and diagnostics feedback | SettingsViewModel | SettingsViewModelTests
 host/src/PhantomPad.App/ViewModels/DebugCountersViewModel.cs | Pure debug counters VM computing working set, delta CPU %, allocs/s, GC counts | DebugCountersViewModel, DebugCountersSnapshot | ViewModelTests

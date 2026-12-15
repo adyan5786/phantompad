@@ -156,7 +156,7 @@ public sealed class TrayShellTests : IDisposable
             startup,
             showTrayIcon: false);
 
-        Assert.False(context.IsWindowCreated);
+        Assert.False(context.IsMainWindowCreated);
         Assert.Equal(HostRuntimeState.Listening, context.CurrentState);
 
         context.ToggleListening();
@@ -189,7 +189,7 @@ public sealed class TrayShellTests : IDisposable
             startup,
             showTrayIcon: true);
 
-        Assert.False(context.IsWindowCreated);
+        Assert.False(context.IsMainWindowCreated);
         Assert.Equal(HostRuntimeState.Listening, context.CurrentState);
         Assert.NotNull(createdTransport);
         Assert.False(createdTransport!.Disposed);
@@ -198,39 +198,9 @@ public sealed class TrayShellTests : IDisposable
         context.Quit();
         context.Dispose();
 
-        Assert.False(context.IsWindowCreated);
+        Assert.False(context.IsMainWindowCreated);
         Assert.Equal(HostRuntimeState.Idle, context.CurrentState);
         Assert.True(createdTransport.Disposed);
-    }
-
-    [Fact]
-    public void TrayApplicationContext_QuitAndDispose_WhileStatusFormIsOpen_ClosesCleanlyAndStopsRuntime()
-    {
-        var store = new HostSettingsStore(Path.Combine(_tempDir, "settings.json"));
-        var startup = new FakeStartupRegistration();
-        FakeTransport? createdTransport = null;
-        using var runtime = new HostRuntime(
-            new InMemoryTrustedStore(),
-            SystemClock.Instance,
-            static () => new FakePad(),
-            (ep, _, _) => createdTransport = new FakeTransport(ep));
-
-        using var context = new TrayApplicationContext(
-            runtime,
-            store,
-            startup,
-            showTrayIcon: true);
-
-        context.ShowStatusWindow();
-        Assert.True(context.IsWindowCreated);
-        Assert.NotNull(createdTransport);
-
-        context.Quit();
-        context.Dispose();
-
-        Assert.False(context.IsWindowCreated);
-        Assert.Equal(HostRuntimeState.Idle, context.CurrentState);
-        Assert.True(createdTransport!.Disposed);
     }
 
     [Fact]

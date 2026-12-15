@@ -23,9 +23,12 @@ internal sealed class ConnectViewModel : IDisposable
     private readonly Func<NetworkCheckResult> _runNetworkCheck;
     private readonly Func<ushort> _getPort;
     private readonly Func<bool> _getAllowPublic;
+    private readonly Func<bool> _isDriverInstalled;
 
     private IReadOnlyList<NetworkAdapterRow> _networkRows = [];
     private string _lastConnectedText = "None yet";
+    private bool _isDriverMissing;
+    private bool _showFirstRunGuide;
     private bool _disposed;
 
     public ConnectViewModel(
@@ -35,7 +38,8 @@ internal sealed class ConnectViewModel : IDisposable
         IClock? clock = null,
         Func<NetworkCheckResult>? runNetworkCheck = null,
         Func<ushort>? getPort = null,
-        Func<bool>? getAllowPublic = null)
+        Func<bool>? getAllowPublic = null,
+        Func<bool>? isDriverInstalled = null)
     {
         _status = status ?? throw new ArgumentNullException(nameof(status));
         _pair = pair ?? throw new ArgumentNullException(nameof(pair));
@@ -44,6 +48,7 @@ internal sealed class ConnectViewModel : IDisposable
         _runNetworkCheck = runNetworkCheck ?? NetworkInfo.RunNetworkCheck;
         _getPort = getPort ?? (static () => Core.Protocol.ProtocolConstants.DefaultUdpPort);
         _getAllowPublic = getAllowPublic ?? (static () => false);
+        _isDriverInstalled = isDriverInstalled ?? (static () => true);
 
         _status.Changed += OnChildChanged;
         _pair.Changed += OnChildChanged;
@@ -68,6 +73,8 @@ internal sealed class ConnectViewModel : IDisposable
 
     public IReadOnlyList<NetworkAdapterRow> NetworkRows => _networkRows;
     public string LastConnectedText => _lastConnectedText;
+    public bool IsDriverMissing => _isDriverMissing;
+    public bool ShowFirstRunGuide => _showFirstRunGuide;
 
     public void Refresh()
     {
@@ -95,7 +102,10 @@ internal sealed class ConnectViewModel : IDisposable
         }
 
         _networkRows = rows;
-        _lastConnectedText = FormatLastConnected(_store.GetDevices(), _clock.UtcNow);
+        IReadOnlyList<TrustedDeviceRecord> devices = _store.GetDevices();
+        _isDriverMissing = !_isDriverInstalled();
+        _showFirstRunGuide = !HasPairedDevices(devices);
+        _lastConnectedText = FormatLastConnected(devices, _clock.UtcNow);
         Changed?.Invoke();
     }
 
@@ -117,7 +127,11 @@ internal sealed class ConnectViewModel : IDisposable
         if (_disposed)
             return;
         if (_pair.FlowState == PairFlowState.Succeeded || _status.State == HostRuntimeState.Connected)
-            _lastConnectedText = FormatLastConnected(_store.GetDevices(), _clock.UtcNow);
+        {
+            IReadOnlyList<TrustedDeviceRecord> devices = _store.GetDevices();
+            _showFirstRunGuide = !HasPairedDevices(devices);
+            _lastConnectedText = FormatLastConnected(devices, _clock.UtcNow);
+        }
         Changed?.Invoke();
     }
 
@@ -158,7 +172,7 @@ internal sealed class ConnectViewModel : IDisposable
             }
         }
 
-        return _networkRows.Count == 1 ? _networkRows[0].LinkType : "UDP";
+        return _networkRows.Count == 1 ? _networkRows[0].LinkType : "Local network";
     }
 
     private static string? GetSubnetPrefix(string ip)
@@ -175,6 +189,16 @@ internal sealed class ConnectViewModel : IDisposable
         NetworkAdapterType.Loopback => "Loopback",
         _ => "Other",
     };
+
+    private static bool HasPairedDevices(IReadOnlyList<TrustedDeviceRecord> devices)
+    {
+        for (int i = 0; i < devices.Count; i++)
+        {
+            if (!devices[i].Revoked)
+                return true;
+        }
+        return false;
+    }
 
     private static string FormatLastConnected(IReadOnlyList<TrustedDeviceRecord> devices, DateTimeOffset now)
     {

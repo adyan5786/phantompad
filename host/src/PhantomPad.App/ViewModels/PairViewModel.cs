@@ -1,3 +1,5 @@
+using System.Net;
+
 namespace PhantomPad.App.ViewModels;
 
 internal enum PairFlowState
@@ -52,10 +54,31 @@ internal sealed class PairViewModel
         RequestingDeviceName = "-";
         PairingCode = DefaultCode;
         RemainingSeconds = DefaultWindowSeconds;
-        StatusMessage = string.IsNullOrWhiteSpace(endpoint)
-            ? "Pairing window open (120 s). Waiting for phone..."
-            : $"Pairing window open on {endpoint} (120 s). Waiting for phone...";
+        StatusMessage = FormatOpenedStatusMessage(endpoint);
         Changed?.Invoke();
+    }
+
+    private static string FormatOpenedStatusMessage(string? endpoint)
+    {
+        if (string.IsNullOrWhiteSpace(endpoint))
+            return "Pairing window open (120 s). Waiting for phone...";
+
+        string trimmed = endpoint.Trim();
+        if (IPEndPoint.TryParse(trimmed, out IPEndPoint? parsed)
+            && (parsed.Address.Equals(IPAddress.Any) || parsed.Address.Equals(IPAddress.IPv6Any)))
+        {
+            return parsed.Port > 0
+                ? $"Pairing window open on port {parsed.Port} (120 s). Waiting for phone..."
+                : "Pairing window open (120 s). Waiting for phone...";
+        }
+
+        if (IPAddress.TryParse(trimmed, out IPAddress? addr)
+            && (addr.Equals(IPAddress.Any) || addr.Equals(IPAddress.IPv6Any)))
+        {
+            return "Pairing window open (120 s). Waiting for phone...";
+        }
+
+        return $"Pairing window open on {trimmed} (120 s). Waiting for phone...";
     }
 
     public void OnRequestReceived(string deviceName, string code6)

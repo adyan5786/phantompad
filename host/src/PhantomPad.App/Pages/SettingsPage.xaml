@@ -1,5 +1,103 @@
-﻿<UserControl x:Class="PhantomPad.App.Pages.SettingsPage" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <StackPanel Margin="{StaticResource Pad3}">
-        <TextBlock Style="{StaticResource HeadingText}" Text="Settings" />
-    </StackPanel>
+<UserControl x:Class="PhantomPad.App.Pages.SettingsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="{StaticResource Pad3}">
+            <TextBlock Style="{StaticResource HeadingText}" Text="Settings" />
+
+            <!-- Feedback banner -->
+            <Border x:Name="FeedbackBanner" Background="{StaticResource SurfaceRaisedBrush}"
+                    BorderBrush="{StaticResource LineBrush}" BorderThickness="{StaticResource Outline}"
+                    CornerRadius="{StaticResource Radius}" Padding="{StaticResource Pad2}"
+                    Margin="0,16,0,0" Visibility="Collapsed">
+                <TextBlock x:Name="FeedbackText" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" />
+            </Border>
+
+            <!-- General -->
+            <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}"
+                    BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}"
+                    Padding="{StaticResource Pad2}" Margin="0,16,0,0">
+                <StackPanel>
+                    <CheckBox x:Name="StartWithWindowsToggle" Style="{StaticResource Toggle}"
+                              Content="Start with Windows"
+                              Checked="OnStartWithWindowsChanged" Unchecked="OnStartWithWindowsChanged" />
+                    <TextBlock Style="{StaticResource SmallText}" Margin="48,4,0,0" TextWrapping="Wrap"
+                               Text="Launch PhantomPad in the background when you sign in." />
+                </StackPanel>
+            </Border>
+
+            <!-- Advanced (collapsed by default) -->
+            <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}"
+                    BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}"
+                    Padding="{StaticResource Pad2}" Margin="0,16,0,0">
+                <StackPanel>
+                    <DockPanel LastChildFill="True">
+                        <Button x:Name="AdvancedToggleButton" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}"
+                                Content="Show" Click="OnToggleAdvancedClick" VerticalAlignment="Center" />
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Style="{StaticResource SubheadingText}" Text="Advanced" />
+                            <TextBlock Style="{StaticResource SmallText}" Margin="0,2,0,0"
+                                       Text="Network port, controller hold times, and diagnostics." />
+                        </StackPanel>
+                    </DockPanel>
+
+                    <StackPanel x:Name="AdvancedPanel" Visibility="Collapsed" Margin="0,16,0,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="160" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource TextBase}"
+                                       Text="Port" VerticalAlignment="Center" Margin="0,0,12,8" />
+                            <TextBox x:Name="PortBox" Grid.Row="0" Grid.Column="1"
+                                     Style="{StaticResource TextInput}" Margin="0,0,0,8" />
+
+                            <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource TextBase}"
+                                       Text="Sleep grace (seconds)" VerticalAlignment="Center" Margin="0,0,12,8" />
+                            <TextBox x:Name="SuspendGraceBox" Grid.Row="1" Grid.Column="1"
+                                     Style="{StaticResource TextInput}" Margin="0,0,0,8" />
+
+                            <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource TextBase}"
+                                       Text="Idle grace (seconds)" VerticalAlignment="Center" Margin="0,0,12,8" />
+                            <TextBox x:Name="IdleGraceBox" Grid.Row="2" Grid.Column="1"
+                                     Style="{StaticResource TextInput}" Margin="0,0,0,8" />
+
+                            <TextBlock Grid.Row="3" Grid.Column="0" Style="{StaticResource TextBase}"
+                                       Text="Disconnect grace (seconds)" VerticalAlignment="Center" Margin="0,0,12,8" />
+                            <TextBox x:Name="LinkLostGraceBox" Grid.Row="3" Grid.Column="1"
+                                     Style="{StaticResource TextInput}" Margin="0,0,0,8" />
+
+                            <TextBlock Grid.Row="4" Grid.Column="0" Style="{StaticResource TextBase}"
+                                       Text="Tap hold (milliseconds)" VerticalAlignment="Center" Margin="0,0,12,0" />
+                            <TextBox x:Name="TapHoldBox" Grid.Row="4" Grid.Column="1"
+                                     Style="{StaticResource TextInput}" />
+                        </Grid>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                            <Button x:Name="SaveButton" Style="{StaticResource PrimaryButton}"
+                                    Content="Save changes" Click="OnSaveClick" />
+                        </StackPanel>
+
+                        <Border Background="{StaticResource LineBrush}" Height="1" Margin="0,20,0,16" />
+
+                        <TextBlock Style="{StaticResource SubheadingText}" Text="Diagnostics" />
+                        <TextBlock x:Name="PrivacyNoticeText" Style="{StaticResource SmallText}"
+                                   Margin="0,4,0,12" TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="CopyDiagnosticsButton" Style="{StaticResource SecondaryButton}"
+                                    Content="Copy diagnostics" Click="OnCopyDiagnosticsClick" />
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
 </UserControl>

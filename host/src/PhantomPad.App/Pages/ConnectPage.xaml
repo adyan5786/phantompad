@@ -5,6 +5,39 @@
         <StackPanel Margin="{StaticResource Pad3}">
             <TextBlock Style="{StaticResource HeadingText}" Text="Connect" />
 
+            <!-- Missing driver banner -->
+            <Border x:Name="DriverMissingBanner" Background="{StaticResource SurfaceRaisedBrush}"
+                    BorderBrush="{StaticResource WarningBrush}" BorderThickness="{StaticResource Outline}"
+                    CornerRadius="{StaticResource Radius}" Padding="{StaticResource Pad2}"
+                    Margin="0,16,0,0" Visibility="Collapsed">
+                <DockPanel LastChildFill="True">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}"
+                            Content="Open download page" Click="OnOpenDriverDownloadClick" VerticalAlignment="Center" Margin="16,0,0,0" />
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource SubheadingText}" Foreground="{StaticResource WarningBrush}"
+                                   Text="Virtual controller driver missing" />
+                        <TextBlock Style="{StaticResource SecondaryText}" Margin="0,4,0,0" TextWrapping="Wrap"
+                                   Text="PhantomPad needs the ViGEmBus driver to create a virtual Xbox 360 controller. Install ViGEmBus and restart PhantomPad." />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- First-run 3-step guide -->
+            <Border x:Name="FirstRunGuideCard" Background="{StaticResource SurfaceBrush}"
+                    BorderBrush="{StaticResource LineBrush}" BorderThickness="{StaticResource Outline}"
+                    CornerRadius="{StaticResource Radius}" Padding="{StaticResource Pad2}"
+                    Margin="0,16,0,0" Visibility="Collapsed">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource SubheadingText}" Text="Get started in 3 steps" />
+                    <TextBlock Style="{StaticResource SecondaryText}" Margin="0,8,0,0" TextWrapping="Wrap"
+                               Text="1. Install the PhantomPad app on your phone." />
+                    <TextBlock Style="{StaticResource SecondaryText}" Margin="0,4,0,0" TextWrapping="Wrap"
+                               Text="2. Connect by USB or a shared Wi-Fi hotspot." />
+                    <TextBlock Style="{StaticResource SecondaryText}" Margin="0,4,0,0" TextWrapping="Wrap"
+                               Text="3. Click Start pairing below, use Find Host (or enter this PC's address from the list below) and tap Pair Host on your phone, then confirm that the 6-digit code matches on both screens." />
+                </StackPanel>
+            </Border>
+
             <!-- Status line -->
             <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}"
                     BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}"
@@ -109,7 +142,7 @@
                     </ItemsControl>
                     <TextBlock x:Name="NoNetworksText" Style="{StaticResource SecondaryText}"
                                Padding="{StaticResource Pad2}" Visibility="Collapsed"
-                               Text="No active IPv4 network adapters found." />
+                               Text="No active networks found." />
                 </StackPanel>
             </Border>
 

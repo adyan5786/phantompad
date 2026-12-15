@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Threading;
+using PhantomPad.App.Resources;
 using PhantomPad.App.ViewModels;
 using Brush = System.Windows.Media.Brush;
 
@@ -59,6 +61,9 @@ public partial class ConnectPage : System.Windows.Controls.UserControl
 
         StatusLineText.Text = _vm.StatusLineText;
         StatusDot.Fill = (Brush)FindResource(_vm.IsConnected ? "SuccessBrush" : "AccentBrush");
+
+        DriverMissingBanner.Visibility = _vm.IsDriverMissing ? Visibility.Visible : Visibility.Collapsed;
+        FirstRunGuideCard.Visibility = _vm.ShowFirstRunGuide ? Visibility.Visible : Visibility.Collapsed;
 
         StartPairingButton.IsEnabled = _vm.CanStartPairing;
 
@@ -130,6 +135,21 @@ public partial class ConnectPage : System.Windows.Controls.UserControl
     }
 
     private void OnStartPairingClick(object sender, RoutedEventArgs e) => _startPairing?.Invoke();
+
+    private void OnOpenDriverDownloadClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = AppStrings.DriverMissingDownloadUrl,
+                UseShellExecute = true,
+            });
+        }
+        catch
+        {
+        }
+    }
 
     private void OnConfirmPairingClick(object sender, RoutedEventArgs e) => _confirmPairing?.Invoke();
 
