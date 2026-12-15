@@ -51,6 +51,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import io.github.adyan5786.phantompad.core.motion.GyroBias
+import io.github.adyan5786.phantompad.core.motion.GyroCalibrationResult
+import io.github.adyan5786.phantompad.core.motion.GyroDriftCheckResult
+import io.github.adyan5786.phantompad.core.motion.GyroMode
+import io.github.adyan5786.phantompad.core.motion.MotionConfig
 import io.github.adyan5786.phantompad.core.pad.LayoutId
 import io.github.adyan5786.phantompad.core.trust.PairedHostRecord
 import io.github.adyan5786.phantompad.ui.theme.GeistMonoFamily
@@ -75,6 +80,22 @@ fun HomeScreen(
     onRumbleStrengthChange: (Int) -> Unit = {},
     refreshRateCapHz: Int = 60,
     onRefreshRateCapChange: (Int) -> Unit = {},
+    motionConfig: MotionConfig = MotionConfig.OFF,
+    savedBias: GyroBias? = null,
+    calibrationResult: GyroCalibrationResult = GyroCalibrationResult.Idle,
+    driftCheckResult: GyroDriftCheckResult = GyroDriftCheckResult.Idle,
+    hasGyroSensor: Boolean = false,
+    hasTiltSensor: Boolean = false,
+    onGyroModeChange: (GyroMode) -> Unit = {},
+    onSensitivityChange: (Float) -> Unit = {},
+    onTiltEnabledChange: (Boolean) -> Unit = {},
+    onTiltRangeChange: (Float) -> Unit = {},
+    onRecenterMotion: () -> Unit = {},
+    onStartCalibration: () -> Unit = {},
+    onCancelCalibration: () -> Unit = {},
+    onClearCalibration: () -> Unit = {},
+    onStartDriftCheck: () -> Unit = {},
+    onCancelDriftCheck: () -> Unit = {},
     onForgetHost: (String) -> Unit = {},
     isConnecting: Boolean,
     isDiscovering: Boolean = false,
@@ -214,6 +235,22 @@ fun HomeScreen(
                 onRumbleStrengthChange = onRumbleStrengthChange,
                 refreshRateCapHz = refreshRateCapHz,
                 onRefreshRateCapChange = onRefreshRateCapChange,
+                motionConfig = motionConfig,
+                savedBias = savedBias,
+                calibrationResult = calibrationResult,
+                driftCheckResult = driftCheckResult,
+                hasGyroSensor = hasGyroSensor,
+                hasTiltSensor = hasTiltSensor,
+                onGyroModeChange = onGyroModeChange,
+                onSensitivityChange = onSensitivityChange,
+                onTiltEnabledChange = onTiltEnabledChange,
+                onTiltRangeChange = onTiltRangeChange,
+                onRecenterMotion = onRecenterMotion,
+                onStartCalibration = onStartCalibration,
+                onCancelCalibration = onCancelCalibration,
+                onClearCalibration = onClearCalibration,
+                onStartDriftCheck = onStartDriftCheck,
+                onCancelDriftCheck = onCancelDriftCheck,
                 pairedHosts = pairedHosts,
                 activeEndpoint = hostInput,
                 selectedHostId = selectedHostId,

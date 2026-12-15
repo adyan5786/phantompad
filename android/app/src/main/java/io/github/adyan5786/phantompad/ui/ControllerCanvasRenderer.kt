@@ -94,7 +94,7 @@ fun DrawScope.drawControllerWidgets(
                     (v.buttonMask != PadButtons.NONE && (buttons and v.buttonMask) != 0) ||
                         processor.isWidgetPressed(i)
                 }
-                drawFlatRectWidget(r, v.label, pressed, resources)
+                drawFlatRectWidget(r, processor.widgetDisplayLabel(v), pressed, resources)
             }
 
             WidgetVisualKind.BUTTON_ROUND -> {

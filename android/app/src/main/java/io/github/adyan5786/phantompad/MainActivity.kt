@@ -23,6 +23,7 @@ import io.github.adyan5786.phantompad.core.stats.LinkStatsSnapshot
 import io.github.adyan5786.phantompad.core.trust.PairedHostRecord
 import io.github.adyan5786.phantompad.haptics.AndroidHaptics
 import io.github.adyan5786.phantompad.motion.AndroidMotionSource
+import io.github.adyan5786.phantompad.motion.PhoneMotionCoordinator
 import io.github.adyan5786.phantompad.net.LanDiscoveryScanner
 import io.github.adyan5786.phantompad.net.NetworkLayer
 import io.github.adyan5786.phantompad.net.NetworkSelector
@@ -51,6 +52,10 @@ class MainActivity : ComponentActivity() {
     }
     private val haptics: AndroidHaptics by lazy { AndroidHaptics(this) }
     private val motionSource: AndroidMotionSource by lazy { AndroidMotionSource(this) }
+    private val prefs by lazy { getSharedPreferences("phantompad_prefs", MODE_PRIVATE) }
+    private val motionCoordinator: PhoneMotionCoordinator by lazy {
+        PhoneMotionCoordinator(this, prefs, motionSource)
+    }
     @Volatile private var rumbleStrengthAtomic: Int = 70
     private val udpClient: UdpPadClient by lazy {
         UdpPadClient(
@@ -59,9 +64,9 @@ class MainActivity : ComponentActivity() {
             rumbleSink = haptics,
             rumbleStrengthProvider = { rumbleStrengthAtomic },
             motionSource = motionSource,
+            motionListener = motionCoordinator.pipeline,
         )
     }
-    private val prefs by lazy { getSharedPreferences("phantompad_prefs", MODE_PRIVATE) }
     private val discoveryScanner by lazy { LanDiscoveryScanner(networkLayer = networkLayer) }
     private val keyStore by lazy { AndroidKeyStore(File(filesDir, "trust")) }
 
@@ -151,6 +156,7 @@ class MainActivity : ComponentActivity() {
                         },
                         onPressHaptic = { haptics.triggerPress(pressHapticsStrength) },
                         refreshRateCapHz = refreshRateCapHz,
+                        motionPipeline = motionCoordinator.pipeline,
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else if (isPairing) {
@@ -233,6 +239,34 @@ class MainActivity : ComponentActivity() {
                             refreshRateCapHz = normalized
                             prefs.edit().putInt("refresh_rate_cap_hz", normalized).apply()
                         },
+                        motionConfig = motionCoordinator.motionConfig,
+                        savedBias = motionCoordinator.savedBias,
+                        calibrationResult = motionCoordinator.calibrationResult,
+                        driftCheckResult = motionCoordinator.driftCheckResult,
+                        hasGyroSensor = motionCoordinator.hasGyroSensor,
+                        hasTiltSensor = motionCoordinator.hasTiltSensor,
+                        onGyroModeChange = { mode ->
+                            motionCoordinator.updateGyroMode(mode)
+                            udpClient.setMotionConfig(motionCoordinator.motionConfig)
+                        },
+                        onSensitivityChange = { sens ->
+                            motionCoordinator.updateSensitivity(sens)
+                            udpClient.setMotionConfig(motionCoordinator.motionConfig)
+                        },
+                        onTiltEnabledChange = { enabled ->
+                            motionCoordinator.updateTiltEnabled(enabled)
+                            udpClient.setMotionConfig(motionCoordinator.motionConfig)
+                        },
+                        onTiltRangeChange = { rangeDeg ->
+                            motionCoordinator.updateTiltRangeDegrees(rangeDeg)
+                            udpClient.setMotionConfig(motionCoordinator.motionConfig)
+                        },
+                        onRecenterMotion = { motionCoordinator.recenterMotion() },
+                        onStartCalibration = { motionCoordinator.startCalibration() },
+                        onCancelCalibration = { motionCoordinator.cancelCalibration() },
+                        onClearCalibration = { motionCoordinator.clearSavedBias() },
+                        onStartDriftCheck = { motionCoordinator.startDriftCheck() },
+                        onCancelDriftCheck = { motionCoordinator.cancelDriftCheck() },
                         onForgetHost = { hostId -> forgetPairedHost(hostId) },
                         isConnecting = isConnecting,
                         isDiscovering = isDiscovering,
@@ -297,6 +331,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         if (!isChangingConfigurations) {
             haptics.cancel()
+            motionCoordinator.cancelDiagnostics()
             udpClient.onAppBackground()
         }
         super.onStop()
@@ -306,12 +341,15 @@ class MainActivity : ComponentActivity() {
         haptics.cancel()
         discoveryScanner.close()
         udpClient.close()
+        motionCoordinator.close()
         motionSource.close()
         networkLayer.close()
         super.onDestroy()
     }
 
     private fun startConnect(pickedHostId: String? = null) {
+        motionCoordinator.cancelDiagnostics()
+        udpClient.setMotionConfig(motionCoordinator.motionConfig)
         isConnecting = true
         errorMessage = null
         statusMessage = null

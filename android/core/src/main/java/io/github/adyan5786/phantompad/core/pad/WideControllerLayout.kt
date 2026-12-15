@@ -121,6 +121,7 @@ class WideControllerLayout {
             WideWidgetDef("ls_click", WideWidgetType.BUTTON, 0.380f, 0.496f, 0.079f, 0.160f, XboxControllerLayout.CONTROL_LS_CLICK),
             WideWidgetDef("back", WideWidgetType.BUTTON, 0.644f, 0.328f, 0.079f, 0.160f, XboxControllerLayout.CONTROL_BACK),
             WideWidgetDef("rs_click", WideWidgetType.BUTTON, 0.600f, 0.495f, 0.079f, 0.160f, XboxControllerLayout.CONTROL_RS_CLICK),
+            WideWidgetDef("recenter", WideWidgetType.BUTTON, 0.495f, 0.600f, 0.110f, 0.110f, XboxControllerLayout.CONTROL_RECENTER),
 
             WideWidgetDef("y", WideWidgetType.BUTTON, 0.850f, 0.257f, 0.089f, 0.176f, XboxControllerLayout.CONTROL_Y),
             WideWidgetDef("x", WideWidgetType.BUTTON, 0.766f, 0.423f, 0.089f, 0.176f, XboxControllerLayout.CONTROL_X),

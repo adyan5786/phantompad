@@ -2,6 +2,8 @@ package io.github.adyan5786.phantompad.ui
 
 import android.app.Activity
 import android.content.pm.ActivityInfo
+import android.hardware.display.DisplayManager
+import android.view.Surface
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
@@ -57,6 +59,9 @@ import io.github.adyan5786.phantompad.core.input.CanvasInsets
 import io.github.adyan5786.phantompad.core.input.ControllerWidgetLayout
 import io.github.adyan5786.phantompad.core.input.MultiTouchProcessor
 import io.github.adyan5786.phantompad.core.input.SafeInsets
+import io.github.adyan5786.phantompad.core.motion.LandscapeRotation
+import io.github.adyan5786.phantompad.core.motion.MotionPadPipeline
+import io.github.adyan5786.phantompad.core.motion.PadOutputSink
 import io.github.adyan5786.phantompad.core.pad.LayoutId
 import io.github.adyan5786.phantompad.core.pad.PadButtons
 import io.github.adyan5786.phantompad.core.stats.LinkStatsCalculator
@@ -90,6 +95,7 @@ fun ControllerScreen(
     onShowHitboxesChanged: (Boolean) -> Unit = {},
     onPressHaptic: () -> Unit = {},
     refreshRateCapHz: Int = 60,
+    motionPipeline: MotionPadPipeline? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -211,8 +217,55 @@ fun ControllerScreen(
     val widgetLayout = remember(layoutId, safeBounds, hitPadPx) {
         ControllerWidgetLayout.build(layoutId = layoutId, safeBounds = safeBounds, hitPadPx = hitPadPx)
     }
-    val processor = remember(widgetLayout) { MultiTouchProcessor(widgetLayout.widgets) }
+    val processor = remember(widgetLayout, motionPipeline) {
+        MultiTouchProcessor(
+            widgets = widgetLayout.widgets,
+            gyroMapper = motionPipeline?.gyroMapper,
+            tiltMapper = motionPipeline?.tiltMapper,
+        )
+    }
     val drawResources = remember(density.density) { CanvasDrawResources(density.density) }
+
+    DisposableEffect(motionPipeline, context) {
+        val dm = context.getSystemService(DisplayManager::class.java)
+        val syncRotation = {
+            val rot = context.display?.rotation ?: Surface.ROTATION_90
+            motionPipeline?.setRotation(LandscapeRotation.fromAndroidSurfaceRotation(rot))
+            Unit
+        }
+        syncRotation()
+        val listener = object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) = Unit
+            override fun onDisplayRemoved(displayId: Int) = Unit
+            override fun onDisplayChanged(displayId: Int) {
+                syncRotation()
+            }
+        }
+        dm?.registerDisplayListener(listener, null)
+        onDispose {
+            dm?.unregisterDisplayListener(listener)
+        }
+    }
+
+    DisposableEffect(motionPipeline, isActive, isPausedIdle, processor) {
+        if (motionPipeline != null) {
+            if (isActive && !isPausedIdle) {
+                motionPipeline.outputSink = PadOutputSink { b, lx, ly, rx, ry, lt, rt ->
+                    onPadStateChanged(b, lx, ly, rx, ry, lt, rt)
+                }
+            } else {
+                motionPipeline.outputSink = null
+                motionPipeline.withLock {
+                    processor.resetAll()
+                    motionPipeline.syncFromProcessorLocked(processor)
+                }
+                motionPipeline.recenter()
+            }
+        }
+        onDispose {
+            motionPipeline?.outputSink = null
+        }
+    }
 
     var renderTick by remember { mutableIntStateOf(0) }
     var startPressed by remember { mutableStateOf(false) }
@@ -251,37 +304,48 @@ fun ControllerScreen(
                             val event = awaitPointerEvent()
                             val changes = event.changes
                             var padChanged = false
+                            var pipelineChanged = false
                             val prevVisualVersion = processor.visualStateVersion
-                            for (i in 0 until changes.size) {
-                                val c = changes[i]
-                                val id = c.id.value
-                                val wasPressed = c.previousPressed
-                                val isPressed = c.pressed
-                                val didChange = when {
-                                    !wasPressed && isPressed -> {
-                                        if (CanvasInsets.isAccidentalEdgeTouch(
-                                                c.position.x,
-                                                c.position.y,
-                                                canvasWidth,
-                                                canvasHeight,
-                                                edgeGuard,
-                                            )
-                                        ) {
-                                            false
-                                        } else {
-                                            val hit = processor.onPointerDown(id, c.position.x, c.position.y)
-                                            if (hit) onPressHaptic()
-                                            hit
+                            val processChanges = {
+                                for (i in 0 until changes.size) {
+                                    val c = changes[i]
+                                    val id = c.id.value
+                                    val wasPressed = c.previousPressed
+                                    val isPressed = c.pressed
+                                    val didChange = when {
+                                        !wasPressed && isPressed -> {
+                                            if (CanvasInsets.isAccidentalEdgeTouch(
+                                                    c.position.x,
+                                                    c.position.y,
+                                                    canvasWidth,
+                                                    canvasHeight,
+                                                    edgeGuard,
+                                                )
+                                            ) {
+                                                false
+                                            } else {
+                                                val hit = processor.onPointerDown(id, c.position.x, c.position.y)
+                                                if (hit) onPressHaptic()
+                                                hit
+                                            }
                                         }
+                                        wasPressed && isPressed ->
+                                            processor.onPointerMove(id, c.position.x, c.position.y)
+                                        wasPressed && !isPressed ->
+                                            processor.onPointerUp(id)
+                                        else -> false
                                     }
-                                    wasPressed && isPressed ->
-                                        processor.onPointerMove(id, c.position.x, c.position.y)
-                                    wasPressed && !isPressed ->
-                                        processor.onPointerUp(id)
-                                    else -> false
+                                    if (didChange) padChanged = true
+                                    c.consume()
                                 }
-                                if (didChange) padChanged = true
-                                c.consume()
+                                if (padChanged && motionPipeline != null) {
+                                    pipelineChanged = motionPipeline.syncFromProcessorLocked(processor)
+                                }
+                            }
+                            if (motionPipeline != null) {
+                                motionPipeline.withLock { processChanges() }
+                            } else {
+                                processChanges()
                             }
                             if (processor.visualStateVersion != prevVisualVersion) {
                                 renderTick++
@@ -291,15 +355,19 @@ fun ControllerScreen(
                                 if (nowStartPressed != startPressed) {
                                     startPressed = nowStartPressed
                                 }
-                                onPadStateChanged(
-                                    processor.buttons,
-                                    processor.leftX,
-                                    processor.leftY,
-                                    processor.rightX,
-                                    processor.rightY,
-                                    processor.leftTrigger,
-                                    processor.rightTrigger,
-                                )
+                                if (motionPipeline != null) {
+                                    motionPipeline.emitSnapshotIfChanged(pipelineChanged)
+                                } else {
+                                    onPadStateChanged(
+                                        processor.buttons,
+                                        processor.leftX,
+                                        processor.leftY,
+                                        processor.rightX,
+                                        processor.rightY,
+                                        processor.leftTrigger,
+                                        processor.rightTrigger,
+                                    )
+                                }
                             }
                         }
                     }

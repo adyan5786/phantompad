@@ -24,6 +24,18 @@ class GyroStickMapper(
     private var hasExplicitGravity: Boolean = false
     private var hasGravitySample: Boolean = false
 
+    private var biasX: Float = 0f
+    private var biasY: Float = 0f
+    private var biasZ: Float = 0f
+
+    var bias: GyroBias = GyroBias.ZERO
+        set(value) {
+            field = value
+            biasX = value.bx
+            biasY = value.by
+            biasZ = value.bz
+        }
+
     var config: MotionConfig = initialConfig
         set(value) {
             val prevMode = field.gyroMode
@@ -149,12 +161,16 @@ class GyroStickMapper(
             return
         }
 
+        val cx = rxRadPerSec - biasX
+        val cy = ryRadPerSec - biasY
+        val cz = rzRadPerSec - biasZ
+
         val isRot90 = rotation == LandscapeRotation.ROTATION_90
-        val rawPitch = if (isRot90) -ryRadPerSec else ryRadPerSec
+        val rawPitch = if (isRot90) -cy else cy
         val rawYaw = if (config.yawSpace == YawSpace.LOCAL) {
-            if (isRot90) -rxRadPerSec else rxRadPerSec
+            if (isRot90) -cx else cx
         } else {
-            -(rxRadPerSec * gxHat + ryRadPerSec * gyHat + rzRadPerSec * gzHat)
+            -(cx * gxHat + cy * gyHat + cz * gzHat)
         }
 
         val filterParams = config.effectiveFilterParams()

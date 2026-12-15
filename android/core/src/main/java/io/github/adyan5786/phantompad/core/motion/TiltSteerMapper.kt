@@ -83,6 +83,14 @@ class TiltSteerMapper(
         recenter()
     }
 
+    fun recenterHold() {
+        if (hasGravitySample) {
+            calibrateCenter()
+        } else {
+            recenter()
+        }
+    }
+
     fun recenter() {
         axisValue = 0
         filter.reset()

@@ -881,6 +881,11 @@ class UdpPadClient(
             rx.start()
 
             sender.start()
+            val motionCtrl = motionSource?.let {
+                MotionLifecycleController(it, motionListener ?: noopMotionListener, motionConfig)
+            }
+            motionController = motionCtrl
+            motionCtrl?.onSessionStateChanged(PhoneSessionState.Active)
             networkLayer?.setSessionActive(true)
             mainHandler.post {
                 if (!closed) onConnected()

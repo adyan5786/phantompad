@@ -36,6 +36,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.adyan5786.phantompad.BuildConfig
+import io.github.adyan5786.phantompad.core.motion.GyroBias
+import io.github.adyan5786.phantompad.core.motion.GyroCalibrationResult
+import io.github.adyan5786.phantompad.core.motion.GyroDriftCheckResult
+import io.github.adyan5786.phantompad.core.motion.GyroMode
+import io.github.adyan5786.phantompad.core.motion.MotionConfig
 import io.github.adyan5786.phantompad.core.protocol.ProtocolConstants
 import io.github.adyan5786.phantompad.core.trust.PairedHostRecord
 import io.github.adyan5786.phantompad.ui.theme.GeistMonoFamily
@@ -49,6 +54,22 @@ fun SettingsTab(
     onRumbleStrengthChange: (Int) -> Unit = {},
     refreshRateCapHz: Int,
     onRefreshRateCapChange: (Int) -> Unit,
+    motionConfig: MotionConfig = MotionConfig.OFF,
+    savedBias: GyroBias? = null,
+    calibrationResult: GyroCalibrationResult = GyroCalibrationResult.Idle,
+    driftCheckResult: GyroDriftCheckResult = GyroDriftCheckResult.Idle,
+    hasGyroSensor: Boolean = false,
+    hasTiltSensor: Boolean = false,
+    onGyroModeChange: (GyroMode) -> Unit = {},
+    onSensitivityChange: (Float) -> Unit = {},
+    onTiltEnabledChange: (Boolean) -> Unit = {},
+    onTiltRangeChange: (Float) -> Unit = {},
+    onRecenterMotion: () -> Unit = {},
+    onStartCalibration: () -> Unit = {},
+    onCancelCalibration: () -> Unit = {},
+    onClearCalibration: () -> Unit = {},
+    onStartDriftCheck: () -> Unit = {},
+    onCancelDriftCheck: () -> Unit = {},
     pairedHosts: List<PairedHostRecord>,
     activeEndpoint: String = "",
     selectedHostId: String? = null,
@@ -185,6 +206,26 @@ fun SettingsTab(
                 }
             }
         }
+
+        MotionSettingsCard(
+            motionConfig = motionConfig,
+            savedBias = savedBias,
+            calibrationResult = calibrationResult,
+            driftCheckResult = driftCheckResult,
+            hasGyroSensor = hasGyroSensor,
+            hasTiltSensor = hasTiltSensor,
+            onGyroModeChange = onGyroModeChange,
+            onSensitivityChange = onSensitivityChange,
+            onTiltEnabledChange = onTiltEnabledChange,
+            onTiltRangeChange = onTiltRangeChange,
+            onRecenterMotion = onRecenterMotion,
+            onStartCalibration = onStartCalibration,
+            onCancelCalibration = onCancelCalibration,
+            onClearCalibration = onClearCalibration,
+            onStartDriftCheck = onStartDriftCheck,
+            onCancelDriftCheck = onCancelDriftCheck,
+            enabled = enabled,
+        )
 
         FlatCard {
             Text(

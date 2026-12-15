@@ -14,6 +14,7 @@ data class ButtonWidget(
     override val hitShape: HitShape,
     val buttonMask: Int,
     val isGyroControl: Boolean = false,
+    val isRecenterControl: Boolean = false,
 ) : InputWidget() {
     companion object {
         fun chord(
