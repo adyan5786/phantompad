@@ -36,6 +36,8 @@ data class ResponseCurve(
         const val MIN_EXPO_PARAM = 0.05f
         const val MAX_EXPO_PARAM = 10f
         val LINEAR = ResponseCurve(ResponseCurveType.LINEAR, 1f)
+
+        fun expo(param: Float): ResponseCurve = ResponseCurve(ResponseCurveType.EXPO, param)
     }
 }
 

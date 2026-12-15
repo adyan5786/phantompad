@@ -18,6 +18,29 @@ interface MotionSampleListener {
 }
 
 /**
+ * Zero-allocation fan-out listener forwarding motion samples to two listeners.
+ */
+class CompositeMotionListener(
+    private val first: MotionSampleListener,
+    private val second: MotionSampleListener,
+) : MotionSampleListener {
+    override fun onGyro(rxRadPerSec: Float, ryRadPerSec: Float, rzRadPerSec: Float, timestampNs: Long) {
+        first.onGyro(rxRadPerSec, ryRadPerSec, rzRadPerSec, timestampNs)
+        second.onGyro(rxRadPerSec, ryRadPerSec, rzRadPerSec, timestampNs)
+    }
+
+    override fun onGameRotationVector(qx: Float, qy: Float, qz: Float, qw: Float, timestampNs: Long) {
+        first.onGameRotationVector(qx, qy, qz, qw, timestampNs)
+        second.onGameRotationVector(qx, qy, qz, qw, timestampNs)
+    }
+
+    override fun onGravity(gx: Float, gy: Float, gz: Float, timestampNs: Long) {
+        first.onGravity(gx, gy, gz, timestampNs)
+        second.onGravity(gx, gy, gz, timestampNs)
+    }
+}
+
+/**
  * Hardware or fake motion sensor source.
  */
 interface MotionSource : Closeable {

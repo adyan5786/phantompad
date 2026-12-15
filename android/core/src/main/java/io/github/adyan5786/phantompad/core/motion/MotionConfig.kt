@@ -19,6 +19,13 @@ enum class TiltAxis {
     PITCH,
 }
 
+enum class TiltOutputAxis {
+    LEFT_X,
+    LEFT_Y,
+    RIGHT_X,
+    RIGHT_Y,
+}
+
 enum class LandscapeRotation {
     ROTATION_90,
     ROTATION_270;
@@ -86,9 +93,28 @@ data class MotionConfig(
     val fullScaleRadPerSec: Float = 2.5f,
     val filterParams: OneEuroFilterParams? = null,
     val accelerationCurve: ResponseCurve = ResponseCurve.LINEAR,
+    val tiltTargetAxis: TiltOutputAxis = TiltOutputAxis.LEFT_X,
+    val tiltCenterDegrees: Float = 0.0f,
+    val tiltDeadzone: Float = 0.0f,
+    val tiltCurve: ResponseCurve? = null,
+    val tiltSmoothing: Float? = null,
+    val tiltFilterParams: OneEuroFilterParams? = null,
 ) {
     private val resolvedFilterParams: OneEuroFilterParams? =
         filterParams ?: OneEuroFilterParams.fromSmoothing(smoothing)
+
+    private val resolvedTiltRangeDegrees: Float =
+        tiltRangeDegrees.coerceIn(MIN_TILT_RANGE_DEGREES, MAX_TILT_RANGE_DEGREES)
+
+    private val resolvedTiltCurve: ResponseCurve =
+        tiltCurve ?: accelerationCurve
+
+    private val resolvedTiltFilterParams: OneEuroFilterParams? =
+        tiltFilterParams ?: if (tiltSmoothing != null) {
+            OneEuroFilterParams.fromSmoothing(tiltSmoothing)
+        } else {
+            resolvedFilterParams
+        }
 
     init {
         require(sensitivityX.isFinite() && sensitivityX >= 0f) {
@@ -109,13 +135,30 @@ data class MotionConfig(
         require(fullScaleRadPerSec.isFinite() && fullScaleRadPerSec > 0f) {
             "fullScaleRadPerSec must be finite and > 0: $fullScaleRadPerSec"
         }
+        require(tiltCenterDegrees.isFinite() && tiltCenterDegrees in -180f..180f) {
+            "tiltCenterDegrees must be finite and in -180..180: $tiltCenterDegrees"
+        }
+        require(tiltDeadzone.isFinite() && tiltDeadzone >= 0f && tiltDeadzone < 1f) {
+            "tiltDeadzone must be finite and in [0, 1): $tiltDeadzone"
+        }
+        require(tiltSmoothing == null || (tiltSmoothing.isFinite() && tiltSmoothing in 0f..1f)) {
+            "tiltSmoothing must be null or finite in 0..1: $tiltSmoothing"
+        }
     }
 
     fun effectiveFilterParams(): OneEuroFilterParams? = resolvedFilterParams
 
+    fun effectiveTiltRangeDegrees(): Float = resolvedTiltRangeDegrees
+
+    fun effectiveTiltCurve(): ResponseCurve = resolvedTiltCurve
+
+    fun effectiveTiltFilterParams(): OneEuroFilterParams? = resolvedTiltFilterParams
+
     fun needsMotion(): Boolean = gyroMode != GyroMode.OFF || tiltEnabled
 
     companion object {
+        const val MIN_TILT_RANGE_DEGREES: Float = 20.0f
+        const val MAX_TILT_RANGE_DEGREES: Float = 90.0f
         val OFF = MotionConfig()
     }
 }
