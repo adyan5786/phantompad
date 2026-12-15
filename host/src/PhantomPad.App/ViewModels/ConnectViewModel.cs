@@ -103,9 +103,12 @@ internal sealed class ConnectViewModel : IDisposable
 
         _networkRows = rows;
         IReadOnlyList<TrustedDeviceRecord> devices = _store.GetDevices();
+        bool hasPairedDevices = HasPairedDevices(devices);
         _isDriverMissing = !_isDriverInstalled();
-        _showFirstRunGuide = !HasPairedDevices(devices);
+        _showFirstRunGuide = !hasPairedDevices;
         _lastConnectedText = FormatLastConnected(devices, _clock.UtcNow);
+        if (!hasPairedDevices && _pair.FlowState == PairFlowState.Succeeded)
+            _pair.Reset();
         Changed?.Invoke();
     }
 

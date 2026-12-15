@@ -314,6 +314,37 @@ public sealed class ViewModelTests
     }
 
     [Fact]
+    public void ConnectViewModel_ClearsStalePairingBannerWhenTrustedPhonesBecomeEmpty()
+    {
+        var status = new StatusViewModel();
+        var pair = new PairViewModel();
+        var store = new InMemoryTrustedStore();
+        DateTimeOffset now = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+        var check = new NetworkCheckResult([], WifiPowerSaveState.Unknown, WifiBand.Unknown, []);
+
+        store.SaveDevice(new TrustedDeviceRecord("dev-1", "Pixel 8", CreateKey(1), now, now));
+        using var vm = new ConnectViewModel(status, pair, store, new StepClock(now), () => check);
+
+        pair.OnPairingSucceeded("Pixel 8");
+        Assert.Equal(PairFlowState.Succeeded, vm.PairFlowState);
+        Assert.True(vm.ShowPairingFeedback);
+        Assert.Equal("Paired 'Pixel 8'.", vm.PairingStatusMessage);
+
+        Assert.True(store.RevokeDevice("dev-1"));
+        vm.Refresh();
+
+        Assert.Equal(PairFlowState.Idle, vm.PairFlowState);
+        Assert.False(vm.ShowPairingFeedback);
+        Assert.True(vm.ShowFirstRunGuide);
+        Assert.DoesNotContain("Paired 'Pixel 8'", vm.PairingStatusMessage, StringComparison.Ordinal);
+
+        int changes = 0;
+        pair.Changed += () => changes++;
+        pair.Reset();
+        Assert.Equal(0, changes);
+    }
+
+    [Fact]
     public void DevicesViewModel_ListsRevokesAndRenamesDevices()
     {
         var store = new InMemoryTrustedStore();

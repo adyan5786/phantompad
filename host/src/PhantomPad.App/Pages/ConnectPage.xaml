@@ -30,11 +30,11 @@
                 <StackPanel>
                     <TextBlock Style="{StaticResource SubheadingText}" Text="Get started in 3 steps" />
                     <TextBlock Style="{StaticResource SecondaryText}" Margin="0,8,0,0" TextWrapping="Wrap"
-                               Text="1. Install the PhantomPad app on your phone." />
+                               Text="1. Open PhantomPad on your phone and connect via USB tether or a shared Wi-Fi hotspot." />
                     <TextBlock Style="{StaticResource SecondaryText}" Margin="0,4,0,0" TextWrapping="Wrap"
-                               Text="2. Connect by USB or a shared Wi-Fi hotspot." />
+                               Text="2. Click Start pairing below, tap Pair a new PC on your phone, and select this PC." />
                     <TextBlock Style="{StaticResource SecondaryText}" Margin="0,4,0,0" TextWrapping="Wrap"
-                               Text="3. Click Start pairing below, use Find Host (or enter this PC's address from the list below) and tap Pair Host on your phone, then confirm that the 6-digit code matches on both screens." />
+                               Text="3. Confirm the 6-digit code matches on both screens, then tap Connect on your phone." />
                 </StackPanel>
             </Border>
 

@@ -6,6 +6,7 @@ internal sealed partial class TrayApplicationContext
 {
     private MainWindow? _mainWindow;
     private ViewModels.ConnectViewModel? _connectViewModel;
+    private int _trustedDeviceCount;
 
     public event Action? QuitRequested;
 
@@ -18,6 +19,8 @@ internal sealed partial class TrayApplicationContext
 
         if (_mainWindow is null)
         {
+            _trustedDeviceCount = _devicesViewModel.TrustedDevices.Count;
+            _devicesViewModel.Changed += OnDevicesViewModelChanged;
             _connectViewModel?.Dispose();
             _connectViewModel = new ViewModels.ConnectViewModel(
                 _statusViewModel,
@@ -74,6 +77,7 @@ internal sealed partial class TrayApplicationContext
     {
         if (sender is MainWindow window)
             window.Closed -= OnMainWindowClosed;
+        _devicesViewModel.Changed -= OnDevicesViewModelChanged;
         _mainWindow = null;
         _connectViewModel?.Dispose();
         _connectViewModel = null;
@@ -82,6 +86,7 @@ internal sealed partial class TrayApplicationContext
 
     private void CloseMainWindow()
     {
+        _devicesViewModel.Changed -= OnDevicesViewModelChanged;
         MainWindow? window = _mainWindow;
         _mainWindow = null;
         _connectViewModel?.Dispose();
@@ -90,6 +95,16 @@ internal sealed partial class TrayApplicationContext
             return;
         window.Closed -= OnMainWindowClosed;
         window.Close();
+    }
+
+    private void OnDevicesViewModelChanged()
+    {
+        int currentCount = _devicesViewModel.TrustedDevices.Count;
+        bool removed = currentCount < _trustedDeviceCount || currentCount == 0;
+        _trustedDeviceCount = currentCount;
+
+        if (removed && _pairViewModel.FlowState == ViewModels.PairFlowState.Succeeded)
+            _pairViewModel.Reset();
     }
 
     // The window is gone; collect its visual tree and give the pages back to the OS.

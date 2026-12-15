@@ -161,8 +161,21 @@ internal sealed class PairViewModel
         Changed?.Invoke();
     }
 
-    public void OnCancelled()
+    public void OnCancelled() => Reset();
+
+    public void Reset()
     {
+        if (FlowState == PairFlowState.Idle
+            && !IsWindowOpen
+            && !HasPendingRequest
+            && RequestingDeviceName == "-"
+            && PairingCode == DefaultCode
+            && RemainingSeconds == 0
+            && StatusMessage == DefaultStatusMessage)
+        {
+            return;
+        }
+
         FlowState = PairFlowState.Idle;
         IsWindowOpen = false;
         HasPendingRequest = false;
