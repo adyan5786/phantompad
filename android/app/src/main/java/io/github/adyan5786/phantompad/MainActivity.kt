@@ -24,12 +24,17 @@ import io.github.adyan5786.phantompad.core.trust.PairedHostRecord
 import io.github.adyan5786.phantompad.haptics.AndroidHaptics
 import io.github.adyan5786.phantompad.net.LanDiscoveryScanner
 import io.github.adyan5786.phantompad.net.NetworkLayer
+import io.github.adyan5786.phantompad.net.NetworkSelector
 import io.github.adyan5786.phantompad.net.UdpPadClient
 import io.github.adyan5786.phantompad.trust.AndroidKeyStore
 import io.github.adyan5786.phantompad.ui.ControllerScreen
+import io.github.adyan5786.phantompad.ui.DiscoveredPairingHost
 import io.github.adyan5786.phantompad.ui.HomeScreen
 import io.github.adyan5786.phantompad.ui.HostPickerDialog
 import io.github.adyan5786.phantompad.ui.PairingScreen
+import io.github.adyan5786.phantompad.ui.PhoneTab
+import io.github.adyan5786.phantompad.ui.formatLinkKindLabel
+import io.github.adyan5786.phantompad.ui.withActiveEndpoint
 import io.github.adyan5786.phantompad.ui.theme.PhantomPadTheme
 import java.io.File
 
@@ -55,6 +60,9 @@ class MainActivity : ComponentActivity() {
     private var isDiscovering by mutableStateOf(false)
     private var isConnected by mutableStateOf(false)
     private var isPairing by mutableStateOf(false)
+    private var pairingActive by mutableStateOf(false)
+    private var isPairingScanning by mutableStateOf(false)
+    private var discoveredPairingHosts by mutableStateOf<List<DiscoveredPairingHost>>(emptyList())
     private var devLinkSelected by mutableStateOf(false)
     private var devTrafficClassEf by mutableStateOf(true)
     private var pairingCode by mutableStateOf<String?>(null)
@@ -68,17 +76,24 @@ class MainActivity : ComponentActivity() {
     private var hostChoices by mutableStateOf<List<PairedHostRecord>>(emptyList())
     private var pressHapticsStrength by mutableIntStateOf(50)
     private var refreshRateCapHz by mutableIntStateOf(60)
+    private var selectedTab by mutableStateOf(PhoneTab.CONNECT)
+    private var pairedHosts by mutableStateOf<List<PairedHostRecord>>(emptyList())
+    private var devOptionsUnlocked by mutableStateOf(false)
+    private var showHitboxes by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pressHapticsStrength = prefs.getInt("press_haptics_strength", 50).coerceIn(0, 100)
         refreshRateCapHz = if (prefs.getInt("refresh_rate_cap_hz", 60) == 0) 0 else 60
+        devOptionsUnlocked = false
+        showHitboxes = false
         networkLayer.startMonitoring()
         keyStore.setCorruptionListener { warning ->
             runOnUiThread { errorMessage = warning.reason }
         }
+        refreshPairedHosts()
         if (savedInstanceState == null) {
-            keyStore.getPairedHosts().filter { !it.revoked }.singleOrNull()?.addressHints()?.firstOrNull()?.let {
+            pairedHosts.filter { !it.revoked }.singleOrNull()?.addressHints()?.firstOrNull()?.let {
                 hostInput = it
             }
         }
@@ -107,12 +122,17 @@ class MainActivity : ComponentActivity() {
                         isPausedIdle = !devLinkSelected && sessionState == PhoneSessionState.Idle,
                         statusBanner = if (devLinkSelected) null else controllerBanner,
                         onResumeFromIdle = { udpClient.onUserTouch() },
+                        devOptionsUnlocked = devOptionsUnlocked,
                         trafficClassEf = !BuildConfig.DEBUG || devTrafficClassEf,
                         onTrafficClassToggled = { enabled ->
                             if (BuildConfig.DEBUG) {
                                 devTrafficClassEf = enabled
                                 udpClient.setTrafficClassEf(enabled)
                             }
+                        },
+                        showHitboxes = showHitboxes,
+                        onShowHitboxesChanged = { enabled ->
+                            showHitboxes = enabled
                         },
                         onPressHaptic = { haptics.triggerPress(pressHapticsStrength) },
                         refreshRateCapHz = refreshRateCapHz,
@@ -122,6 +142,12 @@ class MainActivity : ComponentActivity() {
                     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                         PairingScreen(
                             hostEndpoint = hostInput,
+                            onHostEndpointChange = { hostInput = it },
+                            pairingActive = pairingActive,
+                            isScanning = isPairingScanning,
+                            discoveredHosts = discoveredPairingHosts,
+                            onRescan = { scanForPairingHosts() },
+                            onStartPairing = { endpoint -> startPairing(endpoint) },
                             code6 = pairingCode,
                             confirmSent = pairingConfirmSent,
                             onConfirm = {
@@ -129,8 +155,13 @@ class MainActivity : ComponentActivity() {
                                 udpClient.confirmPairing()
                             },
                             onCancel = {
-                                udpClient.cancelPairing()
+                                discoveryScanner.close()
+                                isPairingScanning = false
+                                if (pairingActive) {
+                                    udpClient.cancelPairing()
+                                }
                                 isPairing = false
+                                pairingActive = false
                                 pairingCode = null
                                 pairingConfirmSent = false
                             },
@@ -148,61 +179,83 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 } else {
-                    Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                        HomeScreen(
-                            hostInput = hostInput,
-                            onHostInputChange = {
-                                hostInput = it
-                                discoveredHostId = null
-                                errorMessage = null
-                                statusMessage = null
+                    HomeScreen(
+                        selectedTab = selectedTab,
+                        onTabSelected = { selectedTab = it },
+                        pairedHosts = pairedHosts,
+                        hostInput = hostInput,
+                        onHostInputChange = {
+                            hostInput = it
+                            discoveredHostId = null
+                            errorMessage = null
+                            statusMessage = null
+                        },
+                        selectedHostId = discoveredHostId,
+                        onSelectHost = { host ->
+                            discoveredHostId = host.hostId
+                            host.addressHints().firstOrNull()?.let { hostInput = it }
+                            errorMessage = null
+                            statusMessage = null
+                        },
+                        selectedLayout = selectedLayout,
+                        onLayoutSelected = { selectedLayout = it },
+                        pressHapticsStrength = pressHapticsStrength,
+                        onPressHapticsStrengthChange = { strength ->
+                            val clamped = strength.coerceIn(0, 100)
+                            pressHapticsStrength = clamped
+                            prefs.edit().putInt("press_haptics_strength", clamped).apply()
+                        },
+                        refreshRateCapHz = refreshRateCapHz,
+                        onRefreshRateCapChange = { capHz ->
+                            val normalized = if (capHz == 0) 0 else 60
+                            refreshRateCapHz = normalized
+                            prefs.edit().putInt("refresh_rate_cap_hz", normalized).apply()
+                        },
+                        onForgetHost = { hostId -> forgetPairedHost(hostId) },
+                        isConnecting = isConnecting,
+                        isDiscovering = isDiscovering,
+                        errorMessage = errorMessage,
+                        statusMessage = statusMessage,
+                        devOptionsUnlocked = devOptionsUnlocked,
+                        onUnlockDevOptions = {
+                            devOptionsUnlocked = true
+                        },
+                        onHideDevOptions = {
+                            devOptionsUnlocked = false
+                            showHitboxes = false
+                        },
+                        showHitboxes = showHitboxes,
+                        onShowHitboxesChanged = { enabled ->
+                            showHitboxes = enabled
+                        },
+                        showDevLinkOption = BuildConfig.DEBUG,
+                        devLinkSelected = BuildConfig.DEBUG && devLinkSelected,
+                        onDevLinkToggled = { enabled ->
+                            devLinkSelected = BuildConfig.DEBUG && enabled
+                        },
+                        trafficClassEf = !BuildConfig.DEBUG || devTrafficClassEf,
+                        onTrafficClassToggled = { enabled ->
+                            if (BuildConfig.DEBUG) {
+                                devTrafficClassEf = enabled
+                                udpClient.setTrafficClassEf(enabled)
+                            }
+                        },
+                        onConnectRequested = { startConnect() },
+                        onPairRequested = { openPairingScreen() },
+                        onDiscoverRequested = { startDiscovery() },
+                        onPermissionDenied = { msg -> errorMessage = msg },
+                    )
+                    if (hostChoices.isNotEmpty()) {
+                        HostPickerDialog(
+                            hosts = hostChoices,
+                            onSelect = { chosen ->
+                                hostChoices = emptyList()
+                                discoveredHostId = chosen.hostId
+                                chosen.addressHints().firstOrNull()?.let { hostInput = it }
+                                startConnect(pickedHostId = chosen.hostId)
                             },
-                            selectedLayout = selectedLayout,
-                            onLayoutSelected = { selectedLayout = it },
-                            pressHapticsStrength = pressHapticsStrength,
-                            onPressHapticsStrengthChange = { strength ->
-                                val clamped = strength.coerceIn(0, 100)
-                                pressHapticsStrength = clamped
-                                prefs.edit().putInt("press_haptics_strength", clamped).apply()
-                            },
-                            refreshRateCapHz = refreshRateCapHz,
-                            onRefreshRateCapChange = { capHz ->
-                                val normalized = if (capHz == 0) 0 else 60
-                                refreshRateCapHz = normalized
-                                prefs.edit().putInt("refresh_rate_cap_hz", normalized).apply()
-                            },
-                            isConnecting = isConnecting,
-                            isDiscovering = isDiscovering,
-                            errorMessage = errorMessage,
-                            statusMessage = statusMessage,
-                            showDevLinkOption = BuildConfig.DEBUG,
-                            devLinkSelected = BuildConfig.DEBUG && devLinkSelected,
-                            onDevLinkToggled = { enabled ->
-                                devLinkSelected = BuildConfig.DEBUG && enabled
-                            },
-                            trafficClassEf = !BuildConfig.DEBUG || devTrafficClassEf,
-                            onTrafficClassToggled = { enabled ->
-                                if (BuildConfig.DEBUG) {
-                                    devTrafficClassEf = enabled
-                                    udpClient.setTrafficClassEf(enabled)
-                                }
-                            },
-                            onConnectRequested = { startConnect() },
-                            onPairRequested = { startPairing() },
-                            onDiscoverRequested = { startDiscovery() },
-                            onPermissionDenied = { msg -> errorMessage = msg },
-                            modifier = Modifier.padding(innerPadding),
+                            onDismiss = { hostChoices = emptyList() },
                         )
-                        if (hostChoices.isNotEmpty()) {
-                            HostPickerDialog(
-                                hosts = hostChoices,
-                                onSelect = { chosen ->
-                                    hostChoices = emptyList()
-                                    startConnect(pickedHostId = chosen.hostId)
-                                },
-                                onDismiss = { hostChoices = emptyList() },
-                            )
-                        }
                     }
                 }
             }
@@ -254,6 +307,7 @@ class MainActivity : ComponentActivity() {
             onConnected = {
                 isConnecting = false
                 isConnected = true
+                refreshPairedHosts()
             },
             onError = { msg ->
                 isConnecting = false
@@ -298,8 +352,48 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private fun startPairing() {
+    private fun openPairingScreen() {
         isPairing = true
+        pairingActive = false
+        pairingCode = null
+        pairingConfirmSent = false
+        errorMessage = null
+        statusMessage = null
+        scanForPairingHosts()
+    }
+
+    private fun scanForPairingHosts() {
+        isPairingScanning = true
+        discoveredPairingHosts = emptyList()
+        discoveryScanner.discoverAll(
+            onHostFound = { host ->
+                val endpoint = "${host.address}:${host.port}"
+                val idHex = HostIdHash.toHex(host.hostId)
+                val linkLabel = formatLinkKindLabel(
+                    NetworkSelector.linkKindFor(networkLayer.selectInterfaceForTarget(host.address)?.label),
+                )
+                val item = DiscoveredPairingHost(
+                    hostId = idHex,
+                    hostName = host.hostName,
+                    endpoint = endpoint,
+                    linkLabel = linkLabel,
+                )
+                if (discoveredPairingHosts.none { it.hostId == idHex && it.endpoint == endpoint }) {
+                    discoveredPairingHosts = discoveredPairingHosts + item
+                }
+            },
+            onFinished = {
+                isPairingScanning = false
+            },
+        )
+    }
+
+    private fun startPairing(endpoint: String) {
+        discoveryScanner.close()
+        isPairingScanning = false
+        hostInput = endpoint.trim()
+        isPairing = true
+        pairingActive = true
         pairingCode = null
         pairingConfirmSent = false
         errorMessage = null
@@ -314,13 +408,16 @@ class MainActivity : ComponentActivity() {
             },
             onPaired = { record ->
                 isPairing = false
+                pairingActive = false
                 pairingCode = null
                 pairingConfirmSent = false
                 discoveredHostId = record.hostId
+                refreshPairedHosts()
                 statusMessage = "Paired with ${record.name}"
             },
             onError = { msg ->
                 isPairing = false
+                pairingActive = false
                 pairingCode = null
                 pairingConfirmSent = false
                 errorMessage = msg
@@ -337,8 +434,18 @@ class MainActivity : ComponentActivity() {
             isDiscovering = false
             when (result) {
                 is DiscoveryResult.Found -> {
-                    hostInput = "${result.host.address}:${result.host.port}"
-                    discoveredHostId = HostIdHash.toHex(result.host.hostId)
+                    val endpoint = "${result.host.address}:${result.host.port}"
+                    val idHex = HostIdHash.toHex(result.host.hostId)
+                    hostInput = endpoint
+                    discoveredHostId = idHex
+                    val existing = keyStore.getPairedHost(idHex)
+                    if (existing != null) {
+                        val kind = NetworkSelector.linkKindFor(
+                            networkLayer.selectInterfaceForTarget(result.host.address)?.label,
+                        )
+                        keyStore.savePairedHost(existing.withActiveEndpoint(kind, endpoint))
+                        refreshPairedHosts()
+                    }
                     statusMessage = "Found ${result.host.hostName} (${result.host.address})"
                 }
                 is DiscoveryResult.ManualEntryRequired -> {
@@ -359,6 +466,20 @@ class MainActivity : ComponentActivity() {
         statusMessage = "Disconnected."
     }
 
+    private fun refreshPairedHosts() {
+        pairedHosts = keyStore.getPairedHosts()
+    }
+
+    private fun forgetPairedHost(hostId: String) {
+        if (keyStore.forgetHost(hostId)) {
+            if (discoveredHostId == hostId) {
+                discoveredHostId = null
+            }
+            refreshPairedHosts()
+            statusMessage = "PC removed."
+        }
+    }
+
     private fun handleForegroundOrScreenOn() {
         if (networkLayer.isScreenInteractive()) {
             udpClient.onAppForeground()
@@ -367,10 +488,13 @@ class MainActivity : ComponentActivity() {
 
     private fun handleNetworkChanged() {
         if (isPairing) {
+            discoveryScanner.close()
+            isPairingScanning = false
             udpClient.close()
             isConnecting = false
             isConnected = false
             isPairing = false
+            pairingActive = false
             pairingCode = null
             pairingConfirmSent = false
             sessionState = PhoneSessionState.Home

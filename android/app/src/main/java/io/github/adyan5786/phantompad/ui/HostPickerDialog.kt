@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.adyan5786.phantompad.core.trust.PairedHostRecord
+import io.github.adyan5786.phantompad.ui.theme.GeistMonoFamily
 
 @Composable
 fun HostPickerDialog(
@@ -21,7 +22,8 @@ fun HostPickerDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Choose Paired Host") },
+        containerColor = DesignColors.Surface,
+        title = { Text("Choose paired PC") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 hosts.forEach { host ->
@@ -33,7 +35,7 @@ fun HostPickerDialog(
                             Text(text = host.name, style = MaterialTheme.typography.bodyLarge)
                             Text(
                                 text = "ID: ${host.hostId.take(8)}",
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = GeistMonoFamily),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }

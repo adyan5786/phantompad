@@ -1,0 +1,213 @@
+package io.github.adyan5786.phantompad.ui
+
+import io.github.adyan5786.phantompad.core.input.CircleZone
+import io.github.adyan5786.phantompad.core.input.ControllerWidgetLayout
+import io.github.adyan5786.phantompad.core.input.RectZone
+import io.github.adyan5786.phantompad.core.pad.LayoutId
+import io.github.adyan5786.phantompad.core.trust.LinkKind
+import io.github.adyan5786.phantompad.core.trust.PairedHostRecord
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PhoneUiStateTests {
+
+    private fun host(
+        seed: Byte,
+        name: String,
+        addresses: Map<LinkKind, String> = emptyMap(),
+        revoked: Boolean = false,
+    ): PairedHostRecord {
+        val pubKey = ByteArray(32) { seed }
+        return PairedHostRecord.create(
+            name = name,
+            publicKey = pubKey,
+            lastAddresses = addresses,
+            revoked = revoked,
+        )
+    }
+
+    @Test
+    fun resolvePrimaryPc_emptyOrRevokedOnly_returnsFirstRunState() {
+        val revokedHost = host(1, "Old PC", mapOf(LinkKind.WIFI to "192.168.1.50:45821"), revoked = true)
+        val summary = resolvePrimaryPc(listOf(revokedHost), "192.168.1.100:45821")
+
+        assertFalse(summary.hasPairedPc)
+        assertNull(summary.hostId)
+        assertEquals("No PC paired", summary.name)
+        assertEquals("192.168.1.100:45821", summary.lastConnectionInfo)
+        assertEquals(0, summary.pairedCount)
+    }
+
+    @Test
+    fun resolvePrimaryPc_matchesAddressHintAndFormatsConnectionInfo() {
+        val pc1 = host(1, "Desk PC", mapOf(LinkKind.WIFI to "192.168.1.10:45821"))
+        val pc2 = host(2, "Living Room", mapOf(LinkKind.USB to "192.168.42.10:45821"))
+
+        val summary = resolvePrimaryPc(listOf(pc1, pc2), "192.168.42.10:45821")
+
+        assertTrue(summary.hasPairedPc)
+        assertEquals(pc2.hostId, summary.hostId)
+        assertEquals("Living Room", summary.name)
+        assertEquals("USB · 192.168.42.10:45821 · +1 more", summary.lastConnectionInfo)
+        assertEquals(2, summary.pairedCount)
+    }
+
+    @Test
+    fun developerUnlock_requiresSevenTapsAndStaysUnlocked() {
+        var state = DeveloperUnlockState()
+        assertFalse(state.unlocked)
+        assertNull(state.hintText())
+
+        state = state.onVersionTap().onVersionTap()
+        assertFalse(state.unlocked)
+        assertNull(state.hintText())
+
+        state = state.onVersionTap() // 3rd tap
+        assertFalse(state.unlocked)
+        assertEquals("4 more taps for developer options", state.hintText())
+
+        repeat(4) { state = state.onVersionTap() }
+        assertTrue(state.unlocked)
+        assertEquals(0, state.remainingTaps())
+        assertEquals("Developer options unlocked", state.hintText())
+
+        val afterExtra = state.onVersionTap()
+        assertEquals(state, afterExtra)
+    }
+
+    @Test
+    fun forgetPcConfirmation_tracksPendingDismissAndConfirm() {
+        val pc = host(3, "Gaming PC")
+        var state = ForgetPcConfirmation()
+        assertNull(state.pendingHost)
+
+        state = state.requestForget(pc)
+        assertEquals(pc, state.pendingHost)
+
+        val dismissed = state.dismiss()
+        assertNull(dismissed.pendingHost)
+
+        val (afterConfirm, hostId) = state.confirm()
+        assertNull(afterConfirm.pendingHost)
+        assertEquals(pc.hostId, hostId)
+    }
+
+    @Test
+    fun controllerTelemetryHud_hidesDeveloperControlsUntilUnlocked() {
+        val lockedHud = ControllerTelemetryHudState(devOptionsUnlocked = false)
+        assertFalse(lockedHud.showDeveloperControls)
+
+        var unlock = DeveloperUnlockState()
+        repeat(DeveloperUnlockState.REQUIRED_TAPS - 1) {
+            unlock = unlock.onVersionTap()
+            assertFalse(ControllerTelemetryHudState(unlock.unlocked).showDeveloperControls)
+        }
+
+        unlock = unlock.onVersionTap()
+        val unlockedHud = ControllerTelemetryHudState(devOptionsUnlocked = unlock.unlocked)
+        assertTrue(unlockedHud.showDeveloperControls)
+    }
+
+    @Test
+    fun developerUnlock_lockResetsUnlockedAndTapCount() {
+        var state = DeveloperUnlockState()
+        repeat(DeveloperUnlockState.REQUIRED_TAPS) { state = state.onVersionTap() }
+        assertTrue(state.unlocked)
+
+        val locked = state.lock()
+        assertFalse(locked.unlocked)
+        assertEquals(0, locked.tapCount)
+        assertNull(locked.hintText())
+    }
+
+    @Test
+    fun withActiveEndpoint_replacesOldLinkAndUpdatesConnectAndSettingsDisplay() {
+        val usbHost = host(5, "Desk PC", mapOf(LinkKind.USB to "10.37.1.2:45821"))
+        assertEquals("USB · 10.37.1.2:45821", formatHostConnectionInfo(usbHost))
+
+        val wifiHost = usbHost.withActiveEndpoint(LinkKind.WIFI, "10.70.2.5:45821")
+        assertEquals("Wi-Fi · 10.70.2.5:45821", formatHostConnectionInfo(wifiHost))
+        assertEquals(listOf("10.70.2.5:45821"), wifiHost.addressHints())
+
+        val summary = resolvePrimaryPc(listOf(wifiHost), "10.70.2.5:45821")
+        assertEquals("Wi-Fi · 10.70.2.5:45821", summary.lastConnectionInfo)
+        assertEquals("10.70.2.5:45821", summary.endpointHint)
+    }
+
+    @Test
+    fun resolvePrimaryPc_selectedHostIdSwitchesBetweenMultiplePairedPcs() {
+        val sharedIp = "192.168.42.10:45821"
+        val pc1 = host(1, "Desk PC", mapOf(LinkKind.USB to sharedIp))
+        val pc2 = host(2, "Living Room", mapOf(LinkKind.USB to sharedIp))
+
+        val selectedSecond = resolvePrimaryPc(listOf(pc1, pc2), sharedIp, selectedHostId = pc2.hostId)
+        assertTrue(selectedSecond.hasPairedPc)
+        assertEquals(pc2.hostId, selectedSecond.hostId)
+        assertEquals("Living Room", selectedSecond.name)
+        assertEquals("USB · $sharedIp · +1 more", selectedSecond.lastConnectionInfo)
+        assertEquals(2, selectedSecond.pairedCount)
+
+        val selectedFirst = resolvePrimaryPc(listOf(pc1, pc2), sharedIp, selectedHostId = pc1.hostId)
+        assertEquals(pc1.hostId, selectedFirst.hostId)
+        assertEquals("Desk PC", selectedFirst.name)
+    }
+
+    @Test
+    fun resolvePrimaryPc_multiPcDiscoveryUpdatesActiveCardAndKeepsPairedStatus() {
+        val pc1 = host(1, "Desk PC", mapOf(LinkKind.USB to "10.37.1.2:45821"))
+        val pc2 = host(2, "Living Room", mapOf(LinkKind.USB to "192.168.42.10:45821"))
+        val updatedPc2 = pc2.withActiveEndpoint(LinkKind.WIFI, "10.70.2.5:45821")
+
+        val summary = resolvePrimaryPc(
+            pairedHosts = listOf(pc1, updatedPc2),
+            hostInput = "10.70.2.5:45821",
+            selectedHostId = updatedPc2.hostId,
+        )
+
+        assertTrue(summary.hasPairedPc)
+        assertEquals(updatedPc2.hostId, summary.hostId)
+        assertEquals("Living Room", summary.name)
+        assertEquals("Wi-Fi · 10.70.2.5:45821 · +1 more", summary.lastConnectionInfo)
+        assertEquals(2, summary.pairedCount)
+    }
+
+    @Test
+    fun telemetryHudPlacement_wideAndXbox_neverOverlapStartGyroOrBack() {
+        val safeBounds = RectZone(30f, 16f, 2370f, 1064f)
+        val densityPx = 3f
+        val lockedHeightPx = 36f * densityPx
+        val unlockedHeightPx = 56f * densityPx
+
+        for (layoutId in listOf(LayoutId.WIDE, LayoutId.XBOX)) {
+            val layout = ControllerWidgetLayout.build(layoutId, safeBounds, hitPadPx = 8f * densityPx)
+            val placement = computeTelemetryHudPlacement(layout, densityPx)
+            assertTrue("maxWidthPx should be positive for $layoutId", placement.maxWidthPx > 0f)
+
+            val hudLeft = placement.centerX - placement.maxWidthPx * 0.5f
+            val hudRight = placement.centerX + placement.maxWidthPx * 0.5f
+            val hudTop = placement.topY
+            val hudBottomLocked = hudTop + lockedHeightPx
+            val hudBottomUnlocked = hudTop + unlockedHeightPx
+
+            for (v in layout.visuals) {
+                if (v.label !in setOf("START", "GYRO", "BACK", "LS", "RS")) continue
+                val r = v.shape as? RectZone ?: continue
+                assertFalse(
+                    "$layoutId locked HUD overlaps ${v.label}",
+                    rectsOverlap(hudLeft, hudTop, hudRight, hudBottomLocked, r),
+                )
+                assertFalse(
+                    "$layoutId unlocked HUD overlaps ${v.label}",
+                    rectsOverlap(hudLeft, hudTop, hudRight, hudBottomUnlocked, r),
+                )
+            }
+        }
+    }
+
+    private fun rectsOverlap(l: Float, t: Float, r: Float, b: Float, zone: RectZone): Boolean {
+        return l < zone.right && r > zone.left && t < zone.bottom && b > zone.top
+    }
+}

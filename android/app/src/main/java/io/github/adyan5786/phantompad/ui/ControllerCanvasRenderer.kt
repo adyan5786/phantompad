@@ -24,15 +24,20 @@ import io.github.adyan5786.phantompad.core.pad.PadButtons
 import kotlin.math.min
 
 object DesignColors {
-    val Bg = Color(0xFF0B1620)
-    val Surface = Color(0xFF12212E)
-    val SurfaceRaised = Color(0xFF182B3A)
-    val Outline = Color(0xFF1F4B5C)
-    val Accent = Color(0xFF00D4F0)
-    val OnAccent = Color(0xFF04222A)
-    val TextPrimary = Color(0xFFE6F1F5)
-    val TextSecondary = Color(0xFF8FA6B2)
-    val Warning = Color(0xFFFBBF24)
+    val Bg = Color(0xFF101112)
+    val ControllerBg = Color(0xFF000000)
+    val HudBg = Color(0x990A0A0B)
+    val Surface = Color(0xFF17181A)
+    val SurfaceRaised = Color(0xFF1F2124)
+    val Outline = Color(0xFF2C2E32)
+    val Accent = Color(0xFFDC2626)
+    val OnAccent = Color(0xFFFFFFFF)
+    val TextPrimary = Color(0xFFEDEBE6)
+    val TextSecondary = Color(0xFFA29F98)
+    val TextMuted = Color(0xFF85827C)
+    val Success = Color(0xFF86C58A)
+    val Warning = Color(0xFFE3AD45)
+    val ErrorText = Color(0xFFFF8A84)
 
     val AbxyA = Color(0xFF43A047)
     val AbxyB = Color(0xFFE53935)
@@ -52,13 +57,13 @@ class CanvasDrawResources(densityPx: Float) {
     )
 
     val labelPaint: Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFFE6F1F5.toInt()
+        color = 0xFFEDEBE6.toInt()
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     }
 
     val activeLabelPaint: Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF04222A.toInt()
+        color = 0xFFFFFFFF.toInt()
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     }
@@ -70,6 +75,7 @@ fun DrawScope.drawControllerWidgets(
     resources: CanvasDrawResources,
     showHitboxes: Boolean,
 ) {
+    drawRect(color = DesignColors.ControllerBg)
     val visuals = layout.visuals
     val widgets = layout.widgets
     val buttons = processor.buttons

@@ -557,7 +557,7 @@ class UdpPadClient(
                                 try {
                                     val kind = NetworkSelector.linkKindFor(networkLayer?.selectInterfaceForTarget(host)?.label)
                                     val cur = keyStore.getPairedHost(hostRecord.hostId) ?: hostRecord
-                                    keyStore.savePairedHost(cur.withAddressHint(kind, "$host:$port"))
+                                    keyStore.savePairedHost(cur.copy(lastAddresses = mapOf(kind to "$host:$port")))
                                 } catch (e: Exception) {
                                     Log.w(TAG, "Failed to update host address hint: ${e.message}")
                                 }

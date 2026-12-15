@@ -4,30 +4,44 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import kotlin.math.roundToInt
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,24 +52,37 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import io.github.adyan5786.phantompad.core.pad.LayoutId
+import io.github.adyan5786.phantompad.core.trust.PairedHostRecord
+import io.github.adyan5786.phantompad.ui.theme.GeistMonoFamily
 
 private const val PERMISSION_ACCESS_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
 private const val API_LOCAL_NETWORK_PERMISSION = 37
 
 @Composable
 fun HomeScreen(
+    selectedTab: PhoneTab,
+    onTabSelected: (PhoneTab) -> Unit,
+    pairedHosts: List<PairedHostRecord>,
     hostInput: String,
     onHostInputChange: (String) -> Unit,
+    selectedHostId: String? = null,
+    onSelectHost: (PairedHostRecord) -> Unit = {},
     selectedLayout: LayoutId,
     onLayoutSelected: (LayoutId) -> Unit,
     pressHapticsStrength: Int = 50,
     onPressHapticsStrengthChange: (Int) -> Unit = {},
     refreshRateCapHz: Int = 60,
     onRefreshRateCapChange: (Int) -> Unit = {},
+    onForgetHost: (String) -> Unit = {},
     isConnecting: Boolean,
     isDiscovering: Boolean = false,
     errorMessage: String?,
     statusMessage: String? = null,
+    devOptionsUnlocked: Boolean = false,
+    onUnlockDevOptions: () -> Unit = {},
+    onHideDevOptions: () -> Unit = {},
+    showHitboxes: Boolean = false,
+    onShowHitboxesChanged: (Boolean) -> Unit = {},
     showDevLinkOption: Boolean = false,
     devLinkSelected: Boolean = false,
     onDevLinkToggled: (Boolean) -> Unit = {},
@@ -79,7 +106,7 @@ fun HomeScreen(
                 else -> onConnectRequested()
             }
         } else {
-            onPermissionDenied("Local network permission is required to reach the host.")
+            onPermissionDenied("Local network permission is required to reach the PC.")
         }
         pendingAction = 0
     }
@@ -101,186 +128,333 @@ fun HomeScreen(
         }
     }
 
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = DesignColors.Bg,
+        bottomBar = {
+            Column {
+                HorizontalDivider(thickness = 1.dp, color = DesignColors.Outline)
+                NavigationBar(
+                    containerColor = DesignColors.Surface,
+                    tonalElevation = 0.dp,
+                ) {
+                    val itemColors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = DesignColors.Accent,
+                        selectedTextColor = DesignColors.TextPrimary,
+                        unselectedIconColor = DesignColors.TextSecondary,
+                        unselectedTextColor = DesignColors.TextSecondary,
+                        indicatorColor = DesignColors.SurfaceRaised,
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == PhoneTab.CONNECT,
+                        onClick = { onTabSelected(PhoneTab.CONNECT) },
+                        icon = {
+                            ConnectLineIcon(
+                                tint = if (selectedTab == PhoneTab.CONNECT) DesignColors.Accent else DesignColors.TextSecondary,
+                            )
+                        },
+                        label = { Text("Connect") },
+                        colors = itemColors,
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == PhoneTab.LAYOUTS,
+                        onClick = { onTabSelected(PhoneTab.LAYOUTS) },
+                        icon = {
+                            LayoutsLineIcon(
+                                tint = if (selectedTab == PhoneTab.LAYOUTS) DesignColors.Accent else DesignColors.TextSecondary,
+                            )
+                        },
+                        label = { Text("Layouts") },
+                        colors = itemColors,
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == PhoneTab.SETTINGS,
+                        onClick = { onTabSelected(PhoneTab.SETTINGS) },
+                        icon = {
+                            SettingsLineIcon(
+                                tint = if (selectedTab == PhoneTab.SETTINGS) DesignColors.Accent else DesignColors.TextSecondary,
+                            )
+                        },
+                        label = { Text("Settings") },
+                        colors = itemColors,
+                    )
+                }
+            }
+        },
+    ) { innerPadding ->
+        when (selectedTab) {
+            PhoneTab.CONNECT -> ConnectTabContent(
+                pairedHosts = pairedHosts,
+                hostInput = hostInput,
+                onHostInputChange = onHostInputChange,
+                selectedHostId = selectedHostId,
+                selectedLayout = selectedLayout,
+                onChangeLayout = { onTabSelected(PhoneTab.LAYOUTS) },
+                isConnecting = isConnecting,
+                isDiscovering = isDiscovering,
+                errorMessage = errorMessage,
+                statusMessage = statusMessage,
+                onConnectRequested = { triggerAction(0) },
+                onPairRequested = { triggerAction(1) },
+                onDiscoverRequested = { triggerAction(2) },
+                modifier = Modifier.padding(innerPadding),
+            )
+            PhoneTab.LAYOUTS -> LayoutsTab(
+                selectedLayout = selectedLayout,
+                onLayoutSelected = onLayoutSelected,
+                enabled = !isConnecting,
+                modifier = Modifier.padding(innerPadding),
+            )
+            PhoneTab.SETTINGS -> SettingsTab(
+                pressHapticsStrength = pressHapticsStrength,
+                onPressHapticsStrengthChange = onPressHapticsStrengthChange,
+                refreshRateCapHz = refreshRateCapHz,
+                onRefreshRateCapChange = onRefreshRateCapChange,
+                pairedHosts = pairedHosts,
+                activeEndpoint = hostInput,
+                selectedHostId = selectedHostId,
+                onSelectHost = onSelectHost,
+                onForgetHost = onForgetHost,
+                devOptionsUnlocked = devOptionsUnlocked,
+                onUnlockDevOptions = onUnlockDevOptions,
+                onHideDevOptions = onHideDevOptions,
+                showHitboxes = showHitboxes,
+                onShowHitboxesChanged = onShowHitboxesChanged,
+                showDevLinkOption = showDevLinkOption,
+                devLinkSelected = devLinkSelected,
+                onDevLinkToggled = onDevLinkToggled,
+                trafficClassEf = trafficClassEf,
+                onTrafficClassToggled = onTrafficClassToggled,
+                enabled = !isConnecting,
+                modifier = Modifier.padding(innerPadding),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ConnectTabContent(
+    pairedHosts: List<PairedHostRecord>,
+    hostInput: String,
+    onHostInputChange: (String) -> Unit,
+    selectedHostId: String?,
+    selectedLayout: LayoutId,
+    onChangeLayout: () -> Unit,
+    isConnecting: Boolean,
+    isDiscovering: Boolean,
+    errorMessage: String?,
+    statusMessage: String?,
+    onConnectRequested: () -> Unit,
+    onPairRequested: () -> Unit,
+    onDiscoverRequested: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val primaryPc = remember(pairedHosts, hostInput, selectedHostId) {
+        resolvePrimaryPc(pairedHosts, hostInput, selectedHostId)
+    }
+    var advancedExpanded by remember { mutableStateOf(false) }
+
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .background(DesignColors.Bg)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            text = if (showDevLinkOption) "PhantomPad (Debug)" else "PhantomPad",
+            text = "PhantomPad",
             style = MaterialTheme.typography.headlineMedium,
+            color = DesignColors.TextPrimary,
         )
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = "Enter host IP:port (default port 45821)",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(modifier = Modifier.height(20.dp))
-        OutlinedTextField(
-            value = hostInput,
-            onValueChange = onHostInputChange,
-            label = { Text("Host IP:port") },
-            placeholder = { Text("192.168.1.100:45821") },
-            singleLine = true,
-            enabled = !isConnecting && !isDiscovering,
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Uri,
-                imeAction = ImeAction.Done,
-            ),
-            keyboardActions = KeyboardActions(onDone = { triggerAction(0) }),
-            modifier = Modifier.fillMaxWidth(0.85f),
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        Row(
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "Layout:",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+
+        if (!primaryPc.hasPairedPc) {
+            FlatCard {
+                Box(
+                    modifier = Modifier
+                        .background(DesignColors.SurfaceRaised, RoundedCornerShape(6.dp))
+                        .border(1.dp, DesignColors.Outline, RoundedCornerShape(6.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = "First run",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = DesignColors.TextSecondary,
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "1. Open PhantomPad on your PC (connected via USB tether or shared Wi-Fi hotspot).",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = DesignColors.TextPrimary,
+                    )
+                    Text(
+                        text = "2. Tap Pair a new PC below, select your PC, and click Start pairing on your PC.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = DesignColors.TextPrimary,
+                    )
+                    Text(
+                        text = "3. Confirm the 6-digit code matches on both screens, then tap Connect to open the controller.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = DesignColors.TextPrimary,
+                    )
+                }
+            }
+        }
+
+        if (errorMessage != null) {
+            StatusBanner(
+                tone = BannerTone.ERROR,
+                tag = "Error",
+                message = errorMessage,
             )
-            Spacer(modifier = Modifier.width(12.dp))
-            FilterChip(
-                selected = selectedLayout == LayoutId.WIDE,
-                onClick = { onLayoutSelected(LayoutId.WIDE) },
-                enabled = !isConnecting,
-                label = { Text("Wide") },
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            FilterChip(
-                selected = selectedLayout == LayoutId.XBOX,
-                onClick = { onLayoutSelected(LayoutId.XBOX) },
-                enabled = !isConnecting,
-                label = { Text("Xbox") },
+        } else if (statusMessage != null) {
+            StatusBanner(
+                tone = BannerTone.INFO,
+                tag = "Status",
+                message = statusMessage,
             )
         }
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(0.85f),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+
+        FlatCard {
             Text(
-                text = if (pressHapticsStrength <= 0) "Press haptics: Off" else "Press haptics: $pressHapticsStrength%",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = primaryPc.name,
+                style = MaterialTheme.typography.headlineMedium,
+                color = DesignColors.TextPrimary,
             )
-            FilterChip(
-                selected = pressHapticsStrength <= 0,
-                onClick = {
-                    onPressHapticsStrengthChange(if (pressHapticsStrength <= 0) 50 else 0)
-                },
-                enabled = !isConnecting,
-                label = { Text("Off") },
-            )
-        }
-        Slider(
-            value = pressHapticsStrength.coerceIn(0, 100).toFloat(),
-            onValueChange = { onPressHapticsStrengthChange(it.roundToInt().coerceIn(0, 100)) },
-            valueRange = 0f..100f,
-            enabled = !isConnecting,
-            modifier = Modifier.fillMaxWidth(0.85f),
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Row(
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Refresh:",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = primaryPc.lastConnectionInfo,
+                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = GeistMonoFamily),
+                color = DesignColors.TextSecondary,
             )
-            Spacer(modifier = Modifier.width(12.dp))
-            FilterChip(
-                selected = refreshRateCapHz == 60,
-                onClick = { onRefreshRateCapChange(60) },
-                enabled = !isConnecting,
-                label = { Text("60 Hz") },
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            FilterChip(
-                selected = refreshRateCapHz == 0,
-                onClick = { onRefreshRateCapChange(0) },
-                enabled = !isConnecting,
-                label = { Text("Native") },
-            )
-        }
-        if (showDevLinkOption) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Spacer(modifier = Modifier.height(16.dp))
+            Button(
+                onClick = onConnectRequested,
+                enabled = !isConnecting && !isDiscovering && hostInput.isNotBlank(),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = DesignColors.Accent,
+                    contentColor = DesignColors.OnAccent,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 56.dp),
             ) {
-                FilterChip(
-                    selected = devLinkSelected,
-                    onClick = { onDevLinkToggled(!devLinkSelected) },
-                    enabled = !isConnecting,
-                    label = { Text("Dev Link (insecure)") },
-                )
-                FilterChip(
-                    selected = trafficClassEf,
-                    onClick = { onTrafficClassToggled(!trafficClassEf) },
-                    enabled = !isConnecting,
-                    label = { Text(if (trafficClassEf) "Traffic: EF" else "Traffic: Off") },
-                )
+                if (isConnecting) {
+                    CircularProgressIndicator(
+                        color = DesignColors.OnAccent,
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                    )
+                    Text("  Connecting...")
+                } else {
+                    Text("Connect", style = MaterialTheme.typography.titleMedium)
+                }
             }
         }
-        Spacer(modifier = Modifier.height(16.dp))
-        Button(
-            onClick = { triggerAction(0) },
-            enabled = !isConnecting && !isDiscovering && hostInput.isNotBlank(),
-            modifier = Modifier.fillMaxWidth(0.85f),
-        ) {
-            if (isConnecting) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                )
-                Text(text = "  Connecting...")
-            } else {
-                Text(text = "Connect")
-            }
-        }
-        Spacer(modifier = Modifier.height(10.dp))
+
         Row(
-            modifier = Modifier.fillMaxWidth(0.85f),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             OutlinedButton(
-                onClick = { triggerAction(1) },
-                enabled = !isConnecting && !isDiscovering && hostInput.isNotBlank(),
-                modifier = Modifier.weight(1f),
+                onClick = onPairRequested,
+                enabled = !isConnecting && !isDiscovering,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, DesignColors.Outline),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = DesignColors.TextPrimary),
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp),
             ) {
-                Text(text = "Pair Host")
+                Text("Pair a new PC")
             }
             OutlinedButton(
-                onClick = { triggerAction(2) },
+                onClick = onDiscoverRequested,
                 enabled = !isConnecting && !isDiscovering,
-                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, DesignColors.Outline),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = DesignColors.TextPrimary),
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp),
             ) {
-                Text(text = if (isDiscovering) "Scanning..." else "Find Host")
+                Text(if (isDiscovering) "Scanning..." else "Find PC")
             }
         }
-        if (statusMessage != null) {
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = statusMessage,
-                color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.bodyMedium,
-            )
+
+        FlatCard {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column {
+                    Text(
+                        text = "Layout",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DesignColors.TextSecondary,
+                    )
+                    Text(
+                        text = if (selectedLayout == LayoutId.WIDE) "Wide" else "Xbox",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = DesignColors.TextPrimary,
+                    )
+                }
+                TextButton(
+                    onClick = onChangeLayout,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text("Change", color = DesignColors.TextPrimary)
+                }
+            }
         }
-        if (errorMessage != null) {
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = errorMessage,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodyMedium,
-            )
+
+        FlatCard {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .clickable { advancedExpanded = !advancedExpanded },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Advanced",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = DesignColors.TextPrimary,
+                )
+                ChevronLineIcon(
+                    tint = DesignColors.TextSecondary,
+                    expanded = advancedExpanded,
+                )
+            }
+            if (advancedExpanded) {
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = hostInput,
+                    onValueChange = onHostInputChange,
+                    label = { Text("PC IP:port") },
+                    placeholder = { Text("192.168.1.100:45821") },
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = GeistMonoFamily),
+                    singleLine = true,
+                    enabled = !isConnecting && !isDiscovering,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = DesignColors.Accent,
+                        unfocusedBorderColor = DesignColors.Outline,
+                        focusedTextColor = DesignColors.TextPrimary,
+                        unfocusedTextColor = DesignColors.TextPrimary,
+                    ),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Uri,
+                        imeAction = ImeAction.Done,
+                    ),
+                    keyboardActions = KeyboardActions(onDone = { onConnectRequested() }),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
 }

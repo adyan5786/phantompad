@@ -3,11 +3,15 @@ package io.github.adyan5786.phantompad.net
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
+import io.github.adyan5786.phantompad.core.discovery.DiscoveredHost
 import io.github.adyan5786.phantompad.core.discovery.DiscoveryClient
 import io.github.adyan5786.phantompad.core.discovery.DiscoveryResult
+import io.github.adyan5786.phantompad.core.discovery.DiscoveryStep
 import io.github.adyan5786.phantompad.core.discovery.DiscoveryTransport
+import io.github.adyan5786.phantompad.core.discovery.HostIdHash
 import io.github.adyan5786.phantompad.core.discovery.InterfaceSubnet
 import io.github.adyan5786.phantompad.core.protocol.ProtocolConstants
+import io.github.adyan5786.phantompad.core.protocol.ProtocolVersionRange
 import io.github.adyan5786.phantompad.core.time.IClock
 import io.github.adyan5786.phantompad.core.time.ScheduledTask
 import io.github.adyan5786.phantompad.core.trust.PairedHostRecord
@@ -19,6 +23,7 @@ import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.NetworkInterface
 import java.net.SocketTimeoutException
+import java.security.SecureRandom
 import java.util.concurrent.CopyOnWriteArrayList
 
 class LanDiscoveryScanner(
@@ -64,8 +69,91 @@ class LanDiscoveryScanner(
         }
     }
 
+    fun discoverAll(
+        onHostFound: (DiscoveredHost) -> Unit,
+        onFinished: () -> Unit,
+    ) {
+        close()
+        closed = false
+
+        val thread = HandlerThread("PhantomPad-DiscoverAll")
+        thread.start()
+        val handler = Handler(thread.looper)
+        workerThread = thread
+        workerHandler = handler
+
+        handler.post {
+            if (closed) return@post
+            val interfaces = networkLayer?.enumerateDiscoverySubnets() ?: enumerateIpv4Subnets()
+            if (interfaces.isEmpty()) {
+                mainHandler.post { if (!closed) onFinished() }
+                return@post
+            }
+
+            val probeTag = SecureRandom().nextInt().toLong() and 0xFFFF_FFFFL
+            val frame = DiscoveryClient.buildDiscoverReqFrame(ProtocolVersionRange.CURRENT, probeTag)
+            val seenHostIds = HashSet<String>()
+            val transport = SocketTransport(handler)
+
+            for (iface in interfaces) {
+                transport.sendDirectedBroadcast(
+                    frame = frame,
+                    length = frame.size,
+                    localBindAddress = iface.localAddress,
+                    broadcastAddress = iface.broadcastAddress,
+                    port = ProtocolConstants.DEFAULT_UDP_PORT,
+                )
+            }
+
+            // Override activeClient-based rx dispatch by using a lightweight tag-matched handler
+            discoverAllHandler = { copy, srcAddr ->
+                val resp = DiscoveryClient.tryParseDiscoverResp(copy, 0, copy.size)
+                if (resp != null && resp.echoedProbeTag == probeTag) {
+                    val peerRange = ProtocolVersionRange(resp.minVersion, resp.maxVersion)
+                    if (ProtocolVersionRange.CURRENT.negotiate(peerRange) != null) {
+                        val idHex = HostIdHash.toHex(resp.hostId)
+                        if (seenHostIds.add(idHex)) {
+                            val resolvedPort = if (resp.udpPort in 1..65535) {
+                                resp.udpPort
+                            } else {
+                                ProtocolConstants.DEFAULT_UDP_PORT
+                            }
+                            val host = DiscoveredHost(
+                                address = srcAddr,
+                                port = resolvedPort,
+                                hostId = resp.hostId,
+                                hostName = resp.hostName,
+                                capabilities = resp.capabilities,
+                                minVersion = resp.minVersion,
+                                maxVersion = resp.maxVersion,
+                                busy = resp.busy,
+                                step = DiscoveryStep.DIRECTED_BROADCAST,
+                            )
+                            mainHandler.post { if (!closed) onHostFound(host) }
+                        }
+                    }
+                }
+            }
+
+            val timeoutMs = DiscoveryClient.DEFAULT_BROADCAST_TIMEOUT_NS / 1_000_000L
+            handler.postDelayed(
+                {
+                    if (closed) return@postDelayed
+                    discoverAllHandler = null
+                    closeSocketsOnly()
+                    mainHandler.post { if (!closed) onFinished() }
+                },
+                timeoutMs,
+            )
+        }
+    }
+
+    @Volatile
+    private var discoverAllHandler: ((ByteArray, String) -> Unit)? = null
+
     override fun close() {
         closed = true
+        discoverAllHandler = null
         activeClient?.cancel()
         activeClient = null
         closeSocketsOnly()
@@ -131,6 +219,7 @@ class LanDiscoveryScanner(
                     val copy = buf.copyOf(pkt.length)
                     val srcAddr = pkt.address?.hostAddress ?: continue
                     handler.post {
+                        discoverAllHandler?.invoke(copy, srcAddr)
                         activeClient?.onDatagramReceived(copy, 0, copy.size, srcAddr)
                     }
                 } catch (_: SocketTimeoutException) {

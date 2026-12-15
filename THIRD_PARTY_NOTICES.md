@@ -1,8 +1,8 @@
-﻿# Third-party notices
+# Third-party notices
 
 ## Geist and Geist Mono (fonts)
 
-Embedded in PhantomPad.App (host/src/PhantomPad.App/Fonts). Source: https://github.com/vercel/geist-font
+Embedded in PhantomPad.App (`host/src/PhantomPad.App/Fonts`) and the Android app (`android/app/src/main/res/font`). Source: https://github.com/vercel/geist-font
 
 ```text
 Copyright 2026 The Geist Project Authors (https://github.com/vercel/geist-font)

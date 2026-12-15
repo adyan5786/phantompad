@@ -6,17 +6,21 @@ import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemGestures
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -40,8 +44,11 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -76,8 +83,11 @@ fun ControllerScreen(
     statusBanner: String? = null,
     onResumeFromIdle: () -> Unit = {},
     isDevBuild: Boolean = BuildConfig.DEBUG,
+    devOptionsUnlocked: Boolean = false,
     trafficClassEf: Boolean = true,
     onTrafficClassToggled: (Boolean) -> Unit = {},
+    showHitboxes: Boolean = false,
+    onShowHitboxesChanged: (Boolean) -> Unit = {},
     onPressHaptic: () -> Unit = {},
     refreshRateCapHz: Int = 60,
     modifier: Modifier = Modifier,
@@ -207,7 +217,6 @@ fun ControllerScreen(
     var renderTick by remember { mutableIntStateOf(0) }
     var startPressed by remember { mutableStateOf(false) }
     var showStatsOverlay by remember { mutableStateOf(false) }
-    var showHitboxes by remember { mutableStateOf(false) }
 
     if (isDevBuild) {
         LaunchedEffect(startPressed) {
@@ -221,7 +230,7 @@ fun ControllerScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(DesignColors.Bg),
+            .background(DesignColors.ControllerBg),
     ) {
         Canvas(
             modifier = Modifier
@@ -299,9 +308,8 @@ fun ControllerScreen(
             // Reading renderTick & showHitboxes ensures Canvas redraws only when visual state or debug toggle changes.
             @Suppress("UNUSED_VARIABLE")
             val tick = renderTick
-            val debugHitboxes = isDevBuild && showHitboxes
             if (widgetLayout.visuals.isNotEmpty()) {
-                drawControllerWidgets(widgetLayout, processor, drawResources, debugHitboxes)
+                drawControllerWidgets(widgetLayout, processor, drawResources, showHitboxes)
             }
         }
 
@@ -310,7 +318,7 @@ fun ControllerScreen(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0xCC0B1620))
+                    .background(Color(0xCC000000))
                     .pointerInput(Unit) {
                         awaitPointerEventScope {
                             while (true) {
@@ -402,15 +410,30 @@ fun ControllerScreen(
         }
 
         if (isDevBuild && showStatsOverlay) {
+            val telemetryHudState = remember(devOptionsUnlocked) {
+                ControllerTelemetryHudState(devOptionsUnlocked = devOptionsUnlocked)
+            }
+            val placement = remember(widgetLayout, density.density) {
+                computeTelemetryHudPlacement(widgetLayout, density.density)
+            }
+            var hudWidthPx by remember { mutableIntStateOf(0) }
+            val maxWidthDp = with(density) { placement.maxWidthPx.toDp() }
             DevStatsOverlay(
                 stats = linkStats,
+                showDeveloperControls = telemetryHudState.showDeveloperControls,
                 trafficClassEf = trafficClassEf,
                 onTrafficClassToggled = onTrafficClassToggled,
                 showHitboxes = showHitboxes,
-                onShowHitboxesToggled = { showHitboxes = it },
+                onShowHitboxesToggled = onShowHitboxesChanged,
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 56.dp),
+                    .widthIn(max = maxWidthDp)
+                    .onSizeChanged { hudWidthPx = it.width }
+                    .offset {
+                        IntOffset(
+                            x = (placement.centerX - hudWidthPx * 0.5f).roundToInt().coerceAtLeast(0),
+                            y = placement.topY.roundToInt().coerceAtLeast(0),
+                        )
+                    },
             )
         }
     }
@@ -419,6 +442,7 @@ fun ControllerScreen(
 @Composable
 private fun DevStatsOverlay(
     stats: LinkStatsSnapshot,
+    showDeveloperControls: Boolean,
     trafficClassEf: Boolean,
     onTrafficClassToggled: (Boolean) -> Unit,
     showHitboxes: Boolean,
@@ -432,40 +456,54 @@ private fun DevStatsOverlay(
     val loadStr = if (stats.hostLoadPct == UNKNOWN_HOST_LOAD) "--" else "${stats.hostLoadPct}%"
     val totalWindow = stats.windowReceived + stats.windowLost
 
+    val pillShape = RoundedCornerShape(12.dp)
     Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
-            .background(color = DesignColors.Surface.copy(alpha = 0.9f), shape = RoundedCornerShape(12.dp))
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .background(color = DesignColors.HudBg, shape = pillShape)
+            .border(width = 1.dp, color = DesignColors.Outline, shape = pillShape)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
     ) {
         Text(
-            text = "RTT $rttStr ms (raw $rawRttStr) | Jit $jitterStr ms",
+            text = "RTT $rttStr ($rawRttStr) | Jit $jitterStr ms",
             color = DesignColors.Accent,
-            fontSize = 12.sp,
+            fontSize = 9.sp,
+            lineHeight = 11.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             fontFamily = FontFamily.Monospace,
         )
         Text(
-            text = "Loss $lossStr% (${stats.windowLost}/$totalWindow) | OOO ${stats.rxOutOfOrder} | Load $loadStr",
+            text = "Loss $lossStr% (${stats.windowLost}/$totalWindow) | OOO ${stats.rxOutOfOrder} | $loadStr",
             color = DesignColors.TextSecondary,
-            fontSize = 12.sp,
+            fontSize = 9.sp,
+            lineHeight = 11.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             fontFamily = FontFamily.Monospace,
         )
-        Text(
-            text = "Traffic class: ${if (trafficClassEf) "EF" else "Off"} (tap)",
-            color = if (trafficClassEf) Color(0xFF4ADE80) else DesignColors.TextSecondary,
-            fontSize = 12.sp,
-            fontFamily = FontFamily.Monospace,
-            modifier = Modifier
-                .clickable { onTrafficClassToggled(!trafficClassEf) }
-                .padding(top = 2.dp),
-        )
-        Text(
-            text = "Show hitboxes: ${if (showHitboxes) "On" else "Off"} (tap)",
-            color = if (showHitboxes) DesignColors.Warning else DesignColors.TextSecondary,
-            fontSize = 12.sp,
-            fontFamily = FontFamily.Monospace,
-            modifier = Modifier
-                .clickable { onShowHitboxesToggled(!showHitboxes) }
-                .padding(top = 2.dp),
-        )
+        if (showDeveloperControls) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(top = 2.dp),
+            ) {
+                Text(
+                    text = "EF:${if (trafficClassEf) "On" else "Off"}",
+                    color = if (trafficClassEf) DesignColors.Success else DesignColors.TextSecondary,
+                    fontSize = 9.sp,
+                    lineHeight = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.clickable { onTrafficClassToggled(!trafficClassEf) },
+                )
+                Text(
+                    text = "Hitbox:${if (showHitboxes) "On" else "Off"}",
+                    color = if (showHitboxes) DesignColors.Warning else DesignColors.TextSecondary,
+                    fontSize = 9.sp,
+                    lineHeight = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.clickable { onShowHitboxesToggled(!showHitboxes) },
+                )
+            }
+        }
     }
 }
