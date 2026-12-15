@@ -12,6 +12,9 @@ android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/XboxControlle
 android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/WideControllerLayout.kt | Hard-coded landscape Wide control data list and 0-alloc hit-testing | WideControllerLayout, LayoutId, WideWidgetDef | WideControllerLayoutTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/ControllerTouchTracker.kt | 0-alloc multitouch pointerId tracker producing PadState fields | ControllerTouchTracker | PadTouchMathTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/RumbleController.kt | Pure motor/press/rumble-strength amplitude mapper & expiry controller | RumbleSink, RumbleMapper, RumbleController | RumbleControllerTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/motion/MotionConfig.kt | Per-layout motion schema config and needsMotion() helper | MotionConfig, GyroMode, YawSpace, TiltAxis | MotionLifecycleTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/motion/MotionSource.kt | 0-alloc motion sensor sample listener and MotionSource interface (8 ms, 0 batch) | MotionSource, MotionSampleListener, MotionSensorKind | MotionLifecycleTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/motion/MotionLifecycleController.kt | Registers MotionSource only while Active/Weak & layout needsMotion() | MotionLifecycleController | MotionLifecycleTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/input/InputGeometry.kt | Pure 2D hit shapes and smallest-area-then-zOrder hit testing | HitShape, RectZone, CircleZone, HitTesting | DpadAndMultiTouchTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/input/StickMath.kt | Pure 0-alloc stick math: 3 origin modes, deadzone rescale, clamp, linear/expo | StickSpec, StickOriginMode, ResponseCurve, StickMath | StickAndTriggerInputTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/input/DpadAndTriggerMath.kt | Pure 8-way d-pad with radial/angular hysteresis and button/slider triggers | DpadMath, TriggerSpec, TriggerMode, TriggerMath | DpadAndMultiTouchTests, StickAndTriggerInputTests
@@ -62,6 +65,8 @@ android/core/src/test/java/io/github/adyan5786/phantompad/core/pad/StateSenderTe
 android/core/src/test/java/io/github/adyan5786/phantompad/core/pad/PadTouchMathTests.kt | Unit tests for radial clamp, deadzone edges, 8-way d-pad, multitouch | PadTouchMathTests | PadTouchMathTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/pad/WideControllerLayoutTests.kt | Bounds, non-overlap, and touch tests for WideControllerLayout | WideControllerLayoutTests | WideControllerLayoutTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/pad/RumbleControllerTests.kt | Mapping, press/rumble strength scaling, duration cap, stop-on-end tests | RumbleControllerTests | RumbleControllerTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/motion/FakeMotionSource.kt | In-memory MotionSource test double with timestamped sample emitters | FakeMotionSource | MotionLifecycleTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/motion/MotionLifecycleTests.kt | Unit & PhoneSession tests for MotionConfig and MotionSource register/unregister | MotionLifecycleTests | MotionLifecycleTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/input/StickAndTriggerInputTests.kt | Unit and property tests for stick modes, curves, symmetry, clamp, triggers | StickAndTriggerInputTests | StickAndTriggerInputTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/input/DpadAndMultiTouchTests.kt | Hysteresis, zone hit-test, overlap priority, 10-pointer & 0-alloc tests | DpadAndMultiTouchTests | DpadAndMultiTouchTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/input/ControllerCanvasLayoutTests.kt | Unit tests for CanvasInsets, edge guard, XBOX/WIDE bounds, padding & 0-alloc | ControllerCanvasLayoutTests | ControllerCanvasLayoutTests
@@ -80,11 +85,12 @@ android/core/src/test/java/io/github/adyan5786/phantompad/core/discovery/Discove
 ## Android app (android/app)
 android/app/build.gradle.kts | Android app module build (SDK 36, min 31, JVM 17, BuildConfig, VERSION-derived code/name, :core) | - | -
 android/app/src/main/AndroidManifest.xml | App manifest with INTERNET, ACCESS_NETWORK_STATE, ACCESS_LOCAL_NETWORK, WAKE_LOCK, VIBRATE | - | -
-android/app/src/main/java/io/github/adyan5786/phantompad/MainActivity.kt | 3-tab/Pairing/Controller router, empty initial endpoints, prefs, dev unlock | MainActivity | -
+android/app/src/main/java/io/github/adyan5786/phantompad/MainActivity.kt | 3-tab/Pairing/Controller router, empty initial endpoints, prefs, dev unlock, motion | MainActivity | -
 android/app/src/main/java/io/github/adyan5786/phantompad/haptics/AndroidHaptics.kt | VibratorManager RumbleSink and short press haptic feedback | AndroidHaptics | -
+android/app/src/main/java/io/github/adyan5786/phantompad/motion/AndroidMotionSource.kt | SensorManager MotionSource (gyro/gameRot/gravity) on HandlerThread at 8 ms, 0 batch | AndroidMotionSource | -
 android/app/src/main/java/io/github/adyan5786/phantompad/net/NetworkSelector.kt | Private IPv4 subnet selector, LinkKind mapping, API 37+ diagnosis | NetworkSelector, NetworkInterfaceCandidate, SelectedInterface | NetworkSelectorTests
 android/app/src/main/java/io/github/adyan5786/phantompad/net/NetworkLayer.kt | ConnectivityManager, WifiLock, bind, Screen/Net | NetworkLayer | -
-android/app/src/main/java/io/github/adyan5786/phantompad/net/UdpPadClient.kt | UDP PhoneLinkSession, rebindable socket (DSCP EF 0xB8), InputCoalescer, scaled rumble, IK, Pairing | UdpPadClient, RebindableUdpSocket, InputCoalescer | UdpPadClientSocketTests
+android/app/src/main/java/io/github/adyan5786/phantompad/net/UdpPadClient.kt | UDP PhoneLinkSession, rebindable socket (DSCP EF 0xB8), InputCoalescer, rumble, motion, IK, Pairing | UdpPadClient, RebindableUdpSocket, InputCoalescer | UdpPadClientSocketTests
 android/app/src/main/java/io/github/adyan5786/phantompad/net/LanDiscoveryScanner.kt | Interface-bound UDP discovery scanner (paired + discoverAll) | LanDiscoveryScanner | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/theme/Theme.kt | Dark-only flat 12 dp Material3 theme using DesignColors | PhantomPadTheme | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/theme/Type.kt | Geist and Geist Mono font families and 12/14/16/20/28 sp typography | GeistFamily, GeistMonoFamily, Typography | -

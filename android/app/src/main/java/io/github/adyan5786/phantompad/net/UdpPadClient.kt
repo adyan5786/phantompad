@@ -4,6 +4,10 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.util.Log
+import io.github.adyan5786.phantompad.core.motion.MotionConfig
+import io.github.adyan5786.phantompad.core.motion.MotionLifecycleController
+import io.github.adyan5786.phantompad.core.motion.MotionSampleListener
+import io.github.adyan5786.phantompad.core.motion.MotionSource
 import io.github.adyan5786.phantompad.core.pad.RumbleController
 import io.github.adyan5786.phantompad.core.pad.RumbleSink
 import io.github.adyan5786.phantompad.core.pad.StateFrameSink
@@ -67,6 +71,8 @@ class UdpPadClient(
     private val networkLayer: NetworkLayer? = null,
     private val rumbleSink: RumbleSink? = null,
     private val rumbleStrengthProvider: () -> Int = { 100 },
+    private val motionSource: MotionSource? = null,
+    private val motionListener: MotionSampleListener? = null,
 ) : Closeable {
 
     init {
@@ -106,6 +112,24 @@ class UdpPadClient(
 
     @Volatile
     private var rumbleController: RumbleController? = null
+
+    private val noopMotionListener = object : MotionSampleListener {}
+
+    @Volatile
+    private var motionConfig: MotionConfig = MotionConfig.OFF
+
+    @Volatile
+    private var motionController: MotionLifecycleController? = null
+
+    fun setMotionConfig(config: MotionConfig) {
+        motionConfig = config
+        val h = txHandler
+        if (h != null) {
+            h.post { motionController?.setMotionConfig(config) }
+        } else {
+            motionController?.setMotionConfig(config)
+        }
+    }
 
     @Volatile
     private var pairingClient: PairingClient? = null
@@ -401,6 +425,7 @@ class UdpPadClient(
         val activeSessionId = sessionId
         val activeLinkSession = phoneLinkSession
         val activeRumble = rumbleController
+        val activeMotion = motionController
         val addr = remoteAddress
         val port = remotePort
 
@@ -409,6 +434,7 @@ class UdpPadClient(
         rebindableSocket = null
         phoneLinkSession = null
         rumbleController = null
+        motionController = null
         sessionId = 0L
 
         rumbleSink?.cancel()
@@ -417,6 +443,7 @@ class UdpPadClient(
             handler.removeCallbacksAndMessages(null)
             handler.post {
                 activeRumble?.close()
+                activeMotion?.close()
                 if (activeLinkSession != null) {
                     activeLinkSession.userDisconnect()
                     activeLinkSession.close()
@@ -436,6 +463,7 @@ class UdpPadClient(
             }
         } else {
             activeRumble?.close()
+            activeMotion?.close()
             activeLinkSession?.userDisconnect()
             activeLinkSession?.close()
             reconnectClient?.close()
@@ -478,6 +506,10 @@ class UdpPadClient(
             val clock = HandlerClock(handler)
             val rumbleCtrl = rumbleSink?.let { RumbleController(clock, it, rumbleStrengthProvider) }
             rumbleController = rumbleCtrl
+            val motionCtrl = motionSource?.let {
+                MotionLifecycleController(it, motionListener ?: noopMotionListener, motionConfig)
+            }
+            motionController = motionCtrl
             lateinit var linkSession: PhoneLinkSession
             val rebindable = RebindableUdpSocket(
                 address = address,
@@ -546,6 +578,7 @@ class UdpPadClient(
                 onStateChanged = { newState ->
                     if (closed) return@PhoneLinkSession
                     rumbleCtrl?.onSessionStateChanged(newState)
+                    motionCtrl?.onSessionStateChanged(newState)
                     when (newState) {
                         PhoneSessionState.Active -> {
                             sessionId = linkSession.sessionId
@@ -630,6 +663,8 @@ class UdpPadClient(
         phoneLinkSession = null
         rumbleController?.close()
         rumbleController = null
+        motionController?.close()
+        motionController = null
         sessionId = 0L
         linkSession.close()
         secureSocket.close()

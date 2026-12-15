@@ -22,6 +22,7 @@ import io.github.adyan5786.phantompad.core.session.SessionMessage
 import io.github.adyan5786.phantompad.core.stats.LinkStatsSnapshot
 import io.github.adyan5786.phantompad.core.trust.PairedHostRecord
 import io.github.adyan5786.phantompad.haptics.AndroidHaptics
+import io.github.adyan5786.phantompad.motion.AndroidMotionSource
 import io.github.adyan5786.phantompad.net.LanDiscoveryScanner
 import io.github.adyan5786.phantompad.net.NetworkLayer
 import io.github.adyan5786.phantompad.net.NetworkSelector
@@ -49,6 +50,7 @@ class MainActivity : ComponentActivity() {
         )
     }
     private val haptics: AndroidHaptics by lazy { AndroidHaptics(this) }
+    private val motionSource: AndroidMotionSource by lazy { AndroidMotionSource(this) }
     @Volatile private var rumbleStrengthAtomic: Int = 70
     private val udpClient: UdpPadClient by lazy {
         UdpPadClient(
@@ -56,6 +58,7 @@ class MainActivity : ComponentActivity() {
             networkLayer = networkLayer,
             rumbleSink = haptics,
             rumbleStrengthProvider = { rumbleStrengthAtomic },
+            motionSource = motionSource,
         )
     }
     private val prefs by lazy { getSharedPreferences("phantompad_prefs", MODE_PRIVATE) }
@@ -303,6 +306,7 @@ class MainActivity : ComponentActivity() {
         haptics.cancel()
         discoveryScanner.close()
         udpClient.close()
+        motionSource.close()
         networkLayer.close()
         super.onDestroy()
     }
