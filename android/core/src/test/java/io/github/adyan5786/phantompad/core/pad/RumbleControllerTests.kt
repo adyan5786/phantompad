@@ -34,6 +34,45 @@ class RumbleControllerTests {
     }
 
     @Test
+    fun scaleAmplitude_zeroGivesNone_hundredGivesMax_andRisesSteadily() {
+        assertEquals(0, RumbleMapper.scaleAmplitude(255, 0))
+        assertEquals(0, RumbleMapper.scaleAmplitude(255, -5))
+        assertEquals(0, RumbleMapper.scaleAmplitude(0, 70))
+        assertEquals(255, RumbleMapper.scaleAmplitude(255, 100))
+        assertEquals(179, RumbleMapper.scaleAmplitude(179, 100))
+
+        var previous = 0
+        for (pct in 10..100 step 10) {
+            val scaled = RumbleMapper.scaleAmplitude(255, pct)
+            assertTrue("Expected $scaled > $previous at $pct%", scaled > previous)
+            previous = scaled
+        }
+        assertEquals(255, previous)
+    }
+
+    @Test
+    fun controller_respectsRumbleStrengthProvider() {
+        val clock = FakeClock()
+        val sink = RecordingRumbleSink()
+        var strength = 0
+        val controller = RumbleController(clock, sink) { strength }
+
+        controller.onRumble(RumblePayload(leftMotor = 65535, rightMotor = 65535, durationMs = 200))
+        assertTrue(sink.vibrations.isEmpty())
+        assertFalse(controller.isActive)
+
+        strength = 70
+        controller.onRumble(RumblePayload(leftMotor = 65535, rightMotor = 65535, durationMs = 200))
+        assertEquals(listOf(179 to 200), sink.vibrations)
+        assertTrue(controller.isActive)
+
+        strength = 0
+        controller.onRumble(RumblePayload(leftMotor = 65535, rightMotor = 65535, durationMs = 200))
+        assertFalse(controller.isActive)
+        assertEquals(1, sink.cancels)
+    }
+
+    @Test
     fun durationClamped_andExpiresOnClock() {
         val clock = FakeClock()
         val sink = RecordingRumbleSink()

@@ -66,6 +66,7 @@ class UdpPadClient(
     private val isDebugBuild: Boolean = BuildConfig.DEBUG,
     private val networkLayer: NetworkLayer? = null,
     private val rumbleSink: RumbleSink? = null,
+    private val rumbleStrengthProvider: () -> Int = { 100 },
 ) : Closeable {
 
     init {
@@ -475,7 +476,7 @@ class UdpPadClient(
             remotePort = port
 
             val clock = HandlerClock(handler)
-            val rumbleCtrl = rumbleSink?.let { RumbleController(clock, it) }
+            val rumbleCtrl = rumbleSink?.let { RumbleController(clock, it, rumbleStrengthProvider) }
             rumbleController = rumbleCtrl
             lateinit var linkSession: PhoneLinkSession
             val rebindable = RebindableUdpSocket(

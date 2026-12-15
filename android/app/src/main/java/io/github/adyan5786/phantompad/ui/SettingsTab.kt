@@ -44,6 +44,8 @@ import kotlin.math.roundToInt
 fun SettingsTab(
     pressHapticsStrength: Int,
     onPressHapticsStrengthChange: (Int) -> Unit,
+    rumbleStrength: Int = 70,
+    onRumbleStrengthChange: (Int) -> Unit = {},
     refreshRateCapHz: Int,
     onRefreshRateCapChange: (Int) -> Unit,
     pairedHosts: List<PairedHostRecord>,
@@ -109,6 +111,41 @@ fun SettingsTab(
             Slider(
                 value = pressHapticsStrength.coerceIn(0, 100).toFloat(),
                 onValueChange = { onPressHapticsStrengthChange(it.roundToInt().coerceIn(0, 100)) },
+                valueRange = 0f..100f,
+                enabled = enabled,
+                colors = SliderDefaults.colors(
+                    thumbColor = DesignColors.Accent,
+                    activeTrackColor = DesignColors.Accent,
+                    inactiveTrackColor = DesignColors.Outline,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = if (rumbleStrength <= 0) "Rumble strength: Off" else "Rumble strength: $rumbleStrength%",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = DesignColors.TextPrimary,
+                )
+                FilterChip(
+                    selected = rumbleStrength <= 0,
+                    onClick = { onRumbleStrengthChange(if (rumbleStrength <= 0) 70 else 0) },
+                    enabled = enabled,
+                    colors = chipColors(),
+                    label = { Text("Off") },
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Slider(
+                value = rumbleStrength.coerceIn(0, 100).toFloat(),
+                onValueChange = {
+                    val rounded = it.roundToInt()
+                    onRumbleStrengthChange(if (rounded < 5) 0 else rounded.coerceIn(10, 100))
+                },
                 valueRange = 0f..100f,
                 enabled = enabled,
                 colors = SliderDefaults.colors(

@@ -71,6 +71,8 @@ fun HomeScreen(
     onLayoutSelected: (LayoutId) -> Unit,
     pressHapticsStrength: Int = 50,
     onPressHapticsStrengthChange: (Int) -> Unit = {},
+    rumbleStrength: Int = 70,
+    onRumbleStrengthChange: (Int) -> Unit = {},
     refreshRateCapHz: Int = 60,
     onRefreshRateCapChange: (Int) -> Unit = {},
     onForgetHost: (String) -> Unit = {},
@@ -208,6 +210,8 @@ fun HomeScreen(
             PhoneTab.SETTINGS -> SettingsTab(
                 pressHapticsStrength = pressHapticsStrength,
                 onPressHapticsStrengthChange = onPressHapticsStrengthChange,
+                rumbleStrength = rumbleStrength,
+                onRumbleStrengthChange = onRumbleStrengthChange,
                 refreshRateCapHz = refreshRateCapHz,
                 onRefreshRateCapChange = onRefreshRateCapChange,
                 pairedHosts = pairedHosts,

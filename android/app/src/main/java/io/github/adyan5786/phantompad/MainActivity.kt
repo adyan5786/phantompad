@@ -49,7 +49,15 @@ class MainActivity : ComponentActivity() {
         )
     }
     private val haptics: AndroidHaptics by lazy { AndroidHaptics(this) }
-    private val udpClient: UdpPadClient by lazy { UdpPadClient(filesDir, networkLayer = networkLayer, rumbleSink = haptics) }
+    @Volatile private var rumbleStrengthAtomic: Int = 70
+    private val udpClient: UdpPadClient by lazy {
+        UdpPadClient(
+            filesDir,
+            networkLayer = networkLayer,
+            rumbleSink = haptics,
+            rumbleStrengthProvider = { rumbleStrengthAtomic },
+        )
+    }
     private val prefs by lazy { getSharedPreferences("phantompad_prefs", MODE_PRIVATE) }
     private val discoveryScanner by lazy { LanDiscoveryScanner(networkLayer = networkLayer) }
     private val keyStore by lazy { AndroidKeyStore(File(filesDir, "trust")) }
@@ -75,6 +83,7 @@ class MainActivity : ComponentActivity() {
     private var discoveredHostId by mutableStateOf<String?>(null)
     private var hostChoices by mutableStateOf<List<PairedHostRecord>>(emptyList())
     private var pressHapticsStrength by mutableIntStateOf(50)
+    private var rumbleStrength by mutableIntStateOf(70)
     private var refreshRateCapHz by mutableIntStateOf(60)
     private var selectedTab by mutableStateOf(PhoneTab.CONNECT)
     private var pairedHosts by mutableStateOf<List<PairedHostRecord>>(emptyList())
@@ -84,6 +93,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pressHapticsStrength = prefs.getInt("press_haptics_strength", 50).coerceIn(0, 100)
+        rumbleStrength = normalizeRumbleStrength(prefs.getInt("rumble_strength", 70))
+        rumbleStrengthAtomic = rumbleStrength
         refreshRateCapHz = if (prefs.getInt("refresh_rate_cap_hz", 60) == 0) 0 else 60
         devOptionsUnlocked = false
         showHitboxes = false
@@ -204,6 +215,13 @@ class MainActivity : ComponentActivity() {
                             val clamped = strength.coerceIn(0, 100)
                             pressHapticsStrength = clamped
                             prefs.edit().putInt("press_haptics_strength", clamped).apply()
+                        },
+                        rumbleStrength = rumbleStrength,
+                        onRumbleStrengthChange = { strength ->
+                            val normalized = normalizeRumbleStrength(strength)
+                            rumbleStrength = normalized
+                            rumbleStrengthAtomic = normalized
+                            prefs.edit().putInt("rumble_strength", normalized).apply()
                         },
                         refreshRateCapHz = refreshRateCapHz,
                         onRefreshRateCapChange = { capHz ->
@@ -513,4 +531,7 @@ class MainActivity : ComponentActivity() {
             statusMessage = "Network changed. Reconnect to continue."
         }
     }
+
+    private fun normalizeRumbleStrength(value: Int): Int =
+        if (value <= 0) 0 else value.coerceIn(10, 100)
 }

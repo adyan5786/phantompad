@@ -25,6 +25,14 @@ object RumbleMapper {
         return (weighted * 255.0).roundToInt().coerceIn(1, 255)
     }
 
+    fun scaleAmplitude(amplitude: Int, strengthPct: Int): Int {
+        val amp = amplitude.coerceIn(0, 255)
+        if (amp == 0 || strengthPct <= 0) return 0
+        val pct = strengthPct.coerceIn(1, 100)
+        if (pct == 100) return amp
+        return ((amp * pct + 50) / 100).coerceIn(1, 255)
+    }
+
     fun clampDurationMs(durationMs: Int): Int = durationMs.coerceIn(0, MAX_RUMBLE_DURATION_MS)
 
     fun pressStrengthToAmplitude(strengthPct: Int): Int {
@@ -41,6 +49,7 @@ object RumbleMapper {
 class RumbleController(
     private val clock: IClock,
     private val sink: RumbleSink,
+    private val strengthPctProvider: () -> Int = { 100 },
 ) : Closeable {
 
     private var expiryTask: ScheduledTask? = null
@@ -51,7 +60,8 @@ class RumbleController(
 
     fun onRumble(payload: RumblePayload) {
         if (closed) return
-        val amplitude = RumbleMapper.motorToAmplitude(payload.leftMotor, payload.rightMotor)
+        val rawAmplitude = RumbleMapper.motorToAmplitude(payload.leftMotor, payload.rightMotor)
+        val amplitude = RumbleMapper.scaleAmplitude(rawAmplitude, strengthPctProvider())
         val durationMs = RumbleMapper.clampDurationMs(payload.durationMs)
         if (amplitude <= 0 || durationMs <= 0) {
             stop()

@@ -76,6 +76,7 @@ Phase 7
 - [x] P7.7c
 - [x] P7.7d
 - [x] P7.7d-2
+- [x] P7.7e
 - [x] GATE 7 (tag v0.7.0-beta.1)
 Phase 8
 - [x] P8.1
@@ -86,7 +87,8 @@ Phase 8
 - [x] P8.5-1
 - [x] P8.5-2
 - [x] P8.5-3
-- [ ] GATE 8 (tag v0.8.0-beta.1)
+- [x] P8.5-4
+- [x] GATE 8 (tag v0.8.0-beta.1)
 Phase 9
 - [ ] P9.1
 - [ ] P9.2
