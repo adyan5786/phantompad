@@ -78,9 +78,9 @@ android/core/src/test/java/io/github/adyan5786/phantompad/core/trust/HostResolve
 android/core/src/test/java/io/github/adyan5786/phantompad/core/discovery/DiscoveryClientTests.kt | Discovery order, multi-host hints, USB tether, 109B pad, hostId tests | DiscoveryClientTests | DiscoveryClientTests
 
 ## Android app (android/app)
-android/app/build.gradle.kts | Android app module build (SDK 36, min 31, JVM 17, BuildConfig, :core) | - | -
+android/app/build.gradle.kts | Android app module build (SDK 36, min 31, JVM 17, BuildConfig, VERSION-derived code/name, :core) | - | -
 android/app/src/main/AndroidManifest.xml | App manifest with INTERNET, ACCESS_NETWORK_STATE, ACCESS_LOCAL_NETWORK, WAKE_LOCK, VIBRATE | - | -
-android/app/src/main/java/io/github/adyan5786/phantompad/MainActivity.kt | 3-tab/Pairing/Controller router, endpoint/host sync, prefs, dev unlock | MainActivity | -
+android/app/src/main/java/io/github/adyan5786/phantompad/MainActivity.kt | 3-tab/Pairing/Controller router, empty initial endpoints, prefs, dev unlock | MainActivity | -
 android/app/src/main/java/io/github/adyan5786/phantompad/haptics/AndroidHaptics.kt | VibratorManager RumbleSink and short press haptic feedback | AndroidHaptics | -
 android/app/src/main/java/io/github/adyan5786/phantompad/net/NetworkSelector.kt | Private IPv4 subnet selector, LinkKind mapping, API 37+ diagnosis | NetworkSelector, NetworkInterfaceCandidate, SelectedInterface | NetworkSelectorTests
 android/app/src/main/java/io/github/adyan5786/phantompad/net/NetworkLayer.kt | ConnectivityManager, WifiLock, bind, Screen/Net | NetworkLayer | -
@@ -89,25 +89,25 @@ android/app/src/main/java/io/github/adyan5786/phantompad/net/LanDiscoveryScanner
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/theme/Theme.kt | Dark-only flat 12 dp Material3 theme using DesignColors | PhantomPadTheme | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/theme/Type.kt | Geist and Geist Mono font families and 12/14/16/20/28 sp typography | GeistFamily, GeistMonoFamily, Typography | -
 android/app/src/main/res/font/geist*.ttf | Bundled Geist and Geist Mono Regular fonts (OFL, see THIRD_PARTY_NOTICES.md) | - | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/PhoneUiState.kt | Pure UI state: primary PC/hostId, endpoint sync, dev lock, HUD | PhoneTab, PrimaryPcSummary, DeveloperUnlockState, TelemetryHudPlacement | PhoneUiStateTests
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/PhoneUiState.kt | Pure UI state: Connect tab states, primary PC, dev lock, HUD | PhoneTab, ConnectTabUiState, PrimaryPcSummary, DeveloperUnlockState, TelemetryHudPlacement | PhoneUiStateTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/DesignComponents.kt | 24 dp 2 dp-stroke line icons, FlatCard, and StatusBanner | FlatCard, StatusBanner, BannerTone | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/HomeScreen.kt | 3-tab navigation shell and Connect tab (3-step first-run, primary PC, Pair/Find, settings) | HomeScreen | -
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/HomeScreen.kt | 3-tab shell & Connect tab (Pair/Connect primary CTA, inline status, empty Advanced hint) | HomeScreen | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutsTab.kt | Layouts tab for Wide / Xbox controller layout selection | LayoutsTab | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/SettingsTab.kt | Settings tab: press haptics, rumble strength, refresh rate, paired PCs, dev options | SettingsTab | -
-android/app/src/test/java/io/github/adyan5786/phantompad/ui/PhoneUiStateTests.kt | Unit tests for primary PC/multi-PC switch, dev unlock, forget, HUD | PhoneUiStateTests | PhoneUiStateTests
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/SettingsTab.kt | Settings tab: press haptics, rumble, refresh rate, paired PCs, dev options, version/protocol footer | SettingsTab | -
+android/app/src/test/java/io/github/adyan5786/phantompad/ui/PhoneUiStateTests.kt | Unit tests for Connect tab states, primary PC/multi-PC, dev unlock, forget, HUD | PhoneUiStateTests | PhoneUiStateTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/HostPickerDialog.kt | Material3 dialog to choose among multiple paired hosts by name/id | HostPickerDialog | -
 android/app/src/test/java/io/github/adyan5786/phantompad/net/NetworkSelectorTests.kt | Subnet match, preference order, LinkKind, labels, API 37+ tests | NetworkSelectorTests | NetworkSelectorTests
 android/app/src/test/java/io/github/adyan5786/phantompad/net/UdpPadClientSocketTests.kt | RebindableUdpSocket close/rebind/default EF trafficClass & InputCoalescer tests | UdpPadClientSocketTests | UdpPadClientSocketTests
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/PairingScreen.kt | Auto-discovering one-tap PC picker, manual IP entry, and 6-digit verify | PairingScreen, DiscoveredPairingHost | -
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/PairingScreen.kt | Auto-discovering one-tap PC picker, empty manual IP hint, 6-digit verify | PairingScreen, DiscoveredPairingHost | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerScreen.kt | P8.1 widget Canvas (#000000), cutout/edge guard, haptics, bordered HUD pill | ControllerScreen | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerCanvasRenderer.kt | 0-alloc #000000 AMOLED flat widget renderer, HudBg, dashed hitbox overlay | DesignColors, CanvasDrawResources, drawControllerWidgets | -
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerCanvasRenderer.kt | 0-alloc #000000 AMOLED flat widget renderer, width-fitted labels, hitbox overlay | DesignColors, CanvasDrawResources, drawControllerWidgets | -
 android/app/src/main/java/io/github/adyan5786/phantompad/trust/KeyWrapper.kt | AndroidKeyStore AES-GCM key wrapper | KeyWrapper, AndroidKeystoreAesGcmWrapper | -
 android/app/src/main/java/io/github/adyan5786/phantompad/trust/KeyStoreBinaryCodec.kt | CRC32 v3 code-pinned & v1/v2-reading codec with record validation | KeyStoreBinaryCodec | AndroidKeyStoreTests
 android/app/src/main/java/io/github/adyan5786/phantompad/trust/AndroidKeyStore.kt | Atomic IKeyStore with single .corrupt backup & user warning | AndroidKeyStore | AndroidKeyStoreTests
 android/app/src/test/java/io/github/adyan5786/phantompad/trust/AndroidKeyStoreTests.kt | Pinned codes, v1/v2/v3, validation, .corrupt & 1k-fuzz trust tests | AndroidKeyStoreTests | AndroidKeyStoreTests
 
 ## Host core (host/src/PhantomPad.Core)
-host/Directory.Build.props | Shared .NET 10 build properties and Debug-only DEV_INSECURE_LINK | - | -
+host/Directory.Build.props | Shared .NET 10 build properties, VERSION-derived Version/InformationalVersion/FileVersion, Debug DEV_INSECURE_LINK | - | -
 host/PhantomPad.slnx | .NET 10 solution for host projects and tests (Core, Windows, App, Cli, Tests) | - | -
 host/src/PhantomPad.Core/PhantomPad.Core.csproj | Platform-neutral core class library (net10.0, Torann 0.3.2, InternalsVisibleTo) | - | SmokeTests
 host/src/PhantomPad.Core/PhantomPadDefaults.cs | Measured protocol and host timing defaults (125 Hz cap, 30 Hz heartbeat, grace/watchdog) | PhantomPadDefaults | StateReceiverTests, PadLifecycleTests
@@ -189,7 +189,7 @@ host/src/PhantomPad.Windows/Pad/ViGemPad.cs | ViGEmBus Xbox 360 virtual pad & dr
 host/src/PhantomPad.Windows/Network/NetworkListManagerInterop.cs | COM interop for Windows Network List Manager adapter categories | NetworkListManagerInterop | -
 host/src/PhantomPad.Windows/Network/WifiNativeProbe.cs | powrprof/registry Wi-Fi power-save and wlanapi 2.4 GHz probes | WifiNativeProbe | -
 host/src/PhantomPad.Windows/Network/NetworkInfo.cs | Adapter listing, virtual/tunnel filter, NetworkCheck diagnostics, watcher | NetworkInfo, NetworkCheckResult, NetworkAdapterWatcher | NetworkInfoTests
-host/src/PhantomPad.Windows/Network/NetworkRemediation.cs | Whitelisted elevated CLI tasks, scoped netsh firewall & Set-NetConnectionProfile specs | ElevatedTask, NetworkRemediation, ElevatedTaskRunner | NetworkRemediationTests
+host/src/PhantomPad.Windows/Network/NetworkRemediation.cs | Elevated CLI tasks, scoped netsh firewall add/remove/check & Set-NetConnectionProfile | ElevatedTask, NetworkRemediation, ElevatedTaskRunner | NetworkRemediationTests
 host/src/PhantomPad.Windows/Trust/DpapiDataProtector.cs | CurrentUser Windows DPAPI CryptProtectData protector | IDataProtector, DpapiDataProtector | -
 host/src/PhantomPad.Windows/Trust/TrustedStoreCodec.cs | Non-throwing JSON codec for trusted devices and host identity | TrustedStoreCodec | WindowsTrustedStoreTests
 host/src/PhantomPad.Windows/Trust/WindowsTrustedStore.cs | Atomic DPAPI ITrustedStore with corrupt recovery | WindowsTrustedStore | WindowsTrustedStoreTests
@@ -226,22 +226,22 @@ host/src/PhantomPad.App/Themes/Spacing.xaml | WPF 8 px spacing, 6 px radius, out
 host/src/PhantomPad.App/Themes/Type.xaml | WPF Geist/Geist Mono families, 9/10/12/16 pt sizes, text styles | - | -
 host/src/PhantomPad.App/Themes/Controls.xaml | WPF styles: Primary/SecondaryButton, Tag, NavItem, ListRow, Toggle, TextInput | - | -
 host/src/PhantomPad.App/Fonts/*.ttf | Geist and Geist Mono Regular, embedded WPF Resource (OFL, see THIRD_PARTY_NOTICES.md) | - | -
-host/src/PhantomPad.App/MainWindow.xaml(.cs) | WPF single window: left rail, status line, page host; unhooks and drops pages on close | MainWindow | TrayShellTests
+host/src/PhantomPad.App/MainWindow.xaml(.cs) | WPF single window: Win11 DWM title bar, left rail, status footer, page host | MainWindow | TrayShellTests
 host/src/PhantomPad.App/Pages/ConnectPage.xaml(.cs) | Connect page: missing-driver banner, 3-step first-run guide, status, pairing, adapters | ConnectPage | ViewModelTests
 host/src/PhantomPad.App/Pages/PhonesPage.xaml(.cs) | Phones page: trusted list, last seen, link, inline Rename and Remove confirmation | PhonesPage | ViewModelTests
-host/src/PhantomPad.App/Pages/NetworkPage.xaml(.cs) | Network page: adapter statuses, collapsed Other adapters, fixes, Wi-Fi, Allow public | NetworkPage | ViewModelTests
+host/src/PhantomPad.App/Pages/NetworkPage.xaml(.cs) | Network page: adapter statuses, Other adapters, firewall row, Wi-Fi, Allow public | NetworkPage | ViewModelTests
 host/src/PhantomPad.App/Pages/SettingsPage.xaml(.cs) | Settings page: Start with Windows, collapsed Advanced (port, grace, tap hold, diagnostics) | SettingsPage | SettingsViewModelTests
-host/src/PhantomPad.App/Pages/AboutPage.xaml(.cs) | About page: version, GPL-3.0-or-later licence, project link, third-party notices | AboutPage | -
+host/src/PhantomPad.App/Pages/AboutPage.xaml(.cs) | About page: version, protocol version, GPL-3.0-or-later licence, project link, third-party notices | AboutPage | -
 host/src/PhantomPad.App/TrayApplicationContext.MainWindow.cs | Open/close MainWindow, tray left-click, Pair->Connect, reset PairVM on phone remove | TrayApplicationContext | TrayShellTests
 THIRD_PARTY_NOTICES.md | Geist and Geist Mono SIL OFL 1.1 licence (PC and Android apps) | - | -
-host/src/PhantomPad.App/ViewModels/StatusViewModel.cs | Pure view-model for connected device, transport, live RTT/loss, and pad state | StatusViewModel | ViewModelTests
+host/src/PhantomPad.App/ViewModels/StatusViewModel.cs | Pure view-model for status tone, connected device, transport, RTT/loss, pad state | StatusTone, StatusViewModel | ViewModelTests
 host/src/PhantomPad.App/ViewModels/PairViewModel.cs | Pure view-model for 120s pairing window, PairFlowState, countdown, 6-digit request, and Reset | PairViewModel, PairFlowState | ViewModelTests
-host/src/PhantomPad.App/ViewModels/ConnectViewModel.cs | Connect page VM: status, pairing, non-virtual adapters, missing-driver, first-run guide | ConnectViewModel, NetworkAdapterRow | ViewModelTests
+host/src/PhantomPad.App/ViewModels/ConnectViewModel.cs | Connect page VM: status/tone, pairing, non-virtual adapters, missing-driver, guide | ConnectViewModel, NetworkAdapterRow | ViewModelTests
 host/src/PhantomPad.App/ViewModels/DevicesViewModel.cs | Trusted device VM: last seen, link, Rename, Remove confirm | DevicesViewModel | ViewModelTests
 host/src/PhantomPad.App/ViewModels/SettingsViewModel.cs | Pure view-model for Settings validation, bounds, and diagnostics feedback | SettingsViewModel | SettingsViewModelTests
 host/src/PhantomPad.App/ViewModels/DebugCountersViewModel.cs | Pure debug counters VM computing working set, delta CPU %, allocs/s, GC counts | DebugCountersViewModel, DebugCountersSnapshot | ViewModelTests
-host/src/PhantomPad.App/ViewModels/NetworkCheckViewModel.cs | NetworkCheck VM: adapter/Usable/OtherAdapters statuses, fixes, Allow public | NetworkCheckViewModel | ViewModelTests
-host/tests/PhantomPad.Windows.Tests/Tray/ViewModelTests.cs | Unit tests for Status, Pair, Devices, NetworkCheck (Usable/Other), Debug VMs | ViewModelTests | ViewModelTests
+host/src/PhantomPad.App/ViewModels/NetworkCheckViewModel.cs | NetworkCheck VM: adapter/OtherAdapters statuses, issue count, firewall check | NetworkCheckViewModel | ViewModelTests
+host/tests/PhantomPad.Windows.Tests/Tray/ViewModelTests.cs | Unit tests for StatusTone, Pair, Devices, NetworkCheck (issues/firewall), Debug | ViewModelTests | ViewModelTests
 host/tests/PhantomPad.Windows.Tests/Tray/SettingsViewModelTests.cs | Unit tests for SettingsViewModel bounds validation and HostSettings mapping | SettingsViewModelTests | SettingsViewModelTests
 host/src/PhantomPad.Cli/PhantomPad.Cli.csproj | Console host CLI (net10.0-windows, workstation non-concurrent GC, TieredCompilation=false) | - | ProgramArgsTests
 host/src/PhantomPad.Cli/Program.cs | CLI entry point delegating --listen/--pair to HostRuntime | Program | ProgramArgsTests
@@ -257,6 +257,7 @@ protocol/vectors/discovery.json | Golden hex vectors for DISCOVER_REQ, DISCOVER_
 protocol/vectors/control.json | Golden hex vectors for CONFIG, LAYOUT, RUMBLE | - | -
 protocol/vectors/malformed.json | Malformed, oversize, unknown-type, wrong-version test vectors | - | -
 protocol/scenarios/*.json | 7 deterministic StateReceiver fault and timing scenarios | - | ScenarioRunnerTests
+VERSION | Single source of truth for app version (0.8.0-beta.1) read by Android Gradle and host MSBuild | - | -
 .github/workflows/ci.yml | GitHub Actions CI for host (.NET 10 Release build + tests) and android (JDK 17 / Gradle) | - | -
 scripts/dev.ps1 | PowerShell dev helpers: Install-Debug, Open-App, Show-Log, Pull-Stats, Run-Host, Pair-Host, Network-Check | - | -
 tools/PadSmoke/PadSmoke.csproj | Standalone Xbox 360 virtual pad smoke tool (not in CI) | - | -

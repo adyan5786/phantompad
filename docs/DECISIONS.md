@@ -39,3 +39,4 @@ D-037 PC app enables WinForms dark mode (`Application.SetColorMode(SystemColorMo
 D-038 Sticks default to the FIXED origin with the enlarged touch zone (tested on the S21 FE); supersedes the relative-default wording in Addendum 7.
 D-039 The PC windows move to WPF in one main window with a left menu; the tray icon stays a WinForms NotifyIcon; view-models are reused.
 D-040 No hand-written cryptographic primitives. The P8.4 cipher was removed (P8.4-1).
+D-041 Claude pool is for short read-only reviews only (about 5% of the five-hour window each); implementation prompts run on Gemini. Measured: a Tier B prompt on Sonnet 5.5 cost 54% of the five-hour and 28% of the weekly Claude pool.
