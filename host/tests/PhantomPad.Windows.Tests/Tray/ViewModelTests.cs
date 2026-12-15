@@ -501,7 +501,8 @@ public sealed class ViewModelTests
         networkVm.Refresh();
 
         Assert.False(networkVm.HasWarnings);
-        Assert.Equal("Your network looks ready for PhantomPad.", networkVm.HeadlineText);
+        Assert.Equal(0, networkVm.IssueCount);
+        Assert.Equal("No problems found", networkVm.HeadlineText);
         Assert.False(networkVm.HasPublicAdapter);
         Assert.Single(networkVm.Adapters);
         Assert.Equal("Wi-Fi", networkVm.Adapters[0].Name);
@@ -512,6 +513,94 @@ public sealed class ViewModelTests
             Assert.NotEqual("Needs a fix", row.StatusLabel);
             Assert.False(row.CanMakePrivate);
         });
+    }
+
+    [Fact]
+    public void StatusAndConnectViewModels_MapStatusTonesForFooterAndConnectPage()
+    {
+        var status = new StatusViewModel();
+        var pair = new PairViewModel();
+        var store = new InMemoryTrustedStore();
+        var check = new NetworkCheckResult([], WifiPowerSaveState.Unknown, WifiBand.Unknown, []);
+        bool driverInstalled = true;
+
+        using var connect = new ConnectViewModel(
+            status,
+            pair,
+            store,
+            new StepClock(DateTimeOffset.UtcNow),
+            () => check,
+            isDriverInstalled: () => driverInstalled);
+
+        // Paused (Idle) -> neutral grey on both
+        Assert.Equal(StatusTone.Neutral, status.GetStatusTone(connect.IsDriverMissing));
+        Assert.Equal(StatusTone.Neutral, connect.StatusTone);
+
+        // Listening -> green in footer ("Listening"), neutral grey on Connect ("Waiting for a phone")
+        status.UpdateRuntime(HostRuntimeState.Listening, "0.0.0.0:26760", null, null);
+        Assert.Equal(StatusTone.Success, status.GetStatusTone(connect.IsDriverMissing));
+        Assert.Equal(StatusTone.Neutral, connect.StatusTone);
+
+        // Connected -> green on both
+        status.UpdateRuntime(HostRuntimeState.Connected, "0.0.0.0:26760", "Pixel 8", null, "192.168.1.42:54321");
+        Assert.Equal(StatusTone.Success, status.GetStatusTone(connect.IsDriverMissing));
+        Assert.Equal(StatusTone.Success, connect.StatusTone);
+
+        // Needs attention: port in use -> warning amber on both
+        status.UpdateRuntime(HostRuntimeState.Error, null, null, "Only one usage of each socket address (protocol/network address/port) is normally permitted.");
+        Assert.Equal(StatusTone.Warning, status.GetStatusTone(connect.IsDriverMissing));
+        Assert.Equal(StatusTone.Warning, connect.StatusTone);
+
+        // Real error -> red on both
+        status.UpdateRuntime(HostRuntimeState.Error, null, null, "Unexpected transport failure.");
+        Assert.Equal(StatusTone.Error, status.GetStatusTone(connect.IsDriverMissing));
+        Assert.Equal(StatusTone.Error, connect.StatusTone);
+
+        // Needs attention: missing driver -> warning amber on both when not connected
+        status.UpdateRuntime(HostRuntimeState.Listening, "0.0.0.0:26760", null, null);
+        driverInstalled = false;
+        connect.Refresh();
+        Assert.Equal(StatusTone.Warning, status.GetStatusTone(connect.IsDriverMissing));
+        Assert.Equal(StatusTone.Warning, connect.StatusTone);
+    }
+
+    [Fact]
+    public void NetworkCheckViewModel_CountsOnlyNeedsFixAdaptersAndTracksFirewallRuleState()
+    {
+        bool firewallExists = false;
+        var adapters = new[]
+        {
+            new NetworkAdapterInfo(1, "{1}", "Ethernet", "Realtek PCIe", "192.168.1.10", NetworkAdapterType.Ethernet, NetworkCategory.Private, true),
+            new NetworkAdapterInfo(2, "{2}", "Wi-Fi", "Intel Wi-Fi", "192.168.1.20", NetworkAdapterType.Wifi, NetworkCategory.Private, true),
+            new NetworkAdapterInfo(3, "{3}", "Guest Wi-Fi", "Intel Wi-Fi", "10.0.0.5", NetworkAdapterType.Wifi, NetworkCategory.Public, true),
+        };
+
+        // 2.4 GHz + power saving makes Wi-Fi NotRecommended, but only Guest Wi-Fi is NeedsFix.
+        var check = new NetworkCheckResult(adapters, WifiPowerSaveState.PowerSavingEnabled, WifiBand.Band24GHz, ["warning"]);
+        var vm = new NetworkCheckViewModel(
+            () => check,
+            checkFirewallRule: () => firewallExists);
+
+        vm.Refresh();
+        Assert.Equal(1, vm.IssueCount);
+        Assert.Equal("1 adapter needs a fix.", vm.HeadlineText);
+        Assert.False(vm.HasFirewallRule);
+        Assert.Equal("Rule missing", vm.FirewallStatusText);
+        Assert.True(vm.ShowCreateFirewallButton);
+
+        // When AllowPublic is enabled, 0 adapters are NeedsFix -> "No problems found", and firewall rule present hides button.
+        firewallExists = true;
+        var vmReady = new NetworkCheckViewModel(
+            () => check,
+            getAllowPublic: () => true,
+            checkFirewallRule: () => firewallExists);
+        vmReady.Refresh();
+
+        Assert.Equal(0, vmReady.IssueCount);
+        Assert.Equal("No problems found", vmReady.HeadlineText);
+        Assert.True(vmReady.HasFirewallRule);
+        Assert.Equal("Allowed on private networks", vmReady.FirewallStatusText);
+        Assert.False(vmReady.ShowCreateFirewallButton);
     }
 
     [Fact]

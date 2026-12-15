@@ -4,6 +4,14 @@ using PhantomPad.Windows.Runtime;
 
 namespace PhantomPad.App.ViewModels;
 
+internal enum StatusTone
+{
+    Neutral,
+    Success,
+    Warning,
+    Error,
+}
+
 internal sealed class StatusViewModel
 {
     private HostRuntimeState _state = HostRuntimeState.Idle;
@@ -18,7 +26,48 @@ internal sealed class StatusViewModel
 
     public HostRuntimeState State => _state;
     public string? ConnectedEndPoint => _connectedEndpoint;
+    public string? LastError => _lastError;
     public double? DelayMs => _stats?.LongestGapMs;
+
+    public StatusTone GetStatusTone(bool isDriverMissing = false)
+    {
+        if (_state == HostRuntimeState.Connected)
+            return StatusTone.Success;
+
+        if (_state == HostRuntimeState.Error)
+        {
+            return isDriverMissing || IsNeedsAttentionError(_lastError)
+                ? StatusTone.Warning
+                : StatusTone.Error;
+        }
+
+        if (isDriverMissing)
+            return StatusTone.Warning;
+
+        return _state == HostRuntimeState.Listening
+            ? StatusTone.Success
+            : StatusTone.Neutral;
+    }
+
+    internal static string GetBrushKey(StatusTone tone) => tone switch
+    {
+        StatusTone.Success => "SuccessBrush",
+        StatusTone.Warning => "WarningBrush",
+        StatusTone.Error => "ErrorTextBrush",
+        _ => "TextMutedBrush",
+    };
+
+    internal static bool IsNeedsAttentionError(string? error)
+    {
+        if (string.IsNullOrWhiteSpace(error))
+            return false;
+
+        return error.Contains("ViGEm", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("driver", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("Only one usage of each socket address", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("Address already in use", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("in use", StringComparison.OrdinalIgnoreCase);
+    }
 
     public string StateText => _state switch
     {

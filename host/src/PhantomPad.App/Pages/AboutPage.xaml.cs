@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Reflection;
 using System.Windows;
+using PhantomPad.Core.Protocol;
 
 namespace PhantomPad.App.Pages;
 
@@ -12,6 +13,7 @@ public partial class AboutPage : System.Windows.Controls.UserControl
     {
         InitializeComponent();
         VersionText.Text = ResolveVersion();
+        ProtocolVersionText.Text = $"v{ProtocolConstants.Version1}";
         ProjectUrlText.Text = ProjectUrl;
     }
 

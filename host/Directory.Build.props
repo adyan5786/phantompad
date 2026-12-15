@@ -1,5 +1,9 @@
 <Project>
   <PropertyGroup>
+    <PhantomPadVersion>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\VERSION').Trim())</PhantomPadVersion>
+    <Version>$(PhantomPadVersion)</Version>
+    <InformationalVersion>$(PhantomPadVersion)</InformationalVersion>
+    <FileVersion>$(PhantomPadVersion.Split('-')[0]).0</FileVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>

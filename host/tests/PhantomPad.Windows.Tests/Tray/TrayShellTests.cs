@@ -227,7 +227,7 @@ public sealed class TrayShellTests : IDisposable
             .Select(static item => item.Text ?? string.Empty)
             .ToArray();
 
-        Assert.Equal(["Open", "Pair new phone", "Pause listening", "Quit"], itemTexts);
+        Assert.Equal(["Open", "Start pairing", "Pause listening", "Quit"], itemTexts);
     }
 
     [Fact]

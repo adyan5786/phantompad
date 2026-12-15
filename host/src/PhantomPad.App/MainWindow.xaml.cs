@@ -65,6 +65,7 @@ public partial class MainWindow : Window
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         _status.Changed += RefreshStatus;
+        _connect.Changed += RefreshStatus;
         RefreshStatus();
         PageHost.Content = CreatePage("Connect");
     }
@@ -72,6 +73,7 @@ public partial class MainWindow : Window
     private void OnClosed(object? sender, EventArgs e)
     {
         _status.Changed -= RefreshStatus;
+        _connect.Changed -= RefreshStatus;
         Nav.RemoveHandler(RadioButton.CheckedEvent, new RoutedEventHandler(OnNavChecked));
         SourceInitialized -= OnSourceInitialized;
         Loaded -= OnLoaded;
@@ -113,20 +115,33 @@ public partial class MainWindow : Window
     private void RefreshStatus()
     {
         StatusText.Text = _status.StateText;
-        StatusDot.Fill = (Brush)FindResource(_getState() switch
-        {
-            HostRuntimeState.Connected => "SuccessBrush",
-            HostRuntimeState.Listening => "AccentBrush",
-            HostRuntimeState.Error => "ErrorTextBrush",
-            _ => "TextMutedBrush",
-        });
+        StatusDot.Fill = (Brush)FindResource(StatusViewModel.GetBrushKey(_status.GetStatusTone(_connect.IsDriverMissing)));
     }
 
     private void OnSourceInitialized(object? sender, EventArgs e)
     {
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
+            return;
+
+        IntPtr hwnd = new WindowInteropHelper(this).Handle;
         int on = 1;
-        DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 20, ref on, sizeof(int));
+        DwmSetWindowAttribute(hwnd, 20, ref on, sizeof(int));
+
+        if (TryFindResource("BgColor") is System.Windows.Media.Color bgColor)
+        {
+            int captionColor = ToColorRef(bgColor);
+            DwmSetWindowAttribute(hwnd, 35, ref captionColor, sizeof(int));
+        }
+
+        if (TryFindResource("TextPrimaryColor") is System.Windows.Media.Color textColor)
+        {
+            int textColorRef = ToColorRef(textColor);
+            DwmSetWindowAttribute(hwnd, 36, ref textColorRef, sizeof(int));
+        }
     }
+
+    private static int ToColorRef(System.Windows.Media.Color color) =>
+        color.R | (color.G << 8) | (color.B << 16);
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);

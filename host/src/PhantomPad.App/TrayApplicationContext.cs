@@ -86,7 +86,7 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
 
             var menu = new ContextMenuStrip();
             menu.Items.Add(new ToolStripMenuItem("Open", null, (_, _) => ShowMainWindow()));
-            menu.Items.Add(new ToolStripMenuItem("Pair new phone", null, (_, _) => PairNewPhone()));
+            menu.Items.Add(new ToolStripMenuItem("Start pairing", null, (_, _) => PairNewPhone()));
             menu.Items.Add(_pauseResumeMenuItem);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(new ToolStripMenuItem("Quit", null, (_, _) => Quit()));

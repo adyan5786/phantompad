@@ -58,6 +58,7 @@ internal sealed class ConnectViewModel : IDisposable
     public event Action? Changed;
 
     public string StatusLineText => FormatStatusLine();
+    public StatusTone StatusTone => ResolveStatusTone();
     public bool IsConnected => _status.State == HostRuntimeState.Connected;
 
     public bool IsPairingOpen => _pair.IsWindowOpen;
@@ -136,6 +137,24 @@ internal sealed class ConnectViewModel : IDisposable
             _lastConnectedText = FormatLastConnected(devices, _clock.UtcNow);
         }
         Changed?.Invoke();
+    }
+
+    private StatusTone ResolveStatusTone()
+    {
+        if (_status.State == HostRuntimeState.Connected)
+            return StatusTone.Success;
+
+        if (_status.State == HostRuntimeState.Error)
+        {
+            return _isDriverMissing || StatusViewModel.IsNeedsAttentionError(_status.LastError)
+                ? StatusTone.Warning
+                : StatusTone.Error;
+        }
+
+        if (_isDriverMissing)
+            return StatusTone.Warning;
+
+        return StatusTone.Neutral;
     }
 
     private string FormatStatusLine()

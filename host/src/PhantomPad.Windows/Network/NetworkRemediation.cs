@@ -194,6 +194,30 @@ public static class NetworkRemediation
         return new ProcessCommandSpec("netsh.exe", args);
     }
 
+    public static ProcessCommandSpec BuildShowFirewallCommand()
+    {
+        string args = $"advfirewall firewall show rule name=\"{FirewallRuleName}\"";
+        return new ProcessCommandSpec("netsh.exe", args);
+    }
+
+    public static bool CheckFirewallRuleExists(ICommandExecutor? executor = null)
+    {
+        try
+        {
+            ICommandExecutor runner = executor ?? SystemCommandExecutor.Instance;
+            CommandExecutionResult result = runner.RunCapture(BuildShowFirewallCommand());
+            if (result.ExitCode != 0)
+                return false;
+
+            return result.StandardOutput.Contains(FirewallRuleName, StringComparison.OrdinalIgnoreCase) &&
+                   !result.StandardOutput.Contains("No rules match", StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public static bool TryBuildSetPrivateCommand(IReadOnlyList<int>? interfaceIndices, out ProcessCommandSpec spec)
     {
         spec = null!;

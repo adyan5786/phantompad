@@ -30,19 +30,22 @@ internal sealed class NetworkCheckViewModel
     private readonly string _executablePath;
     private readonly Func<bool> _getAllowPublic;
     private readonly Action<bool>? _setAllowPublic;
+    private readonly Func<bool> _checkFirewallRule;
 
     public NetworkCheckViewModel(
         Func<NetworkCheckResult>? runCheck = null,
         ICommandExecutor? executor = null,
         string? executablePath = null,
         Func<bool>? getAllowPublic = null,
-        Action<bool>? setAllowPublic = null)
+        Action<bool>? setAllowPublic = null,
+        Func<bool>? checkFirewallRule = null)
     {
         _runCheck = runCheck ?? NetworkInfo.RunNetworkCheck;
         _executor = executor ?? SystemCommandExecutor.Instance;
         _executablePath = executablePath ?? Environment.ProcessPath ?? string.Empty;
         _getAllowPublic = getAllowPublic ?? (static () => false);
         _setAllowPublic = setAllowPublic;
+        _checkFirewallRule = checkFirewallRule ?? (() => NetworkRemediation.CheckFirewallRuleExists(_executor));
     }
 
     public event Action? Changed;
@@ -50,6 +53,10 @@ internal sealed class NetworkCheckViewModel
 
     public string HeadlineText { get; private set; } = "Run a check to inspect your network.";
     public bool HasWarnings { get; private set; }
+    public int IssueCount { get; private set; }
+    public bool HasFirewallRule { get; private set; }
+    public string FirewallStatusText => HasFirewallRule ? "Allowed on private networks" : "Rule missing";
+    public bool ShowCreateFirewallButton => !HasFirewallRule;
     public string SummaryText { get; private set; } = string.Empty;
     public string FeedbackMessage { get; private set; } = string.Empty;
     public bool FeedbackIsError { get; private set; }
@@ -70,13 +77,13 @@ internal sealed class NetworkCheckViewModel
         bool allowPublic = _getAllowPublic();
 
         HasWarnings = result.Warnings.Count > 0;
-        HeadlineText = FormatHeadline(result);
         SummaryText = FormatPlainLanguage(result);
         WifiGuidanceText = FormatWifiGuidance(result);
 
         var rows = new List<NetworkAdapterStatusRow>(result.Adapters.Count);
         var otherRows = new List<NetworkAdapterStatusRow>();
         bool hasPublic = false;
+        int needsFixCount = 0;
         for (int i = 0; i < result.Adapters.Count; i++)
         {
             NetworkAdapterInfo a = result.Adapters[i];
@@ -105,6 +112,8 @@ internal sealed class NetworkCheckViewModel
                 hasPublic = true;
 
             NetworkAdapterStatus status = ClassifyAdapterStatus(a, allowPublic, result.ConnectedWifiBand, result.WifiPowerSave);
+            if (status == NetworkAdapterStatus.NeedsFix)
+                needsFixCount++;
             string statusLabel = status switch
             {
                 NetworkAdapterStatus.Ready => "Ready",
@@ -127,6 +136,9 @@ internal sealed class NetworkCheckViewModel
         Adapters = rows;
         OtherAdapters = otherRows;
         HasPublicAdapter = hasPublic;
+        IssueCount = needsFixCount;
+        HeadlineText = FormatIssueHeadline(needsFixCount);
+        HasFirewallRule = _checkFirewallRule();
         Changed?.Invoke();
     }
 
@@ -231,6 +243,13 @@ internal sealed class NetworkCheckViewModel
         FeedbackIsError = isError;
         Changed?.Invoke();
     }
+
+    public static string FormatIssueHeadline(int needsFixCount) => needsFixCount switch
+    {
+        <= 0 => "No problems found",
+        1 => "1 adapter needs a fix.",
+        _ => $"{needsFixCount} adapters need a fix.",
+    };
 
     public static string FormatHeadline(NetworkCheckResult check)
     {

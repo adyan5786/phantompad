@@ -60,7 +60,7 @@ public partial class ConnectPage : System.Windows.Controls.UserControl
             return;
 
         StatusLineText.Text = _vm.StatusLineText;
-        StatusDot.Fill = (Brush)FindResource(_vm.IsConnected ? "SuccessBrush" : "AccentBrush");
+        StatusDot.Fill = (Brush)FindResource(StatusViewModel.GetBrushKey(_vm.StatusTone));
 
         DriverMissingBanner.Visibility = _vm.IsDriverMissing ? Visibility.Visible : Visibility.Collapsed;
         FirstRunGuideCard.Visibility = _vm.ShowFirstRunGuide ? Visibility.Visible : Visibility.Collapsed;

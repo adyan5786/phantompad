@@ -133,6 +133,18 @@ public sealed class NetworkRemediationTests
     }
 
     [Fact]
+    public void CheckFirewallRuleExists_ReturnsTrueOnlyWhenRulePresentAndNoError()
+    {
+        var present = new RecordingExecutor(captureResults: [new CommandExecutionResult(0, "\r\nRule Name:                            PhantomPad\r\nEnabled:                              Yes\r\n")]);
+        Assert.True(NetworkRemediation.CheckFirewallRuleExists(present));
+        Assert.Equal("netsh.exe", present.Commands[0].Spec.FileName);
+        Assert.Equal("advfirewall firewall show rule name=\"PhantomPad\"", present.Commands[0].Spec.Arguments);
+
+        var missing = new RecordingExecutor(captureResults: [new CommandExecutionResult(1, "No rules match the specified criteria.\r\n")]);
+        Assert.False(NetworkRemediation.CheckFirewallRuleExists(missing));
+    }
+
+    [Fact]
     public void ElevatedTaskRunner_AddFirewall_RemovesOldRuleThenAddsScopedRule()
     {
         var executor = new RecordingExecutor([1, 0]);
@@ -229,11 +241,12 @@ public sealed class NetworkRemediationTests
             ]);
 
         var executor = new RecordingExecutor([0, 0, 0]);
-        var vm = new NetworkCheckViewModel(() => check, executor, SampleExe);
+        var vm = new NetworkCheckViewModel(() => check, executor, SampleExe, checkFirewallRule: () => false);
 
         vm.Refresh();
         Assert.True(vm.HasWarnings);
-        Assert.Contains("3 network issues", vm.HeadlineText, StringComparison.Ordinal);
+        Assert.Equal(1, vm.IssueCount);
+        Assert.Equal("1 adapter needs a fix.", vm.HeadlineText);
         Assert.Contains("Public (blocks local discovery/packets)", vm.SummaryText, StringComparison.Ordinal);
         Assert.Contains("Power saving enabled", vm.SummaryText, StringComparison.Ordinal);
         Assert.Contains("2.4 GHz", vm.SummaryText, StringComparison.Ordinal);
@@ -256,7 +269,7 @@ public sealed class NetworkRemediationTests
     {
         var check = new NetworkCheckResult([], WifiPowerSaveState.Unknown, WifiBand.Unknown, []);
         var executor = new ThrowingUacCancelExecutor();
-        var vm = new NetworkCheckViewModel(() => check, executor, SampleExe);
+        var vm = new NetworkCheckViewModel(() => check, executor, SampleExe, checkFirewallRule: () => false);
 
         vm.MarkNetworkPrivate();
 
@@ -269,7 +282,7 @@ public sealed class NetworkRemediationTests
     {
         var check = new NetworkCheckResult([], WifiPowerSaveState.MaximumPerformance, WifiBand.Band5GHz, []);
         var executor = new RecordingExecutor([ElevatedTaskRunner.ExitNoOp]);
-        var vm = new NetworkCheckViewModel(() => check, executor, SampleExe);
+        var vm = new NetworkCheckViewModel(() => check, executor, SampleExe, checkFirewallRule: () => false);
 
         vm.MarkNetworkPrivate();
 

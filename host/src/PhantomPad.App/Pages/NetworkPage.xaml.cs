@@ -57,6 +57,9 @@ public partial class NetworkPage : System.Windows.Controls.UserControl
             OtherAdaptersList.ItemsSource = _vm.OtherAdapters;
             OtherAdaptersSection.Visibility = _vm.OtherAdapters.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
+            FirewallStatusText.Text = _vm.FirewallStatusText;
+            FirewallStatusText.Foreground = (Brush)FindResource(_vm.HasFirewallRule ? "SuccessBrush" : "WarningBrush");
+            CreateFirewallButton.Visibility = _vm.ShowCreateFirewallButton ? Visibility.Visible : Visibility.Collapsed;
             WifiGuidanceText.Text = _vm.WifiGuidanceText;
             AllowPublicToggle.IsChecked = _vm.AllowPublic;
             AllowPublicWarningText.Text = _vm.AllowPublicWarningText;

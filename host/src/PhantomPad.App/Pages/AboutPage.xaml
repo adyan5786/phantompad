@@ -23,16 +23,20 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
                         <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource SecondaryText}" Text="Version" Margin="0,0,0,8" />
-                        <TextBlock x:Name="VersionText" Grid.Row="0" Grid.Column="1" Style="{StaticResource MonoText}" Text="1.0.0" Margin="0,0,0,8" />
+                        <TextBlock x:Name="VersionText" Grid.Row="0" Grid.Column="1" Style="{StaticResource MonoText}" Text="0.8.0-beta.1" Margin="0,0,0,8" />
 
-                        <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource SecondaryText}" Text="Licence" Margin="0,0,0,8" />
-                        <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource TextBase}" Text="GPL-3.0-or-later" Margin="0,0,0,8" />
+                        <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource SecondaryText}" Text="Protocol" Margin="0,0,0,8" />
+                        <TextBlock x:Name="ProtocolVersionText" Grid.Row="1" Grid.Column="1" Style="{StaticResource MonoText}" Text="v1" Margin="0,0,0,8" />
 
-                        <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource SecondaryText}" Text="Project page" VerticalAlignment="Center" />
-                        <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal">
+                        <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource SecondaryText}" Text="Licence" Margin="0,0,0,8" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource TextBase}" Text="GPL-3.0-or-later" Margin="0,0,0,8" />
+
+                        <TextBlock Grid.Row="3" Grid.Column="0" Style="{StaticResource SecondaryText}" Text="Project page" VerticalAlignment="Center" />
+                        <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal">
                             <TextBlock x:Name="ProjectUrlText" Style="{StaticResource MonoText}" VerticalAlignment="Center"
                                        Text="https://github.com/Adyan5786/phantompad" Margin="0,0,12,0" />
                             <Button Style="{StaticResource SecondaryButton}" Content="Open project page" Click="OnOpenProjectClick" />
