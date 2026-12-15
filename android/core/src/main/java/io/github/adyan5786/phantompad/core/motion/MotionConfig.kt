@@ -1,5 +1,7 @@
 package io.github.adyan5786.phantompad.core.motion
 
+import io.github.adyan5786.phantompad.core.input.ResponseCurve
+
 enum class GyroMode {
     OFF,
     TOGGLE,
@@ -17,6 +19,57 @@ enum class TiltAxis {
     PITCH,
 }
 
+enum class LandscapeRotation {
+    ROTATION_90,
+    ROTATION_270;
+
+    companion object {
+        fun fromAndroidSurfaceRotation(surfaceRotation: Int): LandscapeRotation =
+            when (surfaceRotation) {
+                3 -> ROTATION_270
+                else -> ROTATION_90
+            }
+    }
+}
+
+/**
+ * Exposed parameters for the 1-Euro low-pass filter used to smooth gyro rates.
+ */
+data class OneEuroFilterParams(
+    val minCutoffHz: Float = DEFAULT_MIN_CUTOFF_HZ,
+    val beta: Float = DEFAULT_BETA,
+    val dCutoffHz: Float = DEFAULT_D_CUTOFF_HZ,
+) {
+    init {
+        require(minCutoffHz.isFinite() && minCutoffHz > 0f) {
+            "minCutoffHz must be finite and > 0: $minCutoffHz"
+        }
+        require(beta.isFinite() && beta >= 0f) {
+            "beta must be finite and >= 0: $beta"
+        }
+        require(dCutoffHz.isFinite() && dCutoffHz > 0f) {
+            "dCutoffHz must be finite and > 0: $dCutoffHz"
+        }
+    }
+
+    companion object {
+        const val DEFAULT_MIN_CUTOFF_HZ: Float = 16f
+        const val DEFAULT_BETA: Float = 4f
+        const val DEFAULT_D_CUTOFF_HZ: Float = 2f
+
+        fun fromSmoothing(smoothing: Float): OneEuroFilterParams? {
+            if (!smoothing.isFinite() || smoothing <= 0f) return null
+            val s = smoothing.coerceIn(0f, 1f)
+            val minCutoffHz = 32f - 22f * s
+            return OneEuroFilterParams(
+                minCutoffHz = minCutoffHz,
+                beta = DEFAULT_BETA,
+                dCutoffHz = DEFAULT_D_CUTOFF_HZ,
+            )
+        }
+    }
+}
+
 /**
  * Per-layout motion configuration matching the layout schema fields.
  */
@@ -24,13 +77,19 @@ data class MotionConfig(
     val gyroMode: GyroMode = GyroMode.OFF,
     val sensitivityX: Float = 1.0f,
     val sensitivityY: Float = 1.0f,
-    val deadzone: Float = 0.0f,
-    val smoothing: Float = 0.0f,
+    val deadzone: Float = 0.02f,
+    val smoothing: Float = 0.25f,
     val yawSpace: YawSpace = YawSpace.GRAVITY,
     val tiltEnabled: Boolean = false,
     val tiltRangeDegrees: Float = 45.0f,
     val tiltAxis: TiltAxis = TiltAxis.ROLL,
+    val fullScaleRadPerSec: Float = 2.5f,
+    val filterParams: OneEuroFilterParams? = null,
+    val accelerationCurve: ResponseCurve = ResponseCurve.LINEAR,
 ) {
+    private val resolvedFilterParams: OneEuroFilterParams? =
+        filterParams ?: OneEuroFilterParams.fromSmoothing(smoothing)
+
     init {
         require(sensitivityX.isFinite() && sensitivityX >= 0f) {
             "sensitivityX must be finite and >= 0: $sensitivityX"
@@ -47,7 +106,12 @@ data class MotionConfig(
         require(tiltRangeDegrees.isFinite() && tiltRangeDegrees > 0f) {
             "tiltRangeDegrees must be finite and > 0: $tiltRangeDegrees"
         }
+        require(fullScaleRadPerSec.isFinite() && fullScaleRadPerSec > 0f) {
+            "fullScaleRadPerSec must be finite and > 0: $fullScaleRadPerSec"
+        }
     }
+
+    fun effectiveFilterParams(): OneEuroFilterParams? = resolvedFilterParams
 
     fun needsMotion(): Boolean = gyroMode != GyroMode.OFF || tiltEnabled
 

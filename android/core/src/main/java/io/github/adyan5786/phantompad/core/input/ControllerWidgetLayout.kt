@@ -24,6 +24,12 @@ enum class WidgetColorRole {
     ABXY_Y,
 }
 
+enum class GyroVisualLook {
+    DISABLED,
+    OFF,
+    ON,
+}
+
 data class WidgetVisual(
     val widgetId: Int,
     val kind: WidgetVisualKind,
@@ -33,6 +39,7 @@ data class WidgetVisual(
     val buttonMask: Int = PadButtons.NONE,
     val triggerTarget: TriggerTarget? = null,
     val stickTarget: StickTarget? = null,
+    val isGyroControl: Boolean = false,
 )
 
 data class ControllerWidgetLayout(
@@ -241,8 +248,9 @@ data class ControllerWidgetLayout(
                         visuals.add(WidgetVisual(id, WidgetVisualKind.BUTTON_ROUND, circle, label, colorRole = role, buttonMask = mask))
                     } else {
                         val (label, mask) = wideButtonInfo(def.action)
-                        widgets.add(ButtonWidget(id = id, hitShape = padRect(rect, pad), buttonMask = mask))
-                        visuals.add(WidgetVisual(id, WidgetVisualKind.BUTTON_RECT, rect, label, buttonMask = mask))
+                        val isGyro = def.action == XboxControllerLayout.CONTROL_GYRO_TOGGLE
+                        widgets.add(ButtonWidget(id = id, hitShape = padRect(rect, pad), buttonMask = mask, isGyroControl = isGyro))
+                        visuals.add(WidgetVisual(id, WidgetVisualKind.BUTTON_RECT, rect, label, buttonMask = mask, isGyroControl = isGyro))
                     }
                 }
             }

@@ -13,6 +13,7 @@ data class ButtonWidget(
     override val zOrder: Int = 0,
     override val hitShape: HitShape,
     val buttonMask: Int,
+    val isGyroControl: Boolean = false,
 ) : InputWidget() {
     companion object {
         fun chord(

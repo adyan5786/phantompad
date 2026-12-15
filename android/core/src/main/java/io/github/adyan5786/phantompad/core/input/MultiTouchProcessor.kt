@@ -1,5 +1,7 @@
 package io.github.adyan5786.phantompad.core.input
 
+import io.github.adyan5786.phantompad.core.motion.GyroMode
+import io.github.adyan5786.phantompad.core.motion.GyroStickMapper
 import io.github.adyan5786.phantompad.core.pad.PadButtons
 import io.github.adyan5786.phantompad.core.pad.PadState
 import kotlin.math.max
@@ -28,6 +30,7 @@ data class PointerEvent(
  */
 class MultiTouchProcessor(
     private val widgets: Array<InputWidget>,
+    private val gyroMapper: GyroStickMapper? = null,
 ) {
     private val pointerIds = LongArray(MAX_POINTERS)
     private val pointerActive = BooleanArray(MAX_POINTERS)
@@ -68,9 +71,45 @@ class MultiTouchProcessor(
         private set
     var visualStateVersion: Int = 0
         private set
+    private var lastGyroActive: Boolean = gyroMapper?.isGyroEnabled == true
 
-    fun isWidgetPressed(widgetIdx: Int): Boolean =
-        widgetIdx in widgets.indices && findPrimarySlotForWidget(widgetIdx) >= 0
+    val isGyroActive: Boolean
+        get() = gyroMapper?.isGyroEnabled == true
+
+    fun gyroVisualLook(): GyroVisualLook = when {
+        gyroMapper == null || gyroMapper.config.gyroMode == GyroMode.OFF -> GyroVisualLook.DISABLED
+        gyroMapper.isGyroEnabled -> GyroVisualLook.ON
+        else -> GyroVisualLook.OFF
+    }
+
+    fun widgetColorRole(visual: WidgetVisual): WidgetColorRole =
+        if (visual.isGyroControl) {
+            if (gyroVisualLook() == GyroVisualLook.ON) WidgetColorRole.ACCENT else WidgetColorRole.NEUTRAL
+        } else {
+            visual.colorRole
+        }
+
+    fun widgetDisplayLabel(visual: WidgetVisual): String =
+        if (visual.isGyroControl) {
+            when (gyroVisualLook()) {
+                GyroVisualLook.ON -> "GYRO ON"
+                GyroVisualLook.OFF -> "GYRO OFF"
+                GyroVisualLook.DISABLED -> visual.label
+            }
+        } else {
+            visual.label
+        }
+
+    fun syncGyroState(): Boolean = recomputeState()
+
+    fun isWidgetPressed(widgetIdx: Int): Boolean {
+        if (widgetIdx !in widgets.indices) return false
+        val w = widgets[widgetIdx]
+        if (w is ButtonWidget && w.isGyroControl && gyroMapper != null) {
+            return gyroMapper.isGyroEnabled
+        }
+        return findPrimarySlotForWidget(widgetIdx) >= 0
+    }
 
     private fun findDefaultStickBase(target: StickTarget, isX: Boolean): Float {
         for (i in widgets.indices) {
@@ -97,6 +136,8 @@ class MultiTouchProcessor(
             if (slot < 0) return false
         }
         val widgetIdx = HitTesting.findWinningWidgetIndex(widgets, x, y)
+        val isGyroCtrl = widgetIdx >= 0 && (widgets[widgetIdx] as? ButtonWidget)?.isGyroControl == true
+        val wasGyroHeld = if (isGyroCtrl) isAnyGyroControlHeld() else false
         pointerIds[slot] = pointerId
         pointerActive[slot] = true
         pointerWidgetIdx[slot] = widgetIdx
@@ -105,6 +146,9 @@ class MultiTouchProcessor(
         pointerCurX[slot] = x
         pointerCurY[slot] = y
         if (widgetIdx < 0) return false
+        if (isGyroCtrl && !wasGyroHeld && gyroMapper?.config?.gyroMode == GyroMode.TOGGLE) {
+            gyroMapper.onTogglePressed()
+        }
         return recomputeState()
     }
 
@@ -204,6 +248,17 @@ class MultiTouchProcessor(
         return -1
     }
 
+    private fun isAnyGyroControlHeld(): Boolean {
+        for (s in 0 until MAX_POINTERS) {
+            if (!pointerActive[s]) continue
+            val idx = pointerWidgetIdx[s]
+            if (idx in widgets.indices && (widgets[idx] as? ButtonWidget)?.isGyroControl == true) {
+                return true
+            }
+        }
+        return false
+    }
+
     private fun recomputeState(): Boolean {
         var newButtons = PadButtons.NONE
         var newLeftPacked = 0L
@@ -296,6 +351,16 @@ class MultiTouchProcessor(
             }
         }
 
+        val mapper = gyroMapper
+        if (mapper != null) {
+            mapper.setHoldPressed(isAnyGyroControlHeld())
+            newRightPacked = mapper.combineRightStickPacked(
+                StickMath.unpackX(newRightPacked),
+                StickMath.unpackY(newRightPacked),
+            )
+        }
+        val gyroActive = mapper?.isGyroEnabled == true
+
         val newLX = StickMath.unpackX(newLeftPacked)
         val newLY = StickMath.unpackY(newLeftPacked)
         val newRX = StickMath.unpackX(newRightPacked)
@@ -310,6 +375,7 @@ class MultiTouchProcessor(
             newRt != rightTrigger
 
         val visualChanged = changed ||
+            gyroActive != lastGyroActive ||
             hasLeftStick != leftStickEngaged ||
             newLeftBaseX != leftStickBaseX ||
             newLeftBaseY != leftStickBaseY ||
@@ -324,6 +390,7 @@ class MultiTouchProcessor(
         rightY = newRY
         leftTrigger = newLt
         rightTrigger = newRt
+        lastGyroActive = gyroActive
         leftStickEngaged = hasLeftStick
         leftStickBaseX = newLeftBaseX
         leftStickBaseY = newLeftBaseY
