@@ -451,13 +451,15 @@ public sealed class ViewModelTests
         Assert.Equal(NetworkAdapterStatus.Ready, vm.Adapters[3].Status);
         Assert.False(vm.Adapters[3].CanMakePrivate);
 
-        // 2.4 GHz marks Wi-Fi adapters as Not recommended
+        // 2.4 GHz marks working Wi-Fi adapters as Usable with neutral wording
         band = WifiBand.Band24GHz;
         vm.Refresh();
         Assert.Equal(NetworkAdapterStatus.Ready, vm.Adapters[0].Status);
-        Assert.Equal(NetworkAdapterStatus.NotRecommended, vm.Adapters[1].Status);
-        Assert.Equal("Not recommended", vm.Adapters[1].StatusLabel);
+        Assert.Equal(NetworkAdapterStatus.Usable, vm.Adapters[1].Status);
+        Assert.Equal("Usable", vm.Adapters[1].StatusLabel);
+        Assert.Contains("Works, but can lag when the band is busy; USB tethering is steadier.", vm.WifiGuidanceText, StringComparison.Ordinal);
         Assert.Equal(NetworkAdapterStatus.NeedsFix, vm.Adapters[2].Status);
+        Assert.Equal("Needs a fix", vm.Adapters[2].StatusLabel);
 
         // Power saving enabled also marks Wi-Fi as Not recommended even on 5 GHz
         band = WifiBand.Band5GHz;
@@ -472,6 +474,44 @@ public sealed class ViewModelTests
         Assert.True(vm.AllowPublic);
         Assert.Equal(NetworkAdapterStatus.NotRecommended, vm.Adapters[2].Status);
         Assert.Equal("Not recommended", vm.Adapters[2].StatusLabel);
+    }
+
+    [Fact]
+    public void VirtualAndTunnelAdapters_AreExcludedFromConnectAndIssueCountAndShownInOtherAdaptersWithoutNeedsFix()
+    {
+        var adapters = new[]
+        {
+            new NetworkAdapterInfo(1, "{1}", "Wi-Fi", "Intel Wi-Fi", "192.168.1.20", NetworkAdapterType.Wifi, NetworkCategory.Private, true),
+            new NetworkAdapterInfo(2, "{2}", "vEthernet (WSL)", "Hyper-V Virtual Ethernet Adapter", "172.25.0.1", NetworkAdapterType.Other, NetworkCategory.Public, true),
+            new NetworkAdapterInfo(3, "{3}", "VMware Network Adapter VMnet8", "VMware Virtual Ethernet", "192.168.99.1", NetworkAdapterType.Ethernet, NetworkCategory.Public, true),
+        };
+
+        NetworkCheckResult check = NetworkInfo.EvaluateCheck(adapters, WifiPowerSaveState.MaximumPerformance, WifiBand.Band5GHz);
+        Assert.Empty(check.Warnings);
+
+        var status = new StatusViewModel();
+        var pair = new PairViewModel();
+        var store = new InMemoryTrustedStore();
+        using var connectVm = new ConnectViewModel(status, pair, store, new StepClock(DateTimeOffset.UtcNow), () => check);
+
+        Assert.Single(connectVm.NetworkRows);
+        Assert.Equal("Wi-Fi", connectVm.NetworkRows[0].Name);
+
+        var networkVm = new NetworkCheckViewModel(() => check);
+        networkVm.Refresh();
+
+        Assert.False(networkVm.HasWarnings);
+        Assert.Equal("Your network looks ready for PhantomPad.", networkVm.HeadlineText);
+        Assert.False(networkVm.HasPublicAdapter);
+        Assert.Single(networkVm.Adapters);
+        Assert.Equal("Wi-Fi", networkVm.Adapters[0].Name);
+        Assert.Equal(2, networkVm.OtherAdapters.Count);
+        Assert.All(networkVm.OtherAdapters, row =>
+        {
+            Assert.NotEqual(NetworkAdapterStatus.NeedsFix, row.Status);
+            Assert.NotEqual("Needs a fix", row.StatusLabel);
+            Assert.False(row.CanMakePrivate);
+        });
     }
 
     [Fact]

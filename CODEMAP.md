@@ -11,7 +11,7 @@ android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/PadTouchMath.
 android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/XboxControllerLayout.kt | Hard-coded landscape Xbox control geometry and hit-testing | XboxControllerLayout | PadTouchMathTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/WideControllerLayout.kt | Hard-coded landscape Wide control data list and 0-alloc hit-testing | WideControllerLayout, LayoutId, WideWidgetDef | WideControllerLayoutTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/ControllerTouchTracker.kt | 0-alloc multitouch pointerId tracker producing PadState fields | ControllerTouchTracker | PadTouchMathTests
-android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/RumbleController.kt | Pure motor/press amplitude mapper and expiry/stop rumble controller | RumbleSink, RumbleMapper, RumbleController | RumbleControllerTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/RumbleController.kt | Pure motor/press/rumble-strength amplitude mapper & expiry controller | RumbleSink, RumbleMapper, RumbleController | RumbleControllerTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/input/InputGeometry.kt | Pure 2D hit shapes and smallest-area-then-zOrder hit testing | HitShape, RectZone, CircleZone, HitTesting | DpadAndMultiTouchTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/input/StickMath.kt | Pure 0-alloc stick math: 3 origin modes, deadzone rescale, clamp, linear/expo | StickSpec, StickOriginMode, ResponseCurve, StickMath | StickAndTriggerInputTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/input/DpadAndTriggerMath.kt | Pure 8-way d-pad with radial/angular hysteresis and button/slider triggers | DpadMath, TriggerSpec, TriggerMode, TriggerMath | DpadAndMultiTouchTests, StickAndTriggerInputTests
@@ -61,7 +61,7 @@ android/core/src/test/java/io/github/adyan5786/phantompad/core/time/FakeClock.kt
 android/core/src/test/java/io/github/adyan5786/phantompad/core/pad/StateSenderTests.kt | Unit, idle-heartbeat, latch, and 0-alloc tests for StateSender | StateSenderTests | StateSenderTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/pad/PadTouchMathTests.kt | Unit tests for radial clamp, deadzone edges, 8-way d-pad, multitouch | PadTouchMathTests | PadTouchMathTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/pad/WideControllerLayoutTests.kt | Bounds, non-overlap, and touch tests for WideControllerLayout | WideControllerLayoutTests | WideControllerLayoutTests
-android/core/src/test/java/io/github/adyan5786/phantompad/core/pad/RumbleControllerTests.kt | Mapping, press strength, duration cap, and stop-on-end/suspend/link-loss tests | RumbleControllerTests | RumbleControllerTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/pad/RumbleControllerTests.kt | Mapping, press/rumble strength scaling, duration cap, stop-on-end tests | RumbleControllerTests | RumbleControllerTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/input/StickAndTriggerInputTests.kt | Unit and property tests for stick modes, curves, symmetry, clamp, triggers | StickAndTriggerInputTests | StickAndTriggerInputTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/input/DpadAndMultiTouchTests.kt | Hysteresis, zone hit-test, overlap priority, 10-pointer & 0-alloc tests | DpadAndMultiTouchTests | DpadAndMultiTouchTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/input/ControllerCanvasLayoutTests.kt | Unit tests for CanvasInsets, edge guard, XBOX/WIDE bounds, padding & 0-alloc | ControllerCanvasLayoutTests | ControllerCanvasLayoutTests
@@ -80,20 +80,20 @@ android/core/src/test/java/io/github/adyan5786/phantompad/core/discovery/Discove
 ## Android app (android/app)
 android/app/build.gradle.kts | Android app module build (SDK 36, min 31, JVM 17, BuildConfig, :core) | - | -
 android/app/src/main/AndroidManifest.xml | App manifest with INTERNET, ACCESS_NETWORK_STATE, ACCESS_LOCAL_NETWORK, WAKE_LOCK, VIBRATE | - | -
-android/app/src/main/java/io/github/adyan5786/phantompad/MainActivity.kt | 3-tab/Pairing/Controller router, endpoint/host sync, dev unlock | MainActivity | -
+android/app/src/main/java/io/github/adyan5786/phantompad/MainActivity.kt | 3-tab/Pairing/Controller router, endpoint/host sync, prefs, dev unlock | MainActivity | -
 android/app/src/main/java/io/github/adyan5786/phantompad/haptics/AndroidHaptics.kt | VibratorManager RumbleSink and short press haptic feedback | AndroidHaptics | -
 android/app/src/main/java/io/github/adyan5786/phantompad/net/NetworkSelector.kt | Private IPv4 subnet selector, LinkKind mapping, API 37+ diagnosis | NetworkSelector, NetworkInterfaceCandidate, SelectedInterface | NetworkSelectorTests
 android/app/src/main/java/io/github/adyan5786/phantompad/net/NetworkLayer.kt | ConnectivityManager, WifiLock, bind, Screen/Net | NetworkLayer | -
-android/app/src/main/java/io/github/adyan5786/phantompad/net/UdpPadClient.kt | UDP PhoneLinkSession, rebindable socket (DSCP EF 0xB8 default), InputCoalescer, rumble, IK, Pairing | UdpPadClient, RebindableUdpSocket, InputCoalescer | UdpPadClientSocketTests
+android/app/src/main/java/io/github/adyan5786/phantompad/net/UdpPadClient.kt | UDP PhoneLinkSession, rebindable socket (DSCP EF 0xB8), InputCoalescer, scaled rumble, IK, Pairing | UdpPadClient, RebindableUdpSocket, InputCoalescer | UdpPadClientSocketTests
 android/app/src/main/java/io/github/adyan5786/phantompad/net/LanDiscoveryScanner.kt | Interface-bound UDP discovery scanner (paired + discoverAll) | LanDiscoveryScanner | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/theme/Theme.kt | Dark-only flat 12 dp Material3 theme using DesignColors | PhantomPadTheme | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/theme/Type.kt | Geist and Geist Mono font families and 12/14/16/20/28 sp typography | GeistFamily, GeistMonoFamily, Typography | -
 android/app/src/main/res/font/geist*.ttf | Bundled Geist and Geist Mono Regular fonts (OFL, see THIRD_PARTY_NOTICES.md) | - | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/PhoneUiState.kt | Pure UI state: primary PC/hostId, endpoint sync, dev lock, HUD | PhoneTab, PrimaryPcSummary, DeveloperUnlockState, TelemetryHudPlacement | PhoneUiStateTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/DesignComponents.kt | 24 dp 2 dp-stroke line icons, FlatCard, and StatusBanner | FlatCard, StatusBanner, BannerTone | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/HomeScreen.kt | 3-tab navigation shell and Connect tab (3-step first-run, primary PC, Pair/Find, Advanced) | HomeScreen | -
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/HomeScreen.kt | 3-tab navigation shell and Connect tab (3-step first-run, primary PC, Pair/Find, settings) | HomeScreen | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutsTab.kt | Layouts tab for Wide / Xbox controller layout selection | LayoutsTab | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/SettingsTab.kt | Settings tab: haptics, refresh rate, active/paired PCs, dev options | SettingsTab | -
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/SettingsTab.kt | Settings tab: press haptics, rumble strength, refresh rate, paired PCs, dev options | SettingsTab | -
 android/app/src/test/java/io/github/adyan5786/phantompad/ui/PhoneUiStateTests.kt | Unit tests for primary PC/multi-PC switch, dev unlock, forget, HUD | PhoneUiStateTests | PhoneUiStateTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/HostPickerDialog.kt | Material3 dialog to choose among multiple paired hosts by name/id | HostPickerDialog | -
 android/app/src/test/java/io/github/adyan5786/phantompad/net/NetworkSelectorTests.kt | Subnet match, preference order, LinkKind, labels, API 37+ tests | NetworkSelectorTests | NetworkSelectorTests
@@ -188,7 +188,7 @@ host/src/PhantomPad.Windows/PhantomPad.Windows.csproj | Windows library (net10.0
 host/src/PhantomPad.Windows/Pad/ViGemPad.cs | ViGEmBus Xbox 360 virtual pad & driver availability check | ViGemPad | ViGemPadDeviceTests, tools/PadSmoke
 host/src/PhantomPad.Windows/Network/NetworkListManagerInterop.cs | COM interop for Windows Network List Manager adapter categories | NetworkListManagerInterop | -
 host/src/PhantomPad.Windows/Network/WifiNativeProbe.cs | powrprof/registry Wi-Fi power-save and wlanapi 2.4 GHz probes | WifiNativeProbe | -
-host/src/PhantomPad.Windows/Network/NetworkInfo.cs | Adapter listing, NetworkCheck diagnostics, and NetworkAdapterWatcher | NetworkInfo, NetworkCheckResult, NetworkAdapterWatcher | NetworkInfoTests
+host/src/PhantomPad.Windows/Network/NetworkInfo.cs | Adapter listing, virtual/tunnel filter, NetworkCheck diagnostics, watcher | NetworkInfo, NetworkCheckResult, NetworkAdapterWatcher | NetworkInfoTests
 host/src/PhantomPad.Windows/Network/NetworkRemediation.cs | Whitelisted elevated CLI tasks, scoped netsh firewall & Set-NetConnectionProfile specs | ElevatedTask, NetworkRemediation, ElevatedTaskRunner | NetworkRemediationTests
 host/src/PhantomPad.Windows/Trust/DpapiDataProtector.cs | CurrentUser Windows DPAPI CryptProtectData protector | IDataProtector, DpapiDataProtector | -
 host/src/PhantomPad.Windows/Trust/TrustedStoreCodec.cs | Non-throwing JSON codec for trusted devices and host identity | TrustedStoreCodec | WindowsTrustedStoreTests
@@ -204,7 +204,7 @@ host/tests/PhantomPad.Windows.Tests/Settings/HostSettingsStoreTests.cs | Unit te
 host/tests/PhantomPad.Windows.Tests/Runtime/HostRuntimeTests.cs | Unit tests for HostRuntime listen, 0-timer idle, error, and pairing lifecycle | HostRuntimeTests | HostRuntimeTests
 host/tests/PhantomPad.Windows.Tests/Tray/TrayShellTests.cs | Unit tests for SingleInstanceGuard, TrayIconFactory, TrayApplicationContext | TrayShellTests | TrayShellTests
 host/tests/PhantomPad.Windows.Tests/PhantomPad.Windows.Tests.csproj | Windows xUnit test project referencing Core, Windows, App, Cli, FakePhone, FaultProxy | - | -
-host/tests/PhantomPad.Windows.Tests/Network/NetworkInfoTests.cs | Unit tests for adapter classification, USB tether, and NetworkCheck warnings | NetworkInfoTests | NetworkInfoTests
+host/tests/PhantomPad.Windows.Tests/Network/NetworkInfoTests.cs | Unit tests for adapter/virtual classification, USB tether, NetworkCheck warnings | NetworkInfoTests | NetworkInfoTests
 host/tests/PhantomPad.Windows.Tests/Network/NetworkRemediationTests.cs | Unit tests for whitelisted tasks, runas elevation, netsh rule, and NetworkCheck UI | NetworkRemediationTests | NetworkRemediationTests
 host/tests/PhantomPad.Windows.Tests/ProgramArgsTests.cs | Host CLI --listen/--network-check/--allow-public and --dev-link tests | ProgramArgsTests | ProgramArgsTests
 host/tests/PhantomPad.Windows.Tests/Pad/XInputNative.cs | xinput1_4.dll XInputGetState P/Invoke and state mapping | XInputNative, XInputState | ViGemPadDeviceTests
@@ -229,19 +229,19 @@ host/src/PhantomPad.App/Fonts/*.ttf | Geist and Geist Mono Regular, embedded WPF
 host/src/PhantomPad.App/MainWindow.xaml(.cs) | WPF single window: left rail, status line, page host; unhooks and drops pages on close | MainWindow | TrayShellTests
 host/src/PhantomPad.App/Pages/ConnectPage.xaml(.cs) | Connect page: missing-driver banner, 3-step first-run guide, status, pairing, adapters | ConnectPage | ViewModelTests
 host/src/PhantomPad.App/Pages/PhonesPage.xaml(.cs) | Phones page: trusted list, last seen, link, inline Rename and Remove confirmation | PhonesPage | ViewModelTests
-host/src/PhantomPad.App/Pages/NetworkPage.xaml(.cs) | Network page: adapter statuses, fixes, Wi-Fi guidance, Allow public toggle | NetworkPage | ViewModelTests
+host/src/PhantomPad.App/Pages/NetworkPage.xaml(.cs) | Network page: adapter statuses, collapsed Other adapters, fixes, Wi-Fi, Allow public | NetworkPage | ViewModelTests
 host/src/PhantomPad.App/Pages/SettingsPage.xaml(.cs) | Settings page: Start with Windows, collapsed Advanced (port, grace, tap hold, diagnostics) | SettingsPage | SettingsViewModelTests
 host/src/PhantomPad.App/Pages/AboutPage.xaml(.cs) | About page: version, GPL-3.0-or-later licence, project link, third-party notices | AboutPage | -
 host/src/PhantomPad.App/TrayApplicationContext.MainWindow.cs | Open/close MainWindow, tray left-click, Pair->Connect, reset PairVM on phone remove | TrayApplicationContext | TrayShellTests
 THIRD_PARTY_NOTICES.md | Geist and Geist Mono SIL OFL 1.1 licence (PC and Android apps) | - | -
 host/src/PhantomPad.App/ViewModels/StatusViewModel.cs | Pure view-model for connected device, transport, live RTT/loss, and pad state | StatusViewModel | ViewModelTests
 host/src/PhantomPad.App/ViewModels/PairViewModel.cs | Pure view-model for 120s pairing window, PairFlowState, countdown, 6-digit request, and Reset | PairViewModel, PairFlowState | ViewModelTests
-host/src/PhantomPad.App/ViewModels/ConnectViewModel.cs | Connect page VM: status, pairing, adapters, missing-driver, first-run guide & stale banner reset | ConnectViewModel, NetworkAdapterRow | ViewModelTests
+host/src/PhantomPad.App/ViewModels/ConnectViewModel.cs | Connect page VM: status, pairing, non-virtual adapters, missing-driver, first-run guide | ConnectViewModel, NetworkAdapterRow | ViewModelTests
 host/src/PhantomPad.App/ViewModels/DevicesViewModel.cs | Trusted device VM: last seen, link, Rename, Remove confirm | DevicesViewModel | ViewModelTests
 host/src/PhantomPad.App/ViewModels/SettingsViewModel.cs | Pure view-model for Settings validation, bounds, and diagnostics feedback | SettingsViewModel | SettingsViewModelTests
 host/src/PhantomPad.App/ViewModels/DebugCountersViewModel.cs | Pure debug counters VM computing working set, delta CPU %, allocs/s, GC counts | DebugCountersViewModel, DebugCountersSnapshot | ViewModelTests
-host/src/PhantomPad.App/ViewModels/NetworkCheckViewModel.cs | NetworkCheck VM: adapter statuses, fixes, Allow public | NetworkCheckViewModel | ViewModelTests
-host/tests/PhantomPad.Windows.Tests/Tray/ViewModelTests.cs | Unit tests for Status, Pair, Devices, NetworkCheck, Debug VMs | ViewModelTests | ViewModelTests
+host/src/PhantomPad.App/ViewModels/NetworkCheckViewModel.cs | NetworkCheck VM: adapter/Usable/OtherAdapters statuses, fixes, Allow public | NetworkCheckViewModel | ViewModelTests
+host/tests/PhantomPad.Windows.Tests/Tray/ViewModelTests.cs | Unit tests for Status, Pair, Devices, NetworkCheck (Usable/Other), Debug VMs | ViewModelTests | ViewModelTests
 host/tests/PhantomPad.Windows.Tests/Tray/SettingsViewModelTests.cs | Unit tests for SettingsViewModel bounds validation and HostSettings mapping | SettingsViewModelTests | SettingsViewModelTests
 host/src/PhantomPad.Cli/PhantomPad.Cli.csproj | Console host CLI (net10.0-windows, workstation non-concurrent GC, TieredCompilation=false) | - | ProgramArgsTests
 host/src/PhantomPad.Cli/Program.cs | CLI entry point delegating --listen/--pair to HostRuntime | Program | ProgramArgsTests

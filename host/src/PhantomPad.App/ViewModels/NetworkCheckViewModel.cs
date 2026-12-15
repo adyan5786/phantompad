@@ -9,6 +9,7 @@ namespace PhantomPad.App.ViewModels;
 internal enum NetworkAdapterStatus
 {
     Ready,
+    Usable,
     NeedsFix,
     NotRecommended,
 }
@@ -55,6 +56,7 @@ internal sealed class NetworkCheckViewModel
     public bool IsBusy { get; private set; }
 
     public IReadOnlyList<NetworkAdapterStatusRow> Adapters { get; private set; } = [];
+    public IReadOnlyList<NetworkAdapterStatusRow> OtherAdapters { get; private set; } = [];
     public bool HasPublicAdapter { get; private set; }
     public string WifiGuidanceText { get; private set; } =
         "2.4 GHz Wi-Fi has more interference than 5 GHz or USB tether. Wi-Fi power saving can add input jitter; set Power Saving Mode to Maximum Performance.";
@@ -73,12 +75,30 @@ internal sealed class NetworkCheckViewModel
         WifiGuidanceText = FormatWifiGuidance(result);
 
         var rows = new List<NetworkAdapterStatusRow>(result.Adapters.Count);
+        var otherRows = new List<NetworkAdapterStatusRow>();
         bool hasPublic = false;
         for (int i = 0; i < result.Adapters.Count; i++)
         {
             NetworkAdapterInfo a = result.Adapters[i];
             if (!a.IsUp)
                 continue;
+
+            string addressText = string.IsNullOrEmpty(a.IPv4Address) ? "No IPv4" : a.IPv4Address;
+            string linkType = FormatLinkType(a.Type);
+            string profileText = FormatProfileLabel(a.Category);
+
+            if (NetworkInfo.IsVirtualOrTunnelAdapter(a))
+            {
+                otherRows.Add(new NetworkAdapterStatusRow(
+                    Name: a.Name,
+                    LinkType: linkType,
+                    AddressText: addressText,
+                    ProfileText: profileText,
+                    Status: NetworkAdapterStatus.Usable,
+                    StatusLabel: string.Empty,
+                    CanMakePrivate: false));
+                continue;
+            }
 
             bool canMakePrivate = a.Type != NetworkAdapterType.Tether && a.Category == NetworkCategory.Public;
             if (canMakePrivate)
@@ -88,6 +108,7 @@ internal sealed class NetworkCheckViewModel
             string statusLabel = status switch
             {
                 NetworkAdapterStatus.Ready => "Ready",
+                NetworkAdapterStatus.Usable => "Usable",
                 NetworkAdapterStatus.NeedsFix => "Needs a fix",
                 NetworkAdapterStatus.NotRecommended => "Not recommended",
                 _ => "Ready",
@@ -95,15 +116,16 @@ internal sealed class NetworkCheckViewModel
 
             rows.Add(new NetworkAdapterStatusRow(
                 Name: a.Name,
-                LinkType: FormatLinkType(a.Type),
-                AddressText: string.IsNullOrEmpty(a.IPv4Address) ? "No IPv4" : a.IPv4Address,
-                ProfileText: FormatProfileLabel(a.Category),
+                LinkType: linkType,
+                AddressText: addressText,
+                ProfileText: profileText,
                 Status: status,
                 StatusLabel: statusLabel,
                 CanMakePrivate: canMakePrivate));
         }
 
         Adapters = rows;
+        OtherAdapters = otherRows;
         HasPublicAdapter = hasPublic;
         Changed?.Invoke();
     }
@@ -283,14 +305,18 @@ internal sealed class NetworkCheckViewModel
         if (!InterfacePolicy.IsAdapterAllowed(adapter, allowPublic))
             return NetworkAdapterStatus.NeedsFix;
 
-        if (adapter.Type == NetworkAdapterType.Wifi &&
-            (wifiBand == WifiBand.Band24GHz || powerSave == WifiPowerSaveState.PowerSavingEnabled))
-            return NetworkAdapterStatus.NotRecommended;
-
         if (adapter.Type != NetworkAdapterType.Tether &&
             adapter.Category == NetworkCategory.Public &&
             allowPublic)
             return NetworkAdapterStatus.NotRecommended;
+
+        if (adapter.Type == NetworkAdapterType.Wifi &&
+            powerSave == WifiPowerSaveState.PowerSavingEnabled)
+            return NetworkAdapterStatus.NotRecommended;
+
+        if (adapter.Type == NetworkAdapterType.Wifi &&
+            wifiBand == WifiBand.Band24GHz)
+            return NetworkAdapterStatus.Usable;
 
         return NetworkAdapterStatus.Ready;
     }
@@ -315,8 +341,8 @@ internal sealed class NetworkCheckViewModel
     private static string FormatWifiGuidance(NetworkCheckResult check)
     {
         string bandNote = check.ConnectedWifiBand == WifiBand.Band24GHz
-            ? "Connected on 2.4 GHz (more interference; 5 GHz or USB tether is better)."
-            : "2.4 GHz Wi-Fi has more interference; 5 GHz, Ethernet, or USB tether gives steadier input.";
+            ? "Works, but can lag when the band is busy; USB tethering is steadier."
+            : "2.4 GHz Wi-Fi works, but can lag when the band is busy; USB tethering is steadier.";
         string powerNote = check.WifiPowerSave == WifiPowerSaveState.PowerSavingEnabled
             ? "Wi-Fi power saving is enabled and can cause input jitter."
             : "Wi-Fi power saving can add input jitter; set Power Saving Mode to Maximum Performance.";
@@ -327,7 +353,7 @@ internal sealed class NetworkCheckViewModel
     {
         WifiBand.Band5GHz => "5 GHz (good for low latency)",
         WifiBand.Band6GHz => "6 GHz (good for low latency)",
-        WifiBand.Band24GHz => "2.4 GHz (more interference; 5 GHz or USB tether is better)",
+        WifiBand.Band24GHz => "2.4 GHz (works, but can lag when the band is busy; USB tethering is steadier)",
         _ => "Not connected or unknown",
     };
 

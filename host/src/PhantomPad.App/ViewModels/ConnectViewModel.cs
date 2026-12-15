@@ -89,7 +89,7 @@ internal sealed class ConnectViewModel : IDisposable
         for (int i = 0; i < check.Adapters.Count; i++)
         {
             NetworkAdapterInfo adapter = check.Adapters[i];
-            if (!adapter.IsUp || string.IsNullOrWhiteSpace(adapter.IPv4Address))
+            if (!adapter.IsUp || string.IsNullOrWhiteSpace(adapter.IPv4Address) || NetworkInfo.IsVirtualOrTunnelAdapter(adapter))
                 continue;
 
             bool ready = InterfacePolicy.IsAdapterAllowed(adapter, allowPublic);

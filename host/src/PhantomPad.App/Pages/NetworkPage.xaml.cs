@@ -54,6 +54,8 @@ public partial class NetworkPage : System.Windows.Controls.UserControl
             HeadlineText.Text = _vm.HeadlineText;
             AdaptersList.ItemsSource = _vm.Adapters;
             NoAdaptersText.Visibility = _vm.Adapters.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            OtherAdaptersList.ItemsSource = _vm.OtherAdapters;
+            OtherAdaptersSection.Visibility = _vm.OtherAdapters.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
             WifiGuidanceText.Text = _vm.WifiGuidanceText;
             AllowPublicToggle.IsChecked = _vm.AllowPublic;
@@ -102,6 +104,13 @@ public partial class NetworkPage : System.Windows.Controls.UserControl
     private void OnShowWifiPowerClick(object sender, RoutedEventArgs e) => _vm?.ShowWifiPowerSettings();
 
     private void OnRefreshClick(object sender, RoutedEventArgs e) => _vm?.Refresh();
+
+    private void OnToggleOtherAdaptersClick(object sender, RoutedEventArgs e)
+    {
+        bool show = OtherAdaptersList.Visibility != Visibility.Visible;
+        OtherAdaptersList.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        OtherAdaptersToggleButton.Content = show ? "Hide" : "Show";
+    }
 
     private void OnAllowPublicChanged(object sender, RoutedEventArgs e)
     {

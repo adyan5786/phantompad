@@ -107,6 +107,9 @@ public static class NetworkInfo
             return NetworkAdapterType.Tether;
         }
 
+        if (IsVirtualOrTunnelName(name, description))
+            return NetworkAdapterType.Other;
+
         if (interfaceType is NetworkInterfaceType.Wireless80211 or NetworkInterfaceType.Wwanpp or NetworkInterfaceType.Wwanpp2)
             return NetworkAdapterType.Wifi;
 
@@ -114,6 +117,35 @@ public static class NetworkInfo
             return NetworkAdapterType.Ethernet;
 
         return NetworkAdapterType.Other;
+    }
+
+    public static bool IsVirtualOrTunnelAdapter(NetworkAdapterInfo adapter)
+    {
+        ArgumentNullException.ThrowIfNull(adapter);
+        return adapter.Type == NetworkAdapterType.Loopback ||
+               IsVirtualOrTunnelName(adapter.Name, adapter.Description);
+    }
+
+    public static bool IsVirtualOrTunnelName(string? name, string? description)
+    {
+        return ContainsVirtualPattern(name) || ContainsVirtualPattern(description);
+    }
+
+    private static bool ContainsVirtualPattern(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+            return false;
+
+        return value.Contains("VirtualBox", StringComparison.OrdinalIgnoreCase) ||
+               value.Contains("VMware", StringComparison.OrdinalIgnoreCase) ||
+               value.Contains("Hyper-V", StringComparison.OrdinalIgnoreCase) ||
+               value.Contains("vEthernet", StringComparison.OrdinalIgnoreCase) ||
+               value.Contains("WSL", StringComparison.OrdinalIgnoreCase) ||
+               value.Contains("TAP", StringComparison.OrdinalIgnoreCase) ||
+               value.Contains("TUN", StringComparison.OrdinalIgnoreCase) ||
+               value.Contains("Loopback", StringComparison.OrdinalIgnoreCase) ||
+               value.Contains("Teredo", StringComparison.OrdinalIgnoreCase) ||
+               value.Contains("ISATAP", StringComparison.OrdinalIgnoreCase);
     }
 
     public static NetworkCheckResult RunNetworkCheck()
@@ -144,7 +176,7 @@ public static class NetworkInfo
         for (int i = 0; i < adapters.Count; i++)
         {
             NetworkAdapterInfo a = adapters[i];
-            if (a.IsUp && a.Type != NetworkAdapterType.Tether && a.Category == NetworkCategory.Public)
+            if (a.IsUp && a.Type != NetworkAdapterType.Tether && a.Category == NetworkCategory.Public && !IsVirtualOrTunnelAdapter(a))
             {
                 hasPublicActive = true;
                 break;
@@ -158,7 +190,7 @@ public static class NetworkInfo
             warnings.Add("Wi-Fi adapter power saving is enabled. Disable power saving for lower input latency jitter.");
 
         if (connectedWifiBand == WifiBand.Band24GHz)
-            warnings.Add("Wi-Fi is connected on 2.4 GHz. Switch to 5 GHz, Ethernet, or USB tether if you experience interference.");
+            warnings.Add("Wi-Fi is connected on 2.4 GHz. Works, but can lag when the band is busy; USB tethering is steadier.");
 
         return new NetworkCheckResult(adapters, wifiPowerSave, connectedWifiBand, warnings);
     }

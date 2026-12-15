@@ -77,4 +77,32 @@ public sealed class NetworkInfoTests
         NetworkCheckResult lanResult = NetworkInfo.EvaluateCheck(privateLan, WifiPowerSaveState.Unknown, WifiBand.Unknown);
         Assert.Equal(lanResult.Warnings, tetherResult.Warnings);
     }
+
+    [Theory]
+    [InlineData("VirtualBox Host-Only Network", "Oracle VirtualBox Host-Only Ethernet Adapter")]
+    [InlineData("VMware Network Adapter VMnet1", "VMware Virtual Ethernet Adapter")]
+    [InlineData("Hyper-V Virtual Switch", "Microsoft Hyper-V Network Adapter")]
+    [InlineData("vEthernet (Default Switch)", "Virtual Adapter")]
+    [InlineData("vEthernet (WSL)", "WSL Virtual Ethernet")]
+    [InlineData("OpenVPN TAP-Windows6", "TAP-Windows Adapter V9")]
+    [InlineData("WireGuard Tunnel", "Wintun Userspace Tunnel")]
+    [InlineData("Loopback Pseudo-Interface 1", "Software Loopback Interface")]
+    [InlineData("Teredo Tunneling Pseudo-Interface", "Microsoft Teredo Tunneling Adapter")]
+    [InlineData("isatap.{1234}", "Microsoft ISATAP Adapter")]
+    public void VirtualAndTunnelAdapters_AreClassifiedOtherAndExcludedFromPublicIssueCount(string name, string description)
+    {
+        Assert.Equal(NetworkAdapterType.Other, NetworkInfo.ClassifyAdapterType(NetworkInterfaceType.Ethernet, name, description));
+
+        var adapters = new[]
+        {
+            new NetworkAdapterInfo(20, "{virt}", name, description, "172.20.0.1", NetworkAdapterType.Ethernet, NetworkCategory.Public, true),
+            new NetworkAdapterInfo(21, "{real}", "Wi-Fi", "Intel Wi-Fi", "192.168.1.50", NetworkAdapterType.Wifi, NetworkCategory.Private, true),
+        };
+
+        Assert.True(NetworkInfo.IsVirtualOrTunnelAdapter(adapters[0]));
+        Assert.False(NetworkInfo.IsVirtualOrTunnelAdapter(adapters[1]));
+
+        NetworkCheckResult result = NetworkInfo.EvaluateCheck(adapters, WifiPowerSaveState.MaximumPerformance, WifiBand.Band5GHz);
+        Assert.Empty(result.Warnings);
+    }
 }

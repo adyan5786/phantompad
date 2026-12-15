@@ -47,6 +47,9 @@
                                                         <DataTrigger Binding="{Binding Status}" Value="Ready">
                                                             <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
                                                         </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Status}" Value="Usable">
+                                                            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                                                        </DataTrigger>
                                                         <DataTrigger Binding="{Binding Status}" Value="NeedsFix">
                                                             <Setter Property="Foreground" Value="{StaticResource ErrorTextBrush}" />
                                                         </DataTrigger>
@@ -75,6 +78,43 @@
                     <TextBlock x:Name="NoAdaptersText" Style="{StaticResource SecondaryText}"
                                Padding="{StaticResource Pad2}" Visibility="Collapsed"
                                Text="No active network adapters detected." />
+                </StackPanel>
+            </Border>
+
+            <!-- Other adapters (virtual and tunnel, collapsed by default) -->
+            <Border x:Name="OtherAdaptersSection" Background="{StaticResource SurfaceBrush}"
+                    BorderBrush="{StaticResource LineBrush}" BorderThickness="{StaticResource Outline}"
+                    CornerRadius="{StaticResource Radius}" Padding="{StaticResource Pad2}"
+                    Margin="0,16,0,0" Visibility="Collapsed">
+                <StackPanel>
+                    <DockPanel LastChildFill="True">
+                        <Button x:Name="OtherAdaptersToggleButton" DockPanel.Dock="Right"
+                                Style="{StaticResource SecondaryButton}" Content="Show"
+                                Click="OnToggleOtherAdaptersClick" VerticalAlignment="Center" />
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Style="{StaticResource SubheadingText}" Text="Other adapters" />
+                            <TextBlock Style="{StaticResource SmallText}" Margin="0,2,0,0"
+                                       Text="Virtual and tunnel adapters (not used for phone connections)." />
+                        </StackPanel>
+                    </DockPanel>
+                    <ItemsControl x:Name="OtherAdaptersList" Visibility="Collapsed" Margin="0,12,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="{StaticResource PadRow}">
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource TextBase}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                            <TextBlock Style="{StaticResource SmallText}" Text="{Binding LinkType}" />
+                                            <TextBlock Style="{StaticResource SmallText}" Text=" · " />
+                                            <TextBlock Style="{StaticResource SmallText}" Text="{Binding ProfileText}" />
+                                            <TextBlock Style="{StaticResource SmallText}" Text=" · " />
+                                            <TextBlock Style="{StaticResource SmallText}" Text="{Binding AddressText}" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                 </StackPanel>
             </Border>
 
