@@ -1,9 +1,151 @@
-﻿using System.Windows.Controls;
+using System.Windows;
+using System.Windows.Threading;
+using PhantomPad.App.ViewModels;
+using Brush = System.Windows.Media.Brush;
 
 namespace PhantomPad.App.Pages;
 
 public partial class ConnectPage : System.Windows.Controls.UserControl
 {
-    public ConnectPage() => InitializeComponent();
-}
+    private readonly ConnectViewModel? _vm;
+    private readonly Action? _startPairing;
+    private readonly Action? _confirmPairing;
+    private readonly Action? _cancelPairing;
+    private readonly Func<TimeSpan>? _getRemainingTime;
+    private DispatcherTimer? _countdownTimer;
 
+    public ConnectPage() => InitializeComponent();
+
+    internal ConnectPage(
+        ConnectViewModel vm,
+        Action startPairing,
+        Action confirmPairing,
+        Action cancelPairing,
+        Func<TimeSpan> getRemainingTime)
+    {
+        _vm = vm ?? throw new ArgumentNullException(nameof(vm));
+        _startPairing = startPairing ?? throw new ArgumentNullException(nameof(startPairing));
+        _confirmPairing = confirmPairing ?? throw new ArgumentNullException(nameof(confirmPairing));
+        _cancelPairing = cancelPairing ?? throw new ArgumentNullException(nameof(cancelPairing));
+        _getRemainingTime = getRemainingTime ?? throw new ArgumentNullException(nameof(getRemainingTime));
+
+        InitializeComponent();
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        if (_vm is null)
+            return;
+
+        _vm.Changed += Refresh;
+        _vm.Refresh();
+        Refresh();
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (_vm is not null)
+            _vm.Changed -= Refresh;
+
+        StopCountdownTimer();
+    }
+
+    private void Refresh()
+    {
+        if (_vm is null)
+            return;
+
+        StatusLineText.Text = _vm.StatusLineText;
+        StatusDot.Fill = (Brush)FindResource(_vm.IsConnected ? "SuccessBrush" : "AccentBrush");
+
+        StartPairingButton.IsEnabled = _vm.CanStartPairing;
+
+        if (_vm.IsPairingOpen)
+        {
+            PairingFeedbackText.Visibility = Visibility.Collapsed;
+            PairingPanel.Visibility = Visibility.Visible;
+            PairingPhoneNameText.Text = _vm.HasPendingPairRequest
+                ? _vm.PairingDeviceName
+                : "Waiting for phone...";
+            PairingCodeText.Text = _vm.PairingCode;
+            PairingRemainingText.Text = _vm.PairingRemainingText;
+            PairingPromptText.Text = _vm.PairingStatusMessage;
+            ConfirmPairingButton.IsEnabled = _vm.HasPendingPairRequest;
+            EnsureCountdownTimer();
+        }
+        else
+        {
+            StopCountdownTimer();
+            PairingPanel.Visibility = Visibility.Collapsed;
+            if (_vm.ShowPairingFeedback)
+            {
+                PairingFeedbackText.Text = _vm.PairingStatusMessage;
+                PairingFeedbackText.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                PairingFeedbackText.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        NetworksList.ItemsSource = _vm.NetworkRows;
+        NoNetworksText.Visibility = _vm.NetworkRows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        LastConnectedText.Text = _vm.LastConnectedText;
+    }
+
+    private void EnsureCountdownTimer()
+    {
+        if (_countdownTimer is not null)
+            return;
+
+        _countdownTimer = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher)
+        {
+            Interval = TimeSpan.FromSeconds(1),
+        };
+        _countdownTimer.Tick += OnCountdownTick;
+        _countdownTimer.Start();
+    }
+
+    private void StopCountdownTimer()
+    {
+        if (_countdownTimer is null)
+            return;
+
+        _countdownTimer.Stop();
+        _countdownTimer.Tick -= OnCountdownTick;
+        _countdownTimer = null;
+    }
+
+    private void OnCountdownTick(object? sender, EventArgs e)
+    {
+        if (_vm is null || _getRemainingTime is null || !_vm.IsPairingOpen)
+        {
+            StopCountdownTimer();
+            return;
+        }
+
+        _vm.UpdatePairingRemaining(_getRemainingTime());
+    }
+
+    private void OnStartPairingClick(object sender, RoutedEventArgs e) => _startPairing?.Invoke();
+
+    private void OnConfirmPairingClick(object sender, RoutedEventArgs e) => _confirmPairing?.Invoke();
+
+    private void OnCancelPairingClick(object sender, RoutedEventArgs e) => _cancelPairing?.Invoke();
+
+    private void OnCopyAddressClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.Button { Tag: string address } && !string.IsNullOrWhiteSpace(address))
+        {
+            try
+            {
+                System.Windows.Clipboard.SetText(address);
+            }
+            catch
+            {
+            }
+        }
+    }
+}

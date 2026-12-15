@@ -1,13 +1,15 @@
-﻿using System.Drawing;
+using System.Drawing;
 using System.Net;
 using System.Net.Sockets;
 using System.Windows.Forms;
 using PhantomPad.App;
+using PhantomPad.App.ViewModels;
 using PhantomPad.Core.Pad;
 using PhantomPad.Core.Session;
 using PhantomPad.Core.Time;
 using PhantomPad.Core.Transport;
 using PhantomPad.Core.Trust;
+using PhantomPad.Windows.Network;
 using PhantomPad.Windows.Runtime;
 using PhantomPad.Windows.Settings;
 using Xunit;
@@ -303,6 +305,56 @@ public sealed class TrayShellTests : IDisposable
 
         using var secondInstance = new SingleInstanceGuard(mutexName, eventName);
         Assert.True(secondInstance.IsPrimaryInstance);
+    }
+
+    [Fact]
+    public void TrayApplicationContext_NetworkProfileChange_ResumesListeningAutomatically()
+    {
+        var store = new HostSettingsStore(Path.Combine(_tempDir, "settings.json"));
+        store.TrySave(new HostSettings { StartListening = false });
+        var startup = new FakeStartupRegistration();
+        int transportCreations = 0;
+        using var runtime = new HostRuntime(
+            new InMemoryTrustedStore(),
+            SystemClock.Instance,
+            static () => new FakePad(),
+            (ep, _, _) =>
+            {
+                transportCreations++;
+                return new FakeTransport(ep);
+            });
+
+        var check = new NetworkCheckResult([], WifiPowerSaveState.Unknown, WifiBand.Unknown, []);
+        var netVm = new NetworkCheckViewModel(
+            () => check,
+            new StubCommandExecutor(ElevatedTaskRunner.ExitSuccess),
+            @"C:\Program Files\PhantomPad\PhantomPad.App.exe");
+
+        using var context = new TrayApplicationContext(
+            runtime,
+            store,
+            startup,
+            showTrayIcon: false,
+            networkCheckViewModel: netVm);
+
+        Assert.Equal(HostRuntimeState.Idle, context.CurrentState);
+        Assert.Equal(0, transportCreations);
+
+        netVm.MarkNetworkPrivate();
+
+        Assert.Equal(HostRuntimeState.Listening, context.CurrentState);
+        Assert.True(store.Load().StartListening);
+        Assert.Equal(1, transportCreations);
+
+        netVm.MarkNetworkPrivate();
+        Assert.Equal(HostRuntimeState.Listening, context.CurrentState);
+        Assert.Equal(2, transportCreations);
+    }
+
+    private sealed class StubCommandExecutor(int exitCode) : PhantomPad.Windows.Network.ICommandExecutor
+    {
+        public int Run(ProcessCommandSpec command, bool waitForExit = true) => exitCode;
+        public CommandExecutionResult RunCapture(ProcessCommandSpec command) => new(exitCode);
     }
 
     private sealed class FakeStartupRegistration : IStartupRegistration

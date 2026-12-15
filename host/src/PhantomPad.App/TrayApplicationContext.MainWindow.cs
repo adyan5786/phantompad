@@ -1,10 +1,11 @@
-﻿using System.Windows.Forms;
+using System.Windows.Forms;
 
 namespace PhantomPad.App;
 
 internal sealed partial class TrayApplicationContext
 {
     private MainWindow? _mainWindow;
+    private ViewModels.ConnectViewModel? _connectViewModel;
 
     public event Action? QuitRequested;
 
@@ -17,7 +18,22 @@ internal sealed partial class TrayApplicationContext
 
         if (_mainWindow is null)
         {
-            _mainWindow = new MainWindow(_statusViewModel, () => _runtime.State);
+            _connectViewModel?.Dispose();
+            _connectViewModel = new ViewModels.ConnectViewModel(
+                _statusViewModel,
+                _pairViewModel,
+                _runtime.Store,
+                getPort: () => _settings.Port,
+                getAllowPublic: () => _settings.AllowPublic);
+
+            _mainWindow = new MainWindow(
+                _statusViewModel,
+                () => _runtime.State,
+                _connectViewModel,
+                OpenPairingWindowOnDemand,
+                ConfirmActivePairing,
+                CancelActivePairing,
+                () => _activePairing?.Window.RemainingTime ?? TimeSpan.Zero);
             _mainWindow.Closed += OnMainWindowClosed;
             _mainWindow.Show();
         }
@@ -34,6 +50,17 @@ internal sealed partial class TrayApplicationContext
 
         OpenPairingWindowOnDemand();
         ShowMainWindow();
+        _mainWindow?.NavigateTo("Connect");
+    }
+
+    private void CancelActivePairing()
+    {
+        if (_disposed)
+            return;
+
+        _pairingMessage = "Pairing cancelled.";
+        _pairViewModel.OnCancelled();
+        FinishPairingAndResume();
     }
 
     private void OnMainWindowClosed(object? sender, EventArgs e)
@@ -41,6 +68,8 @@ internal sealed partial class TrayApplicationContext
         if (sender is MainWindow window)
             window.Closed -= OnMainWindowClosed;
         _mainWindow = null;
+        _connectViewModel?.Dispose();
+        _connectViewModel = null;
         ReleaseWindowMemory();
     }
 
@@ -48,6 +77,8 @@ internal sealed partial class TrayApplicationContext
     {
         MainWindow? window = _mainWindow;
         _mainWindow = null;
+        _connectViewModel?.Dispose();
+        _connectViewModel = null;
         if (window is null)
             return;
         window.Closed -= OnMainWindowClosed;

@@ -16,6 +16,10 @@ internal sealed class StatusViewModel
 
     public event Action? Changed;
 
+    public HostRuntimeState State => _state;
+    public string? ConnectedEndPoint => _connectedEndpoint;
+    public double? DelayMs => _stats?.LongestGapMs;
+
     public string StateText => _state switch
     {
         HostRuntimeState.Idle => "Paused (Idle)",

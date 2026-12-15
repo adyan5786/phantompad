@@ -1,4 +1,4 @@
-﻿using System.Collections.Specialized;
+using System.Collections.Specialized;
 using System.Drawing;
 using System.Windows.Forms;
 using PhantomPad.App.Resources;
@@ -55,7 +55,8 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
         string? executablePath = null,
         bool showTrayIcon = true,
         RollingFileLogger? fileLogger = null,
-        Func<bool>? isDriverInstalled = null)
+        Func<bool>? isDriverInstalled = null,
+        NetworkCheckViewModel? networkCheckViewModel = null)
     {
         ArgumentNullException.ThrowIfNull(runtime);
         ArgumentNullException.ThrowIfNull(settingsStore);
@@ -69,7 +70,8 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
         _executablePath = executablePath ?? Environment.ProcessPath ?? string.Empty;
         _settings = _settingsStore.Load();
         _devicesViewModel = new DevicesViewModel(_runtime.Store);
-        _networkCheckViewModel = new NetworkCheckViewModel(executablePath: _executablePath);
+        _networkCheckViewModel = networkCheckViewModel ?? new NetworkCheckViewModel(executablePath: _executablePath);
+        _networkCheckViewModel.NetworkProfileChanged += OnNetworkProfileChanged;
         _icons = TrayIconFactory.CreateStateIcons();
 
         _runtime.StateChanged += OnRuntimeStateChanged;
@@ -406,6 +408,7 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
             _runtime.DeviceDisconnected -= OnDeviceDisconnected;
             _runtime.StatsSampled -= OnStatsSampled;
             _runtime.ErrorOccurred -= OnErrorOccurred;
+            _networkCheckViewModel.NetworkProfileChanged -= OnNetworkProfileChanged;
 
             if (_singleInstanceGuard is not null)
             {
@@ -733,6 +736,17 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
     {
         _fileLogger.Error("Runtime", error);
         PostToUi(UpdateTrayAndWindow);
+    }
+
+    private void OnNetworkProfileChanged()
+    {
+        if (_disposed || _activePairing is not null || _runtime.State == HostRuntimeState.Connected)
+            return;
+
+        _settings = _settings with { StartListening = true };
+        _settingsStore.TrySave(_settings);
+        StartListeningInternal();
+        UpdateTrayAndWindow();
     }
 
     private void UpdateTrayAndWindow()

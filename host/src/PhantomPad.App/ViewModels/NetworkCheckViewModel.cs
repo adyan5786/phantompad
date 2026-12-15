@@ -23,6 +23,7 @@ internal sealed class NetworkCheckViewModel
     }
 
     public event Action? Changed;
+    public event Action? NetworkProfileChanged;
 
     public string HeadlineText { get; private set; } = "Run a check to inspect your network.";
     public bool HasWarnings { get; private set; }
@@ -96,7 +97,11 @@ internal sealed class NetworkCheckViewModel
         {
             int exitCode = _executor.Run(spec, waitForExit: true);
             if (exitCode == ElevatedTaskRunner.ExitSuccess)
+            {
                 SetFeedback(successMessage, isError: false);
+                if (task == ElevatedTask.SetPrivate)
+                    NetworkProfileChanged?.Invoke();
+            }
             else if (exitCode == ElevatedTaskRunner.ExitNoOp && noOpMessage is not null)
                 SetFeedback(noOpMessage, isError: false);
             else

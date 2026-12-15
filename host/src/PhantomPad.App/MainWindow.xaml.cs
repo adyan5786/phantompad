@@ -1,4 +1,4 @@
-﻿using System.Runtime.InteropServices;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
@@ -15,11 +15,28 @@ public partial class MainWindow : Window
 {
     private readonly StatusViewModel _status;
     private readonly Func<HostRuntimeState> _getState;
+    private readonly ConnectViewModel _connect;
+    private readonly Action _startPairing;
+    private readonly Action _confirmPairing;
+    private readonly Action _cancelPairing;
+    private readonly Func<TimeSpan> _getRemainingPairingTime;
 
-    internal MainWindow(StatusViewModel status, Func<HostRuntimeState> getState)
+    internal MainWindow(
+        StatusViewModel status,
+        Func<HostRuntimeState> getState,
+        ConnectViewModel connect,
+        Action startPairing,
+        Action confirmPairing,
+        Action cancelPairing,
+        Func<TimeSpan> getRemainingPairingTime)
     {
         _status = status;
         _getState = getState;
+        _connect = connect;
+        _startPairing = startPairing;
+        _confirmPairing = confirmPairing;
+        _cancelPairing = cancelPairing;
+        _getRemainingPairingTime = getRemainingPairingTime;
         InitializeComponent();
         Nav.AddHandler(RadioButton.CheckedEvent, new RoutedEventHandler(OnNavChecked));
         SourceInitialized += OnSourceInitialized;
@@ -51,13 +68,28 @@ public partial class MainWindow : Window
             PageHost.Content = CreatePage(key);
     }
 
-    private static System.Windows.Controls.UserControl CreatePage(string key) => key switch
+    internal void NavigateTo(string key)
+    {
+        foreach (object child in Nav.Children)
+        {
+            if (child is RadioButton rb && string.Equals(rb.Tag as string, key, StringComparison.Ordinal))
+            {
+                if (rb.IsChecked != true)
+                    rb.IsChecked = true;
+                else if (PageHost is not null && IsLoaded)
+                    PageHost.Content = CreatePage(key);
+                return;
+            }
+        }
+    }
+
+    private System.Windows.Controls.UserControl CreatePage(string key) => key switch
     {
         "Phones" => new PhonesPage(),
         "Network" => new NetworkPage(),
         "Settings" => new SettingsPage(),
         "About" => new AboutPage(),
-        _ => new ConnectPage(),
+        _ => new ConnectPage(_connect, _startPairing, _confirmPairing, _cancelPairing, _getRemainingPairingTime),
     };
 
     private void RefreshStatus()

@@ -3,7 +3,9 @@ using PhantomPad.Core.Pad;
 using PhantomPad.Core.Session;
 using PhantomPad.Core.Stats;
 using PhantomPad.Core.Time;
+using PhantomPad.Core.Transport;
 using PhantomPad.Core.Trust;
+using PhantomPad.Windows.Network;
 using PhantomPad.Windows.Runtime;
 using Xunit;
 
@@ -104,6 +106,167 @@ public sealed class ViewModelTests
         vm.OnWindowClosed("Timeout");
         Assert.False(vm.IsWindowOpen);
         Assert.Contains("Timeout", vm.StatusMessage);
+    }
+
+    [Fact]
+    public void ConnectViewModel_TracksWaitingConnectedNetworksAndLastConnected()
+    {
+        var status = new StatusViewModel();
+        var pair = new PairViewModel();
+        var store = new InMemoryTrustedStore();
+        DateTimeOffset now = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+        var clock = new StepClock(now);
+        bool allowPublic = false;
+
+        var check = new NetworkCheckResult(
+            [
+                new NetworkAdapterInfo(1, "{1}", "Wi-Fi", "Intel Wi-Fi", "192.168.1.10", NetworkAdapterType.Wifi, NetworkCategory.Private, true),
+                new NetworkAdapterInfo(2, "{2}", "Ethernet", "Realtek PCIe", "10.0.0.5", NetworkAdapterType.Ethernet, NetworkCategory.Public, true),
+                new NetworkAdapterInfo(3, "{3}", "Down", "Down NIC", "172.16.0.1", NetworkAdapterType.Ethernet, NetworkCategory.Private, false),
+            ],
+            WifiPowerSaveState.MaximumPerformance,
+            WifiBand.Band5GHz,
+            []);
+
+        using var vm = new ConnectViewModel(
+            status,
+            pair,
+            store,
+            clock,
+            () => check,
+            () => 26760,
+            () => allowPublic);
+
+        Assert.Equal("Paused", vm.StatusLineText);
+        Assert.False(vm.IsConnected);
+        Assert.Equal("None yet", vm.LastConnectedText);
+        Assert.Equal(2, vm.NetworkRows.Count);
+        Assert.Equal("Ready", vm.NetworkRows[0].StatusTag);
+        Assert.True(vm.NetworkRows[0].IsReady);
+        Assert.Equal("192.168.1.10:26760", vm.NetworkRows[0].AddressAndPort);
+        Assert.Equal("Needs a fix", vm.NetworkRows[1].StatusTag);
+        Assert.False(vm.NetworkRows[1].IsReady);
+
+        allowPublic = true;
+        vm.Refresh();
+        Assert.Equal("Ready", vm.NetworkRows[1].StatusTag);
+
+        status.UpdateRuntime(HostRuntimeState.Listening, "0.0.0.0:26760", null, null);
+        Assert.Equal("Waiting for a phone", vm.StatusLineText);
+
+        store.SaveDevice(new TrustedDeviceRecord("dev-1", "Pixel 8", CreateKey(1), now.AddDays(-1), now.AddMinutes(-5)));
+        status.UpdateRuntime(HostRuntimeState.Connected, "0.0.0.0:26760", "Pixel 8", null, "192.168.1.42:54321");
+        status.UpdateStats(new HostStatsSample(now, 125, 0, 8.4, 100, 0, 0, 0, 3));
+
+        Assert.True(vm.IsConnected);
+        Assert.Equal("Connected: Pixel 8, Wi-Fi, 8.4 ms", vm.StatusLineText);
+        Assert.Equal("Pixel 8 (5 min ago)", vm.LastConnectedText);
+    }
+
+    [Fact]
+    public void ConnectViewModel_TracksPairingWaitingPendingDeclinedAcceptedSucceededAndTimeout()
+    {
+        var status = new StatusViewModel();
+        var pair = new PairViewModel();
+        var store = new InMemoryTrustedStore();
+        var check = new NetworkCheckResult([], WifiPowerSaveState.Unknown, WifiBand.Unknown, []);
+
+        using var vm = new ConnectViewModel(status, pair, store, new StepClock(DateTimeOffset.UtcNow), () => check);
+
+        Assert.Equal(PairFlowState.Idle, vm.PairFlowState);
+        Assert.True(vm.CanStartPairing);
+        Assert.False(vm.IsPairingOpen);
+
+        pair.OnWindowOpened("0.0.0.0:26760");
+        Assert.Equal(PairFlowState.Waiting, vm.PairFlowState);
+        Assert.True(vm.IsPairingOpen);
+        Assert.False(vm.CanStartPairing);
+        Assert.Equal("120 s remaining", vm.PairingRemainingText);
+
+        vm.UpdatePairingRemaining(TimeSpan.FromSeconds(42.2));
+        Assert.Equal("43 s remaining", vm.PairingRemainingText);
+
+        pair.OnRequestReceived("Pixel 8", "482910");
+        Assert.Equal(PairFlowState.PendingRequest, vm.PairFlowState);
+        Assert.True(vm.HasPendingPairRequest);
+        Assert.Equal("Pixel 8", vm.PairingDeviceName);
+        Assert.Equal("482910", vm.PairingCode);
+
+        pair.OnDeclinedLocally();
+        Assert.Equal(PairFlowState.Declined, vm.PairFlowState);
+        Assert.False(vm.HasPendingPairRequest);
+        Assert.True(vm.IsPairingOpen);
+
+        pair.OnRequestReceived("Pixel 8", "123456");
+        pair.OnAcceptedLocally();
+        Assert.Equal(PairFlowState.Accepted, vm.PairFlowState);
+        Assert.False(vm.HasPendingPairRequest);
+
+        pair.OnPairingSucceeded("Pixel 8");
+        Assert.Equal(PairFlowState.Succeeded, vm.PairFlowState);
+        Assert.False(vm.IsPairingOpen);
+        Assert.True(vm.ShowPairingFeedback);
+
+        pair.OnWindowOpened(null);
+        pair.OnWindowClosed("Expired");
+        Assert.Equal(PairFlowState.TimedOut, vm.PairFlowState);
+        Assert.False(vm.IsPairingOpen);
+        Assert.True(vm.CanStartPairing);
+        Assert.True(vm.ShowPairingFeedback);
+        Assert.Equal(0, pair.RemainingSeconds);
+    }
+
+    [Fact]
+    public void ConnectViewModel_CancelPairingResetsToIdleAndAllowsRestartingImmediately()
+    {
+        var status = new StatusViewModel();
+        var pair = new PairViewModel();
+        var store = new InMemoryTrustedStore();
+        var check = new NetworkCheckResult([], WifiPowerSaveState.Unknown, WifiBand.Unknown, []);
+
+        using var vm = new ConnectViewModel(status, pair, store, new StepClock(DateTimeOffset.UtcNow), () => check);
+
+        // Cancel while waiting for a phone
+        pair.OnWindowOpened("0.0.0.0:26760");
+        Assert.True(vm.IsPairingOpen);
+        Assert.False(vm.CanStartPairing);
+
+        vm.CancelPairing();
+        Assert.Equal(PairFlowState.Idle, vm.PairFlowState);
+        Assert.False(vm.IsPairingOpen);
+        Assert.True(vm.CanStartPairing);
+        Assert.False(vm.ShowPairingFeedback);
+        Assert.Equal(0, pair.RemainingSeconds);
+        Assert.Equal(string.Empty, vm.PairingRemainingText);
+
+        // Start a new pairing session right after cancelling, receive a 6-digit code, and cancel again
+        pair.OnWindowOpened("0.0.0.0:26760");
+        pair.OnRequestReceived("Pixel 8", "654321");
+        Assert.True(vm.IsPairingOpen);
+        Assert.False(vm.CanStartPairing);
+        Assert.True(vm.HasPendingPairRequest);
+        Assert.Equal("654321", vm.PairingCode);
+
+        vm.CancelPairing();
+        Assert.Equal(PairFlowState.Idle, vm.PairFlowState);
+        Assert.False(vm.IsPairingOpen);
+        Assert.True(vm.CanStartPairing);
+        Assert.False(vm.HasPendingPairRequest);
+        Assert.Equal("------", vm.PairingCode);
+        Assert.False(vm.ShowPairingFeedback);
+
+        // Can start pairing again after Declined/Accepted close
+        pair.OnWindowOpened("0.0.0.0:26760");
+        pair.OnRequestReceived("Pixel 8", "111222");
+        pair.OnDeclinedLocally();
+        vm.CancelPairing();
+        Assert.True(vm.CanStartPairing);
+
+        pair.OnWindowOpened("0.0.0.0:26760");
+        pair.OnRequestReceived("Pixel 8", "333444");
+        pair.OnAcceptedLocally();
+        vm.CancelPairing();
+        Assert.True(vm.CanStartPairing);
     }
 
     [Fact]
