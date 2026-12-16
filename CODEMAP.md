@@ -13,7 +13,7 @@ android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/WideControlle
 android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/ControllerTouchTracker.kt | 0-alloc multitouch pointerId tracker producing PadState fields | ControllerTouchTracker | PadTouchMathTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/RumbleController.kt | Pure motor/press/rumble-strength amplitude mapper & expiry controller | RumbleSink, RumbleMapper, RumbleController | RumbleControllerTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/motion/MotionConfig.kt | Motion/tilt/DSU config | MotionConfig, MotionOutput, TiltOutputAxis | TiltSteerMapperTests, MotionDsuTests
-android/core/src/main/java/io/github/adyan5786/phantompad/core/motion/MotionWireEncoding.kt | 0-alloc DSU gyro/accel scaling & clamping | MotionWireEncoding | MotionDsuTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/motion/MotionWireEncoding.kt | 0-alloc DSU gyro and accel wire encoding | MotionWireEncoding | MotionDsuTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/motion/OneEuroFilter.kt | 0-alloc 1D 1-Euro filter | OneEuroFilter | GyroStickMapperTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/motion/GyroStickMapper.kt | 0-alloc bias-aware gyro-to-right-stick mapper | GyroStickMapper | GyroStickMapperTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/motion/MotionSource.kt | Sensor source (+accel) & fan-out | CompositeMotionListener, MotionSensorKind | TiltSteerMapperTests
@@ -22,7 +22,7 @@ android/core/src/main/java/io/github/adyan5786/phantompad/core/motion/MotionLife
 android/core/src/main/java/io/github/adyan5786/phantompad/core/motion/GyroBiasCalibration.kt | 0-alloc 3s gyro bias calibrator | GyroBias, GyroBiasCalibrator | GyroCalibrationAndDriftTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/motion/GyroBiasStore.kt | Per-device atomic gyro bias file store | IGyroBiasStore, FileGyroBiasStore | GyroCalibrationAndDriftTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/motion/GyroDriftSelfCheck.kt | 0-alloc 60s gyro drift self-check | GyroDriftSelfCheck, GyroDriftCheckResult | GyroCalibrationAndDriftTests
-android/core/src/main/java/io/github/adyan5786/phantompad/core/motion/MotionPadPipeline.kt | Thread-safe 0-alloc motion+touch+DSU PadState | MotionPadPipeline, PadOutputSink | GyroCalibrationAndDriftTests, MotionDsuTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/motion/MotionPadPipeline.kt | Thread-safe 0-alloc motion+touch+DSU pipeline | MotionPadPipeline, PadOutputSink | GyroCalibrationAndDriftTests, MotionDsuTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/input/InputGeometry.kt | Pure 2D hit shapes and smallest-area-then-zOrder hit testing | HitShape, RectZone, CircleZone, HitTesting | DpadAndMultiTouchTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/input/StickMath.kt | 0-alloc stick math & expo | StickMath, ResponseCurve | StickAndTriggerInputTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/input/DpadAndTriggerMath.kt | Pure 8-way d-pad with radial/angular hysteresis and button/slider triggers | DpadMath, TriggerSpec, TriggerMode, TriggerMath | DpadAndMultiTouchTests, StickAndTriggerInputTests
@@ -31,7 +31,7 @@ android/core/src/main/java/io/github/adyan5786/phantompad/core/input/MultiTouchP
 android/core/src/main/java/io/github/adyan5786/phantompad/core/input/CanvasInsets.kt | Pure cutout/gesture-nav safe bounds and accidental edge-touch guard | SafeInsets, EdgeGuard, CanvasInsets | ControllerCanvasLayoutTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/input/ControllerWidgetLayout.kt | Pure XBOX/WIDE Switch-labeled builder (+GYRO, CENTER) | ControllerWidgetLayout, WidgetVisual | ControllerCanvasLayoutTests, GyroCalibrationAndDriftTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/time/IClock.kt | Injectable monotonic clock and timer scheduling interface | IClock, ScheduledTask | FakeClock
-android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/ProtocolConstants.kt | Wire v1 constants, enums, ProtocolVersionRange, devLinkEnabled=false default | ProtocolConstants, MessageType, HsPattern, ProtocolVersionRange, ProtocolErrorCode | ProtocolVectorTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/ProtocolConstants.kt | Wire v1 constants, enums, ProtocolVersionRange | ProtocolConstants, MessageType, HsPattern, ProtocolVersionRange, ProtocolErrorCode | ProtocolVectorTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/ProtocolMessages.kt | Immutable and mutable v1 header and payload types (incl. HsMsgPayload) | FrameHeader, MutableStatePayload, StatePayload, HsMsgPayload | ProtocolVectorTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/LittleEndian.kt | Bounds-checked LE primitives and strict UTF-8 decoder | - | ProtocolVectorTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/FrameWriter.kt | Non-throwing v1 frame/stream encoders (0-alloc STATE) | FrameWriter | ProtocolVectorTests, FrameFuzzAndRoundTripTests
@@ -69,13 +69,13 @@ android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/Scenario
 android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/ControlChannelScenarioRunner.kt | FaultSim wire-simulation runner driving FakeClock and ControlChannel | ControlChannelScenarioRunner | ControlChannelTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/ControlChannelTests.kt | Unit and FaultSim tests for ControlChannel loss, dup, reorder, ack-loss, exhaustion, wrap | ControlChannelTests | ControlChannelTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/time/FakeClock.kt | Deterministic pooled IClock test double with advanceMs | FakeClock | StateSenderTests, ScenarioRunnerTests
-android/core/src/test/java/io/github/adyan5786/phantompad/core/pad/StateSenderTests.kt | Unit, idle-heartbeat, latch, and 0-alloc tests for StateSender | StateSenderTests | StateSenderTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/pad/StateSenderTests.kt | Unit, idle-heartbeat, latch, 0-alloc tests | StateSenderTests | StateSenderTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/pad/PadTouchMathTests.kt | Unit tests for radial clamp, deadzone edges, 8-way d-pad, multitouch | PadTouchMathTests | PadTouchMathTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/pad/WideControllerLayoutTests.kt | Bounds, non-overlap, BACK/START, and touch tests for WideControllerLayout | WideControllerLayoutTests | WideControllerLayoutTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/pad/RumbleControllerTests.kt | Mapping, press/rumble strength scaling, duration cap, stop-on-end tests | RumbleControllerTests | RumbleControllerTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/motion/FakeMotionSource.kt | In-memory MotionSource test double with timestamped sample emitters | FakeMotionSource | MotionLifecycleTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/motion/MotionLifecycleTests.kt | Unit & PhoneSession tests for MotionConfig, accel, and MotionSource | MotionLifecycleTests | MotionLifecycleTests
-android/core/src/test/java/io/github/adyan5786/phantompad/core/motion/MotionDsuTests.kt | DSU wire scaling, clamping, stick bypass, GYRO gate, StateSender | MotionDsuTests | MotionDsuTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/motion/MotionDsuTests.kt | DSU scaling, pipeline gating, StateSender motion block tests | MotionDsuTests | MotionDsuTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/motion/GyroStickMapperTests.kt | Synthetic gyro-to-right-stick, mode, latency, and 0-alloc tests | GyroStickMapperTests | GyroStickMapperTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/motion/TiltSteerMapperTests.kt | Tilt rotations, clamp, centre, holds | TiltSteerMapperTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/motion/GyroCalibrationAndDriftTests.kt | Calibration, bias store, 60s drift, CENTER | GyroCalibrationAndDriftTests
@@ -100,7 +100,7 @@ android/app/src/main/AndroidManifest.xml | App manifest with INTERNET, ACCESS_NE
 android/app/src/main/java/io/github/adyan5786/phantompad/MainActivity.kt | 3-tab/Pairing/Controller router, empty initial endpoints, prefs, dev unlock, motion | MainActivity | -
 android/app/src/main/java/io/github/adyan5786/phantompad/haptics/AndroidHaptics.kt | VibratorManager RumbleSink and short press haptic feedback | AndroidHaptics | -
 android/app/src/main/java/io/github/adyan5786/phantompad/motion/AndroidMotionSource.kt | SensorManager MotionSource (gyro/gameRot/gravity/optional accel) at 8 ms | AndroidMotionSource | -
-android/app/src/main/java/io/github/adyan5786/phantompad/motion/PhoneMotionCoordinator.kt | Motion prefs (+motionOutput), bias store, 3s cal & 60s drift | PhoneMotionCoordinator | -
+android/app/src/main/java/io/github/adyan5786/phantompad/motion/PhoneMotionCoordinator.kt | Motion prefs (+motionOutput), cal/drift, pipeline | PhoneMotionCoordinator | -
 android/app/src/main/java/io/github/adyan5786/phantompad/net/NetworkSelector.kt | Private IPv4 subnet selector, LinkKind mapping, API 37+ diagnosis | NetworkSelector, NetworkInterfaceCandidate, SelectedInterface | NetworkSelectorTests
 android/app/src/main/java/io/github/adyan5786/phantompad/net/NetworkLayer.kt | ConnectivityManager, WifiLock, bind, Screen/Net | NetworkLayer | -
 android/app/src/main/java/io/github/adyan5786/phantompad/net/UdpPadClient.kt | UDP PhoneLinkSession, rebindable socket (DSCP EF 0xB8), InputCoalescer, rumble, motion, IK, Pairing | UdpPadClient, RebindableUdpSocket, InputCoalescer | UdpPadClientSocketTests
@@ -113,13 +113,14 @@ android/app/src/main/java/io/github/adyan5786/phantompad/ui/DesignComponents.kt 
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/HomeScreen.kt | 3-tab shell & Connect tab (Pair/Connect primary CTA, inline status, empty Advanced hint) | HomeScreen | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutsTab.kt | Layouts tab for Wide / Xbox controller layout selection | LayoutsTab | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/SettingsTab.kt | Settings tab: haptics, rumble, refresh, Motion, paired PCs, dev | SettingsTab | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/MotionSettingsCard.kt | Motion settings card: output (sticks/DSU), gyro, sensitivity, tilt, cal | MotionSettingsCard | -
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/MotionSettingsCard.kt | Motion settings card: output (sticks/DSU), gyro, sensitivity, tilt, cal | MotionSettingsCard, showStickMotionControls | MotionSettingsCardTests
+android/app/src/test/java/io/github/adyan5786/phantompad/ui/MotionSettingsCardTests.kt | Unit tests for MotionSettingsCard stick-only control visibility | MotionSettingsCardTests | MotionSettingsCardTests
 android/app/src/test/java/io/github/adyan5786/phantompad/ui/PhoneUiStateTests.kt | Unit tests for Connect tab states, primary PC/multi-PC, dev unlock, forget, HUD | PhoneUiStateTests | PhoneUiStateTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/HostPickerDialog.kt | Material3 dialog to choose among multiple paired hosts by name/id | HostPickerDialog | -
 android/app/src/test/java/io/github/adyan5786/phantompad/net/NetworkSelectorTests.kt | Subnet match, preference order, LinkKind, labels, API 37+ tests | NetworkSelectorTests | NetworkSelectorTests
 android/app/src/test/java/io/github/adyan5786/phantompad/net/UdpPadClientSocketTests.kt | RebindableUdpSocket close/rebind/default EF trafficClass & InputCoalescer tests | UdpPadClientSocketTests | UdpPadClientSocketTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/PairingScreen.kt | Auto-discovering one-tap PC picker, empty manual IP hint, 6-digit verify | PairingScreen, DiscoveredPairingHost | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerScreen.kt | Widget Canvas (#000), cutout/edge guard, motion pipeline, HUD | ControllerScreen | -
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerScreen.kt | Widget Canvas (#000), motion, HUD, exit hold | ControllerScreen | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerCanvasRenderer.kt | 0-alloc #000 flat renderer, neutral/ABXY rings, live labels, hitboxes | DesignColors, drawControllerWidgets | -
 android/app/src/main/java/io/github/adyan5786/phantompad/trust/KeyWrapper.kt | AndroidKeyStore AES-GCM key wrapper | KeyWrapper, AndroidKeystoreAesGcmWrapper | -
 android/app/src/main/java/io/github/adyan5786/phantompad/trust/KeyStoreBinaryCodec.kt | CRC32 v3 code-pinned & v1/v2-reading codec with record validation | KeyStoreBinaryCodec | AndroidKeyStoreTests
@@ -144,9 +145,9 @@ host/src/PhantomPad.Core/Pad/RumbleSender.cs | Pure latest-wins <=30Hz rumble se
 host/src/PhantomPad.Core/Time/IClock.cs | Injectable clock and one-shot timer interface | IClock | FakeClock
 host/src/PhantomPad.Core/Time/SystemClock.cs | System UTC clock and Threading.Timer scheduler | SystemClock | -
 host/src/PhantomPad.Core/Motion/IMotionSink.cs | Core motion sample and session state sink interface | MotionSample, IMotionSink | DsuServerTests
-host/src/PhantomPad.Core/Motion/DsuMotionConverter.cs | Phone landscape rotation to DualShock 4 axis converter | PhoneLandscapeRotation, DsuMotionAxes, DsuMotionConverter | DsuMotionAndCodecTests
+host/src/PhantomPad.Core/Motion/DsuMotionConverter.cs | Phone USB-right landscape to DS4 axis converter | PhoneLandscapeRotation, DsuMotionAxes, DsuMotionConverter | DsuMotionAndCodecTests
 host/src/PhantomPad.Core/Motion/DsuCodec.cs | Non-throwing Cemuhook DSU v1001 codec and IEEE CRC32 | DsuConstants, DsuRequest, DsuCodec | DsuMotionAndCodecTests
-host/src/PhantomPad.Core/Motion/DsuServer.cs | 127.0.0.1-only 0-alloc DSU UDP server with 5s timeout | DsuServerOptions, DsuServer | DsuServerTests
+host/src/PhantomPad.Core/Motion/DsuServer.cs | 127.0.0.1-only 0-alloc DSU UDP server with 5s timeout & streaming state | DsuServerOptions, DsuServer | DsuServerTests
 host/src/PhantomPad.Core/Protocol/ProtocolConstants.cs | Wire v1 constants, enums, ProtocolVersionRange, Debug-only dev-link HELLO | ProtocolConstants, MessageType, HsPattern, ProtocolVersionRange, ProtocolErrorCode | ProtocolVectorTests
 host/src/PhantomPad.Core/Protocol/ProtocolMessages.cs | FrameHeader, ReliablePrefix, and v1 payload structs | FrameHeader, ReliablePrefix, StatePayload | ProtocolVectorTests
 host/src/PhantomPad.Core/Protocol/FrameWriter.cs | Span-based non-throwing v1 frame and stream encoders | FrameWriter | ProtocolVectorTests, FrameFuzzAndRoundTripTests
@@ -186,8 +187,8 @@ host/tests/PhantomPad.Core.Tests/Pad/PadLifecycleTests.cs | Table-driven unit te
 host/tests/PhantomPad.Core.Tests/Pad/StateReceiverTests.cs | Unit and 0-alloc tests for StateReceiver | StateReceiverTests | StateReceiverTests
 host/tests/PhantomPad.Core.Tests/Pad/RumbleSenderTests.cs | Mapping, 30Hz rate-limit, keepalive, final zero, and SecureLinkHost rumble tests | RumbleSenderTests | RumbleSenderTests
 host/tests/PhantomPad.Core.Tests/Motion/FakeDsuClient.cs | Loopback UDP Cemuhook DSU v1001 test client | FakeDsuClient | DsuMotionAndCodecTests, DsuServerTests
-host/tests/PhantomPad.Core.Tests/Motion/DsuMotionAndCodecTests.cs | DSU CRC32, axis conversion, malformed/fuzz tests | DsuMotionAndCodecTests | DsuMotionAndCodecTests
-host/tests/PhantomPad.Core.Tests/Motion/DsuServerTests.cs | DSU loopback, timeout, SecureLinkHost, 0-alloc tests | DsuServerTests | DsuServerTests
+host/tests/PhantomPad.Core.Tests/Motion/DsuMotionAndCodecTests.cs | DSU CRC32, Rot90 axis conversion, codec validation, fuzz tests | DsuMotionAndCodecTests | DsuMotionAndCodecTests
+host/tests/PhantomPad.Core.Tests/Motion/DsuServerTests.cs | DSU loopback, SecureLinkHost integration, 0-alloc tests | DsuServerTests | DsuServerTests
 host/tests/PhantomPad.Core.Tests/Time/FakeClock.cs | Deterministic IClock test double with Advance | FakeClock | PadLifecycleTests
 host/tests/PhantomPad.Core.Tests/Protocol/RepoPathHelper.cs | Locates repo root, vectors, and scenarios directories | RepoPathHelper | ProtocolVectorTests, ScenarioRunnerTests
 host/tests/PhantomPad.Core.Tests/Protocol/FaultSimTests.cs | Unit tests for deterministic FaultSim | FaultSimTests | FaultSimTests
@@ -226,7 +227,7 @@ host/src/PhantomPad.Windows/Logging/RollingFileLogger.cs | Daily rolling %LOCALA
 host/src/PhantomPad.Windows/Diagnostics/DiagnosticsBundleBuilder.cs | Zips recent logs, stats CSVs, versions, NetworkCheck, driver status (no secrets) | DiagnosticsBundleBuilder, DiagnosticsBundleOptions, DiagnosticsBundleResult | DiagnosticsAndLoggingTests
 host/tests/PhantomPad.Windows.Tests/Diagnostics/DiagnosticsAndLoggingTests.cs | Unit tests for RollingFileLogger retention and secret-free diagnostics zip | DiagnosticsAndLoggingTests | DiagnosticsAndLoggingTests
 host/src/PhantomPad.Windows/Settings/StartupRegistration.cs | Per-user HKCU Run registry startup registration (no admin) | IStartupRegistration, WindowsStartupRegistration | -
-host/src/PhantomPad.Windows/Runtime/HostRuntime.cs | Shared listen/pair runtime (+grace/tapHold/logging/DSU) | HostRuntime, HostRuntimeOptions, HostRuntimeState, PairingSessionHandle | HostRuntimeTests
+host/src/PhantomPad.Windows/Runtime/HostRuntime.cs | Shared listen/pair runtime (+grace/tapHold/logging/DSU streaming) | HostRuntime, HostRuntimeOptions, HostRuntimeState, PairingSessionHandle | HostRuntimeTests
 host/tests/PhantomPad.Windows.Tests/Settings/HostSettingsStoreTests.cs | Unit tests for HostSettingsStore defaults, round-trip, corrupt/oversize | HostSettingsStoreTests | HostSettingsStoreTests
 host/tests/PhantomPad.Windows.Tests/Runtime/HostRuntimeTests.cs | Unit tests for HostRuntime listen, 0-timer idle, error, and pairing lifecycle | HostRuntimeTests | HostRuntimeTests
 host/tests/PhantomPad.Windows.Tests/Tray/TrayShellTests.cs | Unit tests for SingleInstanceGuard, TrayIconFactory, TrayApplicationContext | TrayShellTests | TrayShellTests
@@ -254,28 +255,28 @@ host/src/PhantomPad.App/Themes/Type.xaml | WPF Geist/Geist Mono families, 9/10/1
 host/src/PhantomPad.App/Themes/Controls.xaml | WPF styles: Primary/SecondaryButton, Tag, NavItem, ListRow, Toggle, TextInput | - | -
 host/src/PhantomPad.App/Fonts/*.ttf | Geist and Geist Mono Regular, embedded WPF Resource (OFL, see THIRD_PARTY_NOTICES.md) | - | -
 host/src/PhantomPad.App/MainWindow.xaml(.cs) | WPF single window: Win11 DWM title bar, left rail, status footer, page host | MainWindow | TrayShellTests
-host/src/PhantomPad.App/Pages/ConnectPage.xaml(.cs) | Connect page: missing-driver banner, 3-step first-run guide, status, pairing, adapters | ConnectPage | ViewModelTests
+host/src/PhantomPad.App/Pages/ConnectPage.xaml(.cs) | Connect page: missing-driver banner, 3-step guide, status (+DSU), pairing, adapters | ConnectPage | ViewModelTests
 host/src/PhantomPad.App/Pages/PhonesPage.xaml(.cs) | Phones page: trusted list, last seen, link, inline Rename and Remove confirmation | PhonesPage | ViewModelTests
 host/src/PhantomPad.App/Pages/NetworkPage.xaml(.cs) | Network page: adapter statuses, Other adapters, firewall row, Wi-Fi, Allow public | NetworkPage | ViewModelTests
-host/src/PhantomPad.App/Pages/SettingsPage.xaml(.cs) | Settings page: Start with Windows, Advanced (port, grace, DSU, diagnostics) | SettingsPage | SettingsViewModelTests
+host/src/PhantomPad.App/Pages/SettingsPage.xaml(.cs) | Settings page: Start with Windows, Motion for emulators (DSU), Advanced | SettingsPage | SettingsViewModelTests
 host/src/PhantomPad.App/Pages/AboutPage.xaml(.cs) | About page: version, protocol version, GPL-3.0-or-later licence, project link, third-party notices | AboutPage | -
 host/src/PhantomPad.App/TrayApplicationContext.MainWindow.cs | Open/close MainWindow, tray left-click, Pair->Connect, reset PairVM on phone remove | TrayApplicationContext | TrayShellTests
 THIRD_PARTY_NOTICES.md | Geist and Geist Mono SIL OFL 1.1 licence (PC and Android apps) | - | -
-host/src/PhantomPad.App/ViewModels/StatusViewModel.cs | Pure view-model for status tone, connected device, transport, RTT/loss, pad state | StatusTone, StatusViewModel | ViewModelTests
+host/src/PhantomPad.App/ViewModels/StatusViewModel.cs | Pure VM for status tone, device, transport, RTT/loss, pad state, DSU | StatusTone, StatusViewModel | ViewModelTests
 host/src/PhantomPad.App/ViewModels/PairViewModel.cs | Pure view-model for 120s pairing window, PairFlowState, countdown, 6-digit request, and Reset | PairViewModel, PairFlowState | ViewModelTests
-host/src/PhantomPad.App/ViewModels/ConnectViewModel.cs | Connect page VM: status/tone, pairing, non-virtual adapters, missing-driver, guide | ConnectViewModel, NetworkAdapterRow | ViewModelTests
+host/src/PhantomPad.App/ViewModels/ConnectViewModel.cs | Connect page VM: status/tone (+DSU), pairing, adapters, missing-driver, guide | ConnectViewModel, NetworkAdapterRow | ViewModelTests
 host/src/PhantomPad.App/ViewModels/DevicesViewModel.cs | Trusted device VM: last seen, link, Rename, Remove confirm | DevicesViewModel | ViewModelTests
 host/src/PhantomPad.App/ViewModels/SettingsViewModel.cs | Pure view-model for Settings validation, bounds, DSU, feedback | SettingsViewModel | SettingsViewModelTests
 host/src/PhantomPad.App/ViewModels/DebugCountersViewModel.cs | Pure debug counters VM computing working set, delta CPU %, allocs/s, GC counts | DebugCountersViewModel, DebugCountersSnapshot | ViewModelTests
 host/src/PhantomPad.App/ViewModels/NetworkCheckViewModel.cs | NetworkCheck VM: adapter/OtherAdapters statuses, issue count, firewall check | NetworkCheckViewModel | ViewModelTests
-host/tests/PhantomPad.Windows.Tests/Tray/ViewModelTests.cs | Unit tests for StatusTone, Pair, Devices, NetworkCheck (issues/firewall), Debug | ViewModelTests | ViewModelTests
+host/tests/PhantomPad.Windows.Tests/Tray/ViewModelTests.cs | Unit tests for StatusTone, Connect (+DSU), Pair, Devices, NetworkCheck, Debug | ViewModelTests | ViewModelTests
 host/tests/PhantomPad.Windows.Tests/Tray/SettingsViewModelTests.cs | Unit tests for SettingsViewModel bounds validation and HostSettings mapping | SettingsViewModelTests | SettingsViewModelTests
 host/src/PhantomPad.Cli/PhantomPad.Cli.csproj | Console host CLI (net10.0-windows, workstation non-concurrent GC, TieredCompilation=false) | - | ProgramArgsTests
 host/src/PhantomPad.Cli/Program.cs | CLI entry point delegating --listen/--pair to HostRuntime | Program | ProgramArgsTests
 
 ## Tools, protocol, scripts
 docs/PROTOCOL.md | Normative PhantomPad v1 wire protocol specification | - | -
-docs/DSU.md | Cemuhook DSU v1001 protocol and landscape->DS4 axis spec | - | -
+docs/DSU.md | Emulator DSU setup guide and Cemuhook DSU v1001 protocol spec | - | -
 docs/THREAT_MODEL.md | Assets, attackers, defended vs non-defended scope, and section 5 test map | - | -
 protocol/vectors/input.json | Golden hex vector for STATE input frame | - | -
 protocol/vectors/link.json | Golden hex vectors for ACK, PING, PONG, BYE, ERROR | - | -

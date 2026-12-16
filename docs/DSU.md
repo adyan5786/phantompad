@@ -1,4 +1,18 @@
-# Cemuhook DSU (DualShock UDP) Protocol Specification
+# Cemuhook DSU (DualShock UDP) Motion Server
+
+## Emulator Setup
+
+PhantomPad can send your phone's gyroscope and accelerometer data to PC emulators (such as Cemu, Dolphin, Yuzu/Ryujinx, or PCSX2) over a local DSU server on `127.0.0.1`.
+
+1. Open **PhantomPad** on your PC and go to **Settings**.
+2. Turn on **Motion for emulators (DSU)** and check the **DSU port** (default `26760`).
+3. Open your emulator's **motion / DSU / CemuhookUDP** settings.
+4. Add a motion server with IP address `127.0.0.1` and the same port (`26760` by default).
+5. On PhantomPad's **Connect** page, the status shows `DSU: waiting for an emulator` until the emulator connects while your phone is connected, then `DSU: streaming`.
+
+> **Note:** On your phone, set motion output to **DSU** (or enable motion) in PhantomPad's motion settings so gyro/accelerometer samples are sent to the PC.
+
+## Protocol Specification (v1001)
 
 ## Source & Version
 - **Protocol**: Cemuhook UDP Motion Provider (DSU / DualShock UDP)

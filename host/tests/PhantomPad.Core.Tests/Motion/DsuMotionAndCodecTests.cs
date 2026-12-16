@@ -37,14 +37,12 @@ public sealed class DsuMotionAndCodecTests
     }
 
     [Fact]
-    public void AxisConversion_BothLandscapeRotations_MatchDualShock4Frame()
+    public void AxisConversion_LandscapeRotation90_MatchesDualShock4Frame()
     {
-        // Flat face-up: phone +Z = +1g (4096) -> DS4 +Y = +1g in both rotations
+        // Flat face-up: phone +Z = +1g (4096) -> DS4 +Y = +1g
         var flat = new MotionSample(0, 0, 0, 0, 0, 4096, ProtocolConstants.MotionFlagValid, 100);
-        DsuMotionAxes flat90 = DsuMotionConverter.Convert(in flat, PhoneLandscapeRotation.Rotation90);
-        DsuMotionAxes flat270 = DsuMotionConverter.Convert(in flat, PhoneLandscapeRotation.Rotation270);
-        Assert.Equal(new DsuMotionAxes(0f, 1f, 0f, 0f, 0f, 0f), flat90);
-        Assert.Equal(new DsuMotionAxes(0f, 1f, 0f, 0f, 0f, 0f), flat270);
+        DsuMotionAxes flatAxes = DsuMotionConverter.Convert(in flat);
+        Assert.Equal(new DsuMotionAxes(0f, 1f, 0f, 0f, 0f, 0f), flatAxes);
 
         // Tilted onto left edge (DS4 +X = +1g) & upright facing player (DS4 +Z = +1g):
         // Rotation90: top of phone is left (+Y_p = left, -Y_p = right), right of portrait (+X_p) is away (-Z_ds4)
@@ -57,26 +55,13 @@ public sealed class DsuMotionAndCodecTests
             AccelZ: 1024,  // +0.25g on +Z_p -> +0.25g on DS4 +Y
             ProtocolConstants.MotionFlagValid,
             200);
-        DsuMotionAxes out90 = DsuMotionConverter.Convert(in rot90Sample, PhoneLandscapeRotation.Rotation90);
+        DsuMotionAxes out90 = DsuMotionConverter.Convert(in rot90Sample);
         Assert.Equal(1.0f, out90.AccelX, 4);
         Assert.Equal(0.25f, out90.AccelY, 4);
         Assert.Equal(0.5f, out90.AccelZ, 4);
         Assert.Equal(30f, out90.GyroPitch, 4);
         Assert.Equal(40f, out90.GyroYaw, 4);
         Assert.Equal(20f, out90.GyroRoll, 4);
-
-        // Rotation270: top of phone is right (+Y_p = right), right of portrait (+X_p) is toward player (+Z_ds4)
-        var rot270Sample = new MotionSample(
-            GyroX: 320,   // +20 deg/s -> +20 deg/s DS4 Roll
-            GyroY: 480,   // +30 deg/s -> +30 deg/s DS4 Pitch
-            GyroZ: 640,   // +40 deg/s -> +40 deg/s DS4 Yaw
-            AccelX: 2048, // +0.5g -> +0.5g DS4 +Z
-            AccelY: 4096, // +1.0g -> +1.0g DS4 +X
-            AccelZ: 1024, // +0.25g -> +0.25g DS4 +Y
-            ProtocolConstants.MotionFlagValid,
-            300);
-        DsuMotionAxes out270 = DsuMotionConverter.Convert(in rot270Sample, PhoneLandscapeRotation.Rotation270);
-        Assert.Equal(out90, out270);
     }
 
     [Fact]

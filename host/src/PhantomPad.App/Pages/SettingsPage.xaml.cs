@@ -136,6 +136,24 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
         _saveSettings?.Invoke();
     }
 
+    private void OnDsuEnabledChanged(object sender, RoutedEventArgs e)
+    {
+        if (_isSyncing || _vm is null)
+            return;
+
+        PushInputsToViewModel();
+        _saveSettings?.Invoke();
+    }
+
+    private void OnDsuPortLostFocus(object sender, RoutedEventArgs e)
+    {
+        if (_isSyncing || _vm is null || DsuPortBox.Text == _vm.DsuPortText)
+            return;
+
+        PushInputsToViewModel();
+        _saveSettings?.Invoke();
+    }
+
     private void OnToggleAdvancedClick(object sender, RoutedEventArgs e)
     {
         bool show = AdvancedPanel.Visibility != Visibility.Visible;

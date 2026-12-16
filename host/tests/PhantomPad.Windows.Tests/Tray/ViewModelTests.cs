@@ -280,6 +280,37 @@ public sealed class ViewModelTests
     }
 
     [Fact]
+    public void ConnectViewModel_TracksDsuStatusStates()
+    {
+        var status = new StatusViewModel();
+        var pair = new PairViewModel();
+        var store = new InMemoryTrustedStore();
+        var check = new NetworkCheckResult([], WifiPowerSaveState.Unknown, WifiBand.Unknown, []);
+
+        using var vm = new ConnectViewModel(status, pair, store, new StepClock(DateTimeOffset.UtcNow), () => check);
+        int changes = 0;
+        vm.Changed += () => changes++;
+
+        Assert.False(vm.ShowDsuStatus);
+        Assert.Equal(string.Empty, vm.DsuStatusText);
+
+        status.UpdateDsu(enabled: true, streaming: false);
+        Assert.True(vm.ShowDsuStatus);
+        Assert.Equal("DSU: waiting for an emulator", vm.DsuStatusText);
+        Assert.Equal(1, changes);
+
+        status.UpdateDsu(enabled: true, streaming: true);
+        Assert.True(vm.ShowDsuStatus);
+        Assert.Equal("DSU: streaming", vm.DsuStatusText);
+        Assert.Equal(2, changes);
+
+        status.UpdateDsu(enabled: false, streaming: true);
+        Assert.False(vm.ShowDsuStatus);
+        Assert.Equal(string.Empty, vm.DsuStatusText);
+        Assert.Equal(3, changes);
+    }
+
+    [Fact]
     public void ConnectViewModel_TracksFirstRunGuideAndMissingDriver()
     {
         var status = new StatusViewModel();

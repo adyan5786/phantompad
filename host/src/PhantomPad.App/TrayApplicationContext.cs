@@ -76,6 +76,7 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
         _runtime.DeviceDisconnected += OnDeviceDisconnected;
         _runtime.StatsSampled += OnStatsSampled;
         _runtime.ErrorOccurred += OnErrorOccurred;
+        _runtime.DsuStreamingChanged += OnDsuStreamingChanged;
 
         if (_singleInstanceGuard is not null)
             _singleInstanceGuard.FocusRequested += OnFocusRequested;
@@ -225,6 +226,7 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
             _runtime.DeviceDisconnected -= OnDeviceDisconnected;
             _runtime.StatsSampled -= OnStatsSampled;
             _runtime.ErrorOccurred -= OnErrorOccurred;
+            _runtime.DsuStreamingChanged -= OnDsuStreamingChanged;
             _networkCheckViewModel.NetworkProfileChanged -= OnNetworkProfileChanged;
 
             if (_singleInstanceGuard is not null)
@@ -457,7 +459,14 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
         _notifyIcon.ShowBalloonTip(3000, AppStrings.AppTitle, message, icon);
     }
 
-    private void OnStatsSampled(HostStatsSample sample) => PostToUi(() => _statusViewModel.UpdateStats(sample));
+    private void OnStatsSampled(HostStatsSample sample) => PostToUi(() =>
+    {
+        _statusViewModel.UpdateStats(sample);
+        _statusViewModel.UpdateDsu(_settings.DsuEnabled, _runtime.IsDsuStreaming);
+    });
+
+    private void OnDsuStreamingChanged(bool streaming) =>
+        PostToUi(() => _statusViewModel.UpdateDsu(_settings.DsuEnabled, streaming));
 
     private void OnErrorOccurred(string error)
     {
@@ -515,6 +524,7 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
             _runtime.ConnectedDeviceName,
             _runtime.LastError,
             _runtime.ConnectedEndPoint?.ToString());
+        _statusViewModel.UpdateDsu(_settings.DsuEnabled, _runtime.IsDsuStreaming);
     }
 
     private void PostToUi(Action action)

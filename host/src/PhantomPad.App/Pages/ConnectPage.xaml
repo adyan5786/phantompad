@@ -42,9 +42,13 @@
             <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}"
                     BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}"
                     Padding="{StaticResource Pad2}" Margin="0,16,0,0">
-                <StackPanel Orientation="Horizontal">
-                    <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
-                    <TextBlock x:Name="StatusLineText" Style="{StaticResource SubheadingText}" Margin="10,0,0,0" Text="Waiting for a phone" />
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
+                        <TextBlock x:Name="StatusLineText" Style="{StaticResource SubheadingText}" Margin="10,0,0,0" Text="Waiting for a phone" />
+                    </StackPanel>
+                    <TextBlock x:Name="DsuStatusText" Style="{StaticResource SecondaryText}" Margin="18,4,0,0"
+                               Visibility="Collapsed" Text="DSU: waiting for an emulator" />
                 </StackPanel>
             </Border>
 

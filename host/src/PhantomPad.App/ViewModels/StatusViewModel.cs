@@ -21,6 +21,8 @@ internal sealed class StatusViewModel
     private string? _lastError;
     private HostStatsSample? _stats;
     private PadState _padState = PadState.Neutral;
+    private bool _dsuEnabled;
+    private bool _dsuStreaming;
 
     public event Action? Changed;
 
@@ -28,6 +30,8 @@ internal sealed class StatusViewModel
     public string? ConnectedEndPoint => _connectedEndpoint;
     public string? LastError => _lastError;
     public double? DelayMs => _stats?.LongestGapMs;
+    public bool DsuEnabled => _dsuEnabled;
+    public bool IsDsuStreaming => _dsuStreaming;
 
     public StatusTone GetStatusTone(bool isDriverMissing = false)
     {
@@ -135,6 +139,17 @@ internal sealed class StatusViewModel
     public void UpdatePadState(in PadState padState)
     {
         _padState = padState;
+        Changed?.Invoke();
+    }
+
+    public void UpdateDsu(bool enabled, bool streaming)
+    {
+        bool effectiveStreaming = enabled && streaming;
+        if (_dsuEnabled == enabled && _dsuStreaming == effectiveStreaming)
+            return;
+
+        _dsuEnabled = enabled;
+        _dsuStreaming = effectiveStreaming;
         Changed?.Invoke();
     }
 }

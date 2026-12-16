@@ -137,83 +137,85 @@ fun MotionSettingsCard(
             )
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
-        val sensPct = (motionConfig.sensitivityX * 100f).roundToInt()
-        Text(
-            text = "Gyro sensitivity: $sensPct%",
-            style = MaterialTheme.typography.titleMedium,
-            color = DesignColors.TextPrimary,
-        )
-        Slider(
-            value = motionConfig.sensitivityX.coerceIn(
-                PhoneMotionCoordinator.MIN_SENSITIVITY,
-                PhoneMotionCoordinator.MAX_SENSITIVITY,
-            ),
-            onValueChange = { raw ->
-                val snapped = (raw * 20f).roundToInt() / 20f
-                onSensitivityChange(snapped)
-            },
-            valueRange = PhoneMotionCoordinator.MIN_SENSITIVITY..PhoneMotionCoordinator.MAX_SENSITIVITY,
-            enabled = enabled && hasGyroSensor,
-            colors = sliderColors,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        if (showStickMotionControls(motionConfig.motionOutput)) {
+            Spacer(modifier = Modifier.height(8.dp))
+            val sensPct = (motionConfig.sensitivityX * 100f).roundToInt()
             Text(
-                text = "Tilt steering",
+                text = "Gyro sensitivity: $sensPct%",
                 style = MaterialTheme.typography.titleMedium,
                 color = DesignColors.TextPrimary,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = !motionConfig.tiltEnabled,
-                    onClick = { onTiltEnabledChange(false) },
-                    enabled = enabled,
-                    colors = chipsColors,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    label = { Text("Off") },
-                )
-                FilterChip(
-                    selected = motionConfig.tiltEnabled,
-                    onClick = { onTiltEnabledChange(true) },
-                    enabled = enabled && hasTiltSensor,
-                    colors = chipsColors,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    label = { Text("On") },
-                )
-            }
-        }
-        if (!hasTiltSensor) {
-            Text(
-                text = "Tilt sensor not available on this device.",
-                style = MaterialTheme.typography.bodySmall,
-                color = DesignColors.TextMuted,
-            )
-        }
-        if (motionConfig.tiltEnabled) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Tilt range: ${motionConfig.tiltRangeDegrees.roundToInt()}°",
-                style = MaterialTheme.typography.bodyMedium,
-                color = DesignColors.TextPrimary,
-            )
             Slider(
-                value = motionConfig.tiltRangeDegrees.coerceIn(
-                    MotionConfig.MIN_TILT_RANGE_DEGREES,
-                    MotionConfig.MAX_TILT_RANGE_DEGREES,
+                value = motionConfig.sensitivityX.coerceIn(
+                    PhoneMotionCoordinator.MIN_SENSITIVITY,
+                    PhoneMotionCoordinator.MAX_SENSITIVITY,
                 ),
-                onValueChange = { onTiltRangeChange(it.roundToInt().toFloat()) },
-                valueRange = MotionConfig.MIN_TILT_RANGE_DEGREES..MotionConfig.MAX_TILT_RANGE_DEGREES,
-                enabled = enabled && hasTiltSensor,
+                onValueChange = { raw ->
+                    val snapped = (raw * 20f).roundToInt() / 20f
+                    onSensitivityChange(snapped)
+                },
+                valueRange = PhoneMotionCoordinator.MIN_SENSITIVITY..PhoneMotionCoordinator.MAX_SENSITIVITY,
+                enabled = enabled && hasGyroSensor,
                 colors = sliderColors,
                 modifier = Modifier.fillMaxWidth(),
             )
+
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Tilt steering",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = DesignColors.TextPrimary,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = !motionConfig.tiltEnabled,
+                        onClick = { onTiltEnabledChange(false) },
+                        enabled = enabled,
+                        colors = chipsColors,
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        label = { Text("Off") },
+                    )
+                    FilterChip(
+                        selected = motionConfig.tiltEnabled,
+                        onClick = { onTiltEnabledChange(true) },
+                        enabled = enabled && hasTiltSensor,
+                        colors = chipsColors,
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        label = { Text("On") },
+                    )
+                }
+            }
+            if (!hasTiltSensor) {
+                Text(
+                    text = "Tilt sensor not available on this device.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DesignColors.TextMuted,
+                )
+            }
+            if (motionConfig.tiltEnabled) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Tilt range: ${motionConfig.tiltRangeDegrees.roundToInt()}°",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = DesignColors.TextPrimary,
+                )
+                Slider(
+                    value = motionConfig.tiltRangeDegrees.coerceIn(
+                        MotionConfig.MIN_TILT_RANGE_DEGREES,
+                        MotionConfig.MAX_TILT_RANGE_DEGREES,
+                    ),
+                    onValueChange = { onTiltRangeChange(it.roundToInt().toFloat()) },
+                    valueRange = MotionConfig.MIN_TILT_RANGE_DEGREES..MotionConfig.MAX_TILT_RANGE_DEGREES,
+                    enabled = enabled && hasTiltSensor,
+                    colors = sliderColors,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -329,6 +331,9 @@ fun MotionSettingsCard(
         }
     }
 }
+
+internal fun showStickMotionControls(motionOutput: MotionOutput): Boolean =
+    motionOutput == MotionOutput.STICK
 
 private fun gyroModeLabel(mode: GyroMode): String = when (mode) {
     GyroMode.OFF -> "Off"

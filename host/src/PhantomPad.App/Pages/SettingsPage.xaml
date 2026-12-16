@@ -26,6 +26,30 @@
                 </StackPanel>
             </Border>
 
+            <!-- Motion for emulators (DSU) -->
+            <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}"
+                    BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}"
+                    Padding="{StaticResource Pad2}" Margin="0,16,0,0">
+                <StackPanel>
+                    <CheckBox x:Name="DsuEnabledToggle" Style="{StaticResource Toggle}"
+                              Content="Motion for emulators (DSU)"
+                              Checked="OnDsuEnabledChanged" Unchecked="OnDsuEnabledChanged" />
+                    <TextBlock Style="{StaticResource SmallText}" Margin="48,4,0,0" TextWrapping="Wrap"
+                               Text="Send phone motion to emulators on 127.0.0.1." />
+                    <Grid Margin="48,12,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="160" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Style="{StaticResource TextBase}"
+                                   Text="DSU port" VerticalAlignment="Center" Margin="0,0,12,0" />
+                        <TextBox x:Name="DsuPortBox" Grid.Column="1"
+                                 Style="{StaticResource TextInput}"
+                                 LostFocus="OnDsuPortLostFocus" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
             <!-- Advanced (collapsed by default) -->
             <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}"
                     BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}"
@@ -48,8 +72,6 @@
                                 <ColumnDefinition Width="160" />
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
@@ -78,17 +100,8 @@
                                      Style="{StaticResource TextInput}" Margin="0,0,0,8" />
 
                             <TextBlock Grid.Row="4" Grid.Column="0" Style="{StaticResource TextBase}"
-                                       Text="Tap hold (milliseconds)" VerticalAlignment="Center" Margin="0,0,12,8" />
+                                       Text="Tap hold (milliseconds)" VerticalAlignment="Center" Margin="0,0,12,0" />
                             <TextBox x:Name="TapHoldBox" Grid.Row="4" Grid.Column="1"
-                                     Style="{StaticResource TextInput}" Margin="0,0,0,8" />
-
-                            <CheckBox x:Name="DsuEnabledToggle" Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="2"
-                                      Style="{StaticResource Toggle}" Margin="0,4,0,8"
-                                      Content="Enable DSU motion server (127.0.0.1)" />
-
-                            <TextBlock Grid.Row="6" Grid.Column="0" Style="{StaticResource TextBase}"
-                                       Text="DSU port" VerticalAlignment="Center" Margin="0,0,12,0" />
-                            <TextBox x:Name="DsuPortBox" Grid.Row="6" Grid.Column="1"
                                      Style="{StaticResource TextInput}" />
                         </Grid>
 

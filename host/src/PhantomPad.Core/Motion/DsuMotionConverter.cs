@@ -21,7 +21,7 @@ public static class DsuMotionConverter
     private const float AccelScaleInv = 1f / ProtocolConstants.MotionAccelScale;
     private const float GyroScaleInv = 1f / ProtocolConstants.MotionGyroScale;
 
-    public static DsuMotionAxes Convert(in MotionSample sample, PhoneLandscapeRotation rotation)
+    public static DsuMotionAxes Convert(in MotionSample sample)
     {
         float ax = sample.AccelX * AccelScaleInv;
         float ay = sample.AccelY * AccelScaleInv;
@@ -31,21 +31,14 @@ public static class DsuMotionConverter
         float gy = sample.GyroY * GyroScaleInv;
         float gz = sample.GyroZ * GyroScaleInv;
 
-        return rotation == PhoneLandscapeRotation.Rotation270
-            ? new DsuMotionAxes(
-                NormalizeZero(ay),
-                NormalizeZero(az),
-                NormalizeZero(ax),
-                NormalizeZero(gy),
-                NormalizeZero(gz),
-                NormalizeZero(gx))
-            : new DsuMotionAxes(
-                NormalizeZero(-ay),
-                NormalizeZero(az),
-                NormalizeZero(-ax),
-                NormalizeZero(-gy),
-                NormalizeZero(gz),
-                NormalizeZero(-gx));
+        // Apply ROTATION_90 (USB-right landscape) -> DualShock 4 basis.
+        return new DsuMotionAxes(
+            NormalizeZero(-ay),
+            NormalizeZero(az),
+            NormalizeZero(-ax),
+            NormalizeZero(-gy),
+            NormalizeZero(gz),
+            NormalizeZero(-gx));
     }
 
     private static float NormalizeZero(float value) => value == 0f ? 0f : value;

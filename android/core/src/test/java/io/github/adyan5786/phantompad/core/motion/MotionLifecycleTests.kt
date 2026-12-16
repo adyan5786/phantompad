@@ -45,7 +45,9 @@ class MotionLifecycleTests {
         assertTrue(MotionConfig(gyroMode = GyroMode.TOGGLE, tiltEnabled = false).needsMotion())
         assertTrue(MotionConfig(gyroMode = GyroMode.HOLD, tiltEnabled = false).needsMotion())
         assertTrue(MotionConfig(gyroMode = GyroMode.ALWAYS, tiltEnabled = false).needsMotion())
-        assertTrue(MotionConfig(gyroMode = GyroMode.OFF, tiltEnabled = true).needsMotion())
+        assertTrue(MotionConfig(gyroMode = GyroMode.OFF, tiltEnabled = true, motionOutput = MotionOutput.STICK).needsMotion())
+        assertFalse(MotionConfig(gyroMode = GyroMode.OFF, tiltEnabled = true, motionOutput = MotionOutput.DSU).needsMotion())
+        assertTrue(MotionConfig(gyroMode = GyroMode.TOGGLE, tiltEnabled = true, motionOutput = MotionOutput.DSU).needsMotion())
     }
 
     @Test

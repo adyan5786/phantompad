@@ -135,6 +135,7 @@ public sealed class HostRuntime : IDisposable
     public event Action<string>? VersionMismatch;
     public event Action<HostStatsSample>? StatsSampled;
     public event Action<string>? ErrorOccurred;
+    public event Action<bool>? DsuStreamingChanged;
 
     public ITrustedStore Store => _store;
 
@@ -180,6 +181,15 @@ public sealed class HostRuntime : IDisposable
         }
     }
 
+    public bool IsDsuStreaming
+    {
+        get
+        {
+            lock (_gate)
+                return _dsuServer?.IsStreaming ?? false;
+        }
+    }
+
     public bool TryStartListening(HostRuntimeOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -211,6 +221,7 @@ public sealed class HostRuntime : IDisposable
                     Port = options.DsuPort,
                     LandscapeRotation = options.DsuLandscapeRotation,
                 });
+                dsuServer.StreamingChanged += OnDsuStreamingChanged;
             }
 
             var hostOptions = new SecureLinkHostOptions
@@ -269,7 +280,11 @@ public sealed class HostRuntime : IDisposable
         {
             cts?.Dispose();
             host?.Dispose();
-            dsuServer?.Dispose();
+            if (dsuServer is not null)
+            {
+                dsuServer.StreamingChanged -= OnDsuStreamingChanged;
+                dsuServer.Dispose();
+            }
             csvLogger?.Dispose();
             if (dsuTransport is IDisposable ddt)
                 ddt.Dispose();
@@ -510,7 +525,11 @@ public sealed class HostRuntime : IDisposable
         }
         listenCts?.Dispose();
         host?.Dispose();
-        dsuServer?.Dispose();
+        if (dsuServer is not null)
+        {
+            dsuServer.StreamingChanged -= OnDsuStreamingChanged;
+            dsuServer.Dispose();
+        }
         csvLogger?.Dispose();
         if (dsuTransport is IDisposable ddt)
             ddt.Dispose();
@@ -522,6 +541,8 @@ public sealed class HostRuntime : IDisposable
         if (!_disposed)
             SetState(HostRuntimeState.Idle);
     }
+
+    private void OnDsuStreamingChanged(bool streaming) => DsuStreamingChanged?.Invoke(streaming);
 
     private void SetState(HostRuntimeState next)
     {

@@ -61,6 +61,8 @@ public partial class ConnectPage : System.Windows.Controls.UserControl
 
         StatusLineText.Text = _vm.StatusLineText;
         StatusDot.Fill = (Brush)FindResource(StatusViewModel.GetBrushKey(_vm.StatusTone));
+        DsuStatusText.Text = _vm.DsuStatusText;
+        DsuStatusText.Visibility = _vm.ShowDsuStatus ? Visibility.Visible : Visibility.Collapsed;
 
         DriverMissingBanner.Visibility = _vm.IsDriverMissing ? Visibility.Visible : Visibility.Collapsed;
         FirstRunGuideCard.Visibility = _vm.ShowFirstRunGuide ? Visibility.Visible : Visibility.Collapsed;

@@ -2,8 +2,6 @@ package io.github.adyan5786.phantompad.ui
 
 import android.app.Activity
 import android.content.pm.ActivityInfo
-import android.hardware.display.DisplayManager
-import android.view.Surface
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
@@ -59,7 +57,6 @@ import io.github.adyan5786.phantompad.core.input.CanvasInsets
 import io.github.adyan5786.phantompad.core.input.ControllerWidgetLayout
 import io.github.adyan5786.phantompad.core.input.MultiTouchProcessor
 import io.github.adyan5786.phantompad.core.input.SafeInsets
-import io.github.adyan5786.phantompad.core.motion.LandscapeRotation
 import io.github.adyan5786.phantompad.core.motion.MotionPadPipeline
 import io.github.adyan5786.phantompad.core.motion.PadOutputSink
 import io.github.adyan5786.phantompad.core.pad.LayoutId
@@ -232,27 +229,6 @@ fun ControllerScreen(
         )
     }
     val drawResources = remember(density.density) { CanvasDrawResources(density.density) }
-
-    DisposableEffect(motionPipeline, context) {
-        val dm = context.getSystemService(DisplayManager::class.java)
-        val syncRotation = {
-            val rot = context.display?.rotation ?: Surface.ROTATION_90
-            motionPipeline?.setRotation(LandscapeRotation.fromAndroidSurfaceRotation(rot))
-            Unit
-        }
-        syncRotation()
-        val listener = object : DisplayManager.DisplayListener {
-            override fun onDisplayAdded(displayId: Int) = Unit
-            override fun onDisplayRemoved(displayId: Int) = Unit
-            override fun onDisplayChanged(displayId: Int) {
-                syncRotation()
-            }
-        }
-        dm?.registerDisplayListener(listener, null)
-        onDispose {
-            dm?.unregisterDisplayListener(listener)
-        }
-    }
 
     DisposableEffect(motionPipeline, isActive, isPausedIdle, processor) {
         if (motionPipeline != null) {

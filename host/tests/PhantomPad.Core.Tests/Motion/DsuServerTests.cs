@@ -49,7 +49,6 @@ public sealed class DsuServerTests
         using var dsuTransport = new UdpTransport(new IPEndPoint(IPAddress.Loopback, 0));
         using var dsuServer = new DsuServer(dsuTransport, SystemClock.Instance, new DsuServerOptions
         {
-            LandscapeRotation = PhoneLandscapeRotation.Rotation90,
             ServerId = 0xCAFEBABEu,
         });
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));

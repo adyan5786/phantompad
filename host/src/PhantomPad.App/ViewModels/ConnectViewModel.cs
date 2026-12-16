@@ -60,6 +60,12 @@ internal sealed class ConnectViewModel : IDisposable
     public string StatusLineText => FormatStatusLine();
     public StatusTone StatusTone => ResolveStatusTone();
     public bool IsConnected => _status.State == HostRuntimeState.Connected;
+    public bool ShowDsuStatus => _status.DsuEnabled;
+    public string DsuStatusText => !_status.DsuEnabled
+        ? string.Empty
+        : _status.IsDsuStreaming
+            ? "DSU: streaming"
+            : "DSU: waiting for an emulator";
 
     public bool IsPairingOpen => _pair.IsWindowOpen;
     public bool CanStartPairing => !_pair.IsWindowOpen;

@@ -21,13 +21,13 @@ public sealed class DsuServer : IMotionSink, IDisposable
     private readonly bool _ownsTransport;
     private readonly IClock _clock;
     private readonly long _timeoutTicks;
-    private readonly PhoneLandscapeRotation _landscapeRotation;
     private readonly uint _serverId;
     private readonly DatagramReceiveHandler _onReceiveHandler;
     private readonly Subscriber[] _subscribers = new Subscriber[MaxSubscribers];
     private readonly object _gate = new();
 
     private bool _sessionActive;
+    private bool _lastNotifiedStreaming;
     private uint _packetCounter;
     private bool _disposed;
 
@@ -65,7 +65,6 @@ public sealed class DsuServer : IMotionSink, IDisposable
         _ownsTransport = ownsTransport;
         _clock = clock;
         _timeoutTicks = options.SubscriptionTimeout.Ticks;
-        _landscapeRotation = options.LandscapeRotation;
         _serverId = options.ServerId ?? GenerateNonZeroServerId();
         _onReceiveHandler = OnDatagramReceived;
     }
@@ -73,6 +72,18 @@ public sealed class DsuServer : IMotionSink, IDisposable
     public EndPoint LocalEndPoint => _transport.LocalEndPoint;
     public uint ServerId => _serverId;
     public bool IsSessionActive => Volatile.Read(ref _sessionActive);
+
+    public bool IsStreaming
+    {
+        get
+        {
+            long nowTicks = _clock.UtcNow.UtcTicks;
+            lock (_gate)
+                return ComputeIsStreamingLocked(nowTicks);
+        }
+    }
+
+    public event Action<bool>? StreamingChanged;
 
     public Task RunAsync(CancellationToken cancellationToken = default)
     {
@@ -82,6 +93,8 @@ public sealed class DsuServer : IMotionSink, IDisposable
 
     public void OnSessionStateChanged(bool isActive)
     {
+        bool? notifyStreaming = null;
+        long nowTicks = _clock.UtcNow.UtcTicks;
         lock (_gate)
         {
             if (_disposed)
@@ -90,7 +103,17 @@ public sealed class DsuServer : IMotionSink, IDisposable
             _sessionActive = isActive;
             if (!isActive)
                 _packetCounter = 0;
+
+            bool streaming = ComputeIsStreamingLocked(nowTicks);
+            if (streaming != _lastNotifiedStreaming)
+            {
+                _lastNotifiedStreaming = streaming;
+                notifyStreaming = streaming;
+            }
         }
+
+        if (notifyStreaming is bool value)
+            StreamingChanged?.Invoke(value);
     }
 
     public void OnMotionSample(in MotionSample sample)
@@ -106,6 +129,7 @@ public sealed class DsuServer : IMotionSink, IDisposable
         uint packetNum = 0;
 
         long nowTicks = _clock.UtcNow.UtcTicks;
+        bool? notifyStreaming = null;
         lock (_gate)
         {
             if (_disposed || !_sessionActive)
@@ -134,12 +158,26 @@ public sealed class DsuServer : IMotionSink, IDisposable
             }
 
             if (targetCount == 0)
-                return;
-
-            packetNum = _packetCounter++;
+            {
+                if (_lastNotifiedStreaming)
+                {
+                    _lastNotifiedStreaming = false;
+                    notifyStreaming = false;
+                }
+            }
+            else
+            {
+                packetNum = _packetCounter++;
+            }
         }
 
-        DsuMotionAxes axes = DsuMotionConverter.Convert(in sample, _landscapeRotation);
+        if (notifyStreaming is bool value)
+            StreamingChanged?.Invoke(value);
+
+        if (targetCount == 0)
+            return;
+
+        DsuMotionAxes axes = DsuMotionConverter.Convert(in sample);
         Span<byte> buf = stackalloc byte[DsuConstants.DataResponseSize];
         if (!DsuCodec.TryWriteDataResponse(buf, _serverId, packetNum, sample.PhoneTimestampUs, in axes, out int written))
             return;
@@ -191,6 +229,7 @@ public sealed class DsuServer : IMotionSink, IDisposable
 
     public void Dispose()
     {
+        bool notifyStop = false;
         lock (_gate)
         {
             if (_disposed)
@@ -198,8 +237,16 @@ public sealed class DsuServer : IMotionSink, IDisposable
 
             _disposed = true;
             _sessionActive = false;
+            if (_lastNotifiedStreaming)
+            {
+                _lastNotifiedStreaming = false;
+                notifyStop = true;
+            }
             Array.Clear(_subscribers);
         }
+
+        if (notifyStop)
+            StreamingChanged?.Invoke(false);
 
         if (_ownsTransport && _transport is IDisposable d)
             d.Dispose();
@@ -209,6 +256,7 @@ public sealed class DsuServer : IMotionSink, IDisposable
     {
         int port = ((IPEndPoint)remoteEndPoint).Port;
         long nowTicks = _clock.UtcNow.UtcTicks;
+        bool? notifyStreaming = null;
 
         lock (_gate)
         {
@@ -218,6 +266,7 @@ public sealed class DsuServer : IMotionSink, IDisposable
             int freeIdx = -1;
             int oldestIdx = 0;
             long oldestTicks = long.MaxValue;
+            bool updatedExisting = false;
 
             for (int i = 0; i < MaxSubscribers; i++)
             {
@@ -232,7 +281,8 @@ public sealed class DsuServer : IMotionSink, IDisposable
                 if (_subscribers[i].Port == port)
                 {
                     _subscribers[i] = new Subscriber(remoteEndPoint, port, nowTicks);
-                    return;
+                    updatedExisting = true;
+                    break;
                 }
 
                 if (nowTicks - _subscribers[i].LastSeenTicks >= _timeoutTicks)
@@ -250,9 +300,39 @@ public sealed class DsuServer : IMotionSink, IDisposable
                 }
             }
 
-            int idx = freeIdx >= 0 ? freeIdx : oldestIdx;
-            _subscribers[idx] = new Subscriber(remoteEndPoint, port, nowTicks);
+            if (!updatedExisting)
+            {
+                int idx = freeIdx >= 0 ? freeIdx : oldestIdx;
+                _subscribers[idx] = new Subscriber(remoteEndPoint, port, nowTicks);
+            }
+
+            bool streaming = ComputeIsStreamingLocked(nowTicks);
+            if (streaming != _lastNotifiedStreaming)
+            {
+                _lastNotifiedStreaming = streaming;
+                notifyStreaming = streaming;
+            }
         }
+
+        if (notifyStreaming is bool value)
+            StreamingChanged?.Invoke(value);
+    }
+
+    private bool ComputeIsStreamingLocked(long nowTicks)
+    {
+        if (_disposed || !_sessionActive)
+            return false;
+
+        for (int i = 0; i < MaxSubscribers; i++)
+        {
+            if (_subscribers[i].EndPoint is not null &&
+                nowTicks - _subscribers[i].LastSeenTicks < _timeoutTicks)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool MatchesSlot0(in DsuRequest req)
