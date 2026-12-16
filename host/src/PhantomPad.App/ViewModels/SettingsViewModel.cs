@@ -14,6 +14,8 @@ internal sealed class SettingsViewModel
     public string IdleGraceSecText { get; set; } = string.Empty;
     public string LinkLostGraceSecText { get; set; } = string.Empty;
     public string TapHoldMsText { get; set; } = string.Empty;
+    public bool DsuEnabled { get; set; }
+    public string DsuPortText { get; set; } = string.Empty;
     public bool StartWithWindows { get; set; }
 
     public string? FeedbackMessage { get; private set; }
@@ -31,6 +33,8 @@ internal sealed class SettingsViewModel
         IdleGraceSecText = settings.IdleGraceSec.ToString(CultureInfo.InvariantCulture);
         LinkLostGraceSecText = settings.LinkLostGraceSec.ToString(CultureInfo.InvariantCulture);
         TapHoldMsText = settings.TapHoldMs.ToString(CultureInfo.InvariantCulture);
+        DsuEnabled = settings.DsuEnabled;
+        DsuPortText = settings.DsuPort.ToString(CultureInfo.InvariantCulture);
         StartWithWindows = startupEnabled;
         FeedbackMessage = null;
         FeedbackIsError = false;
@@ -54,10 +58,19 @@ internal sealed class SettingsViewModel
         if (!TryParseRange(SuspendGraceSecText, HostSettings.MinGraceSec, HostSettings.MaxGraceSec, "Suspend grace (s)", out int suspendGrace, out error) ||
             !TryParseRange(IdleGraceSecText, HostSettings.MinGraceSec, HostSettings.MaxGraceSec, "Idle grace (s)", out int idleGrace, out error) ||
             !TryParseRange(LinkLostGraceSecText, HostSettings.MinGraceSec, HostSettings.MaxGraceSec, "Link-lost grace (s)", out int linkLostGrace, out error) ||
-            !TryParseRange(TapHoldMsText, HostSettings.MinTapHoldMs, HostSettings.MaxTapHoldMs, "Tap hold (ms)", out int tapHoldMs, out error))
+            !TryParseRange(TapHoldMsText, HostSettings.MinTapHoldMs, HostSettings.MaxTapHoldMs, "Tap hold (ms)", out int tapHoldMs, out error) ||
+            !TryParseRange(DsuPortText, HostSettings.MinPort, HostSettings.MaxPort, "DSU port", out int dsuPort, out error))
         {
             updated = current;
             SetFeedback(error!, isError: true);
+            return false;
+        }
+
+        if (DsuEnabled && dsuPort == port)
+        {
+            updated = current;
+            error = "DSU port must differ from the main host port.";
+            SetFeedback(error, isError: true);
             return false;
         }
 
@@ -70,6 +83,8 @@ internal sealed class SettingsViewModel
             IdleGraceSec = idleGrace,
             LinkLostGraceSec = linkLostGrace,
             TapHoldMs = tapHoldMs,
+            DsuEnabled = DsuEnabled,
+            DsuPort = (ushort)dsuPort,
         };
         error = null;
         return true;

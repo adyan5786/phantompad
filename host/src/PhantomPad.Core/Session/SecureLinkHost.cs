@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using PhantomPad.Core.Discovery;
+using PhantomPad.Core.Motion;
 using PhantomPad.Core.Pad;
 using PhantomPad.Core.Protocol;
 using PhantomPad.Core.Stats;
@@ -23,6 +24,7 @@ public sealed record SecureLinkHostOptions
     public TimeSpan AckInterval { get; init; } = TimeSpan.FromMilliseconds(50);
     public HandshakeRateLimiter? RateLimiter { get; init; }
     public bool DiscoveryArmed { get; init; }
+    public IMotionSink? MotionSink { get; init; }
 }
 
 public sealed class SecureLinkHost : IDisposable
@@ -40,6 +42,7 @@ public sealed class SecureLinkHost : IDisposable
     private readonly HandshakeRateLimiter _rateLimiter;
     private readonly ProtocolVersionRange _versionRange;
     private readonly DiscoveryResponder _discovery;
+    private readonly IMotionSink? _motionSink;
     private readonly long _ackIntervalTicks;
     private readonly TimeSpan _linkLostGrace;
     private readonly LossWindowCalculator _lossWindow = new(10);
@@ -88,6 +91,7 @@ public sealed class SecureLinkHost : IDisposable
         _pad = pad;
         _clock = clock;
         _versionRange = options.VersionRange;
+        _motionSink = options.MotionSink;
         _receiverOptions = options.ReceiverOptions ?? new StateReceiverOptions();
         _hostLoadMonitor = options.HostLoadMonitor ?? new ProcessHostLoadMonitor(clock);
         _rateLimiter = options.RateLimiter ?? new HandshakeRateLimiter(clock);
@@ -206,6 +210,7 @@ public sealed class SecureLinkHost : IDisposable
 
         _pad.Rumble -= OnPadRumble;
         _rumbleSender.Dispose();
+        _motionSink?.OnSessionStateChanged(false);
         receiverToDispose?.Dispose();
         sessionToDispose?.Dispose();
         hostSessionToDispose.Dispose();
@@ -376,7 +381,14 @@ public sealed class SecureLinkHost : IDisposable
         oldSession?.Dispose();
         oldHostSession?.Dispose();
         if (transitionActiveToLinkLost)
+        {
+            _motionSink?.OnSessionStateChanged(false);
             hostSession.OnWatchdogTimeout();
+        }
+        else if (oldHostSession is not null)
+        {
+            _motionSink?.OnSessionStateChanged(false);
+        }
 
         _transport.Send(msg1Bytes, remoteEndPoint);
         DeviceConnected?.Invoke(matchedDevice.Name);
@@ -437,6 +449,12 @@ public sealed class SecureLinkHost : IDisposable
                     return;
                 }
 
+                if (_motionSink is not null && (statePayload.MotionFlags & ProtocolConstants.MotionFlagValid) != 0)
+                {
+                    var motionSample = MotionSample.FromStatePayload(in statePayload);
+                    _motionSink.OnMotionSample(in motionSample);
+                }
+
                 RecordAcceptedFrameTiming();
                 if (ShouldSendStateAck(_clock.UtcNow.UtcTicks))
                     SendEncryptedAck(session, activeSid, innerHeader.Counter, statePayload.PhoneTimestampUs, receiver, 0, remoteEndPoint);
@@ -479,6 +497,7 @@ public sealed class SecureLinkHost : IDisposable
         }
 
         _rumbleSender.Stop(sendZero: false);
+        _motionSink?.OnSessionStateChanged(false);
         receiverToDispose?.Dispose();
         sessionToDispose?.Dispose();
         hostSession.OnByeReceived(reason);
@@ -489,9 +508,15 @@ public sealed class SecureLinkHost : IDisposable
         SessionState current = session.State;
 
         if (current == SessionState.Handshaking)
+        {
             session.OnHandshakeOk(deviceId);
+            _motionSink?.OnSessionStateChanged(true);
+        }
         else if (current == SessionState.LinkLost)
+        {
             session.OnResume(deviceId);
+            _motionSink?.OnSessionStateChanged(true);
+        }
 
         session.OnFrameValid(in state);
     }
@@ -505,6 +530,7 @@ public sealed class SecureLinkHost : IDisposable
         }
 
         _rumbleSender.Stop(sendZero: false);
+        _motionSink?.OnSessionStateChanged(false);
         session.OnWatchdogTimeout();
     }
 

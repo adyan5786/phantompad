@@ -70,6 +70,8 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
             IdleGraceBox.Text = _vm.IdleGraceSecText;
             LinkLostGraceBox.Text = _vm.LinkLostGraceSecText;
             TapHoldBox.Text = _vm.TapHoldMsText;
+            DsuEnabledToggle.IsChecked = _vm.DsuEnabled;
+            DsuPortBox.Text = _vm.DsuPortText;
             PrivacyNoticeText.Text = _vm.PrivacyNotice;
         }
         finally
@@ -121,6 +123,8 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
         _vm.IdleGraceSecText = IdleGraceBox.Text;
         _vm.LinkLostGraceSecText = LinkLostGraceBox.Text;
         _vm.TapHoldMsText = TapHoldBox.Text;
+        _vm.DsuEnabled = DsuEnabledToggle.IsChecked == true;
+        _vm.DsuPortText = DsuPortBox.Text;
     }
 
     private void OnStartWithWindowsChanged(object sender, RoutedEventArgs e)

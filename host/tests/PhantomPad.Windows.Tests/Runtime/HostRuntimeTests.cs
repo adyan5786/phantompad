@@ -28,10 +28,35 @@ public sealed class HostRuntimeTests
         Assert.True(runtime.TryStartListening(new HostRuntimeOptions { EnableStatsCsv = false }));
         Assert.Equal(HostRuntimeState.Listening, runtime.State);
         Assert.NotNull(runtime.LocalEndPoint);
+        Assert.Null(runtime.DsuLocalEndPoint);
 
         runtime.StopListening();
         Assert.Equal(HostRuntimeState.Idle, runtime.State);
         Assert.Equal([HostRuntimeState.Listening, HostRuntimeState.Idle], states);
+    }
+
+    [Fact]
+    public void StartListening_WithDsuEnabled_BindsLoopbackOnlyAndStopsCleanly()
+    {
+        using var runtime = new HostRuntime(
+            new InMemoryTrustedStore(),
+            SystemClock.Instance,
+            static () => new FakePad(),
+            static (ep, _, _) => new FakeTransport(ep),
+            static ep => new FakeTransport(ep));
+
+        Assert.True(runtime.TryStartListening(new HostRuntimeOptions
+        {
+            EnableStatsCsv = false,
+            DsuEnabled = true,
+            DsuPort = 26765,
+        }));
+        var dsuEp = Assert.IsType<IPEndPoint>(runtime.DsuLocalEndPoint);
+        Assert.Equal(IPAddress.Loopback, dsuEp.Address);
+        Assert.Equal(26765, dsuEp.Port);
+
+        runtime.StopListening();
+        Assert.Null(runtime.DsuLocalEndPoint);
     }
 
     [Fact]

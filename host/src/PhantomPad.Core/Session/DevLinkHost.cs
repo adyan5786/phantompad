@@ -2,6 +2,7 @@
 using System.Buffers.Binary;
 using System.Net;
 using System.Security.Cryptography;
+using PhantomPad.Core.Motion;
 using PhantomPad.Core.Pad;
 using PhantomPad.Core.Protocol;
 using PhantomPad.Core.Stats;
@@ -20,6 +21,7 @@ public sealed class DevLinkHost : IDisposable
     private readonly ITransport _transport;
     private readonly IVirtualPad _pad;
     private readonly IClock _clock;
+    private readonly IMotionSink? _motionSink;
     private readonly PadLifecycle _padLifecycle;
     private readonly StateReceiverOptions _receiverOptions;
     private readonly IHostLoadMonitor _hostLoadMonitor;
@@ -55,7 +57,8 @@ public sealed class DevLinkHost : IDisposable
         StateReceiverOptions? receiverOptions = null,
         PadLifecycleOptions? lifecycleOptions = null,
         IHostLoadMonitor? hostLoadMonitor = null,
-        TimeSpan? ackInterval = null)
+        TimeSpan? ackInterval = null,
+        IMotionSink? motionSink = null)
     {
         ArgumentNullException.ThrowIfNull(transport);
         ArgumentNullException.ThrowIfNull(pad);
@@ -68,6 +71,7 @@ public sealed class DevLinkHost : IDisposable
         _transport = transport;
         _pad = pad;
         _clock = clock;
+        _motionSink = motionSink;
         _receiverOptions = receiverOptions ?? new StateReceiverOptions();
         _hostLoadMonitor = hostLoadMonitor ?? new ProcessHostLoadMonitor(clock);
         _ackIntervalTicks = effectiveAckInterval.Ticks;
@@ -187,6 +191,7 @@ public sealed class DevLinkHost : IDisposable
         }
 
         timerToDispose?.Dispose();
+        _motionSink?.OnSessionStateChanged(false);
         receiverToDispose?.Dispose();
         _padLifecycle.Dispose();
     }
@@ -279,7 +284,11 @@ public sealed class DevLinkHost : IDisposable
 
         oldTimer?.Dispose();
         oldReceiver?.Dispose();
-        sessionToDisconnect?.OnUserDisconnect();
+        if (sessionToDisconnect is not null)
+        {
+            _motionSink?.OnSessionStateChanged(false);
+            sessionToDisconnect.OnUserDisconnect();
+        }
 
         SendHelloAck(sessionId, counter, selectedVersion, caps, tickHz, remoteEndPoint);
     }
@@ -311,6 +320,12 @@ public sealed class DevLinkHost : IDisposable
         {
             Interlocked.Increment(ref _intervalStaleDrops);
             return;
+        }
+
+        if (_motionSink is not null && (statePayload.MotionFlags & ProtocolConstants.MotionFlagValid) != 0)
+        {
+            var motionSample = MotionSample.FromStatePayload(in statePayload);
+            _motionSink.OnMotionSample(in motionSample);
         }
 
         RecordAcceptedFrameTiming();
@@ -375,6 +390,7 @@ public sealed class DevLinkHost : IDisposable
         }
 
         timerToDispose?.Dispose();
+        _motionSink?.OnSessionStateChanged(false);
         receiverToDispose?.Dispose();
 
         if (hasReliable)
@@ -391,6 +407,7 @@ public sealed class DevLinkHost : IDisposable
         if (current == SessionState.Handshaking)
         {
             session.OnHandshakeOk(deviceId);
+            _motionSink?.OnSessionStateChanged(true);
         }
         else if (current == SessionState.LinkLost)
         {
@@ -405,6 +422,7 @@ public sealed class DevLinkHost : IDisposable
 
             timerToCancel?.Dispose();
             session.OnResume(deviceId);
+            _motionSink?.OnSessionStateChanged(true);
         }
 
         session.OnFrameValid(in state);
@@ -423,6 +441,7 @@ public sealed class DevLinkHost : IDisposable
         }
 
         oldTimer?.Dispose();
+        _motionSink?.OnSessionStateChanged(false);
         session.OnWatchdogTimeout();
     }
 

@@ -295,7 +295,10 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
             || updated.SuspendGraceSec != _settings.SuspendGraceSec
             || updated.IdleGraceSec != _settings.IdleGraceSec
             || updated.LinkLostGraceSec != _settings.LinkLostGraceSec
-            || updated.TapHoldMs != _settings.TapHoldMs;
+            || updated.TapHoldMs != _settings.TapHoldMs
+            || updated.DsuEnabled != _settings.DsuEnabled
+            || updated.DsuPort != _settings.DsuPort
+            || updated.DsuLandscapeRotation != _settings.DsuLandscapeRotation;
 
         bool deferred = linkSettingsChanged && _runtime.State == HostRuntimeState.Connected;
         ApplySettings(updated);
@@ -345,7 +348,10 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
             || updated.SuspendGraceSec != _settings.SuspendGraceSec
             || updated.IdleGraceSec != _settings.IdleGraceSec
             || updated.LinkLostGraceSec != _settings.LinkLostGraceSec
-            || updated.TapHoldMs != _settings.TapHoldMs;
+            || updated.TapHoldMs != _settings.TapHoldMs
+            || updated.DsuEnabled != _settings.DsuEnabled
+            || updated.DsuPort != _settings.DsuPort
+            || updated.DsuLandscapeRotation != _settings.DsuLandscapeRotation;
 
         _settings = updated with { StartListening = _settings.StartListening };
         _settingsStore.TrySave(_settings);
@@ -356,7 +362,7 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
         if (restartNeeded && _runtime.State == HostRuntimeState.Listening)
             StartListeningInternal();
 
-        _fileLogger.Info("Settings", $"Saved settings (port={_settings.Port}, allowPublic={_settings.AllowPublic}, startWithWindows={_settings.StartWithWindows})");
+        _fileLogger.Info("Settings", $"Saved settings (port={_settings.Port}, allowPublic={_settings.AllowPublic}, dsu={_settings.DsuEnabled}:{_settings.DsuPort}, startWithWindows={_settings.StartWithWindows})");
         UpdateTrayAndWindow();
     }
 
@@ -392,6 +398,9 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
         IdleGrace = TimeSpan.FromSeconds(_settings.IdleGraceSec),
         LinkLostGrace = TimeSpan.FromSeconds(_settings.LinkLostGraceSec),
         TapHoldMs = _settings.TapHoldMs,
+        DsuEnabled = _settings.DsuEnabled,
+        DsuPort = _settings.DsuPort,
+        DsuLandscapeRotation = _settings.DsuLandscapeRotation,
         Log = msg => _fileLogger.Info("Runtime", msg),
     };
 

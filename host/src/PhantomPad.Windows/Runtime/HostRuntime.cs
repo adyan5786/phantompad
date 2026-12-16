@@ -1,4 +1,5 @@
 using System.Net;
+using PhantomPad.Core.Motion;
 using PhantomPad.Core.Pad;
 using PhantomPad.Core.Protocol;
 using PhantomPad.Core.Session;
@@ -32,6 +33,9 @@ public sealed record HostRuntimeOptions
     public TimeSpan? IdleGrace { get; init; }
     public TimeSpan? LinkLostGrace { get; init; }
     public int? TapHoldMs { get; init; }
+    public bool DsuEnabled { get; init; }
+    public ushort DsuPort { get; init; } = DsuConstants.DefaultPort;
+    public PhoneLandscapeRotation DsuLandscapeRotation { get; init; } = PhoneLandscapeRotation.Rotation90;
     public Action<string>? Log { get; init; }
 }
 
@@ -89,6 +93,7 @@ public sealed class HostRuntime : IDisposable
     private readonly IClock _clock;
     private readonly Func<IVirtualPad> _padFactory;
     private readonly Func<IPEndPoint, InterfacePolicy, Action<string>?, ITransport> _transportFactory;
+    private readonly Func<IPEndPoint, ITransport> _dsuTransportFactory;
     private readonly Lock _gate = new();
 
     private HostRuntimeState _state = HostRuntimeState.Idle;
@@ -98,6 +103,9 @@ public sealed class HostRuntime : IDisposable
     private CancellationTokenSource? _listenCts;
     private Task? _rxTask;
     private ITransport? _transport;
+    private ITransport? _dsuTransport;
+    private DsuServer? _dsuServer;
+    private Task? _dsuRxTask;
     private IVirtualPad? _pad;
     private SecureLinkHost? _secureHost;
     private RollingStatsCsvLogger? _csvLogger;
@@ -111,12 +119,14 @@ public sealed class HostRuntime : IDisposable
         ITrustedStore? store = null,
         IClock? clock = null,
         Func<IVirtualPad>? padFactory = null,
-        Func<IPEndPoint, InterfacePolicy, Action<string>?, ITransport>? transportFactory = null)
+        Func<IPEndPoint, InterfacePolicy, Action<string>?, ITransport>? transportFactory = null,
+        Func<IPEndPoint, ITransport>? dsuTransportFactory = null)
     {
         _store = store ?? new WindowsTrustedStore();
         _clock = clock ?? SystemClock.Instance;
         _padFactory = padFactory ?? (static () => new ViGemPad());
         _transportFactory = transportFactory ?? CreateDefaultTransport;
+        _dsuTransportFactory = dsuTransportFactory ?? CreateLoopbackDsuTransport;
     }
 
     public event Action<HostRuntimeState>? StateChanged;
@@ -161,6 +171,15 @@ public sealed class HostRuntime : IDisposable
         }
     }
 
+    public EndPoint? DsuLocalEndPoint
+    {
+        get
+        {
+            lock (_gate)
+                return _dsuServer?.LocalEndPoint;
+        }
+    }
+
     public bool TryStartListening(HostRuntimeOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -170,6 +189,8 @@ public sealed class HostRuntime : IDisposable
 
         IVirtualPad? pad = null;
         ITransport? transport = null;
+        ITransport? dsuTransport = null;
+        DsuServer? dsuServer = null;
         SecureLinkHost? host = null;
         RollingStatsCsvLogger? csvLogger = null;
         CancellationTokenSource? cts = null;
@@ -182,11 +203,22 @@ public sealed class HostRuntime : IDisposable
             pad = _padFactory();
             transport = _transportFactory(new IPEndPoint(IPAddress.Any, options.Port), policy, options.Log);
 
+            if (options.DsuEnabled)
+            {
+                dsuTransport = _dsuTransportFactory(new IPEndPoint(IPAddress.Loopback, options.DsuPort));
+                dsuServer = new DsuServer(dsuTransport, _clock, new DsuServerOptions
+                {
+                    Port = options.DsuPort,
+                    LandscapeRotation = options.DsuLandscapeRotation,
+                });
+            }
+
             var hostOptions = new SecureLinkHostOptions
             {
                 HostName = options.HostName,
                 UdpPort = options.Port,
                 DiscoveryArmed = options.DiscoveryArmed,
+                MotionSink = dsuServer,
                 ReceiverOptions = options.TapHoldMs is int tapHoldMs
                     ? new StateReceiverOptions { TapHoldMs = tapHoldMs }
                     : null,
@@ -213,11 +245,15 @@ public sealed class HostRuntime : IDisposable
             host.VersionMismatch += msg => VersionMismatch?.Invoke(msg);
 
             Task rxTask = transport.RunAsync(host.OnDatagramReceived, cts.Token);
+            Task? dsuRxTask = dsuServer?.RunAsync(cts.Token);
 
             lock (_gate)
             {
                 _pad = pad;
                 _transport = transport;
+                _dsuTransport = dsuTransport;
+                _dsuServer = dsuServer;
+                _dsuRxTask = dsuRxTask;
                 _secureHost = host;
                 _csvLogger = csvLogger;
                 _listenCts = cts;
@@ -233,7 +269,10 @@ public sealed class HostRuntime : IDisposable
         {
             cts?.Dispose();
             host?.Dispose();
+            dsuServer?.Dispose();
             csvLogger?.Dispose();
+            if (dsuTransport is IDisposable ddt)
+                ddt.Dispose();
             if (transport is IDisposable dt)
                 dt.Dispose();
             if (pad is IDisposable dp)
@@ -422,8 +461,11 @@ public sealed class HostRuntime : IDisposable
         PairingSessionHandle? pairing;
         CancellationTokenSource? listenCts;
         Task? rxTask;
+        Task? dsuRxTask;
         SecureLinkHost? host;
+        DsuServer? dsuServer;
         ITransport? transport;
+        ITransport? dsuTransport;
         IVirtualPad? pad;
         RollingStatsCsvLogger? csvLogger;
 
@@ -435,10 +477,16 @@ public sealed class HostRuntime : IDisposable
             _listenCts = null;
             rxTask = _rxTask;
             _rxTask = null;
+            dsuRxTask = _dsuRxTask;
+            _dsuRxTask = null;
             host = _secureHost;
             _secureHost = null;
+            dsuServer = _dsuServer;
+            _dsuServer = null;
             transport = _transport;
             _transport = null;
+            dsuTransport = _dsuTransport;
+            _dsuTransport = null;
             pad = _pad;
             _pad = null;
             csvLogger = _csvLogger;
@@ -456,9 +504,16 @@ public sealed class HostRuntime : IDisposable
         {
             try { rxTask.Wait(TimeSpan.FromSeconds(2)); } catch { }
         }
+        if (dsuRxTask is not null)
+        {
+            try { dsuRxTask.Wait(TimeSpan.FromSeconds(2)); } catch { }
+        }
         listenCts?.Dispose();
         host?.Dispose();
+        dsuServer?.Dispose();
         csvLogger?.Dispose();
+        if (dsuTransport is IDisposable ddt)
+            ddt.Dispose();
         if (transport is IDisposable dt)
             dt.Dispose();
         if (pad is IDisposable dp)
@@ -487,4 +542,7 @@ public sealed class HostRuntime : IDisposable
             policy,
             refreshPolicy: static p => p.UpdateAdapters(NetworkInfo.GetAdapters()),
             log: log);
+
+    private static ITransport CreateLoopbackDsuTransport(IPEndPoint bindEndPoint) =>
+        new UdpTransport(new IPEndPoint(IPAddress.Loopback, bindEndPoint.Port));
 }

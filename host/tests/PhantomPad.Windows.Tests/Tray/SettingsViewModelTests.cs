@@ -1,4 +1,5 @@
 using PhantomPad.App.ViewModels;
+using PhantomPad.Core.Motion;
 using PhantomPad.Core.Protocol;
 using PhantomPad.Windows.Settings;
 using Xunit;
@@ -15,6 +16,8 @@ public sealed class SettingsViewModelTests
         vm.Load(current, startupEnabled: true);
 
         Assert.Equal(ProtocolConstants.DefaultUdpPort.ToString(), vm.PortText);
+        Assert.False(vm.DsuEnabled);
+        Assert.Equal(DsuConstants.DefaultPort.ToString(), vm.DsuPortText);
         Assert.True(vm.StartWithWindows);
         Assert.False(vm.AllowPublic);
 
@@ -32,6 +35,12 @@ public sealed class SettingsViewModelTests
         vm.SuspendGraceSecText = "20";
         vm.IdleGraceSecText = "25";
         vm.LinkLostGraceSecText = "30";
+        vm.DsuEnabled = true;
+        vm.DsuPortText = "27000";
+        Assert.False(vm.TryValidateAndBuild(current, out _, out string? collisionError));
+        Assert.Contains("DSU port", collisionError);
+
+        vm.DsuPortText = "26761";
         vm.AllowPublic = true;
         vm.StartWithWindows = false;
 
@@ -42,6 +51,8 @@ public sealed class SettingsViewModelTests
         Assert.Equal(20, updated.SuspendGraceSec);
         Assert.Equal(25, updated.IdleGraceSec);
         Assert.Equal(30, updated.LinkLostGraceSec);
+        Assert.True(updated.DsuEnabled);
+        Assert.Equal((ushort)26761, updated.DsuPort);
         Assert.True(updated.AllowPublic);
         Assert.False(updated.StartWithWindows);
     }

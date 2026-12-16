@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using PhantomPad.Core;
+using PhantomPad.Core.Motion;
 using PhantomPad.Core.Protocol;
 
 namespace PhantomPad.Windows.Settings;
@@ -23,6 +24,9 @@ public sealed record HostSettings
     public int IdleGraceSec { get; init; } = (int)PhantomPadDefaults.IdleGrace.TotalSeconds;
     public int LinkLostGraceSec { get; init; } = (int)PhantomPadDefaults.LinkLostGrace.TotalSeconds;
     public int TapHoldMs { get; init; } = PhantomPadDefaults.TapHoldMs;
+    public bool DsuEnabled { get; init; }
+    public ushort DsuPort { get; init; } = DsuConstants.DefaultPort;
+    public PhoneLandscapeRotation DsuLandscapeRotation { get; init; } = PhoneLandscapeRotation.Rotation90;
 }
 
 public sealed class HostSettingsStore
@@ -109,6 +113,10 @@ public sealed class HostSettingsStore
         int idleGraceSec = Math.Clamp(settings.IdleGraceSec, HostSettings.MinGraceSec, HostSettings.MaxGraceSec);
         int linkLostGraceSec = Math.Clamp(settings.LinkLostGraceSec, HostSettings.MinGraceSec, HostSettings.MaxGraceSec);
         int tapHoldMs = Math.Clamp(settings.TapHoldMs, HostSettings.MinTapHoldMs, HostSettings.MaxTapHoldMs);
+        ushort dsuPort = settings.DsuPort == 0 ? DsuConstants.DefaultPort : settings.DsuPort;
+        PhoneLandscapeRotation dsuRotation = Enum.IsDefined(settings.DsuLandscapeRotation)
+            ? settings.DsuLandscapeRotation
+            : PhoneLandscapeRotation.Rotation90;
 
         return settings with
         {
@@ -118,6 +126,8 @@ public sealed class HostSettingsStore
             IdleGraceSec = idleGraceSec,
             LinkLostGraceSec = linkLostGraceSec,
             TapHoldMs = tapHoldMs,
+            DsuPort = dsuPort,
+            DsuLandscapeRotation = dsuRotation,
         };
     }
 }

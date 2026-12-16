@@ -53,6 +53,8 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
 
                             <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource TextBase}"
@@ -76,8 +78,17 @@
                                      Style="{StaticResource TextInput}" Margin="0,0,0,8" />
 
                             <TextBlock Grid.Row="4" Grid.Column="0" Style="{StaticResource TextBase}"
-                                       Text="Tap hold (milliseconds)" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                       Text="Tap hold (milliseconds)" VerticalAlignment="Center" Margin="0,0,12,8" />
                             <TextBox x:Name="TapHoldBox" Grid.Row="4" Grid.Column="1"
+                                     Style="{StaticResource TextInput}" Margin="0,0,0,8" />
+
+                            <CheckBox x:Name="DsuEnabledToggle" Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="2"
+                                      Style="{StaticResource Toggle}" Margin="0,4,0,8"
+                                      Content="Enable DSU motion server (127.0.0.1)" />
+
+                            <TextBlock Grid.Row="6" Grid.Column="0" Style="{StaticResource TextBase}"
+                                       Text="DSU port" VerticalAlignment="Center" Margin="0,0,12,0" />
+                            <TextBox x:Name="DsuPortBox" Grid.Row="6" Grid.Column="1"
                                      Style="{StaticResource TextInput}" />
                         </Grid>
 
