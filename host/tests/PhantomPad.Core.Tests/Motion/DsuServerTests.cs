@@ -135,12 +135,12 @@ public sealed class DsuServerTests
         Assert.Equal((byte)128, data.RightY);
         Assert.All(data.AnalogAndTouchBytes, b => Assert.Equal((byte)0, b));
         Assert.Equal(987_654_321UL, data.MotionTimestampUs);
-        Assert.Equal(0.5f, data.AccelX, 4);
-        Assert.Equal(1.0f, data.AccelY, 4);
+        Assert.Equal(-0.5f, data.AccelX, 4);
+        Assert.Equal(-1.0f, data.AccelY, 4);
         Assert.Equal(0f, data.AccelZ, 4);
         Assert.Equal(20f, data.GyroPitch, 4);
-        Assert.Equal(30f, data.GyroYaw, 4);
-        Assert.Equal(10f, data.GyroRoll, 4);
+        Assert.Equal(-30f, data.GyroYaw, 4);
+        Assert.Equal(-10f, data.GyroRoll, 4);
 
         // Send Bye -> slot 0 becomes disconnected again
         SendEncryptedBye(host, phone, phoneEp, counter++);

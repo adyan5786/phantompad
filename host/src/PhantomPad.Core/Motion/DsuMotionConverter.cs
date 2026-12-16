@@ -33,12 +33,12 @@ public static class DsuMotionConverter
 
         // Apply ROTATION_90 (USB-right landscape) -> DualShock 4 basis.
         return new DsuMotionAxes(
-            NormalizeZero(-ay),
-            NormalizeZero(az),
-            NormalizeZero(-ax),
+            NormalizeZero(ay),
+            NormalizeZero(-az),
+            NormalizeZero(ax),
             NormalizeZero(-gy),
-            NormalizeZero(gz),
-            NormalizeZero(-gx));
+            NormalizeZero(-gz),
+            NormalizeZero(gx));
     }
 
     private static float NormalizeZero(float value) => value == 0f ? 0f : value;

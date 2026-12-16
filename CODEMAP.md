@@ -145,7 +145,7 @@ host/src/PhantomPad.Core/Pad/RumbleSender.cs | Pure latest-wins <=30Hz rumble se
 host/src/PhantomPad.Core/Time/IClock.cs | Injectable clock and one-shot timer interface | IClock | FakeClock
 host/src/PhantomPad.Core/Time/SystemClock.cs | System UTC clock and Threading.Timer scheduler | SystemClock | -
 host/src/PhantomPad.Core/Motion/IMotionSink.cs | Core motion sample and session state sink interface | MotionSample, IMotionSink | DsuServerTests
-host/src/PhantomPad.Core/Motion/DsuMotionConverter.cs | Phone USB-right landscape to DS4 axis converter | PhoneLandscapeRotation, DsuMotionAxes, DsuMotionConverter | DsuMotionAndCodecTests
+host/src/PhantomPad.Core/Motion/DsuMotionConverter.cs | Phone USB-right landscape to DS4 axis converter (ay,-az,ax; -gy,-gz,gx) | PhoneLandscapeRotation, DsuMotionAxes, DsuMotionConverter | DsuMotionAndCodecTests
 host/src/PhantomPad.Core/Motion/DsuCodec.cs | Non-throwing Cemuhook DSU v1001 codec and IEEE CRC32 | DsuConstants, DsuRequest, DsuCodec | DsuMotionAndCodecTests
 host/src/PhantomPad.Core/Motion/DsuServer.cs | 127.0.0.1-only 0-alloc DSU UDP server with 5s timeout & streaming state | DsuServerOptions, DsuServer | DsuServerTests
 host/src/PhantomPad.Core/Protocol/ProtocolConstants.cs | Wire v1 constants, enums, ProtocolVersionRange, Debug-only dev-link HELLO | ProtocolConstants, MessageType, HsPattern, ProtocolVersionRange, ProtocolErrorCode | ProtocolVectorTests
@@ -187,7 +187,7 @@ host/tests/PhantomPad.Core.Tests/Pad/PadLifecycleTests.cs | Table-driven unit te
 host/tests/PhantomPad.Core.Tests/Pad/StateReceiverTests.cs | Unit and 0-alloc tests for StateReceiver | StateReceiverTests | StateReceiverTests
 host/tests/PhantomPad.Core.Tests/Pad/RumbleSenderTests.cs | Mapping, 30Hz rate-limit, keepalive, final zero, and SecureLinkHost rumble tests | RumbleSenderTests | RumbleSenderTests
 host/tests/PhantomPad.Core.Tests/Motion/FakeDsuClient.cs | Loopback UDP Cemuhook DSU v1001 test client | FakeDsuClient | DsuMotionAndCodecTests, DsuServerTests
-host/tests/PhantomPad.Core.Tests/Motion/DsuMotionAndCodecTests.cs | DSU CRC32, Rot90 axis conversion, codec validation, fuzz tests | DsuMotionAndCodecTests | DsuMotionAndCodecTests
+host/tests/PhantomPad.Core.Tests/Motion/DsuMotionAndCodecTests.cs | DSU CRC32, Rot90 axis (ay,-az,ax; -gy,-gz,gx) conversion, codec, fuzz tests | DsuMotionAndCodecTests | DsuMotionAndCodecTests
 host/tests/PhantomPad.Core.Tests/Motion/DsuServerTests.cs | DSU loopback, SecureLinkHost integration, 0-alloc tests | DsuServerTests | DsuServerTests
 host/tests/PhantomPad.Core.Tests/Time/FakeClock.cs | Deterministic IClock test double with Advance | FakeClock | PadLifecycleTests
 host/tests/PhantomPad.Core.Tests/Protocol/RepoPathHelper.cs | Locates repo root, vectors, and scenarios directories | RepoPathHelper | ProtocolVectorTests, ScenarioRunnerTests
