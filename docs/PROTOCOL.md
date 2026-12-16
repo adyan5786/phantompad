@@ -84,13 +84,13 @@ Fixed 36-byte payload (within the 48-byte v1 ceiling). Sent phone → host witho
 | `10` | 2 | `rightY` | `i16` | Right stick Y (`-32768..32767`, `0` neutral, `+` up). |
 | `12` | 1 | `leftTrigger` | `u8` | Left trigger (`0..255`). |
 | `13` | 1 | `rightTrigger` | `u8` | Right trigger (`0..255`). |
-| `14` | 2 | `gyroX` | `i16` | Reserved raw-motion block: gyro X. MUST be `0` in v1. |
-| `16` | 2 | `gyroY` | `i16` | Reserved raw-motion block: gyro Y. MUST be `0` in v1. |
-| `18` | 2 | `gyroZ` | `i16` | Reserved raw-motion block: gyro Z. MUST be `0` in v1. |
-| `20` | 2 | `gravityX` | `i16` | Reserved raw-motion block: gravity X. MUST be `0` in v1. |
-| `22` | 2 | `gravityY` | `i16` | Reserved raw-motion block: gravity Y. MUST be `0` in v1. |
-| `24` | 2 | `gravityZ` | `i16` | Reserved raw-motion block: gravity Z. MUST be `0` in v1. |
-| `26` | 2 | `motionFlags` | `u16` | Reserved raw-motion flags. MUST be `0` in v1. |
+| `14` | 2 | `gyroX` | `i16` | Motion block: gyro X in degrees per second × 16 (clamped to `i16`); `0` when motion invalid. |
+| `16` | 2 | `gyroY` | `i16` | Motion block: gyro Y in degrees per second × 16 (clamped to `i16`); `0` when motion invalid. |
+| `18` | 2 | `gyroZ` | `i16` | Motion block: gyro Z in degrees per second × 16 (clamped to `i16`); `0` when motion invalid. |
+| `20` | 2 | `accelX` | `i16` | Motion block: accelerometer X in g × 4096 (clamped to `i16`); `0` when motion invalid. |
+| `22` | 2 | `accelY` | `i16` | Motion block: accelerometer Y in g × 4096 (clamped to `i16`); `0` when motion invalid. |
+| `24` | 2 | `accelZ` | `i16` | Motion block: accelerometer Z in g × 4096 (clamped to `i16`); `0` when motion invalid. |
+| `26` | 2 | `motionFlags` | `u16` | Motion flags: bit `0` (`0x0001`) = motion valid. Bits `1..15` MUST be `0` on send. |
 | `28` | 8 | `phoneTimestampUs` | `u64` | Phone monotonic timestamp in microseconds (for RTT / jitter echo in `ACK`). |
 
 Button bitmask (`buttons` and `latch`):

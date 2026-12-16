@@ -56,6 +56,13 @@ class StateSender(
     private var mailboxRightY: Short = 0
     private var mailboxLeftTrigger: Int = 0
     private var mailboxRightTrigger: Int = 0
+    private var mailboxGyroX: Short = 0
+    private var mailboxGyroY: Short = 0
+    private var mailboxGyroZ: Short = 0
+    private var mailboxAccelX: Short = 0
+    private var mailboxAccelY: Short = 0
+    private var mailboxAccelZ: Short = 0
+    private var mailboxMotionFlags: Int = 0
     private var hasPendingChange: Boolean = false
 
     private var lastSentButtons: Int = 0
@@ -66,6 +73,13 @@ class StateSender(
     private var lastSentRightY: Short = 0
     private var lastSentLeftTrigger: Int = 0
     private var lastSentRightTrigger: Int = 0
+    private var lastSentGyroX: Short = 0
+    private var lastSentGyroY: Short = 0
+    private var lastSentGyroZ: Short = 0
+    private var lastSentAccelX: Short = 0
+    private var lastSentAccelY: Short = 0
+    private var lastSentAccelZ: Short = 0
+    private var lastSentMotionFlags: Int = 0
 
     val lastSentCounter: Long
         get() = synchronized(gate) { counter }
@@ -94,6 +108,13 @@ class StateSender(
         var snapRY: Short = 0
         var snapLT = 0
         var snapRT = 0
+        var snapGX: Short = 0
+        var snapGY: Short = 0
+        var snapGZ: Short = 0
+        var snapAX: Short = 0
+        var snapAY: Short = 0
+        var snapAZ: Short = 0
+        var snapMF = 0
 
         synchronized(gate) {
             if (closed || hasSentAny) return
@@ -109,12 +130,20 @@ class StateSender(
             snapRY = lastSentRightY
             snapLT = lastSentLeftTrigger
             snapRT = lastSentRightTrigger
+            snapGX = lastSentGyroX
+            snapGY = lastSentGyroY
+            snapGZ = lastSentGyroZ
+            snapAX = lastSentAccelX
+            snapAY = lastSentAccelY
+            snapAZ = lastSentAccelZ
+            snapMF = lastSentMotionFlags
         }
 
         if (send) {
             emitAndReschedule(
                 sendNowNs, snapCounter, snapButtons, snapLatch,
                 snapLX, snapLY, snapRX, snapRY, snapLT, snapRT,
+                snapGX, snapGY, snapGZ, snapAX, snapAY, snapAZ, snapMF,
             )
         }
     }
@@ -140,6 +169,40 @@ class StateSender(
         leftTrigger: Int,
         rightTrigger: Int,
     ) {
+        submitState(
+            buttons = buttons,
+            leftX = leftX,
+            leftY = leftY,
+            rightX = rightX,
+            rightY = rightY,
+            leftTrigger = leftTrigger,
+            rightTrigger = rightTrigger,
+            gyroX = 0,
+            gyroY = 0,
+            gyroZ = 0,
+            accelX = 0,
+            accelY = 0,
+            accelZ = 0,
+            motionFlags = 0,
+        )
+    }
+
+    fun submitState(
+        buttons: Int,
+        leftX: Int,
+        leftY: Int,
+        rightX: Int,
+        rightY: Int,
+        leftTrigger: Int,
+        rightTrigger: Int,
+        gyroX: Int,
+        gyroY: Int,
+        gyroZ: Int,
+        accelX: Int,
+        accelY: Int,
+        accelZ: Int,
+        motionFlags: Int,
+    ) {
         val normButtons = buttons and PadButtons.ALL_VALID
         val normLX = clampAxis(leftX)
         val normLY = clampAxis(leftY)
@@ -147,6 +210,13 @@ class StateSender(
         val normRY = clampAxis(rightY)
         val normLT = clampTrigger(leftTrigger)
         val normRT = clampTrigger(rightTrigger)
+        val normGX = clampAxis(gyroX)
+        val normGY = clampAxis(gyroY)
+        val normGZ = clampAxis(gyroZ)
+        val normAX = clampAxis(accelX)
+        val normAY = clampAxis(accelY)
+        val normAZ = clampAxis(accelZ)
+        val normMF = motionFlags and ProtocolConstants.MOTION_FLAG_VALID
 
         var send = false
         var sendNowNs = 0L
@@ -159,6 +229,13 @@ class StateSender(
         var snapRY: Short = 0
         var snapLT = 0
         var snapRT = 0
+        var snapGX: Short = 0
+        var snapGY: Short = 0
+        var snapGZ: Short = 0
+        var snapAX: Short = 0
+        var snapAY: Short = 0
+        var snapAZ: Short = 0
+        var snapMF = 0
 
         synchronized(gate) {
             if (closed) return
@@ -176,6 +253,13 @@ class StateSender(
             mailboxRightY = normRY
             mailboxLeftTrigger = normLT
             mailboxRightTrigger = normRT
+            mailboxGyroX = normGX
+            mailboxGyroY = normGY
+            mailboxGyroZ = normGZ
+            mailboxAccelX = normAX
+            mailboxAccelY = normAY
+            mailboxAccelZ = normAZ
+            mailboxMotionFlags = normMF
 
             val changed = !hasSentAny || mailboxDiffersFromLastSentLocked() || latchMask != lastSentLatchMask
             if (!changed) {
@@ -196,6 +280,13 @@ class StateSender(
                 snapRY = lastSentRightY
                 snapLT = lastSentLeftTrigger
                 snapRT = lastSentRightTrigger
+                snapGX = lastSentGyroX
+                snapGY = lastSentGyroY
+                snapGZ = lastSentGyroZ
+                snapAX = lastSentAccelX
+                snapAY = lastSentAccelY
+                snapAZ = lastSentAccelZ
+                snapMF = lastSentMotionFlags
             } else {
                 hasPendingChange = true
                 ensureTimerLocked(nowNs, lastSendNs + minIntervalNs)
@@ -206,6 +297,7 @@ class StateSender(
             emitAndReschedule(
                 sendNowNs, snapCounter, snapButtons, snapLatch,
                 snapLX, snapLY, snapRX, snapRY, snapLT, snapRT,
+                snapGX, snapGY, snapGZ, snapAX, snapAY, snapAZ, snapMF,
             )
         }
     }
@@ -249,6 +341,13 @@ class StateSender(
         var snapRY: Short = 0
         var snapLT = 0
         var snapRT = 0
+        var snapGX: Short = 0
+        var snapGY: Short = 0
+        var snapGZ: Short = 0
+        var snapAX: Short = 0
+        var snapAY: Short = 0
+        var snapAZ: Short = 0
+        var snapMF = 0
 
         synchronized(gate) {
             if (closed) return
@@ -289,12 +388,20 @@ class StateSender(
             snapRY = lastSentRightY
             snapLT = lastSentLeftTrigger
             snapRT = lastSentRightTrigger
+            snapGX = lastSentGyroX
+            snapGY = lastSentGyroY
+            snapGZ = lastSentGyroZ
+            snapAX = lastSentAccelX
+            snapAY = lastSentAccelY
+            snapAZ = lastSentAccelZ
+            snapMF = lastSentMotionFlags
         }
 
         if (send) {
             emitAndReschedule(
                 sendNowNs, snapCounter, snapButtons, snapLatch,
                 snapLX, snapLY, snapRX, snapRY, snapLT, snapRT,
+                snapGX, snapGY, snapGZ, snapAX, snapAY, snapAZ, snapMF,
             )
         }
     }
@@ -310,6 +417,13 @@ class StateSender(
         rightY: Short,
         leftTrigger: Int,
         rightTrigger: Int,
+        gyroX: Short,
+        gyroY: Short,
+        gyroZ: Short,
+        accelX: Short,
+        accelY: Short,
+        accelZ: Short,
+        motionFlags: Int,
     ) {
         txHeader.set(
             ProtocolConstants.VERSION_1,
@@ -326,13 +440,13 @@ class StateSender(
         txPayload.rightY = rightY
         txPayload.leftTrigger = leftTrigger
         txPayload.rightTrigger = rightTrigger
-        txPayload.gyroX = 0
-        txPayload.gyroY = 0
-        txPayload.gyroZ = 0
-        txPayload.gravityX = 0
-        txPayload.gravityY = 0
-        txPayload.gravityZ = 0
-        txPayload.motionFlags = 0
+        txPayload.gyroX = gyroX
+        txPayload.gyroY = gyroY
+        txPayload.gyroZ = gyroZ
+        txPayload.accelX = accelX
+        txPayload.accelY = accelY
+        txPayload.accelZ = accelZ
+        txPayload.motionFlags = motionFlags
         txPayload.phoneTimestampUs = nowNs / NS_PER_US
 
         val written = FrameWriter.tryWriteState(txBuffer, 0, txHeader, txPayload)
@@ -370,6 +484,13 @@ class StateSender(
         lastSentRightY = mailboxRightY
         lastSentLeftTrigger = mailboxLeftTrigger
         lastSentRightTrigger = mailboxRightTrigger
+        lastSentGyroX = mailboxGyroX
+        lastSentGyroY = mailboxGyroY
+        lastSentGyroZ = mailboxGyroZ
+        lastSentAccelX = mailboxAccelX
+        lastSentAccelY = mailboxAccelY
+        lastSentAccelZ = mailboxAccelZ
+        lastSentMotionFlags = mailboxMotionFlags
         return counter
     }
 
@@ -399,7 +520,14 @@ class StateSender(
             mailboxRightX != lastSentRightX ||
             mailboxRightY != lastSentRightY ||
             mailboxLeftTrigger != lastSentLeftTrigger ||
-            mailboxRightTrigger != lastSentRightTrigger
+            mailboxRightTrigger != lastSentRightTrigger ||
+            mailboxGyroX != lastSentGyroX ||
+            mailboxGyroY != lastSentGyroY ||
+            mailboxGyroZ != lastSentGyroZ ||
+            mailboxAccelX != lastSentAccelX ||
+            mailboxAccelY != lastSentAccelY ||
+            mailboxAccelZ != lastSentAccelZ ||
+            mailboxMotionFlags != lastSentMotionFlags
 
     private companion object {
         const val NS_PER_MS = 1_000_000L

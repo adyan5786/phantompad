@@ -16,6 +16,7 @@ class MotionLifecycleController(
 
     private var sessionState: PhoneSessionState = PhoneSessionState.Home
     private var config: MotionConfig = initialConfig
+    private var registeredWithAccel: Boolean = false
     private var closed: Boolean = false
 
     val isActive: Boolean
@@ -42,6 +43,7 @@ class MotionLifecycleController(
     override fun close() {
         if (closed) return
         closed = true
+        registeredWithAccel = false
         source.unregister()
     }
 
@@ -52,10 +54,14 @@ class MotionLifecycleController(
 
     private fun syncRegistration() {
         val want = shouldRegister()
-        if (want && !source.isRegistered) {
-            source.register(listener)
-        } else if (!want && source.isRegistered) {
+        val wantAccel = config.needsAccelerometer()
+        if (!want && source.isRegistered) {
             source.unregister()
+            registeredWithAccel = false
+        } else if (want && (!source.isRegistered || registeredWithAccel != wantAccel)) {
+            if (source.register(listener, includeAccelerometer = wantAccel)) {
+                registeredWithAccel = wantAccel
+            }
         }
     }
 }

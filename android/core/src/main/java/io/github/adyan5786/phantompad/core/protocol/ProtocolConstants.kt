@@ -44,6 +44,10 @@ object ProtocolConstants {
     const val VALID_BUTTON_MASK: Int = 0x7FFF
     const val VALID_FLAGS_MASK: Int = 0x07
 
+    const val MOTION_FLAG_VALID: Int = 0x0001
+    const val MOTION_GYRO_SCALE: Int = 16
+    const val MOTION_ACCEL_SCALE: Int = 4096
+
     @Volatile
     var devLinkEnabled: Boolean = false
 

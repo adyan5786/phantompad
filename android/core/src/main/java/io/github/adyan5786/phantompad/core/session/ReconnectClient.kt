@@ -191,11 +191,21 @@ class ReconnectClient(
         rightY: Short,
         leftTrigger: Int,
         rightTrigger: Int,
+        gyroX: Short = 0,
+        gyroY: Short = 0,
+        gyroZ: Short = 0,
+        accelX: Short = 0,
+        accelY: Short = 0,
+        accelZ: Short = 0,
+        motionFlags: Int = 0,
     ) {
         val sender = synchronized(gate) {
             if (closed || stage != Stage.ESTABLISHED || !senderRunning) null else stateSender
         }
-        sender?.submitState(buttons, leftX.toInt(), leftY.toInt(), rightX.toInt(), rightY.toInt(), leftTrigger, rightTrigger)
+        sender?.submitState(
+            buttons, leftX.toInt(), leftY.toInt(), rightX.toInt(), rightY.toInt(), leftTrigger, rightTrigger,
+            gyroX.toInt(), gyroY.toInt(), gyroZ.toInt(), accelX.toInt(), accelY.toInt(), accelZ.toInt(), motionFlags,
+        )
     }
 
     fun onDatagramReceived(frame: ByteArray, length: Int = frame.size) {

@@ -260,4 +260,45 @@ class MotionLifecycleTests {
         assertEquals(4, fake.registerCalls)
         assertEquals(4, fake.unregisterCalls)
     }
+
+    @Test
+    fun accelerometerRegisteredOnlyWhenMotionOutputIsDsu() {
+        val fake = FakeMotionSource()
+        var accelCount = 0
+        val listener = object : MotionSampleListener {
+            override fun onAccel(axMps2: Float, ayMps2: Float, azMps2: Float, timestampNs: Long) {
+                accelCount++
+            }
+        }
+        val controller = MotionLifecycleController(
+            source = fake,
+            listener = listener,
+            initialConfig = MotionConfig(gyroMode = GyroMode.ALWAYS, motionOutput = MotionOutput.STICK),
+        )
+
+        controller.onSessionStateChanged(PhoneSessionState.Active)
+        assertTrue(fake.isRegistered)
+        assertFalse(fake.accelerometerRegistered)
+        fake.emitAccel(0f, 0f, 9.80665f, 1_000L)
+        assertEquals(0, accelCount)
+
+        // Switching to DSU while active registers accelerometer.
+        controller.setMotionConfig(MotionConfig(gyroMode = GyroMode.ALWAYS, motionOutput = MotionOutput.DSU))
+        assertTrue(fake.isRegistered)
+        assertTrue(fake.accelerometerRegistered)
+        fake.emitAccel(0f, 0f, 9.80665f, 2_000L)
+        assertEquals(1, accelCount)
+
+        // Switching back to STICK while active unregisters accelerometer.
+        controller.setMotionConfig(MotionConfig(gyroMode = GyroMode.ALWAYS, motionOutput = MotionOutput.STICK))
+        assertTrue(fake.isRegistered)
+        assertFalse(fake.accelerometerRegistered)
+        fake.emitAccel(0f, 0f, 9.80665f, 3_000L)
+        assertEquals(1, accelCount)
+
+        // Tilt-only in DSU mode does not need motion (tilt is bypassed in DSU).
+        controller.setMotionConfig(MotionConfig(gyroMode = GyroMode.OFF, tiltEnabled = true, motionOutput = MotionOutput.DSU))
+        assertFalse(fake.isRegistered)
+        assertFalse(fake.accelerometerRegistered)
+    }
 }

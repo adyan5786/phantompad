@@ -254,7 +254,7 @@ class GyroCalibrationAndDriftTests {
             var emittedCount = 0
             var lastRightX: Short = 0
             var lastLeftX: Short = 0
-            pipeline.outputSink = PadOutputSink { _, lx, _, rx, _, _, _ ->
+            pipeline.outputSink = PadOutputSink { _, lx, _, rx, _, _, _, _, _, _, _, _, _, _ ->
                 emittedCount++
                 lastLeftX = lx
                 lastRightX = rx

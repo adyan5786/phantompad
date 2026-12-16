@@ -1,0 +1,173 @@
+package io.github.adyan5786.phantompad.core.motion
+
+import io.github.adyan5786.phantompad.core.input.ButtonWidget
+import io.github.adyan5786.phantompad.core.input.CircleZone
+import io.github.adyan5786.phantompad.core.input.InputWidget
+import io.github.adyan5786.phantompad.core.input.MultiTouchProcessor
+import io.github.adyan5786.phantompad.core.pad.PadButtons
+import io.github.adyan5786.phantompad.core.pad.StateFrameSink
+import io.github.adyan5786.phantompad.core.pad.StateSender
+import io.github.adyan5786.phantompad.core.protocol.FrameReader
+import io.github.adyan5786.phantompad.core.protocol.MutableFrameHeader
+import io.github.adyan5786.phantompad.core.protocol.MutableStatePayload
+import io.github.adyan5786.phantompad.core.protocol.ProtocolConstants
+import io.github.adyan5786.phantompad.core.protocol.ProtocolErrorCode
+import io.github.adyan5786.phantompad.core.time.FakeClock
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MotionDsuTests {
+
+    @Test
+    fun wireEncodingScalesClampsAndHandlesNonFinite() {
+        // 1 rad/s = 57.2957795 deg/s -> * 16 = 916.732 -> 917
+        assertEquals(917.toShort(), MotionWireEncoding.encodeGyroRadPerSec(1.0f))
+        assertEquals((-917).toShort(), MotionWireEncoding.encodeGyroRadPerSec(-1.0f))
+        assertEquals(Short.MAX_VALUE, MotionWireEncoding.encodeGyroRadPerSec(1000.0f))
+        assertEquals(Short.MIN_VALUE, MotionWireEncoding.encodeGyroRadPerSec(-1000.0f))
+        assertEquals(0.toShort(), MotionWireEncoding.encodeGyroRadPerSec(Float.NaN))
+        assertEquals(0.toShort(), MotionWireEncoding.encodeGyroRadPerSec(Float.POSITIVE_INFINITY))
+
+        // 1 g = 9.80665 m/s^2 -> 4096
+        assertEquals(4096.toShort(), MotionWireEncoding.encodeAccelMps2(9.80665f))
+        assertEquals((-4096).toShort(), MotionWireEncoding.encodeAccelMps2(-9.80665f))
+        assertEquals(Short.MAX_VALUE, MotionWireEncoding.encodeAccelMps2(200.0f))
+        assertEquals(Short.MIN_VALUE, MotionWireEncoding.encodeAccelMps2(-200.0f))
+        assertEquals(0.toShort(), MotionWireEncoding.encodeAccelMps2(Float.NaN))
+        assertEquals(0.toShort(), MotionWireEncoding.encodeAccelMps2(Float.NEGATIVE_INFINITY))
+    }
+
+    @Test
+    fun dsuModeBypassesStickMappersSubtractsBiasAndSetsValidFlag() {
+        val pipeline = MotionPadPipeline()
+        pipeline.setConfig(
+            MotionConfig(
+                gyroMode = GyroMode.ALWAYS,
+                tiltEnabled = true,
+                tiltTargetAxis = TiltOutputAxis.LEFT_X,
+                motionOutput = MotionOutput.DSU,
+            ),
+        )
+        pipeline.setBias(GyroBias(bx = 0.5f, by = -0.25f, bz = 0.1f, calibratedAtMs = 1L))
+        pipeline.updateTouchState(PadButtons.A, 1000, -2000, 3000, -4000, 12, 34)
+
+        // Feed tilt + gyro + accel samples
+        pipeline.onGameRotationVector(0.3f, 0.2f, 0.1f, 0.9f, 1_000_000L)
+        pipeline.onGyro(1.5f, -0.25f, 0.1f, 2_000_000L)
+        pipeline.onAccel(0f, 4.903325f, 9.80665f, 2_500_000L)
+
+        // Sticks remain strictly touch-only (both gyro-to-stick and tilt-to-stick bypassed)
+        assertEquals(1000.toShort(), pipeline.outLeftX)
+        assertEquals((-2000).toShort(), pipeline.outLeftY)
+        assertEquals(3000.toShort(), pipeline.outRightX)
+        assertEquals((-4000).toShort(), pipeline.outRightY)
+
+        // Calibrated gyro (bias subtracted): (1.0, 0.0, 0.0) rad/s -> (917, 0, 0)
+        assertEquals(917.toShort(), pipeline.outGyroX)
+        assertEquals(0.toShort(), pipeline.outGyroY)
+        assertEquals(0.toShort(), pipeline.outGyroZ)
+        assertEquals(0.toShort(), pipeline.outAccelX)
+        assertEquals(2048.toShort(), pipeline.outAccelY)
+        assertEquals(4096.toShort(), pipeline.outAccelZ)
+        assertEquals(ProtocolConstants.MOTION_FLAG_VALID, pipeline.outMotionFlags)
+    }
+
+    @Test
+    fun stickModeLeavesMotionBlockZero() {
+        val pipeline = MotionPadPipeline()
+        pipeline.setConfig(MotionConfig(gyroMode = GyroMode.ALWAYS, motionOutput = MotionOutput.STICK))
+        pipeline.onGyro(1.0f, 0.5f, 0.0f, 1_000_000L)
+        pipeline.onAccel(0f, 0f, 9.80665f, 1_500_000L)
+
+        assertEquals(0.toShort(), pipeline.outGyroX)
+        assertEquals(0.toShort(), pipeline.outGyroY)
+        assertEquals(0.toShort(), pipeline.outGyroZ)
+        assertEquals(0.toShort(), pipeline.outAccelX)
+        assertEquals(0.toShort(), pipeline.outAccelY)
+        assertEquals(0.toShort(), pipeline.outAccelZ)
+        assertEquals(0, pipeline.outMotionFlags)
+    }
+
+    @Test
+    fun gyroWidgetGatesDsuStreamingInToggleAndHoldModes() {
+        val widgets = arrayOf<InputWidget>(
+            ButtonWidget(id = 1, hitShape = CircleZone(100f, 100f, 50f), buttonMask = PadButtons.NONE, isGyroControl = true),
+        )
+        val pipeline = MotionPadPipeline()
+        val processor = MultiTouchProcessor(widgets, pipeline.gyroMapper, pipeline.tiltMapper)
+
+        // TOGGLE mode: starts off, tap turns on, tap turns off
+        pipeline.setConfig(MotionConfig(gyroMode = GyroMode.TOGGLE, motionOutput = MotionOutput.DSU))
+        pipeline.onGyro(1.0f, 0f, 0f, 1_000_000L)
+        pipeline.onAccel(0f, 0f, 9.80665f, 1_000_000L)
+        assertEquals(0, pipeline.outMotionFlags)
+
+        processor.onPointerDown(1L, 100f, 100f)
+        processor.onPointerUp(1L)
+        pipeline.withLock { pipeline.syncFromProcessorLocked(processor) }
+        pipeline.onGyro(1.0f, 0f, 0f, 2_000_000L)
+        pipeline.onAccel(0f, 0f, 9.80665f, 2_000_000L)
+        assertEquals(ProtocolConstants.MOTION_FLAG_VALID, pipeline.outMotionFlags)
+        assertEquals(917.toShort(), pipeline.outGyroX)
+
+        processor.onPointerDown(2L, 100f, 100f)
+        processor.onPointerUp(2L)
+        pipeline.withLock { pipeline.syncFromProcessorLocked(processor) }
+        assertEquals(0, pipeline.outMotionFlags)
+        assertEquals(0.toShort(), pipeline.outGyroX)
+        assertEquals(0.toShort(), pipeline.outAccelZ)
+
+        // HOLD mode: active only while held
+        pipeline.setConfig(MotionConfig(gyroMode = GyroMode.HOLD, motionOutput = MotionOutput.DSU))
+        processor.onPointerDown(3L, 100f, 100f)
+        pipeline.withLock { pipeline.syncFromProcessorLocked(processor) }
+        pipeline.onGyro(1.0f, 0f, 0f, 3_000_000L)
+        assertEquals(ProtocolConstants.MOTION_FLAG_VALID, pipeline.outMotionFlags)
+        assertEquals(917.toShort(), pipeline.outGyroX)
+
+        processor.onPointerUp(3L)
+        pipeline.withLock { pipeline.syncFromProcessorLocked(processor) }
+        assertEquals(0, pipeline.outMotionFlags)
+        assertEquals(0.toShort(), pipeline.outGyroX)
+    }
+
+    @Test
+    fun stateSenderEncodesDsuMotionBlockIntoStateFrame() {
+        val clock = FakeClock()
+        var lastFrame: ByteArray? = null
+        val sender = StateSender(clock, 0x12345678L, StateFrameSink { buf, len ->
+            lastFrame = buf.copyOf(len)
+        })
+        sender.start()
+        clock.advanceMs(10L)
+        sender.submitState(
+            buttons = PadButtons.A,
+            leftX = 0,
+            leftY = 0,
+            rightX = 0,
+            rightY = 0,
+            leftTrigger = 0,
+            rightTrigger = 0,
+            gyroX = 1600,
+            gyroY = -800,
+            gyroZ = 32767,
+            accelX = -4096,
+            accelY = 2048,
+            accelZ = 4096,
+            motionFlags = ProtocolConstants.MOTION_FLAG_VALID,
+        )
+
+        val frame = lastFrame!!
+        val h = MutableFrameHeader()
+        val s = MutableStatePayload()
+        assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadStateFrame(frame, 0, frame.size, h, s))
+        assertTrue(s.motionFlags == ProtocolConstants.MOTION_FLAG_VALID)
+        assertEquals(1600.toShort(), s.gyroX)
+        assertEquals((-800).toShort(), s.gyroY)
+        assertEquals(32767.toShort(), s.gyroZ)
+        assertEquals((-4096).toShort(), s.accelX)
+        assertEquals(2048.toShort(), s.accelY)
+        assertEquals(4096.toShort(), s.accelZ)
+    }
+}

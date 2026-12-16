@@ -2,6 +2,7 @@ package io.github.adyan5786.phantompad.core.input
 
 import io.github.adyan5786.phantompad.core.motion.GyroMode
 import io.github.adyan5786.phantompad.core.motion.GyroStickMapper
+import io.github.adyan5786.phantompad.core.motion.MotionOutput
 import io.github.adyan5786.phantompad.core.motion.TiltOutputAxis
 import io.github.adyan5786.phantompad.core.motion.TiltSteerMapper
 import io.github.adyan5786.phantompad.core.pad.PadButtons
@@ -386,8 +387,10 @@ class MultiTouchProcessor(
         val rawTouchRX = StickMath.unpackX(newRightPacked)
         val rawTouchRY = StickMath.unpackY(newRightPacked)
 
+        val mapper = gyroMapper
+        val isDsuMode = mapper?.config?.motionOutput == MotionOutput.DSU
         val tMapper = tiltMapper
-        if (tMapper != null && tMapper.isTiltEnabled) {
+        if (!isDsuMode && tMapper != null && tMapper.isTiltEnabled) {
             when (tMapper.config.tiltTargetAxis) {
                 TiltOutputAxis.LEFT_X, TiltOutputAxis.LEFT_Y -> {
                     newLeftPacked = tMapper.combineLeftStickPacked(
@@ -404,13 +407,14 @@ class MultiTouchProcessor(
             }
         }
 
-        val mapper = gyroMapper
         if (mapper != null) {
             mapper.setHoldPressed(isAnyGyroControlHeld())
-            newRightPacked = mapper.combineRightStickPacked(
-                StickMath.unpackX(newRightPacked),
-                StickMath.unpackY(newRightPacked),
-            )
+            if (!isDsuMode) {
+                newRightPacked = mapper.combineRightStickPacked(
+                    StickMath.unpackX(newRightPacked),
+                    StickMath.unpackY(newRightPacked),
+                )
+            }
         }
         val gyroActive = mapper?.isGyroEnabled == true
         val recenterHeld = isAnyRecenterControlHeld()

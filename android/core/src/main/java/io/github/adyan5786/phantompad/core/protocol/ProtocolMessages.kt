@@ -77,9 +77,9 @@ data class StatePayload(
     val gyroX: Short,
     val gyroY: Short,
     val gyroZ: Short,
-    val gravityX: Short,
-    val gravityY: Short,
-    val gravityZ: Short,
+    val accelX: Short,
+    val accelY: Short,
+    val accelZ: Short,
     val motionFlags: Int,
     val phoneTimestampUs: Long,
 ) {
@@ -101,9 +101,9 @@ data class StatePayload(
                 gyroX = 0,
                 gyroY = 0,
                 gyroZ = 0,
-                gravityX = 0,
-                gravityY = 0,
-                gravityZ = 0,
+                accelX = 0,
+                accelY = 0,
+                accelZ = 0,
                 motionFlags = 0,
                 phoneTimestampUs = phoneTimestampUs,
             )
@@ -123,9 +123,9 @@ class MutableStatePayload(
     var gyroX: Short = 0,
     var gyroY: Short = 0,
     var gyroZ: Short = 0,
-    var gravityX: Short = 0,
-    var gravityY: Short = 0,
-    var gravityZ: Short = 0,
+    var accelX: Short = 0,
+    var accelY: Short = 0,
+    var accelZ: Short = 0,
     var motionFlags: Int = 0,
     var phoneTimestampUs: Long = 0L,
 ) {
@@ -142,9 +142,9 @@ class MutableStatePayload(
         gyroX = 0
         gyroY = 0
         gyroZ = 0
-        gravityX = 0
-        gravityY = 0
-        gravityZ = 0
+        accelX = 0
+        accelY = 0
+        accelZ = 0
         motionFlags = 0
         this.phoneTimestampUs = phoneTimestampUs
     }
@@ -161,16 +161,16 @@ class MutableStatePayload(
         gyroX = 0
         gyroY = 0
         gyroZ = 0
-        gravityX = 0
-        gravityY = 0
-        gravityZ = 0
+        accelX = 0
+        accelY = 0
+        accelZ = 0
         motionFlags = 0
         phoneTimestampUs = 0L
     }
 
     fun toImmutable(): StatePayload = StatePayload(
         buttons, latch, leftX, leftY, rightX, rightY, leftTrigger, rightTrigger,
-        gyroX, gyroY, gyroZ, gravityX, gravityY, gravityZ, motionFlags, phoneTimestampUs,
+        gyroX, gyroY, gyroZ, accelX, accelY, accelZ, motionFlags, phoneTimestampUs,
     )
 }
 

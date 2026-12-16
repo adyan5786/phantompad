@@ -66,7 +66,7 @@ object FrameWriter {
         payload.leftX, payload.leftY, payload.rightX, payload.rightY,
         payload.leftTrigger, payload.rightTrigger,
         payload.gyroX, payload.gyroY, payload.gyroZ,
-        payload.gravityX, payload.gravityY, payload.gravityZ,
+        payload.accelX, payload.accelY, payload.accelZ,
         payload.motionFlags, payload.phoneTimestampUs,
     )
 
@@ -82,7 +82,7 @@ object FrameWriter {
         payload.leftX, payload.leftY, payload.rightX, payload.rightY,
         payload.leftTrigger, payload.rightTrigger,
         payload.gyroX, payload.gyroY, payload.gyroZ,
-        payload.gravityX, payload.gravityY, payload.gravityZ,
+        payload.accelX, payload.accelY, payload.accelZ,
         payload.motionFlags, payload.phoneTimestampUs,
     )
 
@@ -327,9 +327,9 @@ object FrameWriter {
         gyroX: Short,
         gyroY: Short,
         gyroZ: Short,
-        gravityX: Short,
-        gravityY: Short,
-        gravityZ: Short,
+        accelX: Short,
+        accelY: Short,
+        accelZ: Short,
         motionFlags: Int,
         phoneTimestampUs: Long,
     ): Int {
@@ -354,9 +354,9 @@ object FrameWriter {
         writeI16LE(dst, b + 14, gyroX)
         writeI16LE(dst, b + 16, gyroY)
         writeI16LE(dst, b + 18, gyroZ)
-        writeI16LE(dst, b + 20, gravityX)
-        writeI16LE(dst, b + 22, gravityY)
-        writeI16LE(dst, b + 24, gravityZ)
+        writeI16LE(dst, b + 20, accelX)
+        writeI16LE(dst, b + 22, accelY)
+        writeI16LE(dst, b + 24, accelZ)
         writeU16LE(dst, b + 26, motionFlags)
         writeU64LE(dst, b + 28, phoneTimestampUs)
         return total

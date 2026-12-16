@@ -201,12 +201,25 @@ class UdpPadClient(
         val ry = drainedInput[4]
         val lt = drainedInput[5]
         val rt = drainedInput[6]
+        val gx = drainedInput[7]
+        val gy = drainedInput[8]
+        val gz = drainedInput[9]
+        val ax = drainedInput[10]
+        val ay = drainedInput[11]
+        val az = drainedInput[12]
+        val mf = drainedInput[13]
         if (pls != null) {
-            pls.submitInput(b, lx.toShort(), ly.toShort(), rx.toShort(), ry.toShort(), lt, rt)
+            pls.submitInput(
+                b, lx.toShort(), ly.toShort(), rx.toShort(), ry.toShort(), lt, rt,
+                gx.toShort(), gy.toShort(), gz.toShort(), ax.toShort(), ay.toShort(), az.toShort(), mf,
+            )
         } else if (rc != null) {
-            rc.submitState(b, lx.toShort(), ly.toShort(), rx.toShort(), ry.toShort(), lt, rt)
+            rc.submitState(
+                b, lx.toShort(), ly.toShort(), rx.toShort(), ry.toShort(), lt, rt,
+                gx.toShort(), gy.toShort(), gz.toShort(), ax.toShort(), ay.toShort(), az.toShort(), mf,
+            )
         } else {
-            sender?.submitState(b, lx, ly, rx, ry, lt, rt)
+            sender?.submitState(b, lx, ly, rx, ry, lt, rt, gx, gy, gz, ax, ay, az, mf)
         }
     }
 
@@ -366,6 +379,13 @@ class UdpPadClient(
         rightY: Short,
         leftTrigger: Int,
         rightTrigger: Int,
+        gyroX: Short = 0,
+        gyroY: Short = 0,
+        gyroZ: Short = 0,
+        accelX: Short = 0,
+        accelY: Short = 0,
+        accelZ: Short = 0,
+        motionFlags: Int = 0,
     ) {
         if (closed) return
         val handler = txHandler ?: return
@@ -377,6 +397,13 @@ class UdpPadClient(
             rightY.toInt(),
             leftTrigger,
             rightTrigger,
+            gyroX.toInt(),
+            gyroY.toInt(),
+            gyroZ.toInt(),
+            accelX.toInt(),
+            accelY.toInt(),
+            accelZ.toInt(),
+            motionFlags,
         )
         if (shouldPost) {
             handler.post(submitInputRunnable)
@@ -1277,6 +1304,13 @@ internal class InputCoalescer {
     private var rightY = 0
     private var leftTrigger = 0
     private var rightTrigger = 0
+    private var gyroX = 0
+    private var gyroY = 0
+    private var gyroZ = 0
+    private var accelX = 0
+    private var accelY = 0
+    private var accelZ = 0
+    private var motionFlags = 0
 
     fun offer(
         buttons: Int,
@@ -1286,6 +1320,13 @@ internal class InputCoalescer {
         rightY: Int,
         leftTrigger: Int,
         rightTrigger: Int,
+        gyroX: Int = 0,
+        gyroY: Int = 0,
+        gyroZ: Int = 0,
+        accelX: Int = 0,
+        accelY: Int = 0,
+        accelZ: Int = 0,
+        motionFlags: Int = 0,
     ): Boolean {
         synchronized(lock) {
             this.buttons = buttons
@@ -1295,6 +1336,13 @@ internal class InputCoalescer {
             this.rightY = rightY
             this.leftTrigger = leftTrigger
             this.rightTrigger = rightTrigger
+            this.gyroX = gyroX
+            this.gyroY = gyroY
+            this.gyroZ = gyroZ
+            this.accelX = accelX
+            this.accelY = accelY
+            this.accelZ = accelZ
+            this.motionFlags = motionFlags
             if (dirty) return false
             dirty = true
             return true
@@ -1312,6 +1360,13 @@ internal class InputCoalescer {
             out[4] = rightY
             out[5] = leftTrigger
             out[6] = rightTrigger
+            out[7] = gyroX
+            out[8] = gyroY
+            out[9] = gyroZ
+            out[10] = accelX
+            out[11] = accelY
+            out[12] = accelZ
+            out[13] = motionFlags
             return true
         }
     }
@@ -1326,10 +1381,17 @@ internal class InputCoalescer {
             rightY = 0
             leftTrigger = 0
             rightTrigger = 0
+            gyroX = 0
+            gyroY = 0
+            gyroZ = 0
+            accelX = 0
+            accelY = 0
+            accelZ = 0
+            motionFlags = 0
         }
     }
 
     companion object {
-        const val FIELD_COUNT = 7
+        const val FIELD_COUNT = 14
     }
 }

@@ -80,6 +80,13 @@ fun ControllerScreen(
         rightY: Short,
         leftTrigger: Int,
         rightTrigger: Int,
+        gyroX: Short,
+        gyroY: Short,
+        gyroZ: Short,
+        accelX: Short,
+        accelY: Short,
+        accelZ: Short,
+        motionFlags: Int,
     ) -> Unit,
     onDisconnect: () -> Unit,
     linkStats: LinkStatsSnapshot = LinkStatsSnapshot.EMPTY,
@@ -250,8 +257,8 @@ fun ControllerScreen(
     DisposableEffect(motionPipeline, isActive, isPausedIdle, processor) {
         if (motionPipeline != null) {
             if (isActive && !isPausedIdle) {
-                motionPipeline.outputSink = PadOutputSink { b, lx, ly, rx, ry, lt, rt ->
-                    onPadStateChanged(b, lx, ly, rx, ry, lt, rt)
+                motionPipeline.outputSink = PadOutputSink { b, lx, ly, rx, ry, lt, rt, gx, gy, gz, ax, ay, az, mf ->
+                    onPadStateChanged(b, lx, ly, rx, ry, lt, rt, gx, gy, gz, ax, ay, az, mf)
                 }
             } else {
                 motionPipeline.outputSink = null
@@ -338,7 +345,8 @@ fun ControllerScreen(
                                     if (didChange) padChanged = true
                                     c.consume()
                                 }
-                                if (padChanged && motionPipeline != null) {
+                                val visualChanged = processor.visualStateVersion != prevVisualVersion
+                                if ((padChanged || visualChanged) && motionPipeline != null) {
                                     pipelineChanged = motionPipeline.syncFromProcessorLocked(processor)
                                 }
                             }
@@ -350,14 +358,14 @@ fun ControllerScreen(
                             if (processor.visualStateVersion != prevVisualVersion) {
                                 renderTick++
                             }
-                            if (padChanged) {
+                            if (padChanged || pipelineChanged) {
                                 val nowStartPressed = (processor.buttons and PadButtons.START) != 0
                                 if (nowStartPressed != startPressed) {
                                     startPressed = nowStartPressed
                                 }
                                 if (motionPipeline != null) {
                                     motionPipeline.emitSnapshotIfChanged(pipelineChanged)
-                                } else {
+                                } else if (padChanged) {
                                     onPadStateChanged(
                                         processor.buttons,
                                         processor.leftX,
@@ -366,6 +374,13 @@ fun ControllerScreen(
                                         processor.rightY,
                                         processor.leftTrigger,
                                         processor.rightTrigger,
+                                        0,
+                                        0,
+                                        0,
+                                        0,
+                                        0,
+                                        0,
+                                        0,
                                     )
                                 }
                             }

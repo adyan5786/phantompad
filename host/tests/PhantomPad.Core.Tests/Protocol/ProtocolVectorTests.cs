@@ -246,9 +246,9 @@ public sealed class ProtocolVectorTests
                 Assert.Equal(expected.GetProperty("gyroX").GetInt16(), state.GyroX);
                 Assert.Equal(expected.GetProperty("gyroY").GetInt16(), state.GyroY);
                 Assert.Equal(expected.GetProperty("gyroZ").GetInt16(), state.GyroZ);
-                Assert.Equal(expected.GetProperty("gravityX").GetInt16(), state.GravityX);
-                Assert.Equal(expected.GetProperty("gravityY").GetInt16(), state.GravityY);
-                Assert.Equal(expected.GetProperty("gravityZ").GetInt16(), state.GravityZ);
+                Assert.Equal(expected.GetProperty("accelX").GetInt16(), state.AccelX);
+                Assert.Equal(expected.GetProperty("accelY").GetInt16(), state.AccelY);
+                Assert.Equal(expected.GetProperty("accelZ").GetInt16(), state.AccelZ);
                 Assert.Equal(expected.GetProperty("motionFlags").GetUInt16(), state.MotionFlags);
                 Assert.Equal(expected.GetProperty("phoneTimestampUs").GetUInt64(), state.PhoneTimestampUs);
                 Assert.True(FrameWriter.TryWriteState(destination, header, state, out written));

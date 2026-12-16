@@ -29,6 +29,7 @@ import io.github.adyan5786.phantompad.core.motion.GyroCalibrationResult
 import io.github.adyan5786.phantompad.core.motion.GyroDriftCheckResult
 import io.github.adyan5786.phantompad.core.motion.GyroMode
 import io.github.adyan5786.phantompad.core.motion.MotionConfig
+import io.github.adyan5786.phantompad.core.motion.MotionOutput
 import io.github.adyan5786.phantompad.motion.PhoneMotionCoordinator
 import io.github.adyan5786.phantompad.ui.theme.GeistMonoFamily
 import java.util.Locale
@@ -43,6 +44,7 @@ fun MotionSettingsCard(
     driftCheckResult: GyroDriftCheckResult,
     hasGyroSensor: Boolean,
     hasTiltSensor: Boolean,
+    onMotionOutputChange: (MotionOutput) -> Unit,
     onGyroModeChange: (GyroMode) -> Unit,
     onSensitivityChange: (Float) -> Unit,
     onTiltEnabledChange: (Boolean) -> Unit,
@@ -75,6 +77,35 @@ fun MotionSettingsCard(
             style = MaterialTheme.typography.titleMedium,
             color = DesignColors.TextPrimary,
         )
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Text(
+            text = "Send motion to",
+            style = MaterialTheme.typography.bodyMedium,
+            color = DesignColors.TextSecondary,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            FilterChip(
+                selected = motionConfig.motionOutput == MotionOutput.STICK,
+                onClick = { onMotionOutputChange(MotionOutput.STICK) },
+                enabled = enabled,
+                colors = chipsColors,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                label = { Text("Controller sticks") },
+            )
+            FilterChip(
+                selected = motionConfig.motionOutput == MotionOutput.DSU,
+                onClick = { onMotionOutputChange(MotionOutput.DSU) },
+                enabled = enabled && hasGyroSensor,
+                colors = chipsColors,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                label = { Text("Emulators (DSU)") },
+            )
+        }
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(

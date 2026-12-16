@@ -320,9 +320,9 @@ object FrameReader {
         outState.gyroX = readI16LE(payload, offset + 14)
         outState.gyroY = readI16LE(payload, offset + 16)
         outState.gyroZ = readI16LE(payload, offset + 18)
-        outState.gravityX = readI16LE(payload, offset + 20)
-        outState.gravityY = readI16LE(payload, offset + 22)
-        outState.gravityZ = readI16LE(payload, offset + 24)
+        outState.accelX = readI16LE(payload, offset + 20)
+        outState.accelY = readI16LE(payload, offset + 22)
+        outState.accelZ = readI16LE(payload, offset + 24)
         outState.motionFlags = readU16LE(payload, offset + 26)
         outState.phoneTimestampUs = readI64LE(payload, offset + 28)
         return ProtocolErrorCode.NONE

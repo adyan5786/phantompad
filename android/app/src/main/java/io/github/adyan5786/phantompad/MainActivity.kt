@@ -133,8 +133,8 @@ class MainActivity : ComponentActivity() {
                         sessionState == PhoneSessionState.Weak
                     ControllerScreen(
                         layoutId = selectedLayout,
-                        onPadStateChanged = { buttons, lx, ly, rx, ry, lt, rt ->
-                            udpClient.submitInput(buttons, lx, ly, rx, ry, lt, rt)
+                        onPadStateChanged = { buttons, lx, ly, rx, ry, lt, rt, gx, gy, gz, ax, ay, az, mf ->
+                            udpClient.submitInput(buttons, lx, ly, rx, ry, lt, rt, gx, gy, gz, ax, ay, az, mf)
                         },
                         onDisconnect = { disconnectToHome() },
                         linkStats = linkStats,
@@ -245,6 +245,10 @@ class MainActivity : ComponentActivity() {
                         driftCheckResult = motionCoordinator.driftCheckResult,
                         hasGyroSensor = motionCoordinator.hasGyroSensor,
                         hasTiltSensor = motionCoordinator.hasTiltSensor,
+                        onMotionOutputChange = { output ->
+                            motionCoordinator.updateMotionOutput(output)
+                            udpClient.setMotionConfig(motionCoordinator.motionConfig)
+                        },
                         onGyroModeChange = { mode ->
                             motionCoordinator.updateGyroMode(mode)
                             udpClient.setMotionConfig(motionCoordinator.motionConfig)

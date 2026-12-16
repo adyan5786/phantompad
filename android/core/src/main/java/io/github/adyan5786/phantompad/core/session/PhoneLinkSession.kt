@@ -95,11 +95,29 @@ class PhoneLinkSession(
         }
     }
 
-    fun submitInput(buttons: Int, leftX: Short, leftY: Short, rightX: Short, rightY: Short, leftTrigger: Int, rightTrigger: Int) {
+    fun submitInput(
+        buttons: Int,
+        leftX: Short,
+        leftY: Short,
+        rightX: Short,
+        rightY: Short,
+        leftTrigger: Int,
+        rightTrigger: Int,
+        gyroX: Short = 0,
+        gyroY: Short = 0,
+        gyroZ: Short = 0,
+        accelX: Short = 0,
+        accelY: Short = 0,
+        accelZ: Short = 0,
+        motionFlags: Int = 0,
+    ) {
         if (closed) return
         if (session.state != PhoneSessionState.Active && session.state != PhoneSessionState.Weak) return
         session.onInputActivity()
-        client?.submitState(buttons, leftX, leftY, rightX, rightY, leftTrigger, rightTrigger)
+        client?.submitState(
+            buttons, leftX, leftY, rightX, rightY, leftTrigger, rightTrigger,
+            gyroX, gyroY, gyroZ, accelX, accelY, accelZ, motionFlags,
+        )
     }
 
     fun onDatagramReceived(frame: ByteArray, length: Int = frame.size) {

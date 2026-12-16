@@ -5,10 +5,14 @@ class FakeMotionSource(
         MotionSensorKind.GYROSCOPE,
         MotionSensorKind.GAME_ROTATION_VECTOR,
         MotionSensorKind.GRAVITY,
+        MotionSensorKind.ACCELEROMETER,
     ),
 ) : MotionSource {
 
     override var isRegistered: Boolean = false
+        private set
+
+    var accelerometerRegistered: Boolean = false
         private set
 
     var registerCalls: Int = 0
@@ -22,11 +26,12 @@ class FakeMotionSource(
 
     private var listener: MotionSampleListener? = null
 
-    override fun register(listener: MotionSampleListener): Boolean {
+    override fun register(listener: MotionSampleListener, includeAccelerometer: Boolean): Boolean {
         if (closed || availableSensors.isEmpty()) return false
         registerCalls++
         this.listener = listener
         isRegistered = true
+        accelerometerRegistered = includeAccelerometer && MotionSensorKind.ACCELEROMETER in availableSensors
         return true
     }
 
@@ -35,6 +40,7 @@ class FakeMotionSource(
             unregisterCalls++
         }
         isRegistered = false
+        accelerometerRegistered = false
         listener = null
     }
 
@@ -56,5 +62,10 @@ class FakeMotionSource(
     fun emitGravity(gx: Float, gy: Float, gz: Float, timestampNs: Long) {
         if (!isRegistered) return
         listener?.onGravity(gx, gy, gz, timestampNs)
+    }
+
+    fun emitAccel(ax: Float, ay: Float, az: Float, timestampNs: Long) {
+        if (!isRegistered || !accelerometerRegistered) return
+        listener?.onAccel(ax, ay, az, timestampNs)
     }
 }

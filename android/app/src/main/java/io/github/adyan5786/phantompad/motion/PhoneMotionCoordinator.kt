@@ -16,6 +16,7 @@ import io.github.adyan5786.phantompad.core.motion.GyroDriftCheckResult
 import io.github.adyan5786.phantompad.core.motion.GyroDriftSelfCheck
 import io.github.adyan5786.phantompad.core.motion.GyroMode
 import io.github.adyan5786.phantompad.core.motion.MotionConfig
+import io.github.adyan5786.phantompad.core.motion.MotionOutput
 import io.github.adyan5786.phantompad.core.motion.MotionPadPipeline
 import io.github.adyan5786.phantompad.core.motion.MotionSampleListener
 import io.github.adyan5786.phantompad.core.motion.MotionSensorKind
@@ -148,6 +149,10 @@ class PhoneMotionCoordinator(
         updateConfig(motionConfig.copy(gyroMode = mode))
     }
 
+    fun updateMotionOutput(output: MotionOutput) {
+        updateConfig(motionConfig.copy(motionOutput = output))
+    }
+
     fun updateSensitivity(sensitivity: Float) {
         val clamped = sensitivity.coerceIn(MIN_SENSITIVITY, MAX_SENSITIVITY)
         updateConfig(motionConfig.copy(sensitivityX = clamped, sensitivityY = clamped))
@@ -276,12 +281,15 @@ class PhoneMotionCoordinator(
         val tiltEnabled = prefs.getBoolean(KEY_TILT_ENABLED, false)
         val tiltRange = prefs.getFloat(KEY_TILT_RANGE_DEG, 45.0f)
             .coerceIn(MotionConfig.MIN_TILT_RANGE_DEGREES, MotionConfig.MAX_TILT_RANGE_DEGREES)
+        val outputName = prefs.getString(KEY_MOTION_OUTPUT, MotionOutput.STICK.name) ?: MotionOutput.STICK.name
+        val motionOutput = MotionOutput.entries.firstOrNull { it.name == outputName } ?: MotionOutput.STICK
         return MotionConfig(
             gyroMode = mode,
             sensitivityX = sensitivity,
             sensitivityY = sensitivity,
             tiltEnabled = tiltEnabled,
             tiltRangeDegrees = tiltRange,
+            motionOutput = motionOutput,
         )
     }
 
@@ -291,6 +299,7 @@ class PhoneMotionCoordinator(
             .putFloat(KEY_SENSITIVITY, config.sensitivityX)
             .putBoolean(KEY_TILT_ENABLED, config.tiltEnabled)
             .putFloat(KEY_TILT_RANGE_DEG, config.tiltRangeDegrees)
+            .putString(KEY_MOTION_OUTPUT, config.motionOutput.name)
             .apply()
     }
 
@@ -302,5 +311,6 @@ class PhoneMotionCoordinator(
         private const val KEY_SENSITIVITY = "motion_sensitivity"
         private const val KEY_TILT_ENABLED = "motion_tilt_enabled"
         private const val KEY_TILT_RANGE_DEG = "motion_tilt_range_deg"
+        private const val KEY_MOTION_OUTPUT = "motion_output"
     }
 }

@@ -26,6 +26,11 @@ enum class TiltOutputAxis {
     RIGHT_Y,
 }
 
+enum class MotionOutput {
+    STICK,
+    DSU,
+}
+
 enum class LandscapeRotation {
     ROTATION_90,
     ROTATION_270;
@@ -99,6 +104,7 @@ data class MotionConfig(
     val tiltCurve: ResponseCurve? = null,
     val tiltSmoothing: Float? = null,
     val tiltFilterParams: OneEuroFilterParams? = null,
+    val motionOutput: MotionOutput = MotionOutput.STICK,
 ) {
     private val resolvedFilterParams: OneEuroFilterParams? =
         filterParams ?: OneEuroFilterParams.fromSmoothing(smoothing)
@@ -154,7 +160,9 @@ data class MotionConfig(
 
     fun effectiveTiltFilterParams(): OneEuroFilterParams? = resolvedTiltFilterParams
 
-    fun needsMotion(): Boolean = gyroMode != GyroMode.OFF || tiltEnabled
+    fun needsMotion(): Boolean = gyroMode != GyroMode.OFF || (motionOutput == MotionOutput.STICK && tiltEnabled)
+
+    fun needsAccelerometer(): Boolean = needsMotion() && motionOutput == MotionOutput.DSU
 
     companion object {
         const val MIN_TILT_RANGE_DEGREES: Float = 20.0f

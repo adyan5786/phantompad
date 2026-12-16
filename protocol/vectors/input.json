@@ -26,15 +26,49 @@
         "gyroX": 0,
         "gyroY": 0,
         "gyroZ": 0,
-        "gravityX": 0,
-        "gravityY": 0,
-        "gravityZ": 0,
+        "accelX": 0,
+        "accelY": 0,
+        "accelZ": 0,
         "motionFlags": 0,
         "phoneTimestampUs": 1000000000
       },
       "frameBytes": 53,
       "frameHex": "5050010104785634122a000000000000002104010000c0ff7fe8030080c80f000000000000000000000000000000ca9a3b00000000",
       "streamFrameHex": "35005050010104785634122a000000000000002104010000c0ff7fe8030080c80f000000000000000000000000000000ca9a3b00000000"
+    },
+    {
+      "name": "state_with_motion",
+      "type": "STATE",
+      "typeId": "0x01",
+      "header": {
+        "magic": "5050",
+        "version": 1,
+        "type": 1,
+        "flags": 4,
+        "sessionId": 305419896,
+        "counter": 43
+      },
+      "payload": {
+        "buttons": 0,
+        "latch": 0,
+        "leftX": 0,
+        "leftY": 0,
+        "rightX": 0,
+        "rightY": 0,
+        "leftTrigger": 0,
+        "rightTrigger": 0,
+        "gyroX": 1600,
+        "gyroY": -800,
+        "gyroZ": 32767,
+        "accelX": -4096,
+        "accelY": 2048,
+        "accelZ": 4096,
+        "motionFlags": 1,
+        "phoneTimestampUs": 2000000000
+      },
+      "frameBytes": 53,
+      "frameHex": "5050010104785634122b0000000000000000000000000000000000000000004006e0fcff7f00f00008001001000094357700000000",
+      "streamFrameHex": "35005050010104785634122b0000000000000000000000000000000000000000004006e0fcff7f00f00008001001000094357700000000"
     }
   ]
 }

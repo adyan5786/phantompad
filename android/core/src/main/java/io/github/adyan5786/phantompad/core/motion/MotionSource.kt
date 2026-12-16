@@ -6,6 +6,7 @@ enum class MotionSensorKind {
     GYROSCOPE,
     GAME_ROTATION_VECTOR,
     GRAVITY,
+    ACCELEROMETER,
 }
 
 /**
@@ -15,6 +16,7 @@ interface MotionSampleListener {
     fun onGyro(rxRadPerSec: Float, ryRadPerSec: Float, rzRadPerSec: Float, timestampNs: Long) {}
     fun onGameRotationVector(qx: Float, qy: Float, qz: Float, qw: Float, timestampNs: Long) {}
     fun onGravity(gx: Float, gy: Float, gz: Float, timestampNs: Long) {}
+    fun onAccel(axMps2: Float, ayMps2: Float, azMps2: Float, timestampNs: Long) {}
 }
 
 /**
@@ -38,6 +40,11 @@ class CompositeMotionListener(
         first.onGravity(gx, gy, gz, timestampNs)
         second.onGravity(gx, gy, gz, timestampNs)
     }
+
+    override fun onAccel(axMps2: Float, ayMps2: Float, azMps2: Float, timestampNs: Long) {
+        first.onAccel(axMps2, ayMps2, azMps2, timestampNs)
+        second.onAccel(axMps2, ayMps2, azMps2, timestampNs)
+    }
 }
 
 /**
@@ -47,7 +54,7 @@ interface MotionSource : Closeable {
     val isRegistered: Boolean
     val availableSensors: Set<MotionSensorKind>
 
-    fun register(listener: MotionSampleListener): Boolean
+    fun register(listener: MotionSampleListener, includeAccelerometer: Boolean = false): Boolean
     fun unregister()
 
     companion object {

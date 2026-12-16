@@ -26,9 +26,9 @@ public readonly record struct StatePayload(
     short GyroX,
     short GyroY,
     short GyroZ,
-    short GravityX,
-    short GravityY,
-    short GravityZ,
+    short AccelX,
+    short AccelY,
+    short AccelZ,
     ushort MotionFlags,
     ulong PhoneTimestampUs)
 {

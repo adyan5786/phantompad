@@ -56,6 +56,7 @@ import io.github.adyan5786.phantompad.core.motion.GyroCalibrationResult
 import io.github.adyan5786.phantompad.core.motion.GyroDriftCheckResult
 import io.github.adyan5786.phantompad.core.motion.GyroMode
 import io.github.adyan5786.phantompad.core.motion.MotionConfig
+import io.github.adyan5786.phantompad.core.motion.MotionOutput
 import io.github.adyan5786.phantompad.core.pad.LayoutId
 import io.github.adyan5786.phantompad.core.trust.PairedHostRecord
 import io.github.adyan5786.phantompad.ui.theme.GeistMonoFamily
@@ -86,6 +87,7 @@ fun HomeScreen(
     driftCheckResult: GyroDriftCheckResult = GyroDriftCheckResult.Idle,
     hasGyroSensor: Boolean = false,
     hasTiltSensor: Boolean = false,
+    onMotionOutputChange: (MotionOutput) -> Unit = {},
     onGyroModeChange: (GyroMode) -> Unit = {},
     onSensitivityChange: (Float) -> Unit = {},
     onTiltEnabledChange: (Boolean) -> Unit = {},
@@ -241,6 +243,7 @@ fun HomeScreen(
                 driftCheckResult = driftCheckResult,
                 hasGyroSensor = hasGyroSensor,
                 hasTiltSensor = hasTiltSensor,
+                onMotionOutputChange = onMotionOutputChange,
                 onGyroModeChange = onGyroModeChange,
                 onSensitivityChange = onSensitivityChange,
                 onTiltEnabledChange = onTiltEnabledChange,

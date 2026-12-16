@@ -86,9 +86,9 @@ public static class FrameWriter
         BinaryPrimitives.WriteInt16LittleEndian(body.Slice(14, 2), payload.GyroX);
         BinaryPrimitives.WriteInt16LittleEndian(body.Slice(16, 2), payload.GyroY);
         BinaryPrimitives.WriteInt16LittleEndian(body.Slice(18, 2), payload.GyroZ);
-        BinaryPrimitives.WriteInt16LittleEndian(body.Slice(20, 2), payload.GravityX);
-        BinaryPrimitives.WriteInt16LittleEndian(body.Slice(22, 2), payload.GravityY);
-        BinaryPrimitives.WriteInt16LittleEndian(body.Slice(24, 2), payload.GravityZ);
+        BinaryPrimitives.WriteInt16LittleEndian(body.Slice(20, 2), payload.AccelX);
+        BinaryPrimitives.WriteInt16LittleEndian(body.Slice(22, 2), payload.AccelY);
+        BinaryPrimitives.WriteInt16LittleEndian(body.Slice(24, 2), payload.AccelZ);
         BinaryPrimitives.WriteUInt16LittleEndian(body.Slice(26, 2), payload.MotionFlags);
         BinaryPrimitives.WriteUInt64LittleEndian(body.Slice(28, 8), payload.PhoneTimestampUs);
         return true;

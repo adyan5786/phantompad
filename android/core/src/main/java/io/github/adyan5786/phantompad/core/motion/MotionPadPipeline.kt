@@ -4,6 +4,7 @@ import io.github.adyan5786.phantompad.core.input.MultiTouchProcessor
 import io.github.adyan5786.phantompad.core.input.StickMath
 import io.github.adyan5786.phantompad.core.pad.PadButtons
 import io.github.adyan5786.phantompad.core.pad.PadState
+import io.github.adyan5786.phantompad.core.protocol.ProtocolConstants
 
 fun interface PadOutputSink {
     fun onPadOutput(
@@ -14,11 +15,18 @@ fun interface PadOutputSink {
         rightY: Short,
         leftTrigger: Int,
         rightTrigger: Int,
+        gyroX: Short,
+        gyroY: Short,
+        gyroZ: Short,
+        accelX: Short,
+        accelY: Short,
+        accelZ: Short,
+        motionFlags: Int,
     )
 }
 
 /**
- * Thread-safe, zero-allocation motion+touch combiner producing [PadState] outputs.
+ * Thread-safe, zero-allocation motion+touch combiner producing [PadState] and optional DSU motion outputs.
  * Touch inputs from UI and sensor samples from [MotionSource] combine cleanly without
  * holding locks across I/O sinks.
  */
@@ -40,6 +48,15 @@ class MotionPadPipeline(
     private var touchLeftTrigger: Int = 0
     private var touchRightTrigger: Int = 0
 
+    private var dsuGyroX: Short = 0
+    private var dsuGyroY: Short = 0
+    private var dsuGyroZ: Short = 0
+    private var dsuAccelX: Short = 0
+    private var dsuAccelY: Short = 0
+    private var dsuAccelZ: Short = 0
+    private var hasDsuGyro: Boolean = false
+    private var hasDsuAccel: Boolean = false
+
     var outButtons: Int = PadButtons.NONE
         private set
     var outLeftX: Short = 0
@@ -54,85 +71,50 @@ class MotionPadPipeline(
         private set
     var outRightTrigger: Int = 0
         private set
+    var outGyroX: Short = 0
+        private set
+    var outGyroY: Short = 0
+        private set
+    var outGyroZ: Short = 0
+        private set
+    var outAccelX: Short = 0
+        private set
+    var outAccelY: Short = 0
+        private set
+    var outAccelZ: Short = 0
+        private set
+    var outMotionFlags: Int = 0
+        private set
 
     inline fun <T> withLock(block: () -> T): T = synchronized(lockRef()) { block() }
 
     @PublishedApi
     internal fun lockRef(): Any = lock
 
-    fun setConfig(config: MotionConfig): Boolean {
-        val changed: Boolean
-        val b: Int
-        val lx: Short
-        val ly: Short
-        val rx: Short
-        val ry: Short
-        val lt: Int
-        val rt: Int
-        synchronized(lock) {
-            gyroMapper.config = config
-            tiltMapper.config = config
-            changed = recomputeLocked()
-            b = outButtons; lx = outLeftX; ly = outLeftY; rx = outRightX; ry = outRightY; lt = outLeftTrigger; rt = outRightTrigger
+    fun setConfig(config: MotionConfig): Boolean = updateAndEmit {
+        gyroMapper.config = config
+        tiltMapper.config = config
+        if (config.motionOutput != MotionOutput.DSU) {
+            clearDsuSamplesLocked()
         }
-        if (changed) outputSink?.onPadOutput(b, lx, ly, rx, ry, lt, rt)
-        return changed
+        recomputeLocked()
     }
 
-    fun setRotation(rotation: LandscapeRotation): Boolean {
-        val changed: Boolean
-        val b: Int
-        val lx: Short
-        val ly: Short
-        val rx: Short
-        val ry: Short
-        val lt: Int
-        val rt: Int
-        synchronized(lock) {
-            gyroMapper.rotation = rotation
-            tiltMapper.rotation = rotation
-            changed = recomputeLocked()
-            b = outButtons; lx = outLeftX; ly = outLeftY; rx = outRightX; ry = outRightY; lt = outLeftTrigger; rt = outRightTrigger
-        }
-        if (changed) outputSink?.onPadOutput(b, lx, ly, rx, ry, lt, rt)
-        return changed
+    fun setRotation(rotation: LandscapeRotation): Boolean = updateAndEmit {
+        gyroMapper.rotation = rotation
+        tiltMapper.rotation = rotation
+        recomputeLocked()
     }
 
-    fun setBias(bias: GyroBias): Boolean {
-        val changed: Boolean
-        val b: Int
-        val lx: Short
-        val ly: Short
-        val rx: Short
-        val ry: Short
-        val lt: Int
-        val rt: Int
-        synchronized(lock) {
-            gyroMapper.bias = bias
-            changed = recomputeLocked()
-            b = outButtons; lx = outLeftX; ly = outLeftY; rx = outRightX; ry = outRightY; lt = outLeftTrigger; rt = outRightTrigger
-        }
-        if (changed) outputSink?.onPadOutput(b, lx, ly, rx, ry, lt, rt)
-        return changed
+    fun setBias(bias: GyroBias): Boolean = updateAndEmit {
+        gyroMapper.bias = bias
+        recomputeLocked()
     }
 
-    fun recenter(): Boolean {
-        val changed: Boolean
-        val b: Int
-        val lx: Short
-        val ly: Short
-        val rx: Short
-        val ry: Short
-        val lt: Int
-        val rt: Int
-        synchronized(lock) {
-            gyroMapper.recenter()
-            tiltMapper.recenterHold()
-            changed = recomputeLocked()
-            b = outButtons; lx = outLeftX; ly = outLeftY; rx = outRightX; ry = outRightY; lt = outLeftTrigger; rt = outRightTrigger
-        }
-        if (changed) outputSink?.onPadOutput(b, lx, ly, rx, ry, lt, rt)
-        return changed
+    fun recenter(): Boolean = updateAndEmit {
+        gyroMapper.recenter()
+        tiltMapper.recenterHold()
+        recomputeLocked()
     }
 
     fun reset() {
@@ -144,6 +126,7 @@ class MotionPadPipeline(
             touchRightY = 0
             touchLeftTrigger = 0
             touchRightTrigger = 0
+            clearDsuSamplesLocked()
             gyroMapper.reset()
             tiltMapper.reset()
             recomputeLocked()
@@ -158,28 +141,15 @@ class MotionPadPipeline(
         rightY: Short,
         leftTrigger: Int,
         rightTrigger: Int,
-    ): Boolean {
-        val changed: Boolean
-        val b: Int
-        val lx: Short
-        val ly: Short
-        val rx: Short
-        val ry: Short
-        val lt: Int
-        val rt: Int
-        synchronized(lock) {
-            touchButtons = buttons
-            touchLeftX = leftX
-            touchLeftY = leftY
-            touchRightX = rightX
-            touchRightY = rightY
-            touchLeftTrigger = leftTrigger
-            touchRightTrigger = rightTrigger
-            changed = recomputeLocked()
-            b = outButtons; lx = outLeftX; ly = outLeftY; rx = outRightX; ry = outRightY; lt = outLeftTrigger; rt = outRightTrigger
-        }
-        if (changed) outputSink?.onPadOutput(b, lx, ly, rx, ry, lt, rt)
-        return changed
+    ): Boolean = updateAndEmit {
+        touchButtons = buttons
+        touchLeftX = leftX
+        touchLeftY = leftY
+        touchRightX = rightX
+        touchRightY = rightY
+        touchLeftTrigger = leftTrigger
+        touchRightTrigger = rightTrigger
+        recomputeLocked()
     }
 
     fun syncFromProcessorLocked(processor: MultiTouchProcessor): Boolean {
@@ -202,10 +172,21 @@ class MotionPadPipeline(
         val ry: Short
         val lt: Int
         val rt: Int
+        val gx: Short
+        val gy: Short
+        val gz: Short
+        val ax: Short
+        val ay: Short
+        val az: Short
+        val mf: Int
         synchronized(lock) {
-            b = outButtons; lx = outLeftX; ly = outLeftY; rx = outRightX; ry = outRightY; lt = outLeftTrigger; rt = outRightTrigger
+            b = outButtons; lx = outLeftX; ly = outLeftY; rx = outRightX; ry = outRightY
+            lt = outLeftTrigger; rt = outRightTrigger
+            gx = outGyroX; gy = outGyroY; gz = outGyroZ
+            ax = outAccelX; ay = outAccelY; az = outAccelZ
+            mf = outMotionFlags
         }
-        outputSink?.onPadOutput(b, lx, ly, rx, ry, lt, rt)
+        outputSink?.onPadOutput(b, lx, ly, rx, ry, lt, rt, gx, gy, gz, ax, ay, az, mf)
     }
 
     fun snapshotPadState(): PadState = synchronized(lock) {
@@ -221,41 +202,54 @@ class MotionPadPipeline(
     }
 
     override fun onGyro(rxRadPerSec: Float, ryRadPerSec: Float, rzRadPerSec: Float, timestampNs: Long) {
-        val changed: Boolean
-        val b: Int
-        val lx: Short
-        val ly: Short
-        val rx: Short
-        val ry: Short
-        val lt: Int
-        val rt: Int
-        synchronized(lock) {
-            gyroMapper.onGyro(rxRadPerSec, ryRadPerSec, rzRadPerSec, timestampNs)
-            changed = recomputeLocked()
-            b = outButtons; lx = outLeftX; ly = outLeftY; rx = outRightX; ry = outRightY; lt = outLeftTrigger; rt = outRightTrigger
+        updateAndEmit {
+            if (gyroMapper.config.motionOutput == MotionOutput.DSU) {
+                if (gyroMapper.isGyroEnabled) {
+                    val bias = gyroMapper.bias
+                    dsuGyroX = MotionWireEncoding.encodeGyroRadPerSec(rxRadPerSec - bias.bx)
+                    dsuGyroY = MotionWireEncoding.encodeGyroRadPerSec(ryRadPerSec - bias.by)
+                    dsuGyroZ = MotionWireEncoding.encodeGyroRadPerSec(rzRadPerSec - bias.bz)
+                    hasDsuGyro = true
+                }
+            } else {
+                gyroMapper.onGyro(rxRadPerSec, ryRadPerSec, rzRadPerSec, timestampNs)
+            }
+            recomputeLocked()
         }
-        if (changed) outputSink?.onPadOutput(b, lx, ly, rx, ry, lt, rt)
     }
 
     override fun onGameRotationVector(qx: Float, qy: Float, qz: Float, qw: Float, timestampNs: Long) {
-        val changed: Boolean
-        val b: Int
-        val lx: Short
-        val ly: Short
-        val rx: Short
-        val ry: Short
-        val lt: Int
-        val rt: Int
-        synchronized(lock) {
+        updateAndEmit {
+            if (gyroMapper.config.motionOutput == MotionOutput.DSU) return@updateAndEmit false
             gyroMapper.onGameRotationVector(qx, qy, qz, qw, timestampNs)
             tiltMapper.onGameRotationVector(qx, qy, qz, qw, timestampNs)
-            changed = recomputeLocked()
-            b = outButtons; lx = outLeftX; ly = outLeftY; rx = outRightX; ry = outRightY; lt = outLeftTrigger; rt = outRightTrigger
+            recomputeLocked()
         }
-        if (changed) outputSink?.onPadOutput(b, lx, ly, rx, ry, lt, rt)
     }
 
     override fun onGravity(gx: Float, gy: Float, gz: Float, timestampNs: Long) {
+        updateAndEmit {
+            if (gyroMapper.config.motionOutput == MotionOutput.DSU) return@updateAndEmit false
+            gyroMapper.onGravity(gx, gy, gz, timestampNs)
+            tiltMapper.onGravity(gx, gy, gz, timestampNs)
+            recomputeLocked()
+        }
+    }
+
+    override fun onAccel(axMps2: Float, ayMps2: Float, azMps2: Float, timestampNs: Long) {
+        updateAndEmit {
+            if (gyroMapper.config.motionOutput != MotionOutput.DSU || !gyroMapper.isGyroEnabled) {
+                return@updateAndEmit false
+            }
+            dsuAccelX = MotionWireEncoding.encodeAccelMps2(axMps2)
+            dsuAccelY = MotionWireEncoding.encodeAccelMps2(ayMps2)
+            dsuAccelZ = MotionWireEncoding.encodeAccelMps2(azMps2)
+            hasDsuAccel = true
+            recomputeLocked()
+        }
+    }
+
+    private inline fun updateAndEmit(mutateLocked: () -> Boolean): Boolean {
         val changed: Boolean
         val b: Int
         val lx: Short
@@ -264,45 +258,96 @@ class MotionPadPipeline(
         val ry: Short
         val lt: Int
         val rt: Int
+        val gx: Short
+        val gy: Short
+        val gz: Short
+        val ax: Short
+        val ay: Short
+        val az: Short
+        val mf: Int
         synchronized(lock) {
-            gyroMapper.onGravity(gx, gy, gz, timestampNs)
-            tiltMapper.onGravity(gx, gy, gz, timestampNs)
-            changed = recomputeLocked()
-            b = outButtons; lx = outLeftX; ly = outLeftY; rx = outRightX; ry = outRightY; lt = outLeftTrigger; rt = outRightTrigger
+            changed = mutateLocked()
+            b = outButtons; lx = outLeftX; ly = outLeftY; rx = outRightX; ry = outRightY
+            lt = outLeftTrigger; rt = outRightTrigger
+            gx = outGyroX; gy = outGyroY; gz = outGyroZ
+            ax = outAccelX; ay = outAccelY; az = outAccelZ
+            mf = outMotionFlags
         }
-        if (changed) outputSink?.onPadOutput(b, lx, ly, rx, ry, lt, rt)
+        if (changed) outputSink?.onPadOutput(b, lx, ly, rx, ry, lt, rt, gx, gy, gz, ax, ay, az, mf)
+        return changed
+    }
+
+    private fun clearDsuSamplesLocked() {
+        dsuGyroX = 0
+        dsuGyroY = 0
+        dsuGyroZ = 0
+        dsuAccelX = 0
+        dsuAccelY = 0
+        dsuAccelZ = 0
+        hasDsuGyro = false
+        hasDsuAccel = false
     }
 
     private fun recomputeLocked(): Boolean {
         var leftPacked = StickMath.pack(touchLeftX, touchLeftY)
         var rightPacked = StickMath.pack(touchRightX, touchRightY)
 
-        if (tiltMapper.isTiltEnabled) {
-            when (tiltMapper.config.tiltTargetAxis) {
-                TiltOutputAxis.LEFT_X, TiltOutputAxis.LEFT_Y -> {
-                    leftPacked = tiltMapper.combineLeftStickPacked(
-                        StickMath.unpackX(leftPacked),
-                        StickMath.unpackY(leftPacked),
-                    )
-                }
-                TiltOutputAxis.RIGHT_X, TiltOutputAxis.RIGHT_Y -> {
-                    rightPacked = tiltMapper.combineRightStickPacked(
-                        StickMath.unpackX(rightPacked),
-                        StickMath.unpackY(rightPacked),
-                    )
+        val isDsuMode = gyroMapper.config.motionOutput == MotionOutput.DSU
+        if (!isDsuMode) {
+            if (tiltMapper.isTiltEnabled) {
+                when (tiltMapper.config.tiltTargetAxis) {
+                    TiltOutputAxis.LEFT_X, TiltOutputAxis.LEFT_Y -> {
+                        leftPacked = tiltMapper.combineLeftStickPacked(
+                            StickMath.unpackX(leftPacked),
+                            StickMath.unpackY(leftPacked),
+                        )
+                    }
+                    TiltOutputAxis.RIGHT_X, TiltOutputAxis.RIGHT_Y -> {
+                        rightPacked = tiltMapper.combineRightStickPacked(
+                            StickMath.unpackX(rightPacked),
+                            StickMath.unpackY(rightPacked),
+                        )
+                    }
                 }
             }
+            rightPacked = gyroMapper.combineRightStickPacked(
+                StickMath.unpackX(rightPacked),
+                StickMath.unpackY(rightPacked),
+            )
         }
-
-        rightPacked = gyroMapper.combineRightStickPacked(
-            StickMath.unpackX(rightPacked),
-            StickMath.unpackY(rightPacked),
-        )
 
         val newLX = StickMath.unpackX(leftPacked)
         val newLY = StickMath.unpackY(leftPacked)
         val newRX = StickMath.unpackX(rightPacked)
         val newRY = StickMath.unpackY(rightPacked)
+
+        val newGX: Short
+        val newGY: Short
+        val newGZ: Short
+        val newAX: Short
+        val newAY: Short
+        val newAZ: Short
+        val newMotionFlags: Int
+        if (isDsuMode && gyroMapper.isGyroEnabled) {
+            newGX = dsuGyroX
+            newGY = dsuGyroY
+            newGZ = dsuGyroZ
+            newAX = dsuAccelX
+            newAY = dsuAccelY
+            newAZ = dsuAccelZ
+            newMotionFlags = if (hasDsuGyro || hasDsuAccel) ProtocolConstants.MOTION_FLAG_VALID else 0
+        } else {
+            if (isDsuMode) {
+                clearDsuSamplesLocked()
+            }
+            newGX = 0
+            newGY = 0
+            newGZ = 0
+            newAX = 0
+            newAY = 0
+            newAZ = 0
+            newMotionFlags = 0
+        }
 
         val changed = touchButtons != outButtons ||
             newLX != outLeftX ||
@@ -310,7 +355,14 @@ class MotionPadPipeline(
             newRX != outRightX ||
             newRY != outRightY ||
             touchLeftTrigger != outLeftTrigger ||
-            touchRightTrigger != outRightTrigger
+            touchRightTrigger != outRightTrigger ||
+            newGX != outGyroX ||
+            newGY != outGyroY ||
+            newGZ != outGyroZ ||
+            newAX != outAccelX ||
+            newAY != outAccelY ||
+            newAZ != outAccelZ ||
+            newMotionFlags != outMotionFlags
 
         outButtons = touchButtons
         outLeftX = newLX
@@ -319,6 +371,13 @@ class MotionPadPipeline(
         outRightY = newRY
         outLeftTrigger = touchLeftTrigger
         outRightTrigger = touchRightTrigger
+        outGyroX = newGX
+        outGyroY = newGY
+        outGyroZ = newGZ
+        outAccelX = newAX
+        outAccelY = newAY
+        outAccelZ = newAZ
+        outMotionFlags = newMotionFlags
         return changed
     }
 }

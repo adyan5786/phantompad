@@ -49,6 +49,10 @@ public static class ProtocolConstants
     public const ushort ValidButtonMask = 0x7FFF;
     public const byte ValidFlagsMask = 0x07;
 
+    public const ushort MotionFlagValid = 0x0001;
+    public const int MotionGyroScale = 16;
+    public const int MotionAccelScale = 4096;
+
     public static bool IsDefinedV1Type(MessageType type) => type switch
     {
         MessageType.State => true,
