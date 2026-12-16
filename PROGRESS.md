@@ -97,8 +97,8 @@ Phase 9
 - [x] P9.2
 - [x] P9.3
 - [x] P9.4
-- [ ] P9.5
-- [ ] GATE 9 (tag v0.9.0-beta.1)
+- [x] P9.5
+- [x] GATE 9 (tag v0.9.0-beta.1)
 Phase 10
 - [ ] P10.1
 - [ ] P10.2
