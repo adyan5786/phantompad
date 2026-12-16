@@ -69,4 +69,22 @@ class WideControllerLayoutTests {
         assertFalse(tracker.onPointerDown(3L, 0.499f * 1920f, 0.102f * 1080f))
         assertTrue(tracker.gyroEnabled)
     }
+
+    @Test
+    fun leftCenterMapsToBackAndRightCenterMapsToStart() {
+        val tracker = ControllerTouchTracker(layoutId = LayoutId.WIDE)
+        assertTrue(tracker.wideLayout.update(1920f, 1080f))
+
+        // Left center -> BACK
+        assertTrue(tracker.onPointerDown(1L, 0.340f * 1920f, 0.329f * 1080f))
+        assertEquals(PadButtons.BACK, tracker.buttons)
+        assertTrue(tracker.onPointerUp(1L))
+        assertEquals(0, tracker.buttons)
+
+        // Right center -> START
+        assertTrue(tracker.onPointerDown(2L, 0.644f * 1920f, 0.328f * 1080f))
+        assertEquals(PadButtons.START, tracker.buttons)
+        assertTrue(tracker.onPointerUp(2L))
+        assertEquals(0, tracker.buttons)
+    }
 }

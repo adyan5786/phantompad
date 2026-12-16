@@ -117,9 +117,9 @@ class WideControllerLayout {
             WideWidgetDef("dpad_right", WideWidgetType.BUTTON, 0.205f, 0.383f, 0.079f, 0.160f, XboxControllerLayout.CONTROL_DPAD_RIGHT),
             WideWidgetDef("dpad_down", WideWidgetType.BUTTON, 0.133f, 0.531f, 0.079f, 0.160f, XboxControllerLayout.CONTROL_DPAD_DOWN),
 
-            WideWidgetDef("start", WideWidgetType.BUTTON, 0.340f, 0.329f, 0.079f, 0.160f, XboxControllerLayout.CONTROL_START),
+            WideWidgetDef("back", WideWidgetType.BUTTON, 0.340f, 0.329f, 0.079f, 0.160f, XboxControllerLayout.CONTROL_BACK),
             WideWidgetDef("ls_click", WideWidgetType.BUTTON, 0.380f, 0.496f, 0.079f, 0.160f, XboxControllerLayout.CONTROL_LS_CLICK),
-            WideWidgetDef("back", WideWidgetType.BUTTON, 0.644f, 0.328f, 0.079f, 0.160f, XboxControllerLayout.CONTROL_BACK),
+            WideWidgetDef("start", WideWidgetType.BUTTON, 0.644f, 0.328f, 0.079f, 0.160f, XboxControllerLayout.CONTROL_START),
             WideWidgetDef("rs_click", WideWidgetType.BUTTON, 0.600f, 0.495f, 0.079f, 0.160f, XboxControllerLayout.CONTROL_RS_CLICK),
             WideWidgetDef("recenter", WideWidgetType.BUTTON, 0.495f, 0.600f, 0.110f, 0.110f, XboxControllerLayout.CONTROL_RECENTER),
 

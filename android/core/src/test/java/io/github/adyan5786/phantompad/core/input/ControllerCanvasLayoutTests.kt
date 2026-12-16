@@ -166,4 +166,53 @@ class ControllerCanvasLayoutTests {
         }
         assertEquals("Expected 0 bytes allocated on steady-state touch path", 0L, bytes)
     }
+
+    @Test
+    fun wideSwitchLabelsAndCenterButtonsPreserveXboxWireMappings() {
+        val safe = RectZone(0f, 0f, 2000f, 1000f)
+
+        val xbox = ControllerWidgetLayout.build(LayoutId.XBOX, safe)
+        val xboxBack = xbox.visuals.first { it.label == "BACK" }
+        val xboxStart = xbox.visuals.first { it.label == "START" }
+        assertEquals(PadButtons.BACK, xboxBack.buttonMask)
+        assertEquals(PadButtons.START, xboxStart.buttonMask)
+        assertTrue((xboxBack.shape as RectZone).right < (xboxStart.shape as RectZone).left)
+
+        val wide = ControllerWidgetLayout.build(LayoutId.WIDE, safe)
+        val wideMinus = wide.visuals.first { it.label == "-" }
+        val widePlus = wide.visuals.first { it.label == "+" }
+        assertEquals(PadButtons.BACK, wideMinus.buttonMask)
+        assertEquals(PadButtons.START, widePlus.buttonMask)
+        assertTrue((wideMinus.shape as RectZone).right < (widePlus.shape as RectZone).left)
+
+        val faceButtons = wide.visuals.filter { it.kind == WidgetVisualKind.BUTTON_ROUND }
+        assertEquals(4, faceButtons.size)
+        for (face in faceButtons) {
+            assertEquals(WidgetColorRole.NEUTRAL, face.colorRole)
+        }
+        val topFace = faceButtons.minBy { (it.shape as CircleZone).cy }
+        val bottomFace = faceButtons.maxBy { (it.shape as CircleZone).cy }
+        val leftFace = faceButtons.minBy { (it.shape as CircleZone).cx }
+        val rightFace = faceButtons.maxBy { (it.shape as CircleZone).cx }
+        assertEquals("X", topFace.label)
+        assertEquals(PadButtons.Y, topFace.buttonMask)
+        assertEquals("Y", leftFace.label)
+        assertEquals(PadButtons.X, leftFace.buttonMask)
+        assertEquals("A", rightFace.label)
+        assertEquals(PadButtons.B, rightFace.buttonMask)
+        assertEquals("B", bottomFace.label)
+        assertEquals(PadButtons.A, bottomFace.buttonMask)
+
+        val zl = wide.visuals.first { it.label == "ZL" }
+        val zr = wide.visuals.first { it.label == "ZR" }
+        assertEquals(TriggerTarget.LEFT, zl.triggerTarget)
+        assertEquals(TriggerTarget.RIGHT, zr.triggerTarget)
+        assertTrue((zl.shape as RectZone).right < (zr.shape as RectZone).left)
+
+        val l = wide.visuals.first { it.label == "L" }
+        val r = wide.visuals.first { it.label == "R" }
+        assertEquals(PadButtons.LB, l.buttonMask)
+        assertEquals(PadButtons.RB, r.buttonMask)
+        assertTrue((l.shape as RectZone).right < (r.shape as RectZone).left)
+    }
 }

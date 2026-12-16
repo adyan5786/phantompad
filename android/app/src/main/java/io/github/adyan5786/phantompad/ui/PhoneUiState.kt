@@ -2,6 +2,7 @@ package io.github.adyan5786.phantompad.ui
 
 import io.github.adyan5786.phantompad.core.input.ControllerWidgetLayout
 import io.github.adyan5786.phantompad.core.input.RectZone
+import io.github.adyan5786.phantompad.core.pad.PadButtons
 import io.github.adyan5786.phantompad.core.trust.LinkKind
 import io.github.adyan5786.phantompad.core.trust.PairedHostRecord
 import kotlin.math.max
@@ -260,10 +261,10 @@ fun computeTelemetryHudPlacement(
 
     for (v in layout.visuals) {
         val r = v.shape as? RectZone ?: continue
-        when (v.label) {
-            "START" -> startRect = r
-            "BACK" -> backRect = r
-            "GYRO" -> gyroRect = r
+        when {
+            v.buttonMask == PadButtons.START -> startRect = r
+            v.buttonMask == PadButtons.BACK -> backRect = r
+            v.isGyroControl -> gyroRect = r
         }
     }
 

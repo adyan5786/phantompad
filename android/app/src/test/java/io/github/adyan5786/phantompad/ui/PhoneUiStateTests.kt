@@ -193,7 +193,7 @@ class PhoneUiStateTests {
             val hudBottomUnlocked = hudTop + unlockedHeightPx
 
             for (v in layout.visuals) {
-                if (v.label !in setOf("START", "GYRO", "BACK", "LS", "RS")) continue
+                if (v.label !in setOf("START", "GYRO", "BACK", "+", "-", "LS", "RS")) continue
                 val r = v.shape as? RectZone ?: continue
                 assertFalse(
                     "$layoutId locked HUD overlaps ${v.label}",

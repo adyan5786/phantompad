@@ -146,5 +146,14 @@ class PadTouchMathTests {
         // Reset clears all
         assertTrue(tracker.resetAll())
         assertEquals(PadState.NEUTRAL, tracker.snapshotPadState())
+
+        // Left center -> BACK, right center -> START
+        assertTrue(layout.backRight < layout.startLeft)
+        assertTrue(tracker.onPointerDown(5L, (layout.backLeft + layout.backRight) / 2f, (layout.backTop + layout.backBottom) / 2f))
+        assertEquals(PadButtons.BACK, tracker.buttons)
+        assertTrue(tracker.onPointerUp(5L))
+        assertTrue(tracker.onPointerDown(6L, (layout.startLeft + layout.startRight) / 2f, (layout.startTop + layout.startBottom) / 2f))
+        assertEquals(PadButtons.START, tracker.buttons)
+        assertTrue(tracker.onPointerUp(6L))
     }
 }

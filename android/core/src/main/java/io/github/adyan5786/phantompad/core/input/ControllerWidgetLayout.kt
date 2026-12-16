@@ -232,7 +232,7 @@ data class ControllerWidgetLayout(
                     } else {
                         TriggerTarget.RIGHT
                     }
-                    val label = if (target == TriggerTarget.LEFT) "LT" else "RT"
+                    val label = if (target == TriggerTarget.LEFT) "ZL" else "ZR"
                     val id = nextId++
                     widgets.add(TriggerWidget(id = id, hitShape = padRect(rect, pad), spec = TriggerSpec(target)))
                     visuals.add(WidgetVisual(id, WidgetVisualKind.TRIGGER, rect, label, triggerTarget = target))
@@ -245,14 +245,14 @@ data class ControllerWidgetLayout(
                     if (isFace) {
                         val r = min(rect.width, rect.height) * 0.48f
                         val circle = clampCircleToBounds((rect.left + rect.right) * 0.5f, (rect.top + rect.bottom) * 0.5f, r, bounds)
-                        val (label, role, mask) = when (def.action) {
-                            XboxControllerLayout.CONTROL_A -> Triple("A", WidgetColorRole.ABXY_A, PadButtons.A)
-                            XboxControllerLayout.CONTROL_B -> Triple("B", WidgetColorRole.ABXY_B, PadButtons.B)
-                            XboxControllerLayout.CONTROL_X -> Triple("X", WidgetColorRole.ABXY_X, PadButtons.X)
-                            else -> Triple("Y", WidgetColorRole.ABXY_Y, PadButtons.Y)
+                        val (label, mask) = when (def.action) {
+                            XboxControllerLayout.CONTROL_A -> "B" to PadButtons.A
+                            XboxControllerLayout.CONTROL_B -> "A" to PadButtons.B
+                            XboxControllerLayout.CONTROL_X -> "Y" to PadButtons.X
+                            else -> "X" to PadButtons.Y
                         }
                         widgets.add(ButtonWidget(id = id, hitShape = padCircle(circle, pad), buttonMask = mask))
-                        visuals.add(WidgetVisual(id, WidgetVisualKind.BUTTON_ROUND, circle, label, colorRole = role, buttonMask = mask))
+                        visuals.add(WidgetVisual(id, WidgetVisualKind.BUTTON_ROUND, circle, label, colorRole = WidgetColorRole.NEUTRAL, buttonMask = mask))
                     } else {
                         val (label, mask) = wideButtonInfo(def.action)
                         val isGyro = def.action == XboxControllerLayout.CONTROL_GYRO_TOGGLE
@@ -291,14 +291,14 @@ data class ControllerWidgetLayout(
         }
 
         private fun wideButtonInfo(action: Int): Pair<String, Int> = when (action) {
-            XboxControllerLayout.CONTROL_LB -> "LB" to PadButtons.LB
-            XboxControllerLayout.CONTROL_RB -> "RB" to PadButtons.RB
+            XboxControllerLayout.CONTROL_LB -> "L" to PadButtons.LB
+            XboxControllerLayout.CONTROL_RB -> "R" to PadButtons.RB
             XboxControllerLayout.CONTROL_DPAD_UP -> "▲" to PadButtons.D_UP
             XboxControllerLayout.CONTROL_DPAD_DOWN -> "▼" to PadButtons.D_DOWN
             XboxControllerLayout.CONTROL_DPAD_LEFT -> "◀" to PadButtons.D_LEFT
             XboxControllerLayout.CONTROL_DPAD_RIGHT -> "▶" to PadButtons.D_RIGHT
-            XboxControllerLayout.CONTROL_START -> "START" to PadButtons.START
-            XboxControllerLayout.CONTROL_BACK -> "BACK" to PadButtons.BACK
+            XboxControllerLayout.CONTROL_START -> "+" to PadButtons.START
+            XboxControllerLayout.CONTROL_BACK -> "-" to PadButtons.BACK
             XboxControllerLayout.CONTROL_LS_CLICK -> "LS" to PadButtons.L_STICK
             XboxControllerLayout.CONTROL_RS_CLICK -> "RS" to PadButtons.R_STICK
             XboxControllerLayout.CONTROL_GYRO_TOGGLE -> "GYRO" to PadButtons.NONE

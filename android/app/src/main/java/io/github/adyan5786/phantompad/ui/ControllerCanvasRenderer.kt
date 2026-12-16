@@ -100,8 +100,7 @@ fun DrawScope.drawControllerWidgets(
             WidgetVisualKind.BUTTON_ROUND -> {
                 val c = v.shape as? CircleZone ?: continue
                 val pressed = (buttons and v.buttonMask) != 0
-                val accent = abxyColor(v.colorRole)
-                drawFlatRoundButton(c, v.label, accent, pressed, resources)
+                drawFlatRoundButton(c, v.label, v.colorRole, pressed, resources)
             }
 
             WidgetVisualKind.STICK -> {
@@ -198,10 +197,16 @@ private fun DrawScope.drawFlatRectWidget(
 private fun DrawScope.drawFlatRoundButton(
     circle: CircleZone,
     label: String,
-    accent: Color,
+    role: WidgetColorRole,
     pressed: Boolean,
     res: CanvasDrawResources,
 ) {
+    val accent = abxyColor(role)
+    val ringColor = if (role == WidgetColorRole.NEUTRAL && !pressed) {
+        DesignColors.Outline
+    } else {
+        accent
+    }
     val center = Offset(circle.cx, circle.cy)
     drawCircle(
         color = if (pressed) accent else DesignColors.Surface,
@@ -209,7 +214,7 @@ private fun DrawScope.drawFlatRoundButton(
         center = center,
     )
     drawCircle(
-        color = accent,
+        color = ringColor,
         radius = circle.radius,
         center = center,
         style = if (pressed) res.activeOutlineStroke else res.outlineStroke,
