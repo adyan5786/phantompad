@@ -157,6 +157,7 @@ class MainActivity : ComponentActivity() {
                         onPressHaptic = { haptics.triggerPress(pressHapticsStrength) },
                         refreshRateCapHz = refreshRateCapHz,
                         motionPipeline = motionCoordinator.pipeline,
+                        motionOutput = motionCoordinator.motionConfig.motionOutput,
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else if (isPairing) {

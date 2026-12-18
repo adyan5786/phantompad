@@ -106,10 +106,18 @@ fun MotionSettingsCard(
                 label = { Text("Emulators (DSU)") },
             )
         }
+        if (motionConfig.motionOutput == MotionOutput.DSU) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Hold the phone with the USB port on the right.",
+                style = MaterialTheme.typography.bodySmall,
+                color = DesignColors.TextMuted,
+            )
+        }
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = "Gyro aim",
+            text = gyroSectionTitle(motionConfig.motionOutput),
             style = MaterialTheme.typography.bodyMedium,
             color = DesignColors.TextSecondary,
         )
@@ -118,14 +126,14 @@ fun MotionSettingsCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            GyroMode.entries.forEach { mode ->
+            gyroModesFor(motionConfig.motionOutput).forEach { mode ->
                 FilterChip(
                     selected = motionConfig.gyroMode == mode,
                     onClick = { onGyroModeChange(mode) },
                     enabled = enabled && (mode == GyroMode.OFF || hasGyroSensor),
                     colors = chipsColors,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    label = { Text(gyroModeLabel(mode)) },
+                    label = { Text(gyroModeLabel(mode, motionConfig.motionOutput)) },
                 )
             }
         }
@@ -335,11 +343,29 @@ fun MotionSettingsCard(
 internal fun showStickMotionControls(motionOutput: MotionOutput): Boolean =
     motionOutput == MotionOutput.STICK
 
-private fun gyroModeLabel(mode: GyroMode): String = when (mode) {
-    GyroMode.OFF -> "Off"
-    GyroMode.TOGGLE -> "Toggle"
-    GyroMode.HOLD -> "Hold"
-    GyroMode.ALWAYS -> "Always"
+internal fun gyroSectionTitle(motionOutput: MotionOutput): String = when (motionOutput) {
+    MotionOutput.STICK -> "Gyro aim"
+    MotionOutput.DSU -> "Motion streaming"
+}
+
+internal fun gyroModesFor(motionOutput: MotionOutput): List<GyroMode> = when (motionOutput) {
+    MotionOutput.STICK -> GyroMode.entries
+    MotionOutput.DSU -> listOf(GyroMode.OFF, GyroMode.ALWAYS, GyroMode.TOGGLE, GyroMode.HOLD)
+}
+
+internal fun gyroModeLabel(mode: GyroMode, motionOutput: MotionOutput): String = when (motionOutput) {
+    MotionOutput.STICK -> when (mode) {
+        GyroMode.OFF -> "Off"
+        GyroMode.TOGGLE -> "Toggle"
+        GyroMode.HOLD -> "Hold"
+        GyroMode.ALWAYS -> "Always"
+    }
+    MotionOutput.DSU -> when (mode) {
+        GyroMode.OFF -> "Off"
+        GyroMode.ALWAYS -> "Always"
+        GyroMode.TOGGLE -> "Toggle with GYRO"
+        GyroMode.HOLD -> "Hold GYRO"
+    }
 }
 
 private fun calibrationStatusLine(result: GyroCalibrationResult): Pair<String, androidx.compose.ui.graphics.Color>? =

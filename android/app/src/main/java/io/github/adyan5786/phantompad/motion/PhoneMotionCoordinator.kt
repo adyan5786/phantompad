@@ -150,7 +150,7 @@ class PhoneMotionCoordinator(
     }
 
     fun updateMotionOutput(output: MotionOutput) {
-        updateConfig(motionConfig.copy(motionOutput = output))
+        updateConfig(motionConfigForOutputChange(motionConfig, output))
     }
 
     fun updateSensitivity(sensitivity: Float) {
@@ -313,4 +313,19 @@ class PhoneMotionCoordinator(
         private const val KEY_TILT_RANGE_DEG = "motion_tilt_range_deg"
         private const val KEY_MOTION_OUTPUT = "motion_output"
     }
+}
+
+internal fun motionConfigForOutputChange(
+    current: MotionConfig,
+    output: MotionOutput,
+): MotionConfig {
+    val nextGyroMode = if (output == MotionOutput.DSU && current.gyroMode == GyroMode.OFF) {
+        GyroMode.ALWAYS
+    } else {
+        current.gyroMode
+    }
+    return current.copy(
+        motionOutput = output,
+        gyroMode = nextGyroMode,
+    )
 }

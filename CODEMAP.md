@@ -100,7 +100,7 @@ android/app/src/main/AndroidManifest.xml | App manifest with INTERNET, ACCESS_NE
 android/app/src/main/java/io/github/adyan5786/phantompad/MainActivity.kt | 3-tab/Pairing/Controller router, empty initial endpoints, prefs, dev unlock, motion | MainActivity | -
 android/app/src/main/java/io/github/adyan5786/phantompad/haptics/AndroidHaptics.kt | VibratorManager RumbleSink and short press haptic feedback | AndroidHaptics | -
 android/app/src/main/java/io/github/adyan5786/phantompad/motion/AndroidMotionSource.kt | SensorManager MotionSource (gyro/gameRot/gravity/optional accel) at 8 ms | AndroidMotionSource | -
-android/app/src/main/java/io/github/adyan5786/phantompad/motion/PhoneMotionCoordinator.kt | Motion prefs (+motionOutput), cal/drift, pipeline | PhoneMotionCoordinator | -
+android/app/src/main/java/io/github/adyan5786/phantompad/motion/PhoneMotionCoordinator.kt | Motion prefs (+motionOutput, DSU->Always), cal/drift, pipeline | PhoneMotionCoordinator | MotionSettingsCardTests
 android/app/src/main/java/io/github/adyan5786/phantompad/net/NetworkSelector.kt | Private IPv4 subnet selector, LinkKind mapping, API 37+ diagnosis | NetworkSelector, NetworkInterfaceCandidate, SelectedInterface | NetworkSelectorTests
 android/app/src/main/java/io/github/adyan5786/phantompad/net/NetworkLayer.kt | ConnectivityManager, WifiLock, bind, Screen/Net | NetworkLayer | -
 android/app/src/main/java/io/github/adyan5786/phantompad/net/UdpPadClient.kt | UDP PhoneLinkSession, rebindable socket (DSCP EF 0xB8), InputCoalescer, rumble, motion, IK, Pairing | UdpPadClient, RebindableUdpSocket, InputCoalescer | UdpPadClientSocketTests
@@ -113,14 +113,14 @@ android/app/src/main/java/io/github/adyan5786/phantompad/ui/DesignComponents.kt 
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/HomeScreen.kt | 3-tab shell & Connect tab (Pair/Connect primary CTA, inline status, empty Advanced hint) | HomeScreen | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutsTab.kt | Layouts tab for Wide / Xbox controller layout selection | LayoutsTab | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/SettingsTab.kt | Settings tab: haptics, rumble, refresh, Motion, paired PCs, dev | SettingsTab | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/MotionSettingsCard.kt | Motion settings card: output (sticks/DSU), gyro, sensitivity, tilt, cal | MotionSettingsCard, showStickMotionControls | MotionSettingsCardTests
-android/app/src/test/java/io/github/adyan5786/phantompad/ui/MotionSettingsCardTests.kt | Unit tests for MotionSettingsCard stick-only control visibility | MotionSettingsCardTests | MotionSettingsCardTests
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/MotionSettingsCard.kt | Motion settings card: output (sticks/DSU), streaming/gyro, cal | MotionSettingsCard, showStickMotionControls | MotionSettingsCardTests
+android/app/src/test/java/io/github/adyan5786/phantompad/ui/MotionSettingsCardTests.kt | Unit tests for MotionSettingsCard, DSU orientation, and auto-Always | MotionSettingsCardTests | MotionSettingsCardTests
 android/app/src/test/java/io/github/adyan5786/phantompad/ui/PhoneUiStateTests.kt | Unit tests for Connect tab states, primary PC/multi-PC, dev unlock, forget, HUD | PhoneUiStateTests | PhoneUiStateTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/HostPickerDialog.kt | Material3 dialog to choose among multiple paired hosts by name/id | HostPickerDialog | -
 android/app/src/test/java/io/github/adyan5786/phantompad/net/NetworkSelectorTests.kt | Subnet match, preference order, LinkKind, labels, API 37+ tests | NetworkSelectorTests | NetworkSelectorTests
 android/app/src/test/java/io/github/adyan5786/phantompad/net/UdpPadClientSocketTests.kt | RebindableUdpSocket close/rebind/default EF trafficClass & InputCoalescer tests | UdpPadClientSocketTests | UdpPadClientSocketTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/PairingScreen.kt | Auto-discovering one-tap PC picker, empty manual IP hint, 6-digit verify | PairingScreen, DiscoveredPairingHost | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerScreen.kt | Widget Canvas (#000), motion, HUD, exit hold | ControllerScreen | -
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerScreen.kt | Widget Canvas (#000), DSU/stick orientation lock, motion, HUD, exit | ControllerScreen, controllerOrientationFor | MotionSettingsCardTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerCanvasRenderer.kt | 0-alloc #000 flat renderer, neutral/ABXY rings, live labels, hitboxes | DesignColors, drawControllerWidgets | -
 android/app/src/main/java/io/github/adyan5786/phantompad/trust/KeyWrapper.kt | AndroidKeyStore AES-GCM key wrapper | KeyWrapper, AndroidKeystoreAesGcmWrapper | -
 android/app/src/main/java/io/github/adyan5786/phantompad/trust/KeyStoreBinaryCodec.kt | CRC32 v3 code-pinned & v1/v2-reading codec with record validation | KeyStoreBinaryCodec | AndroidKeyStoreTests

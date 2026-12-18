@@ -57,6 +57,7 @@ import io.github.adyan5786.phantompad.core.input.CanvasInsets
 import io.github.adyan5786.phantompad.core.input.ControllerWidgetLayout
 import io.github.adyan5786.phantompad.core.input.MultiTouchProcessor
 import io.github.adyan5786.phantompad.core.input.SafeInsets
+import io.github.adyan5786.phantompad.core.motion.MotionOutput
 import io.github.adyan5786.phantompad.core.motion.MotionPadPipeline
 import io.github.adyan5786.phantompad.core.motion.PadOutputSink
 import io.github.adyan5786.phantompad.core.pad.LayoutId
@@ -100,6 +101,7 @@ fun ControllerScreen(
     onPressHaptic: () -> Unit = {},
     refreshRateCapHz: Int = 60,
     motionPipeline: MotionPadPipeline? = null,
+    motionOutput: MotionOutput = MotionOutput.STICK,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -141,10 +143,10 @@ fun ControllerScreen(
         }
     }
 
-    DisposableEffect(activity, view) {
+    DisposableEffect(activity, view, motionOutput) {
         val window = activity?.window
         val prevOrientation = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        activity?.requestedOrientation = controllerOrientationFor(motionOutput)
         val insetsController = window?.let { WindowCompat.getInsetsController(it, view) }
         if (window != null && insetsController != null) {
             WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -565,4 +567,9 @@ private fun DevStatsOverlay(
             }
         }
     }
+}
+
+internal fun controllerOrientationFor(motionOutput: MotionOutput): Int = when (motionOutput) {
+    MotionOutput.DSU -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+    MotionOutput.STICK -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
 }
