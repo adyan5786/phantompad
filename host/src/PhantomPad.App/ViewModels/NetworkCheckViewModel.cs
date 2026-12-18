@@ -21,7 +21,11 @@ internal sealed record NetworkAdapterStatusRow(
     string ProfileText,
     NetworkAdapterStatus Status,
     string StatusLabel,
-    bool CanMakePrivate);
+    bool CanMakePrivate,
+    string Note = "")
+{
+    public bool HasNote => !string.IsNullOrEmpty(Note);
+}
 
 internal sealed class NetworkCheckViewModel
 {
@@ -65,8 +69,8 @@ internal sealed class NetworkCheckViewModel
     public IReadOnlyList<NetworkAdapterStatusRow> Adapters { get; private set; } = [];
     public IReadOnlyList<NetworkAdapterStatusRow> OtherAdapters { get; private set; } = [];
     public bool HasPublicAdapter { get; private set; }
-    public string WifiGuidanceText { get; private set; } =
-        "2.4 GHz Wi-Fi has more interference than 5 GHz or USB tether. Wi-Fi power saving can add input jitter; set Power Saving Mode to Maximum Performance.";
+    public bool ShowWifiPowerAdvice { get; private set; }
+    public string WifiGuidanceText { get; private set; } = string.Empty;
     public bool AllowPublic => _getAllowPublic();
     public string AllowPublicWarningText =>
         "Public networks let other devices on the same network reach PhantomPad. Keep this off unless you trust the network.";
@@ -78,6 +82,7 @@ internal sealed class NetworkCheckViewModel
 
         HasWarnings = result.Warnings.Count > 0;
         SummaryText = FormatPlainLanguage(result);
+        ShowWifiPowerAdvice = result.WifiPowerSave != WifiPowerSaveState.MaximumPerformance;
         WifiGuidanceText = FormatWifiGuidance(result);
 
         var rows = new List<NetworkAdapterStatusRow>(result.Adapters.Count);
@@ -123,6 +128,10 @@ internal sealed class NetworkCheckViewModel
                 _ => "Ready",
             };
 
+            string note = a.Type == NetworkAdapterType.Wifi && result.ConnectedWifiBand == WifiBand.Band24GHz
+                ? "2.4 GHz Wi-Fi works, but can lag when the band is busy; USB tethering is steadier."
+                : string.Empty;
+
             rows.Add(new NetworkAdapterStatusRow(
                 Name: a.Name,
                 LinkType: linkType,
@@ -130,7 +139,8 @@ internal sealed class NetworkCheckViewModel
                 ProfileText: profileText,
                 Status: status,
                 StatusLabel: statusLabel,
-                CanMakePrivate: canMakePrivate));
+                CanMakePrivate: canMakePrivate,
+                Note: note));
         }
 
         Adapters = rows;
@@ -357,16 +367,13 @@ internal sealed class NetworkCheckViewModel
         _ => "Unknown",
     };
 
-    private static string FormatWifiGuidance(NetworkCheckResult check)
+    private static string FormatWifiGuidance(NetworkCheckResult check) => check.WifiPowerSave switch
     {
-        string bandNote = check.ConnectedWifiBand == WifiBand.Band24GHz
-            ? "Works, but can lag when the band is busy; USB tethering is steadier."
-            : "2.4 GHz Wi-Fi works, but can lag when the band is busy; USB tethering is steadier.";
-        string powerNote = check.WifiPowerSave == WifiPowerSaveState.PowerSavingEnabled
-            ? "Wi-Fi power saving is enabled and can cause input jitter."
-            : "Wi-Fi power saving can add input jitter; set Power Saving Mode to Maximum Performance.";
-        return $"{bandNote} {powerNote}";
-    }
+        WifiPowerSaveState.MaximumPerformance => string.Empty,
+        WifiPowerSaveState.PowerSavingEnabled =>
+            "Wi-Fi power saving is enabled and can cause input jitter; set Power Saving Mode to Maximum Performance.",
+        _ => "Wi-Fi power saving can add input jitter; set Power Saving Mode to Maximum Performance.",
+    };
 
     private static string DescribeWifiBand(WifiBand band) => band switch
     {

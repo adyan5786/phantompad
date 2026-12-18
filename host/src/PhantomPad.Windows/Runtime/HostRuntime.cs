@@ -135,6 +135,7 @@ public sealed class HostRuntime : IDisposable
     public event Action<HostStatsSample>? StatsSampled;
     public event Action<string>? ErrorOccurred;
     public event Action<bool>? DsuStreamingChanged;
+    public event Action<bool?>? DsuMotionValidChanged;
 
     public ITrustedStore Store => _store;
 
@@ -189,6 +190,15 @@ public sealed class HostRuntime : IDisposable
         }
     }
 
+    public bool? IsDsuMotionValid
+    {
+        get
+        {
+            lock (_gate)
+                return _dsuServer?.IsMotionValid;
+        }
+    }
+
     public bool TryStartListening(HostRuntimeOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -220,6 +230,7 @@ public sealed class HostRuntime : IDisposable
                     Port = options.DsuPort,
                 });
                 dsuServer.StreamingChanged += OnDsuStreamingChanged;
+                dsuServer.MotionValidChanged += OnDsuMotionValidChanged;
             }
 
             var hostOptions = new SecureLinkHostOptions
@@ -281,6 +292,7 @@ public sealed class HostRuntime : IDisposable
             if (dsuServer is not null)
             {
                 dsuServer.StreamingChanged -= OnDsuStreamingChanged;
+                dsuServer.MotionValidChanged -= OnDsuMotionValidChanged;
                 dsuServer.Dispose();
             }
             csvLogger?.Dispose();
@@ -526,6 +538,7 @@ public sealed class HostRuntime : IDisposable
         if (dsuServer is not null)
         {
             dsuServer.StreamingChanged -= OnDsuStreamingChanged;
+            dsuServer.MotionValidChanged -= OnDsuMotionValidChanged;
             dsuServer.Dispose();
         }
         csvLogger?.Dispose();
@@ -541,6 +554,7 @@ public sealed class HostRuntime : IDisposable
     }
 
     private void OnDsuStreamingChanged(bool streaming) => DsuStreamingChanged?.Invoke(streaming);
+    private void OnDsuMotionValidChanged(bool? motionValid) => DsuMotionValidChanged?.Invoke(motionValid);
 
     private void SetState(HostRuntimeState next)
     {

@@ -3,9 +3,15 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="{StaticResource Pad3}">
-            <TextBlock Style="{StaticResource HeadingText}" Text="Network" />
-            <TextBlock x:Name="HeadlineText" Style="{StaticResource SecondaryText}" Margin="0,4,0,0"
-                       Text="Run a check to inspect your network." TextWrapping="Wrap" />
+            <DockPanel LastChildFill="True">
+                <Button x:Name="RefreshButton" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}"
+                        Content="Refresh" Click="OnRefreshClick" VerticalAlignment="Center" Margin="16,0,0,0" />
+                <StackPanel>
+                    <TextBlock Style="{StaticResource HeadingText}" Text="Network" />
+                    <TextBlock x:Name="HeadlineText" Style="{StaticResource SecondaryText}" Margin="0,4,0,0"
+                               Text="Run a check to inspect your network." TextWrapping="Wrap" />
+                </StackPanel>
+            </DockPanel>
 
             <!-- Feedback banner -->
             <Border x:Name="FeedbackBanner" Background="{StaticResource SurfaceRaisedBrush}"
@@ -39,6 +45,16 @@
                                                 <TextBlock Style="{StaticResource SmallText}" Text=" · " />
                                                 <TextBlock Style="{StaticResource SmallText}" Text="{Binding AddressText}" />
                                             </StackPanel>
+                                            <TextBlock Style="{StaticResource SmallText}" Foreground="{StaticResource WarningBrush}"
+                                                       Margin="0,4,0,0" TextWrapping="Wrap" Text="{Binding Note}">
+                                                <TextBlock.Visibility>
+                                                    <Binding Path="HasNote">
+                                                        <Binding.Converter>
+                                                            <BooleanToVisibilityConverter />
+                                                        </Binding.Converter>
+                                                    </Binding>
+                                                </TextBlock.Visibility>
+                                            </TextBlock>
                                         </StackPanel>
                                         <Label Grid.Column="1" Content="{Binding StatusLabel}" VerticalAlignment="Center" Margin="0,0,8,0">
                                             <Label.Style>
@@ -118,29 +134,33 @@
                 </StackPanel>
             </Border>
 
-            <!-- Fixes & Wi-Fi guidance -->
+            <!-- Firewall -->
             <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}"
                     BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}"
                     Padding="{StaticResource Pad2}" Margin="0,16,0,0">
+                <DockPanel LastChildFill="True">
+                    <Button x:Name="CreateFirewallButton" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}"
+                            Content="Create firewall rule" Click="OnCreateFirewallClick" VerticalAlignment="Center" Margin="12,0,0,0" />
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource SubheadingText}" Text="Windows Firewall" />
+                        <TextBlock x:Name="FirewallStatusText" Style="{StaticResource SmallText}" Margin="0,4,0,0"
+                                   Text="Allowed on private networks" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- Wi-Fi power saving (shown only when not Maximum Performance) -->
+            <Border x:Name="WifiPowerSection" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}"
+                    BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}"
+                    Padding="{StaticResource Pad2}" Margin="0,16,0,0" Visibility="Collapsed">
                 <StackPanel>
-                    <TextBlock Style="{StaticResource SubheadingText}" Text="Wi-Fi and firewall" />
-                    <DockPanel Margin="0,10,0,0" LastChildFill="True">
-                        <Button x:Name="CreateFirewallButton" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}"
-                                Content="Create firewall rule" Click="OnCreateFirewallClick" VerticalAlignment="Center" Margin="12,0,0,0" />
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Style="{StaticResource TextBase}" Text="Windows Firewall" />
-                            <TextBlock x:Name="FirewallStatusText" Style="{StaticResource SmallText}" Margin="0,2,0,0"
-                                       Text="Allowed on private networks" />
-                        </StackPanel>
-                    </DockPanel>
+                    <TextBlock Style="{StaticResource SubheadingText}" Text="Wi-Fi power saving" />
                     <TextBlock x:Name="WifiGuidanceText" Style="{StaticResource SecondaryText}"
-                               Margin="0,10,0,0" TextWrapping="Wrap" />
-                    <WrapPanel Margin="0,12,0,0">
+                               Margin="0,8,0,0" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                         <Button x:Name="ShowWifiPowerButton" Style="{StaticResource SecondaryButton}"
-                                Content="Show Wi-Fi power settings" Click="OnShowWifiPowerClick" Margin="0,0,8,8" />
-                        <Button x:Name="RefreshButton" Style="{StaticResource SecondaryButton}"
-                                Content="Refresh" Click="OnRefreshClick" Margin="0,0,0,8" />
-                    </WrapPanel>
+                                Content="Show Wi-Fi power settings" Click="OnShowWifiPowerClick" />
+                    </StackPanel>
                 </StackPanel>
             </Border>
 

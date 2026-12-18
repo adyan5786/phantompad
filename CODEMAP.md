@@ -147,7 +147,7 @@ host/src/PhantomPad.Core/Time/SystemClock.cs | System UTC clock and Threading.Ti
 host/src/PhantomPad.Core/Motion/IMotionSink.cs | Core motion sample and session state sink interface | MotionSample, IMotionSink | DsuServerTests
 host/src/PhantomPad.Core/Motion/DsuMotionConverter.cs | Phone USB-right landscape to DS4 axis converter (ay,-az,ax; -gy,-gz,gx) | DsuMotionAxes, DsuMotionConverter | DsuMotionAndCodecTests
 host/src/PhantomPad.Core/Motion/DsuCodec.cs | Non-throwing Cemuhook DSU v1001 codec and IEEE CRC32 | DsuConstants, DsuRequest, DsuCodec | DsuMotionAndCodecTests
-host/src/PhantomPad.Core/Motion/DsuServer.cs | 127.0.0.1-only 0-alloc DSU UDP server with 5s timeout & streaming state | DsuServerOptions, DsuServer | DsuServerTests
+host/src/PhantomPad.Core/Motion/DsuServer.cs | 127.0.0.1-only 0-alloc DSU UDP server with 5s timeout, streaming & motion-valid state | DsuServerOptions, DsuServer | DsuServerTests
 host/src/PhantomPad.Core/Protocol/ProtocolConstants.cs | Wire v1 constants, enums, ProtocolVersionRange, Debug-only dev-link HELLO | ProtocolConstants, MessageType, HsPattern, ProtocolVersionRange, ProtocolErrorCode | ProtocolVectorTests
 host/src/PhantomPad.Core/Protocol/ProtocolMessages.cs | FrameHeader, ReliablePrefix, and v1 payload structs | FrameHeader, ReliablePrefix, StatePayload | ProtocolVectorTests
 host/src/PhantomPad.Core/Protocol/FrameWriter.cs | Span-based non-throwing v1 frame and stream encoders | FrameWriter | ProtocolVectorTests, FrameFuzzAndRoundTripTests
@@ -163,7 +163,7 @@ host/src/PhantomPad.Core/Session/ReplayWindow.cs | 64-entry anti-replay sliding 
 host/src/PhantomPad.Core/Session/SecureSession.cs | ChaCha20-Poly1305 AEAD transport (counter nonce, header AAD, 64-entry replay) | SecureSession, PeerStaticValidator | SecureSessionTests
 host/src/PhantomPad.Core/Session/SecureSession.Handshake.cs | Noise XX pairing and version-negotiated Noise IK reconnect over HS_MSG | SecureSession | SecureSessionTests
 host/src/PhantomPad.Core/Session/HandshakeRateLimiter.cs | IClock IP-keyed handshake (10/s global, 3/s IP), discovery, and 1-shot version limiter | HandshakeRateLimiter | SecureLinkHostTests
-host/src/PhantomPad.Core/Session/SecureLinkHost.cs | Noise IK host, HostSession grace, DiscoveryArmed, motion sink | SecureLinkHost | SecureLinkHostTests, RumbleSenderTests, DsuServerTests
+host/src/PhantomPad.Core/Session/SecureLinkHost.cs | Noise IK host, HostSession grace, DiscoveryArmed, motion sink (+motion-valid) | SecureLinkHost | SecureLinkHostTests, RumbleSenderTests, DsuServerTests
 host/src/PhantomPad.Core/Session/PairingCodec.cs | Non-throwing pairing op codec over encrypted Layout frames | PairingOp, PairingCodec | PairingTests
 host/src/PhantomPad.Core/Session/PairingWindow.cs | 120s pairing window, 3-attempt limit, single active request, RequestReceived | PairingWindow, PairingWindowCloseReason | PairingTests
 host/src/PhantomPad.Core/Session/PairingHost.cs | Rate-limited Noise XX pairing responder + armed discovery while open | PairingHost | PairingTests
@@ -227,7 +227,7 @@ host/src/PhantomPad.Windows/Logging/RollingFileLogger.cs | Daily rolling %LOCALA
 host/src/PhantomPad.Windows/Diagnostics/DiagnosticsBundleBuilder.cs | Zips recent logs, stats CSVs, versions, NetworkCheck, driver status (no secrets) | DiagnosticsBundleBuilder, DiagnosticsBundleOptions, DiagnosticsBundleResult | DiagnosticsAndLoggingTests
 host/tests/PhantomPad.Windows.Tests/Diagnostics/DiagnosticsAndLoggingTests.cs | Unit tests for RollingFileLogger retention and secret-free diagnostics zip | DiagnosticsAndLoggingTests | DiagnosticsAndLoggingTests
 host/src/PhantomPad.Windows/Settings/StartupRegistration.cs | Per-user HKCU Run registry startup registration (no admin) | IStartupRegistration, WindowsStartupRegistration | -
-host/src/PhantomPad.Windows/Runtime/HostRuntime.cs | Shared listen/pair runtime (+grace/tapHold/logging/DSU streaming) | HostRuntime, HostRuntimeOptions, HostRuntimeState, PairingSessionHandle | HostRuntimeTests
+host/src/PhantomPad.Windows/Runtime/HostRuntime.cs | Shared listen/pair runtime (+grace/tapHold/logging/DSU streaming & motion-valid) | HostRuntime, HostRuntimeOptions, HostRuntimeState, PairingSessionHandle | HostRuntimeTests
 host/tests/PhantomPad.Windows.Tests/Settings/HostSettingsStoreTests.cs | Unit tests for HostSettingsStore defaults, round-trip, corrupt/oversize | HostSettingsStoreTests | HostSettingsStoreTests
 host/tests/PhantomPad.Windows.Tests/Runtime/HostRuntimeTests.cs | Unit tests for HostRuntime listen, 0-timer idle, error, and pairing lifecycle | HostRuntimeTests | HostRuntimeTests
 host/tests/PhantomPad.Windows.Tests/Tray/TrayShellTests.cs | Unit tests for SingleInstanceGuard, TrayIconFactory, TrayApplicationContext | TrayShellTests | TrayShellTests
@@ -255,21 +255,21 @@ host/src/PhantomPad.App/Themes/Type.xaml | WPF Geist/Geist Mono families, 9/10/1
 host/src/PhantomPad.App/Themes/Controls.xaml | WPF styles: Primary/SecondaryButton, Tag, NavItem, ListRow, Toggle, TextInput | - | -
 host/src/PhantomPad.App/Fonts/*.ttf | Geist and Geist Mono Regular, embedded WPF Resource (OFL, see THIRD_PARTY_NOTICES.md) | - | -
 host/src/PhantomPad.App/MainWindow.xaml(.cs) | WPF single window: Win11 DWM title bar, left rail, status footer, page host | MainWindow | TrayShellTests
-host/src/PhantomPad.App/Pages/ConnectPage.xaml(.cs) | Connect page: missing-driver banner, 3-step guide, status (+DSU), pairing, adapters | ConnectPage | ViewModelTests
+host/src/PhantomPad.App/Pages/ConnectPage.xaml(.cs) | Connect page: driver banner, guide, status (+4-state DSU), pairing (outline when connected), adapters | ConnectPage | ViewModelTests
 host/src/PhantomPad.App/Pages/PhonesPage.xaml(.cs) | Phones page: trusted list, last seen, link, inline Rename and Remove confirmation | PhonesPage | ViewModelTests
-host/src/PhantomPad.App/Pages/NetworkPage.xaml(.cs) | Network page: adapter statuses, Other adapters, firewall row, Wi-Fi, Allow public | NetworkPage | ViewModelTests
+host/src/PhantomPad.App/Pages/NetworkPage.xaml(.cs) | Network page: adapters (+2.4 GHz note), Other adapters, firewall card, conditional Wi-Fi power, Allow public | NetworkPage | ViewModelTests
 host/src/PhantomPad.App/Pages/SettingsPage.xaml(.cs) | Settings page: Start with Windows, Motion for emulators (DSU), Advanced | SettingsPage | SettingsViewModelTests
 host/src/PhantomPad.App/Pages/AboutPage.xaml(.cs) | About page: version, protocol version, GPL-3.0-or-later licence, project link, third-party notices | AboutPage | -
 host/src/PhantomPad.App/TrayApplicationContext.MainWindow.cs | Open/close MainWindow, tray left-click, Pair->Connect, reset PairVM on phone remove | TrayApplicationContext | TrayShellTests
 THIRD_PARTY_NOTICES.md | Geist and Geist Mono SIL OFL 1.1 licence (PC and Android apps) | - | -
-host/src/PhantomPad.App/ViewModels/StatusViewModel.cs | Pure VM for status tone, device, transport, RTT/loss, pad state, DSU | StatusTone, StatusViewModel | ViewModelTests
+host/src/PhantomPad.App/ViewModels/StatusViewModel.cs | Pure VM for status tone, device, transport, 5s median delay, loss, pad state, DSU (+motion-valid) | StatusTone, StatusViewModel | ViewModelTests
 host/src/PhantomPad.App/ViewModels/PairViewModel.cs | Pure view-model for 120s pairing window, PairFlowState, countdown, 6-digit request, and Reset | PairViewModel, PairFlowState | ViewModelTests
-host/src/PhantomPad.App/ViewModels/ConnectViewModel.cs | Connect page VM: status/tone (+DSU), pairing, adapters, missing-driver, guide | ConnectViewModel, NetworkAdapterRow | ViewModelTests
+host/src/PhantomPad.App/ViewModels/ConnectViewModel.cs | Connect page VM: status/tone (5s median delay, 4 DSU states), pairing, adapters, driver, guide | ConnectViewModel, NetworkAdapterRow | ViewModelTests
 host/src/PhantomPad.App/ViewModels/DevicesViewModel.cs | Trusted device VM: last seen, link, Rename, Remove confirm | DevicesViewModel | ViewModelTests
 host/src/PhantomPad.App/ViewModels/SettingsViewModel.cs | Pure view-model for Settings validation, bounds, DSU, feedback | SettingsViewModel | SettingsViewModelTests
 host/src/PhantomPad.App/ViewModels/DebugCountersViewModel.cs | Pure debug counters VM computing working set, delta CPU %, allocs/s, GC counts | DebugCountersViewModel, DebugCountersSnapshot | ViewModelTests
-host/src/PhantomPad.App/ViewModels/NetworkCheckViewModel.cs | NetworkCheck VM: adapter/OtherAdapters statuses, issue count, firewall check | NetworkCheckViewModel | ViewModelTests
-host/tests/PhantomPad.Windows.Tests/Tray/ViewModelTests.cs | Unit tests for StatusTone, Connect (+DSU), Pair, Devices, NetworkCheck, Debug | ViewModelTests | ViewModelTests
+host/src/PhantomPad.App/ViewModels/NetworkCheckViewModel.cs | NetworkCheck VM: adapters (+2.4 GHz note), conditional Wi-Fi power advice, firewall check | NetworkCheckViewModel | ViewModelTests
+host/tests/PhantomPad.Windows.Tests/Tray/ViewModelTests.cs | Unit tests for StatusTone, Connect (5s median delay, 4 DSU states), Pair, Devices, NetworkCheck, Debug | ViewModelTests | ViewModelTests
 host/tests/PhantomPad.Windows.Tests/Tray/SettingsViewModelTests.cs | Unit tests for SettingsViewModel bounds validation and HostSettings mapping | SettingsViewModelTests | SettingsViewModelTests
 host/src/PhantomPad.Cli/PhantomPad.Cli.csproj | Console host CLI (net10.0-windows, workstation non-concurrent GC, TieredCompilation=false) | - | ProgramArgsTests
 host/src/PhantomPad.Cli/Program.cs | CLI entry point delegating --listen/--pair to HostRuntime | Program | ProgramArgsTests

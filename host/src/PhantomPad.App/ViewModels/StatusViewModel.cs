@@ -20,18 +20,21 @@ internal sealed class StatusViewModel
     private string? _connectedDevice;
     private string? _lastError;
     private HostStatsSample? _stats;
+    private readonly List<(DateTimeOffset TimestampUtc, double DelayMs)> _delayWindow = [];
     private PadState _padState = PadState.Neutral;
     private bool _dsuEnabled;
     private bool _dsuStreaming;
+    private bool? _dsuMotionValid;
 
     public event Action? Changed;
 
     public HostRuntimeState State => _state;
     public string? ConnectedEndPoint => _connectedEndpoint;
     public string? LastError => _lastError;
-    public double? DelayMs => _stats?.LongestGapMs;
+    public double? DelayMs => ComputeMedianDelay();
     public bool DsuEnabled => _dsuEnabled;
     public bool IsDsuStreaming => _dsuStreaming;
+    public bool? IsDsuMotionValid => _dsuMotionValid;
 
     public StatusTone GetStatusTone(bool isDriverMissing = false)
     {
@@ -124,7 +127,9 @@ internal sealed class StatusViewModel
         if (state != HostRuntimeState.Connected)
         {
             _stats = null;
+            _delayWindow.Clear();
             _padState = PadState.Neutral;
+            _dsuMotionValid = null;
         }
 
         Changed?.Invoke();
@@ -133,6 +138,17 @@ internal sealed class StatusViewModel
     public void UpdateStats(HostStatsSample? sample)
     {
         _stats = sample;
+        if (sample is HostStatsSample s)
+        {
+            DateTimeOffset cutoff = s.TimestampUtc - TimeSpan.FromSeconds(5);
+            _delayWindow.RemoveAll(entry => entry.TimestampUtc < cutoff);
+            _delayWindow.Add((s.TimestampUtc, s.LongestGapMs));
+        }
+        else
+        {
+            _delayWindow.Clear();
+        }
+
         Changed?.Invoke();
     }
 
@@ -142,14 +158,35 @@ internal sealed class StatusViewModel
         Changed?.Invoke();
     }
 
-    public void UpdateDsu(bool enabled, bool streaming)
+    public void UpdateDsu(bool enabled, bool streaming, bool? motionValid = null)
     {
         bool effectiveStreaming = enabled && streaming;
-        if (_dsuEnabled == enabled && _dsuStreaming == effectiveStreaming)
+        bool? effectiveMotionValid = enabled ? motionValid : null;
+        if (_dsuEnabled == enabled && _dsuStreaming == effectiveStreaming && _dsuMotionValid == effectiveMotionValid)
             return;
 
         _dsuEnabled = enabled;
         _dsuStreaming = effectiveStreaming;
+        _dsuMotionValid = effectiveMotionValid;
         Changed?.Invoke();
+    }
+
+    private double? ComputeMedianDelay()
+    {
+        int count = _delayWindow.Count;
+        if (count == 0)
+            return null;
+        if (count == 1)
+            return _delayWindow[0].DelayMs;
+
+        var values = new double[count];
+        for (int i = 0; i < count; i++)
+            values[i] = _delayWindow[i].DelayMs;
+
+        Array.Sort(values);
+        int mid = count / 2;
+        return (count & 1) == 1
+            ? values[mid]
+            : (values[mid - 1] + values[mid]) / 2.0;
     }
 }

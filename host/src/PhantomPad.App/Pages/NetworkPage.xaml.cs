@@ -60,6 +60,7 @@ public partial class NetworkPage : System.Windows.Controls.UserControl
             FirewallStatusText.Text = _vm.FirewallStatusText;
             FirewallStatusText.Foreground = (Brush)FindResource(_vm.HasFirewallRule ? "SuccessBrush" : "WarningBrush");
             CreateFirewallButton.Visibility = _vm.ShowCreateFirewallButton ? Visibility.Visible : Visibility.Collapsed;
+            WifiPowerSection.Visibility = _vm.ShowWifiPowerAdvice ? Visibility.Visible : Visibility.Collapsed;
             WifiGuidanceText.Text = _vm.WifiGuidanceText;
             AllowPublicToggle.IsChecked = _vm.AllowPublic;
             AllowPublicWarningText.Text = _vm.AllowPublicWarningText;

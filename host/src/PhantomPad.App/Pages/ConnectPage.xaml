@@ -48,7 +48,7 @@
                         <TextBlock x:Name="StatusLineText" Style="{StaticResource SubheadingText}" Margin="10,0,0,0" Text="Waiting for a phone" />
                     </StackPanel>
                     <TextBlock x:Name="DsuStatusText" Style="{StaticResource SecondaryText}" Margin="18,4,0,0"
-                               Visibility="Collapsed" Text="DSU: waiting for an emulator" />
+                               TextWrapping="Wrap" Text="DSU: off" />
                 </StackPanel>
             </Border>
 

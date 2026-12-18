@@ -77,6 +77,7 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
         _runtime.StatsSampled += OnStatsSampled;
         _runtime.ErrorOccurred += OnErrorOccurred;
         _runtime.DsuStreamingChanged += OnDsuStreamingChanged;
+        _runtime.DsuMotionValidChanged += OnDsuMotionValidChanged;
 
         if (_singleInstanceGuard is not null)
             _singleInstanceGuard.FocusRequested += OnFocusRequested;
@@ -227,6 +228,7 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
             _runtime.StatsSampled -= OnStatsSampled;
             _runtime.ErrorOccurred -= OnErrorOccurred;
             _runtime.DsuStreamingChanged -= OnDsuStreamingChanged;
+            _runtime.DsuMotionValidChanged -= OnDsuMotionValidChanged;
             _networkCheckViewModel.NetworkProfileChanged -= OnNetworkProfileChanged;
 
             if (_singleInstanceGuard is not null)
@@ -459,11 +461,14 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
     private void OnStatsSampled(HostStatsSample sample) => PostToUi(() =>
     {
         _statusViewModel.UpdateStats(sample);
-        _statusViewModel.UpdateDsu(_settings.DsuEnabled, _runtime.IsDsuStreaming);
+        _statusViewModel.UpdateDsu(_settings.DsuEnabled, _runtime.IsDsuStreaming, _runtime.IsDsuMotionValid);
     });
 
     private void OnDsuStreamingChanged(bool streaming) =>
-        PostToUi(() => _statusViewModel.UpdateDsu(_settings.DsuEnabled, streaming));
+        PostToUi(() => _statusViewModel.UpdateDsu(_settings.DsuEnabled, streaming, _runtime.IsDsuMotionValid));
+
+    private void OnDsuMotionValidChanged(bool? motionValid) =>
+        PostToUi(() => _statusViewModel.UpdateDsu(_settings.DsuEnabled, _runtime.IsDsuStreaming, motionValid));
 
     private void OnErrorOccurred(string error)
     {
@@ -521,7 +526,7 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
             _runtime.ConnectedDeviceName,
             _runtime.LastError,
             _runtime.ConnectedEndPoint?.ToString());
-        _statusViewModel.UpdateDsu(_settings.DsuEnabled, _runtime.IsDsuStreaming);
+        _statusViewModel.UpdateDsu(_settings.DsuEnabled, _runtime.IsDsuStreaming, _runtime.IsDsuMotionValid);
     }
 
     private void PostToUi(Action action)

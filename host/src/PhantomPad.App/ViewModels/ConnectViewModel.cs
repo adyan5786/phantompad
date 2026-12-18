@@ -60,12 +60,8 @@ internal sealed class ConnectViewModel : IDisposable
     public string StatusLineText => FormatStatusLine();
     public StatusTone StatusTone => ResolveStatusTone();
     public bool IsConnected => _status.State == HostRuntimeState.Connected;
-    public bool ShowDsuStatus => _status.DsuEnabled;
-    public string DsuStatusText => !_status.DsuEnabled
-        ? string.Empty
-        : _status.IsDsuStreaming
-            ? "DSU: streaming"
-            : "DSU: waiting for an emulator";
+    public bool ShowDsuStatus => true;
+    public string DsuStatusText => FormatDsuStatus();
 
     public bool IsPairingOpen => _pair.IsWindowOpen;
     public bool CanStartPairing => !_pair.IsWindowOpen;
@@ -175,11 +171,24 @@ internal sealed class ConnectViewModel : IDisposable
         };
     }
 
+    private string FormatDsuStatus()
+    {
+        if (!_status.DsuEnabled)
+            return "DSU: off";
+
+        if (_status.State == HostRuntimeState.Connected && _status.IsDsuMotionValid == false)
+            return "DSU: the phone is not sending motion. On your phone open Settings, Motion and choose Emulators (DSU).";
+
+        return _status.IsDsuStreaming
+            ? "DSU: streaming"
+            : "DSU: waiting for an emulator";
+    }
+
     private string FormatConnectedStatus()
     {
         string phone = _status.ConnectedDeviceText;
         string link = ResolveConnectedLinkType();
-        string delay = _status.DelayMs is double ms ? $"{ms:F1} ms" : "-";
+        string delay = _status.DelayMs is double ms ? $"{ms:F1} ms delay" : "-";
         return $"Connected: {phone}, {link}, {delay}";
     }
 

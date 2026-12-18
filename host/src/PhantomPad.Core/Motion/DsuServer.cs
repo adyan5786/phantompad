@@ -27,6 +27,7 @@ public sealed class DsuServer : IMotionSink, IDisposable
 
     private bool _sessionActive;
     private bool _lastNotifiedStreaming;
+    private int _motionValidState = -1;
     private uint _packetCounter;
     private bool _disposed;
 
@@ -82,7 +83,17 @@ public sealed class DsuServer : IMotionSink, IDisposable
         }
     }
 
+    public bool? IsMotionValid
+    {
+        get
+        {
+            int state = Volatile.Read(ref _motionValidState);
+            return state < 0 ? null : state != 0;
+        }
+    }
+
     public event Action<bool>? StreamingChanged;
+    public event Action<bool?>? MotionValidChanged;
 
     public Task RunAsync(CancellationToken cancellationToken = default)
     {
@@ -93,6 +104,7 @@ public sealed class DsuServer : IMotionSink, IDisposable
     public void OnSessionStateChanged(bool isActive)
     {
         bool? notifyStreaming = null;
+        bool notifyMotionValid = false;
         long nowTicks = _clock.UtcNow.UtcTicks;
         lock (_gate)
         {
@@ -101,7 +113,14 @@ public sealed class DsuServer : IMotionSink, IDisposable
 
             _sessionActive = isActive;
             if (!isActive)
+            {
                 _packetCounter = 0;
+                if (_motionValidState != -1)
+                {
+                    Volatile.Write(ref _motionValidState, -1);
+                    notifyMotionValid = true;
+                }
+            }
 
             bool streaming = ComputeIsStreamingLocked(nowTicks);
             if (streaming != _lastNotifiedStreaming)
@@ -113,11 +132,32 @@ public sealed class DsuServer : IMotionSink, IDisposable
 
         if (notifyStreaming is bool value)
             StreamingChanged?.Invoke(value);
+        if (notifyMotionValid)
+            MotionValidChanged?.Invoke(null);
     }
 
     public void OnMotionSample(in MotionSample sample)
     {
-        if (_disposed || !Volatile.Read(ref _sessionActive) || !sample.IsValid)
+        if (_disposed || !Volatile.Read(ref _sessionActive))
+            return;
+
+        int nextMotionValid = sample.IsValid ? 1 : 0;
+        if (Volatile.Read(ref _motionValidState) != nextMotionValid)
+        {
+            bool notifyMotionValid = false;
+            lock (_gate)
+            {
+                if (!_disposed && _sessionActive && _motionValidState != nextMotionValid)
+                {
+                    Volatile.Write(ref _motionValidState, nextMotionValid);
+                    notifyMotionValid = true;
+                }
+            }
+            if (notifyMotionValid)
+                MotionValidChanged?.Invoke(nextMotionValid != 0);
+        }
+
+        if (!sample.IsValid)
             return;
 
         EndPoint? target0 = null;

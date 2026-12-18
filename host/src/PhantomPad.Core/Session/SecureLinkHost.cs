@@ -449,7 +449,7 @@ public sealed class SecureLinkHost : IDisposable
                     return;
                 }
 
-                if (_motionSink is not null && (statePayload.MotionFlags & ProtocolConstants.MotionFlagValid) != 0)
+                if (_motionSink is not null)
                 {
                     var motionSample = MotionSample.FromStatePayload(in statePayload);
                     _motionSink.OnMotionSample(in motionSample);

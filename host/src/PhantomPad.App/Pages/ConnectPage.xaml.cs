@@ -68,6 +68,7 @@ public partial class ConnectPage : System.Windows.Controls.UserControl
         FirstRunGuideCard.Visibility = _vm.ShowFirstRunGuide ? Visibility.Visible : Visibility.Collapsed;
 
         StartPairingButton.IsEnabled = _vm.CanStartPairing;
+        StartPairingButton.Style = (Style)FindResource(_vm.IsConnected ? "SecondaryButton" : "PrimaryButton");
 
         if (_vm.IsPairingOpen)
         {

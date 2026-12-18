@@ -167,8 +167,39 @@ public sealed class ViewModelTests
         status.UpdateStats(new HostStatsSample(now, 125, 0, 8.4, 100, 0, 0, 0, 3));
 
         Assert.True(vm.IsConnected);
-        Assert.Equal("Connected: Pixel 8, Wi-Fi, 8.4 ms", vm.StatusLineText);
+        Assert.Equal("Connected: Pixel 8, Wi-Fi, 8.4 ms delay", vm.StatusLineText);
         Assert.Equal("Pixel 8 (5 min ago)", vm.LastConnectedText);
+    }
+
+    [Fact]
+    public void ConnectViewModel_UsesMedianDelayOverLast5Seconds()
+    {
+        var status = new StatusViewModel();
+        var pair = new PairViewModel();
+        var store = new InMemoryTrustedStore();
+        DateTimeOffset t0 = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+        var check = new NetworkCheckResult(
+            [new NetworkAdapterInfo(1, "{1}", "Wi-Fi", "Intel Wi-Fi", "192.168.1.10", NetworkAdapterType.Wifi, NetworkCategory.Private, true)],
+            WifiPowerSaveState.MaximumPerformance,
+            WifiBand.Band5GHz,
+            []);
+
+        using var vm = new ConnectViewModel(status, pair, store, new StepClock(t0), () => check);
+        status.UpdateRuntime(HostRuntimeState.Connected, "0.0.0.0:26760", "Pixel 8", null, "192.168.1.42:54321");
+
+        // 3 samples within 5s: [6.0, 20.0, 8.0] -> median is 8.0 (not latest 8.0/20.0)
+        status.UpdateStats(new HostStatsSample(t0, 125, 0, 6.0, 100, 0, 0, 0, 3));
+        status.UpdateStats(new HostStatsSample(t0.AddSeconds(1), 125, 0, 20.0, 200, 0, 0, 0, 3));
+        status.UpdateStats(new HostStatsSample(t0.AddSeconds(2), 125, 0, 8.0, 300, 0, 0, 0, 3));
+        Assert.Equal("Connected: Pixel 8, Wi-Fi, 8.0 ms delay", vm.StatusLineText);
+
+        // 4th sample within 5s: [6.0, 8.0, 10.0, 20.0] -> median is (8.0 + 10.0) / 2 = 9.0
+        status.UpdateStats(new HostStatsSample(t0.AddSeconds(3), 125, 0, 10.0, 400, 0, 0, 0, 3));
+        Assert.Equal("Connected: Pixel 8, Wi-Fi, 9.0 ms delay", vm.StatusLineText);
+
+        // At t0 + 7s, cutoff is t0 + 2s, so t0 (6.0) and t0 + 1s (20.0) are evicted: [8.0, 10.0, 14.0] -> median is 10.0
+        status.UpdateStats(new HostStatsSample(t0.AddSeconds(7), 125, 0, 14.0, 500, 0, 0, 0, 3));
+        Assert.Equal("Connected: Pixel 8, Wi-Fi, 10.0 ms delay", vm.StatusLineText);
     }
 
     [Fact]
@@ -291,8 +322,8 @@ public sealed class ViewModelTests
         int changes = 0;
         vm.Changed += () => changes++;
 
-        Assert.False(vm.ShowDsuStatus);
-        Assert.Equal(string.Empty, vm.DsuStatusText);
+        Assert.True(vm.ShowDsuStatus);
+        Assert.Equal("DSU: off", vm.DsuStatusText);
 
         status.UpdateDsu(enabled: true, streaming: false);
         Assert.True(vm.ShowDsuStatus);
@@ -304,10 +335,19 @@ public sealed class ViewModelTests
         Assert.Equal("DSU: streaming", vm.DsuStatusText);
         Assert.Equal(2, changes);
 
+        status.UpdateRuntime(HostRuntimeState.Connected, "0.0.0.0:26760", "Pixel 8", null, "192.168.1.42:54321");
+        status.UpdateDsu(enabled: true, streaming: false, motionValid: false);
+        Assert.True(vm.ShowDsuStatus);
+        Assert.Equal(
+            "DSU: the phone is not sending motion. On your phone open Settings, Motion and choose Emulators (DSU).",
+            vm.DsuStatusText);
+
+        status.UpdateDsu(enabled: true, streaming: true, motionValid: true);
+        Assert.Equal("DSU: streaming", vm.DsuStatusText);
+
         status.UpdateDsu(enabled: false, streaming: true);
-        Assert.False(vm.ShowDsuStatus);
-        Assert.Equal(string.Empty, vm.DsuStatusText);
-        Assert.Equal(3, changes);
+        Assert.True(vm.ShowDsuStatus);
+        Assert.Equal("DSU: off", vm.DsuStatusText);
     }
 
     [Fact]
@@ -465,8 +505,8 @@ public sealed class ViewModelTests
         Assert.True(vm.HasPublicAdapter);
         Assert.False(vm.AllowPublic);
         Assert.Contains("Public networks", vm.AllowPublicWarningText, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("2.4 GHz", vm.WifiGuidanceText, StringComparison.Ordinal);
-        Assert.Contains("power saving", vm.WifiGuidanceText, StringComparison.OrdinalIgnoreCase);
+        Assert.False(vm.ShowWifiPowerAdvice);
+        Assert.Equal(string.Empty, vm.WifiGuidanceText);
 
         Assert.Equal(NetworkAdapterStatus.Ready, vm.Adapters[0].Status);
         Assert.Equal("Ready", vm.Adapters[0].StatusLabel);
@@ -488,7 +528,8 @@ public sealed class ViewModelTests
         Assert.Equal(NetworkAdapterStatus.Ready, vm.Adapters[0].Status);
         Assert.Equal(NetworkAdapterStatus.Usable, vm.Adapters[1].Status);
         Assert.Equal("Usable", vm.Adapters[1].StatusLabel);
-        Assert.Contains("Works, but can lag when the band is busy; USB tethering is steadier.", vm.WifiGuidanceText, StringComparison.Ordinal);
+        Assert.False(vm.Adapters[0].HasNote);
+        Assert.Contains("works, but can lag when the band is busy; USB tethering is steadier.", vm.Adapters[1].Note, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(NetworkAdapterStatus.NeedsFix, vm.Adapters[2].Status);
         Assert.Equal("Needs a fix", vm.Adapters[2].StatusLabel);
 
@@ -632,6 +673,22 @@ public sealed class ViewModelTests
         Assert.True(vmReady.HasFirewallRule);
         Assert.Equal("Allowed on private networks", vmReady.FirewallStatusText);
         Assert.False(vmReady.ShowCreateFirewallButton);
+
+        // 2.4 GHz note is attached only to the Wi-Fi adapter row, not Ethernet.
+        Assert.False(vm.Adapters[0].HasNote);
+        Assert.True(vm.Adapters[1].HasNote);
+        Assert.Contains("2.4 GHz", vm.Adapters[1].Note);
+
+        // Wi-Fi power-saving advice is shown only when power saving is not Maximum Performance.
+        Assert.True(vm.ShowWifiPowerAdvice);
+        Assert.NotEmpty(vm.WifiGuidanceText);
+
+        var maxPerfCheck = new NetworkCheckResult(adapters, WifiPowerSaveState.MaximumPerformance, WifiBand.Band5GHz, []);
+        var vmMaxPerf = new NetworkCheckViewModel(() => maxPerfCheck, checkFirewallRule: () => true);
+        vmMaxPerf.Refresh();
+        Assert.False(vmMaxPerf.ShowWifiPowerAdvice);
+        Assert.Equal(string.Empty, vmMaxPerf.WifiGuidanceText);
+        Assert.False(vmMaxPerf.Adapters[1].HasNote);
     }
 
     [Fact]
