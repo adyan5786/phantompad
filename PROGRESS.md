@@ -98,7 +98,19 @@ Phase 9
 - [x] P9.3
 - [x] P9.4
 - [x] P9.5
+- [x] P9.6
 - [x] GATE 9 (tag v0.9.0-beta.1)
+Phase F5 (promoted before Phase 10)
+- [x] F5.1
+- [x] F5.2
+- [x] F5.3
+- [x] F5.3-1 to F5.3-11 (axis and rotation fix series; see USAGE_LOG)
+- [x] F5.3-12
+- [x] F5.3-13
+- [x] P9.7a
+- [x] P9.7a-1
+- [x] P9.7b
+- [x] GATE F5 (tag v0.9.1-beta.1)
 Phase 10
 - [ ] P10.1
 - [ ] P10.2
