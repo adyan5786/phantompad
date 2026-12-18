@@ -1,6 +1,10 @@
 package io.github.adyan5786.phantompad.core.input
 
 import io.github.adyan5786.phantompad.core.AllocationProbe
+import io.github.adyan5786.phantompad.core.motion.GyroMode
+import io.github.adyan5786.phantompad.core.motion.GyroStickMapper
+import io.github.adyan5786.phantompad.core.motion.MotionConfig
+import io.github.adyan5786.phantompad.core.motion.MotionOutput
 import io.github.adyan5786.phantompad.core.pad.LayoutId
 import io.github.adyan5786.phantompad.core.pad.PadButtons
 import org.junit.Assert.assertEquals
@@ -214,5 +218,85 @@ class ControllerCanvasLayoutTests {
         assertEquals(PadButtons.LB, l.buttonMask)
         assertEquals(PadButtons.RB, r.buttonMask)
         assertTrue((l.shape as RectZone).right < (r.shape as RectZone).left)
+    }
+
+    @Test
+    fun visibleWhenFiltersGyroAndRecenterAndLayoutsDoNotOverlap() {
+        val safe = RectZone(30f, 20f, 2370f, 1060f)
+
+        for (layoutId in listOf(LayoutId.XBOX, LayoutId.WIDE)) {
+            val full = ControllerWidgetLayout.build(layoutId, safe, hitPadPx = 8f)
+            assertTrue("$layoutId should have GYRO visual", full.visuals.any { it.isGyroControl })
+            assertTrue("$layoutId should have RECENTER visual", full.visuals.any { it.isRecenterControl })
+            assertEquals("RECENTER", full.visuals.first { it.isRecenterControl }.label)
+
+            // Check GYRO and RECENTER do not overlap any other widget.
+            for (i in full.visuals.indices) {
+                val vi = full.visuals[i]
+                if (!vi.isGyroControl && !vi.isRecenterControl) continue
+                val a = vi.shape as RectZone
+                for (j in full.visuals.indices) {
+                    if (i == j) continue
+                    val vj = full.visuals[j]
+                    val (bl, bt, br, bb) = when (val b = vj.shape) {
+                        is RectZone -> listOf(b.left, b.top, b.right, b.bottom)
+                        is CircleZone -> listOf(b.cx - b.radius, b.cy - b.radius, b.cx + b.radius, b.cy + b.radius)
+                    }
+                    val overlap = a.left < br && a.right > bl && a.top < bb && a.bottom > bt
+                    assertFalse("$layoutId ${vi.label} overlaps ${vj.label}", overlap)
+                }
+            }
+
+            // Off + no tilt: neither GYRO nor RECENTER visible
+            val offLayout = full.filterVisible(MotionConfig(gyroMode = GyroMode.OFF, tiltEnabled = false))
+            assertFalse(offLayout.visuals.any { it.isGyroControl })
+            assertFalse(offLayout.visuals.any { it.isRecenterControl })
+
+            // Stick + Always: RECENTER visible, GYRO hidden
+            val alwaysStick = full.filterVisible(MotionConfig(motionOutput = MotionOutput.STICK, gyroMode = GyroMode.ALWAYS))
+            assertFalse(alwaysStick.visuals.any { it.isGyroControl })
+            assertTrue(alwaysStick.visuals.any { it.isRecenterControl })
+
+            // Stick + Toggle: both GYRO and RECENTER visible; label is GYRO OFF / GYRO ON
+            val toggleStickCfg = MotionConfig(motionOutput = MotionOutput.STICK, gyroMode = GyroMode.TOGGLE)
+            val toggleStick = full.filterVisible(toggleStickCfg)
+            assertTrue(toggleStick.visuals.any { it.isGyroControl })
+            assertTrue(toggleStick.visuals.any { it.isRecenterControl })
+            val stickMapper = GyroStickMapper(toggleStickCfg)
+            val stickProc = MultiTouchProcessor(toggleStick.widgets, stickMapper)
+            val stickGyroVisual = toggleStick.visuals.first { it.isGyroControl }
+            assertEquals("GYRO OFF", stickProc.widgetDisplayLabel(stickGyroVisual))
+            stickMapper.setToggledOn(true)
+            assertEquals("GYRO ON", stickProc.widgetDisplayLabel(stickGyroVisual))
+
+            // DSU + Hold: GYRO visible, RECENTER hidden; label is MOTION OFF / MOTION ON
+            val holdDsuCfg = MotionConfig(motionOutput = MotionOutput.DSU, gyroMode = GyroMode.HOLD, tiltEnabled = true)
+            val holdDsu = full.filterVisible(holdDsuCfg)
+            assertTrue(holdDsu.visuals.any { it.isGyroControl })
+            assertFalse(holdDsu.visuals.any { it.isRecenterControl })
+            val dsuMapper = GyroStickMapper(holdDsuCfg)
+            val dsuProc = MultiTouchProcessor(holdDsu.widgets, dsuMapper)
+            val dsuGyroVisual = holdDsu.visuals.first { it.isGyroControl }
+            assertEquals("MOTION OFF", dsuProc.widgetDisplayLabel(dsuGyroVisual))
+            dsuMapper.setHoldPressed(true)
+            assertEquals("MOTION ON", dsuProc.widgetDisplayLabel(dsuGyroVisual))
+        }
+    }
+
+    @Test
+    fun noGyroWidgetFallbackTreatsToggleAndHoldAsAlways() {
+        val safe = RectZone(0f, 0f, 2000f, 1000f)
+        val noGyroWidgets = ControllerWidgetLayout.build(LayoutId.XBOX, safe)
+            .widgets
+            .filter { !(it is ButtonWidget && it.isGyroControl) }
+            .toTypedArray()
+
+        val toggleMapper = GyroStickMapper(MotionConfig(gyroMode = GyroMode.TOGGLE))
+        MultiTouchProcessor(noGyroWidgets, toggleMapper)
+        assertTrue(toggleMapper.isGyroEnabled)
+
+        val holdMapper = GyroStickMapper(MotionConfig(gyroMode = GyroMode.HOLD))
+        MultiTouchProcessor(noGyroWidgets, holdMapper)
+        assertTrue(holdMapper.isGyroEnabled)
     }
 }

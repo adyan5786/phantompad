@@ -357,6 +357,12 @@ fun SettingsTab(
                         label = { Text("Dev Link (insecure)") },
                     )
                 }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = formatRawGyroBias(savedBias),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = GeistMonoFamily),
+                    color = DesignColors.TextSecondary,
+                )
             }
         }
 

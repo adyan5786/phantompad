@@ -48,15 +48,15 @@ fun LayoutsTab(
         )
         Spacer(modifier = Modifier.height(4.dp))
         LayoutOptionCard(
-            title = "Wide",
-            description = "Spaced thumbsticks, triggers, and face buttons for two-thumb play.",
+            title = "Switch",
+            description = "Switch-style labels, ZL ZR L R, - and +",
             selected = selectedLayout == LayoutId.WIDE,
             enabled = enabled,
             onClick = { onLayoutSelected(LayoutId.WIDE) },
         )
         LayoutOptionCard(
             title = "Xbox",
-            description = "Classic Xbox 360 layout with offset left stick and D-pad.",
+            description = "Xbox labels, LT RT LB RB, Back and Start",
             selected = selectedLayout == LayoutId.XBOX,
             enabled = enabled,
             onClick = { onLayoutSelected(LayoutId.XBOX) },

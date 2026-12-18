@@ -1,5 +1,8 @@
 package io.github.adyan5786.phantompad.core.input
 
+import io.github.adyan5786.phantompad.core.motion.GyroMode
+import io.github.adyan5786.phantompad.core.motion.MotionConfig
+import io.github.adyan5786.phantompad.core.motion.MotionOutput
 import io.github.adyan5786.phantompad.core.pad.LayoutId
 import io.github.adyan5786.phantompad.core.pad.PadButtons
 import io.github.adyan5786.phantompad.core.pad.WideControllerLayout
@@ -41,6 +44,7 @@ data class WidgetVisual(
     val stickTarget: StickTarget? = null,
     val isGyroControl: Boolean = false,
     val isRecenterControl: Boolean = false,
+    val visibleWhen: WidgetVisibilityCondition? = null,
 )
 
 data class ControllerWidgetLayout(
@@ -50,7 +54,32 @@ data class ControllerWidgetLayout(
     val widgets: Array<InputWidget>,
     val visuals: Array<WidgetVisual>,
 ) {
+    fun filterVisible(config: MotionConfig): ControllerWidgetLayout {
+        val visibleWidgets = ArrayList<InputWidget>(widgets.size)
+        val visibleVisuals = ArrayList<WidgetVisual>(visuals.size)
+        for (i in widgets.indices) {
+            val w = widgets[i]
+            val v = visuals[i]
+            val cond = v.visibleWhen ?: w.visibleWhen
+            if (cond == null || cond.matches(config)) {
+                visibleWidgets.add(w)
+                visibleVisuals.add(v)
+            }
+        }
+        return copy(
+            widgets = visibleWidgets.toTypedArray(),
+            visuals = visibleVisuals.toTypedArray(),
+        )
+    }
+
     companion object {
+        private val GYRO_VISIBILITY = WidgetVisibilityCondition(
+            gyroModes = listOf(GyroMode.TOGGLE, GyroMode.HOLD),
+        )
+        private val RECENTER_VISIBILITY = WidgetVisibilityCondition(
+            motionOutput = MotionOutput.STICK,
+            requireTiltOrGyro = true,
+        )
         fun build(
             layoutId: LayoutId,
             safeBounds: RectZone,
@@ -146,10 +175,52 @@ data class ControllerWidgetLayout(
             addRectButton(0.33f, 0.07f, 0.43f, 0.18f, "BACK", PadButtons.BACK)
             addRectButton(0.57f, 0.07f, 0.67f, 0.18f, "START", PadButtons.START)
             run {
+                val rect = clampRectToBounds(x0 + 0.44f * w, y0 + 0.28f * h, x0 + 0.56f * w, y0 + 0.38f * h, bounds)
+                val id = nextId++
+                widgets.add(
+                    ButtonWidget(
+                        id = id,
+                        hitShape = padRect(rect, pad),
+                        buttonMask = PadButtons.NONE,
+                        isGyroControl = true,
+                        visibleWhen = GYRO_VISIBILITY,
+                    ),
+                )
+                visuals.add(
+                    WidgetVisual(
+                        widgetId = id,
+                        kind = WidgetVisualKind.BUTTON_RECT,
+                        shape = rect,
+                        label = "GYRO",
+                        buttonMask = PadButtons.NONE,
+                        isGyroControl = true,
+                        visibleWhen = GYRO_VISIBILITY,
+                    ),
+                )
+            }
+            run {
                 val rect = clampRectToBounds(x0 + 0.45f * w, y0 + 0.48f * h, x0 + 0.55f * w, y0 + 0.58f * h, bounds)
                 val id = nextId++
-                widgets.add(ButtonWidget(id = id, hitShape = padRect(rect, pad), buttonMask = PadButtons.NONE, isRecenterControl = true))
-                visuals.add(WidgetVisual(id, WidgetVisualKind.BUTTON_RECT, rect, "CENTER", buttonMask = PadButtons.NONE, isRecenterControl = true))
+                widgets.add(
+                    ButtonWidget(
+                        id = id,
+                        hitShape = padRect(rect, pad),
+                        buttonMask = PadButtons.NONE,
+                        isRecenterControl = true,
+                        visibleWhen = RECENTER_VISIBILITY,
+                    ),
+                )
+                visuals.add(
+                    WidgetVisual(
+                        widgetId = id,
+                        kind = WidgetVisualKind.BUTTON_RECT,
+                        shape = rect,
+                        label = "RECENTER",
+                        buttonMask = PadButtons.NONE,
+                        isRecenterControl = true,
+                        visibleWhen = RECENTER_VISIBILITY,
+                    ),
+                )
             }
 
             val stickR = min(0.085f * w, 0.16f * h)
@@ -257,6 +328,11 @@ data class ControllerWidgetLayout(
                         val (label, mask) = wideButtonInfo(def.action)
                         val isGyro = def.action == XboxControllerLayout.CONTROL_GYRO_TOGGLE
                         val isRecenter = def.action == XboxControllerLayout.CONTROL_RECENTER
+                        val visibility = when {
+                            isGyro -> GYRO_VISIBILITY
+                            isRecenter -> RECENTER_VISIBILITY
+                            else -> null
+                        }
                         widgets.add(
                             ButtonWidget(
                                 id = id,
@@ -264,6 +340,7 @@ data class ControllerWidgetLayout(
                                 buttonMask = mask,
                                 isGyroControl = isGyro,
                                 isRecenterControl = isRecenter,
+                                visibleWhen = visibility,
                             ),
                         )
                         visuals.add(
@@ -275,6 +352,7 @@ data class ControllerWidgetLayout(
                                 buttonMask = mask,
                                 isGyroControl = isGyro,
                                 isRecenterControl = isRecenter,
+                                visibleWhen = visibility,
                             ),
                         )
                     }
@@ -302,7 +380,7 @@ data class ControllerWidgetLayout(
             XboxControllerLayout.CONTROL_LS_CLICK -> "LS" to PadButtons.L_STICK
             XboxControllerLayout.CONTROL_RS_CLICK -> "RS" to PadButtons.R_STICK
             XboxControllerLayout.CONTROL_GYRO_TOGGLE -> "GYRO" to PadButtons.NONE
-            XboxControllerLayout.CONTROL_RECENTER -> "CENTER" to PadButtons.NONE
+            XboxControllerLayout.CONTROL_RECENTER -> "RECENTER" to PadButtons.NONE
             else -> "" to PadButtons.NONE
         }
     }

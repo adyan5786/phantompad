@@ -1,11 +1,28 @@
 package io.github.adyan5786.phantompad.core.input
 
+import io.github.adyan5786.phantompad.core.motion.GyroMode
+import io.github.adyan5786.phantompad.core.motion.MotionConfig
+import io.github.adyan5786.phantompad.core.motion.MotionOutput
 import io.github.adyan5786.phantompad.core.pad.PadButtons
+
+data class WidgetVisibilityCondition(
+    val motionOutput: MotionOutput? = null,
+    val gyroModes: List<GyroMode>? = null,
+    val requireTiltOrGyro: Boolean = false,
+) {
+    fun matches(config: MotionConfig): Boolean {
+        if (motionOutput != null && config.motionOutput != motionOutput) return false
+        if (gyroModes != null && config.gyroMode !in gyroModes) return false
+        if (requireTiltOrGyro && !config.tiltEnabled && config.gyroMode == GyroMode.OFF) return false
+        return true
+    }
+}
 
 sealed class InputWidget {
     abstract val id: Int
     abstract val zOrder: Int
     abstract val hitShape: HitShape
+    open val visibleWhen: WidgetVisibilityCondition? get() = null
 }
 
 data class ButtonWidget(
@@ -15,6 +32,7 @@ data class ButtonWidget(
     val buttonMask: Int,
     val isGyroControl: Boolean = false,
     val isRecenterControl: Boolean = false,
+    override val visibleWhen: WidgetVisibilityCondition? = null,
 ) : InputWidget() {
     companion object {
         fun chord(

@@ -300,30 +300,86 @@ private fun DrawScope.drawFlatDpad(
     val armWidth = radius * 0.38f
     val innerOffset = radius * 0.24f
     val cr = CornerRadius(res.dpadArmCornerPx, res.dpadArmCornerPx)
+    val arrowSize = min(armLen, armWidth) * 0.56f
 
-    drawRoundRect(
-        color = if ((buttons and PadButtons.D_UP) != 0) DesignColors.Accent else DesignColors.SurfaceRaised,
-        topLeft = Offset(cx - armWidth * 0.5f, cy - innerOffset - armLen),
-        size = Size(armWidth, armLen),
+    drawDpadArm(
+        left = cx - armWidth * 0.5f,
+        top = cy - innerOffset - armLen,
+        width = armWidth,
+        height = armLen,
         cornerRadius = cr,
+        pressed = (buttons and PadButtons.D_UP) != 0,
+        arrow = "▲",
+        arrowSizePx = arrowSize,
+        res = res,
+    )
+    drawDpadArm(
+        left = cx - armWidth * 0.5f,
+        top = cy + innerOffset,
+        width = armWidth,
+        height = armLen,
+        cornerRadius = cr,
+        pressed = (buttons and PadButtons.D_DOWN) != 0,
+        arrow = "▼",
+        arrowSizePx = arrowSize,
+        res = res,
+    )
+    drawDpadArm(
+        left = cx - innerOffset - armLen,
+        top = cy - armWidth * 0.5f,
+        width = armLen,
+        height = armWidth,
+        cornerRadius = cr,
+        pressed = (buttons and PadButtons.D_LEFT) != 0,
+        arrow = "◀",
+        arrowSizePx = arrowSize,
+        res = res,
+    )
+    drawDpadArm(
+        left = cx + innerOffset,
+        top = cy - armWidth * 0.5f,
+        width = armLen,
+        height = armWidth,
+        cornerRadius = cr,
+        pressed = (buttons and PadButtons.D_RIGHT) != 0,
+        arrow = "▶",
+        arrowSizePx = arrowSize,
+        res = res,
+    )
+}
+
+private fun DrawScope.drawDpadArm(
+    left: Float,
+    top: Float,
+    width: Float,
+    height: Float,
+    cornerRadius: CornerRadius,
+    pressed: Boolean,
+    arrow: String,
+    arrowSizePx: Float,
+    res: CanvasDrawResources,
+) {
+    val topLeft = Offset(left, top)
+    val armSize = Size(width, height)
+    drawRoundRect(
+        color = if (pressed) DesignColors.Accent else DesignColors.SurfaceRaised,
+        topLeft = topLeft,
+        size = armSize,
+        cornerRadius = cornerRadius,
     )
     drawRoundRect(
-        color = if ((buttons and PadButtons.D_DOWN) != 0) DesignColors.Accent else DesignColors.SurfaceRaised,
-        topLeft = Offset(cx - armWidth * 0.5f, cy + innerOffset),
-        size = Size(armWidth, armLen),
-        cornerRadius = cr,
+        color = if (pressed) DesignColors.Accent else DesignColors.Outline,
+        topLeft = topLeft,
+        size = armSize,
+        cornerRadius = cornerRadius,
+        style = if (pressed) res.activeOutlineStroke else res.outlineStroke,
     )
-    drawRoundRect(
-        color = if ((buttons and PadButtons.D_LEFT) != 0) DesignColors.Accent else DesignColors.SurfaceRaised,
-        topLeft = Offset(cx - innerOffset - armLen, cy - armWidth * 0.5f),
-        size = Size(armLen, armWidth),
-        cornerRadius = cr,
-    )
-    drawRoundRect(
-        color = if ((buttons and PadButtons.D_RIGHT) != 0) DesignColors.Accent else DesignColors.SurfaceRaised,
-        topLeft = Offset(cx + innerOffset, cy - armWidth * 0.5f),
-        size = Size(armLen, armWidth),
-        cornerRadius = cr,
+    drawCenteredLabel(
+        text = arrow,
+        cx = left + width * 0.5f,
+        cy = top + height * 0.5f,
+        textSizePx = arrowSizePx,
+        paint = if (pressed) res.activeLabelPaint else res.labelPaint,
     )
 }
 

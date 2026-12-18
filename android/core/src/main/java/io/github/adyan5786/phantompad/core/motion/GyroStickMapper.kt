@@ -60,6 +60,9 @@ class GyroStickMapper(
             }
         }
 
+    @Volatile
+    var hasGyroWidget: Boolean = true
+
     var holdPressed: Boolean = false
         private set
 
@@ -70,8 +73,8 @@ class GyroStickMapper(
         get() = when (config.gyroMode) {
             GyroMode.OFF -> false
             GyroMode.ALWAYS -> true
-            GyroMode.HOLD -> holdPressed
-            GyroMode.TOGGLE -> toggledOn
+            GyroMode.HOLD -> if (!hasGyroWidget) true else holdPressed
+            GyroMode.TOGGLE -> if (!hasGyroWidget) true else toggledOn
         }
 
     var rightX: Short = 0

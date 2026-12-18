@@ -87,6 +87,12 @@ class MultiTouchProcessor(
     private var lastGyroActive: Boolean = gyroMapper?.isGyroEnabled == true
     private var lastRecenterHeld: Boolean = false
 
+    init {
+        if (widgets.isNotEmpty() && gyroMapper != null) {
+            gyroMapper.hasGyroWidget = widgets.any { it is ButtonWidget && it.isGyroControl }
+        }
+    }
+
     val isGyroActive: Boolean
         get() = gyroMapper?.isGyroEnabled == true
 
@@ -105,9 +111,10 @@ class MultiTouchProcessor(
 
     fun widgetDisplayLabel(visual: WidgetVisual): String =
         if (visual.isGyroControl) {
+            val isDsu = gyroMapper?.config?.motionOutput == MotionOutput.DSU
             when (gyroVisualLook()) {
-                GyroVisualLook.ON -> "GYRO ON"
-                GyroVisualLook.OFF -> "GYRO OFF"
+                GyroVisualLook.ON -> if (isDsu) "MOTION ON" else "GYRO ON"
+                GyroVisualLook.OFF -> if (isDsu) "MOTION OFF" else "GYRO OFF"
                 GyroVisualLook.DISABLED -> visual.label
             }
         } else {

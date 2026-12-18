@@ -57,6 +57,7 @@ import io.github.adyan5786.phantompad.core.input.CanvasInsets
 import io.github.adyan5786.phantompad.core.input.ControllerWidgetLayout
 import io.github.adyan5786.phantompad.core.input.MultiTouchProcessor
 import io.github.adyan5786.phantompad.core.input.SafeInsets
+import io.github.adyan5786.phantompad.core.motion.MotionConfig
 import io.github.adyan5786.phantompad.core.motion.MotionOutput
 import io.github.adyan5786.phantompad.core.motion.MotionPadPipeline
 import io.github.adyan5786.phantompad.core.motion.PadOutputSink
@@ -101,7 +102,8 @@ fun ControllerScreen(
     onPressHaptic: () -> Unit = {},
     refreshRateCapHz: Int = 60,
     motionPipeline: MotionPadPipeline? = null,
-    motionOutput: MotionOutput = MotionOutput.STICK,
+    motionConfig: MotionConfig = MotionConfig.OFF,
+    motionOutput: MotionOutput = motionConfig.motionOutput,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -220,8 +222,9 @@ fun ControllerScreen(
     val edgeGuard = remember(cutoutInsets, minEdgeGuardPx) {
         CanvasInsets.computeEdgeGuard(cutoutInsets, minEdgeGuardPx)
     }
-    val widgetLayout = remember(layoutId, safeBounds, hitPadPx) {
+    val widgetLayout = remember(layoutId, safeBounds, hitPadPx, motionConfig) {
         ControllerWidgetLayout.build(layoutId = layoutId, safeBounds = safeBounds, hitPadPx = hitPadPx)
+            .filterVisible(motionConfig)
     }
     val processor = remember(widgetLayout, motionPipeline) {
         MultiTouchProcessor(

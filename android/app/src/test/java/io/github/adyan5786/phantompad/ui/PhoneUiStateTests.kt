@@ -237,7 +237,8 @@ class PhoneUiStateTests {
 
         assertEquals(ConnectConnectionState.PAIRED_IDLE, state.connectionState)
         assertEquals("Gaming PC", state.title)
-        assertEquals("Wi-Fi · 192.168.1.20:45821", state.statusLine)
+        assertEquals("Wi-Fi · 192.168.1.20:45821", state.subtitle)
+        assertEquals("Ready to connect", state.statusLine)
         assertEquals(ConnectStatusTone.NEUTRAL, state.statusTone)
         assertEquals("Connect", state.primaryActionLabel)
         assertFalse(state.primaryActionOpensPairing)
@@ -245,6 +246,31 @@ class PhoneUiStateTests {
         assertTrue(state.showConnectButton)
         assertTrue(state.showSecondaryActions)
         assertFalse(state.showFirstRunGuide)
+    }
+
+    @Test
+    fun connectTabState_pairedIdle_formatsLastConnectedSubtitleOverWifiAndUsb() {
+        val pc = host(10, "Gaming PC", mapOf(LinkKind.WIFI to "192.168.1.20:45821"))
+        val nowMs = 1_000_000_000L
+        val wifiState = resolveConnectTabState(
+            pairedHosts = listOf(pc),
+            hostInput = "192.168.1.20:45821",
+            lastConnectedAtMs = nowMs - 5 * 60_000L,
+            lastConnectedLinkKind = LinkKind.WIFI,
+            nowMs = nowMs,
+        )
+        assertEquals("Ready to connect", wifiState.statusLine)
+        assertEquals("Last connected 5m ago over Wi-Fi", wifiState.subtitle)
+
+        val usbState = resolveConnectTabState(
+            pairedHosts = listOf(pc),
+            hostInput = "192.168.42.10:45821",
+            lastConnectedAtMs = nowMs - 15_000L,
+            lastConnectedLinkKind = LinkKind.USB,
+            nowMs = nowMs,
+        )
+        assertEquals("Ready to connect", usbState.statusLine)
+        assertEquals("Last connected just now over USB", usbState.subtitle)
     }
 
     @Test

@@ -20,6 +20,7 @@ import io.github.adyan5786.phantompad.core.pad.LayoutId
 import io.github.adyan5786.phantompad.core.session.PhoneSessionState
 import io.github.adyan5786.phantompad.core.session.SessionMessage
 import io.github.adyan5786.phantompad.core.stats.LinkStatsSnapshot
+import io.github.adyan5786.phantompad.core.trust.LinkKind
 import io.github.adyan5786.phantompad.core.trust.PairedHostRecord
 import io.github.adyan5786.phantompad.haptics.AndroidHaptics
 import io.github.adyan5786.phantompad.motion.AndroidMotionSource
@@ -36,6 +37,7 @@ import io.github.adyan5786.phantompad.ui.HostPickerDialog
 import io.github.adyan5786.phantompad.ui.PairingScreen
 import io.github.adyan5786.phantompad.ui.PhoneTab
 import io.github.adyan5786.phantompad.ui.formatLinkKindLabel
+import io.github.adyan5786.phantompad.ui.resolvePrimaryPc
 import io.github.adyan5786.phantompad.ui.withActiveEndpoint
 import io.github.adyan5786.phantompad.ui.theme.PhantomPadTheme
 import java.io.File
@@ -157,7 +159,7 @@ class MainActivity : ComponentActivity() {
                         onPressHaptic = { haptics.triggerPress(pressHapticsStrength) },
                         refreshRateCapHz = refreshRateCapHz,
                         motionPipeline = motionCoordinator.pipeline,
-                        motionOutput = motionCoordinator.motionConfig.motionOutput,
+                        motionConfig = motionCoordinator.motionConfig,
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else if (isPairing) {
@@ -201,6 +203,16 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 } else {
+                    val primaryPc = resolvePrimaryPc(pairedHosts, hostInput, discoveredHostId)
+                    val lastConnHostId = primaryPc.hostId
+                    val lastConnAtMs = lastConnHostId?.let { id ->
+                        prefs.getLong("last_connected_at_$id", 0L).takeIf { it > 0L }
+                    }
+                    val lastConnKind = lastConnHostId?.let { id ->
+                        prefs.getString("last_connected_kind_$id", null)?.let { name ->
+                            LinkKind.entries.firstOrNull { it.name == name }
+                        }
+                    }
                     HomeScreen(
                         selectedTab = selectedTab,
                         onTabSelected = { selectedTab = it },
@@ -277,6 +289,8 @@ class MainActivity : ComponentActivity() {
                         isDiscovering = isDiscovering,
                         errorMessage = errorMessage,
                         statusMessage = statusMessage,
+                        lastConnectedAtMs = lastConnAtMs,
+                        lastConnectedLinkKind = lastConnKind,
                         devOptionsUnlocked = devOptionsUnlocked,
                         onUnlockDevOptions = {
                             devOptionsUnlocked = true
@@ -374,6 +388,7 @@ class MainActivity : ComponentActivity() {
                 isConnecting = false
                 isConnected = true
                 refreshPairedHosts()
+                recordLastConnected(pickedHostId)
             },
             onError = { msg ->
                 isConnecting = false
@@ -584,6 +599,23 @@ class MainActivity : ComponentActivity() {
             linkStats = LinkStatsSnapshot.EMPTY
             statusMessage = "Network changed. Reconnect to continue."
         }
+    }
+
+    private fun recordLastConnected(pickedHostId: String?) {
+        val primary = resolvePrimaryPc(pairedHosts, hostInput, pickedHostId ?: discoveredHostId)
+        val hostId = primary.hostId ?: return
+        val endpoint = hostInput.trim()
+        val host = pairedHosts.firstOrNull { it.hostId == hostId }
+        val kind = host?.lastAddresses?.entries?.firstOrNull { it.value == endpoint }?.key
+            ?: NetworkSelector.linkKindFor(
+                endpoint.substringBefore(':').takeIf { it.isNotEmpty() }?.let { ip ->
+                    networkLayer.selectInterfaceForTarget(ip)?.label
+                },
+            )
+        prefs.edit()
+            .putLong("last_connected_at_$hostId", System.currentTimeMillis())
+            .putString("last_connected_kind_$hostId", kind.name)
+            .apply()
     }
 
     private fun normalizeRumbleStrength(value: Int): Int =

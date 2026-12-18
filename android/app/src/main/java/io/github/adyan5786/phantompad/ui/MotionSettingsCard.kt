@@ -3,14 +3,15 @@ package io.github.adyan5786.phantompad.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -20,9 +21,15 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.adyan5786.phantompad.core.motion.GyroBias
 import io.github.adyan5786.phantompad.core.motion.GyroCalibrationResult
@@ -31,11 +38,12 @@ import io.github.adyan5786.phantompad.core.motion.GyroMode
 import io.github.adyan5786.phantompad.core.motion.MotionConfig
 import io.github.adyan5786.phantompad.core.motion.MotionOutput
 import io.github.adyan5786.phantompad.motion.PhoneMotionCoordinator
-import io.github.adyan5786.phantompad.ui.theme.GeistMonoFamily
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MotionSettingsCard(
     motionConfig: MotionConfig,
@@ -70,6 +78,7 @@ fun MotionSettingsCard(
     )
     val isCalibrating = calibrationResult is GyroCalibrationResult.Running
     val isCheckingDrift = driftCheckResult is GyroDriftCheckResult.Running
+    var showResetConfirm by remember { mutableStateOf(false) }
 
     FlatCard {
         Text(
@@ -77,35 +86,69 @@ fun MotionSettingsCard(
             style = MaterialTheme.typography.titleMedium,
             color = DesignColors.TextPrimary,
         )
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         Text(
             text = "Send motion to",
-            style = MaterialTheme.typography.bodyMedium,
-            color = DesignColors.TextSecondary,
+            style = MaterialTheme.typography.titleMedium,
+            color = DesignColors.TextPrimary,
         )
         Spacer(modifier = Modifier.height(4.dp))
-        FlowRow(
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Max),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             FilterChip(
                 selected = motionConfig.motionOutput == MotionOutput.STICK,
                 onClick = { onMotionOutputChange(MotionOutput.STICK) },
                 enabled = enabled,
                 colors = chipsColors,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                label = { Text("Controller sticks") },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .defaultMinSize(minHeight = 48.dp),
+                label = {
+                    Text(
+                        text = "Controller sticks",
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                },
             )
             FilterChip(
                 selected = motionConfig.motionOutput == MotionOutput.DSU,
                 onClick = { onMotionOutputChange(MotionOutput.DSU) },
                 enabled = enabled && hasGyroSensor,
                 colors = chipsColors,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                label = { Text("Emulators (DSU)") },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .defaultMinSize(minHeight = 48.dp),
+                label = {
+                    Text(
+                        text = "Emulators (DSU)",
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                },
             )
         }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "Controller sticks: the phone's motion moves the right stick. Works in every game.",
+            style = MaterialTheme.typography.bodySmall,
+            color = DesignColors.TextSecondary,
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = "Emulators (DSU): real motion for emulators such as Eden or Dolphin. Also turn on Motion for emulators (DSU) in PhantomPad on your PC.",
+            style = MaterialTheme.typography.bodySmall,
+            color = DesignColors.TextSecondary,
+        )
         if (motionConfig.motionOutput == MotionOutput.DSU) {
             Spacer(modifier = Modifier.height(4.dp))
             Text(
@@ -114,27 +157,43 @@ fun MotionSettingsCard(
                 color = DesignColors.TextMuted,
             )
         }
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         Text(
             text = gyroSectionTitle(motionConfig.motionOutput),
-            style = MaterialTheme.typography.bodyMedium,
-            color = DesignColors.TextSecondary,
+            style = MaterialTheme.typography.titleMedium,
+            color = DesignColors.TextPrimary,
         )
         Spacer(modifier = Modifier.height(4.dp))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            gyroModesFor(motionConfig.motionOutput).forEach { mode ->
-                FilterChip(
-                    selected = motionConfig.gyroMode == mode,
-                    onClick = { onGyroModeChange(mode) },
-                    enabled = enabled && (mode == GyroMode.OFF || hasGyroSensor),
-                    colors = chipsColors,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    label = { Text(gyroModeLabel(mode, motionConfig.motionOutput)) },
-                )
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            gyroModesFor(motionConfig.motionOutput).chunked(2).forEach { rowModes ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Max),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    rowModes.forEach { mode ->
+                        FilterChip(
+                            selected = motionConfig.gyroMode == mode,
+                            onClick = { onGyroModeChange(mode) },
+                            enabled = enabled && (mode == GyroMode.OFF || hasGyroSensor),
+                            colors = chipsColors,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .defaultMinSize(minHeight = 48.dp),
+                            label = {
+                                Text(
+                                    text = gyroModeLabel(mode, motionConfig.motionOutput),
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            },
+                        )
+                    }
+                }
             }
         }
         if (!hasGyroSensor) {
@@ -146,13 +205,14 @@ fun MotionSettingsCard(
         }
 
         if (showStickMotionControls(motionConfig.motionOutput)) {
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             val sensPct = (motionConfig.sensitivityX * 100f).roundToInt()
             Text(
                 text = "Gyro sensitivity: $sensPct%",
                 style = MaterialTheme.typography.titleMedium,
                 color = DesignColors.TextPrimary,
             )
+            Spacer(modifier = Modifier.height(4.dp))
             Slider(
                 value = motionConfig.sensitivityX.coerceIn(
                     PhoneMotionCoordinator.MIN_SENSITIVITY,
@@ -168,7 +228,7 @@ fun MotionSettingsCard(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -206,12 +266,13 @@ fun MotionSettingsCard(
                 )
             }
             if (motionConfig.tiltEnabled) {
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     text = "Tilt range: ${motionConfig.tiltRangeDegrees.roundToInt()}°",
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.titleMedium,
                     color = DesignColors.TextPrimary,
                 )
+                Spacer(modifier = Modifier.height(4.dp))
                 Slider(
                     value = motionConfig.tiltRangeDegrees.coerceIn(
                         MotionConfig.MIN_TILT_RANGE_DEGREES,
@@ -226,28 +287,17 @@ fun MotionSettingsCard(
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         Text(
             text = "Calibration",
             style = MaterialTheme.typography.titleMedium,
             color = DesignColors.TextPrimary,
         )
         Spacer(modifier = Modifier.height(4.dp))
-        val biasText = if (savedBias != null) {
-            String.format(
-                Locale.US,
-                "Saved bias: %.4f, %.4f, %.4f rad/s",
-                savedBias.bx,
-                savedBias.by,
-                savedBias.bz,
-            )
-        } else {
-            "No gyro bias saved for this device."
-        }
         Text(
-            text = biasText,
-            style = MaterialTheme.typography.bodySmall.copy(fontFamily = GeistMonoFamily),
-            color = DesignColors.TextSecondary,
+            text = formatCalibrationStatus(savedBias),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (savedBias != null) DesignColors.TextSecondary else DesignColors.TextMuted,
         )
 
         calibrationStatusLine(calibrationResult)?.let { (msg, color) ->
@@ -287,58 +337,157 @@ fun MotionSettingsCard(
         }
 
         Spacer(modifier = Modifier.height(10.dp))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            OutlinedButton(
-                onClick = if (isCalibrating) onCancelCalibration else onStartCalibration,
-                enabled = enabled && hasGyroSensor && !isCheckingDrift,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, DesignColors.Outline),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = DesignColors.TextPrimary),
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-            ) {
-                Text(if (isCalibrating) "Cancel calibration" else "Calibrate gyro")
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                OutlinedButton(
+                    onClick = if (isCalibrating) onCancelCalibration else onStartCalibration,
+                    enabled = enabled && hasGyroSensor && !isCheckingDrift,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, DesignColors.Outline),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = DesignColors.TextPrimary),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text(
+                        text = if (isCalibrating) "Cancel calibration" else "Calibrate gyro",
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                Text(
+                    text = "Lay the phone flat and still for 3 seconds.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DesignColors.TextMuted,
+                )
             }
 
-            OutlinedButton(
-                onClick = if (isCheckingDrift) onCancelDriftCheck else onStartDriftCheck,
-                enabled = enabled && hasGyroSensor && !isCalibrating,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, DesignColors.Outline),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = DesignColors.TextPrimary),
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-            ) {
-                Text(if (isCheckingDrift) "Cancel drift check" else "Drift check")
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                OutlinedButton(
+                    onClick = if (isCheckingDrift) onCancelDriftCheck else onStartDriftCheck,
+                    enabled = enabled && hasGyroSensor && !isCalibrating,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, DesignColors.Outline),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = DesignColors.TextPrimary),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text(
+                        text = if (isCheckingDrift) "Cancel drift check" else "Drift check",
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                Text(
+                    text = "Keep it still for 60 seconds.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DesignColors.TextMuted,
+                )
             }
 
-            OutlinedButton(
-                onClick = onRecenterMotion,
-                enabled = enabled,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, DesignColors.Outline),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = DesignColors.TextPrimary),
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-            ) {
-                Text("Recenter")
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                OutlinedButton(
+                    onClick = onRecenterMotion,
+                    enabled = enabled,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, DesignColors.Outline),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = DesignColors.TextPrimary),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text(
+                        text = "Recenter",
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                Text(
+                    text = "Use the current angle as neutral for tilt steering.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DesignColors.TextMuted,
+                )
             }
 
             if (savedBias != null && !isCalibrating && !isCheckingDrift) {
                 OutlinedButton(
-                    onClick = onClearCalibration,
+                    onClick = { showResetConfirm = true },
                     enabled = enabled,
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, DesignColors.Outline),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = DesignColors.ErrorText),
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp),
                 ) {
-                    Text("Clear bias")
+                    Text(
+                        text = "Reset calibration",
+                        textAlign = TextAlign.Center,
+                    )
                 }
             }
         }
     }
+
+    if (showResetConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirm = false },
+            containerColor = DesignColors.Surface,
+            title = { Text("Reset calibration?") },
+            text = {
+                Text(
+                    text = "This clears the saved gyro calibration for this device.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = DesignColors.TextSecondary,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showResetConfirm = false
+                        onClearCalibration()
+                    },
+                ) {
+                    Text("Reset", color = DesignColors.ErrorText)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirm = false }) {
+                    Text("Cancel", color = DesignColors.TextPrimary)
+                }
+            },
+        )
+    }
 }
+
+internal fun formatCalibrationStatus(
+    savedBias: GyroBias?,
+    zoneId: ZoneId = ZoneId.systemDefault(),
+    locale: Locale = Locale.US,
+): String {
+    if (savedBias == null) {
+        return "Not calibrated: lay the phone still and tap Calibrate gyro"
+    }
+    if (savedBias.calibratedAtMs <= 0L) {
+        return "Calibrated"
+    }
+    val dateStr = Instant.ofEpochMilli(savedBias.calibratedAtMs)
+        .atZone(zoneId)
+        .toLocalDate()
+        .format(DateTimeFormatter.ofPattern("MMM d, yyyy", locale))
+    return "Calibrated on $dateStr"
+}
+
+internal fun formatRawGyroBias(savedBias: GyroBias?): String =
+    if (savedBias != null) {
+        String.format(
+            Locale.US,
+            "Gyro bias: %.4f, %.4f, %.4f rad/s",
+            savedBias.bx,
+            savedBias.by,
+            savedBias.bz,
+        )
+    } else {
+        "Gyro bias: none"
+    }
 
 internal fun showStickMotionControls(motionOutput: MotionOutput): Boolean =
     motionOutput == MotionOutput.STICK
@@ -348,25 +497,16 @@ internal fun gyroSectionTitle(motionOutput: MotionOutput): String = when (motion
     MotionOutput.DSU -> "Motion streaming"
 }
 
-internal fun gyroModesFor(motionOutput: MotionOutput): List<GyroMode> = when (motionOutput) {
-    MotionOutput.STICK -> GyroMode.entries
-    MotionOutput.DSU -> listOf(GyroMode.OFF, GyroMode.ALWAYS, GyroMode.TOGGLE, GyroMode.HOLD)
-}
+internal fun gyroModesFor(@Suppress("UNUSED_PARAMETER") motionOutput: MotionOutput): List<GyroMode> =
+    listOf(GyroMode.OFF, GyroMode.ALWAYS, GyroMode.TOGGLE, GyroMode.HOLD)
 
-internal fun gyroModeLabel(mode: GyroMode, motionOutput: MotionOutput): String = when (motionOutput) {
-    MotionOutput.STICK -> when (mode) {
+internal fun gyroModeLabel(mode: GyroMode, @Suppress("UNUSED_PARAMETER") motionOutput: MotionOutput): String =
+    when (mode) {
         GyroMode.OFF -> "Off"
-        GyroMode.TOGGLE -> "Toggle"
-        GyroMode.HOLD -> "Hold"
+        GyroMode.TOGGLE -> "Toggle with GYRO button"
+        GyroMode.HOLD -> "Hold GYRO button"
         GyroMode.ALWAYS -> "Always"
     }
-    MotionOutput.DSU -> when (mode) {
-        GyroMode.OFF -> "Off"
-        GyroMode.ALWAYS -> "Always"
-        GyroMode.TOGGLE -> "Toggle with GYRO"
-        GyroMode.HOLD -> "Hold GYRO"
-    }
-}
 
 private fun calibrationStatusLine(result: GyroCalibrationResult): Pair<String, androidx.compose.ui.graphics.Color>? =
     when (result) {

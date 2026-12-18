@@ -111,9 +111,26 @@ enum class ConnectStatusTone {
     ERROR,
 }
 
+fun formatLastConnectedLine(
+    lastConnectedAtMs: Long,
+    linkKind: LinkKind,
+    nowMs: Long,
+): String {
+    val elapsedMs = (nowMs - lastConnectedAtMs).coerceAtLeast(0L)
+    val timeAgo = when {
+        elapsedMs < 60_000L -> "just now"
+        elapsedMs < 3_600_000L -> "${elapsedMs / 60_000L}m ago"
+        elapsedMs < 86_400_000L -> "${elapsedMs / 3_600_000L}h ago"
+        else -> "${elapsedMs / 86_400_000L}d ago"
+    }
+    val medium = if (linkKind == LinkKind.USB) "USB" else "Wi-Fi"
+    return "Last connected $timeAgo over $medium"
+}
+
 data class ConnectTabUiState(
     val connectionState: ConnectConnectionState,
     val title: String,
+    val subtitle: String? = null,
     val statusLine: String,
     val statusTone: ConnectStatusTone,
     val primaryActionLabel: String,
@@ -138,6 +155,9 @@ fun resolveConnectTabState(
     isConnected: Boolean = false,
     errorMessage: String? = null,
     statusMessage: String? = null,
+    lastConnectedAtMs: Long? = null,
+    lastConnectedLinkKind: LinkKind? = null,
+    nowMs: Long = 0L,
 ): ConnectTabUiState {
     val primaryPc = resolvePrimaryPc(pairedHosts, hostInput, selectedHostId)
     val trimmedError = errorMessage?.trim()?.takeIf { it.isNotEmpty() }
@@ -173,15 +193,21 @@ fun resolveConnectTabState(
             if (trimmedStatus != null) {
                 trimmedStatus to ConnectStatusTone.INFO
             } else {
-                primaryPc.lastConnectionInfo to ConnectStatusTone.NEUTRAL
+                "Ready to connect" to ConnectStatusTone.NEUTRAL
             }
         }
         ConnectConnectionState.UNPAIRED -> "Pair a PC to get started" to ConnectStatusTone.NEUTRAL
+    }
+    val subtitle = if (lastConnectedAtMs != null && lastConnectedAtMs > 0L && lastConnectedLinkKind != null) {
+        formatLastConnectedLine(lastConnectedAtMs, lastConnectedLinkKind, nowMs)
+    } else {
+        primaryPc.lastConnectionInfo
     }
 
     return ConnectTabUiState(
         connectionState = state,
         title = primaryPc.name,
+        subtitle = subtitle,
         statusLine = statusLine,
         statusTone = statusTone,
         primaryActionLabel = if (isConnecting) "Connecting..." else "Connect",

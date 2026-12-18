@@ -58,6 +58,7 @@ import io.github.adyan5786.phantompad.core.motion.GyroMode
 import io.github.adyan5786.phantompad.core.motion.MotionConfig
 import io.github.adyan5786.phantompad.core.motion.MotionOutput
 import io.github.adyan5786.phantompad.core.pad.LayoutId
+import io.github.adyan5786.phantompad.core.trust.LinkKind
 import io.github.adyan5786.phantompad.core.trust.PairedHostRecord
 import io.github.adyan5786.phantompad.ui.theme.GeistMonoFamily
 
@@ -103,6 +104,8 @@ fun HomeScreen(
     isDiscovering: Boolean = false,
     errorMessage: String?,
     statusMessage: String? = null,
+    lastConnectedAtMs: Long? = null,
+    lastConnectedLinkKind: LinkKind? = null,
     devOptionsUnlocked: Boolean = false,
     onUnlockDevOptions: () -> Unit = {},
     onHideDevOptions: () -> Unit = {},
@@ -219,6 +222,8 @@ fun HomeScreen(
                 isDiscovering = isDiscovering,
                 errorMessage = errorMessage,
                 statusMessage = statusMessage,
+                lastConnectedAtMs = lastConnectedAtMs,
+                lastConnectedLinkKind = lastConnectedLinkKind,
                 onConnectRequested = { triggerAction(0) },
                 onPairRequested = { triggerAction(1) },
                 onDiscoverRequested = { triggerAction(2) },
@@ -288,6 +293,8 @@ private fun ConnectTabContent(
     isDiscovering: Boolean,
     errorMessage: String?,
     statusMessage: String?,
+    lastConnectedAtMs: Long?,
+    lastConnectedLinkKind: LinkKind?,
     onConnectRequested: () -> Unit,
     onPairRequested: () -> Unit,
     onDiscoverRequested: () -> Unit,
@@ -301,6 +308,8 @@ private fun ConnectTabContent(
         isDiscovering,
         errorMessage,
         statusMessage,
+        lastConnectedAtMs,
+        lastConnectedLinkKind,
     ) {
         resolveConnectTabState(
             pairedHosts = pairedHosts,
@@ -310,6 +319,9 @@ private fun ConnectTabContent(
             isDiscovering = isDiscovering,
             errorMessage = errorMessage,
             statusMessage = statusMessage,
+            lastConnectedAtMs = lastConnectedAtMs,
+            lastConnectedLinkKind = lastConnectedLinkKind,
+            nowMs = System.currentTimeMillis(),
         )
     }
     var advancedExpanded by remember { mutableStateOf(false) }
@@ -376,6 +388,14 @@ private fun ConnectTabContent(
                 style = MaterialTheme.typography.headlineMedium,
                 color = DesignColors.TextPrimary,
             )
+            connectState.subtitle?.let { sub ->
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = sub,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DesignColors.TextSecondary,
+                )
+            }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = connectState.statusLine,
@@ -413,29 +433,51 @@ private fun ConnectTabContent(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedButton(
-                    onClick = onPairRequested,
-                    enabled = !isConnecting && !isDiscovering,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, DesignColors.Outline),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = DesignColors.TextPrimary),
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp),
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text("Pair a new PC")
+                    OutlinedButton(
+                        onClick = onPairRequested,
+                        enabled = !isConnecting && !isDiscovering,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, DesignColors.Outline),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = DesignColors.TextPrimary),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp),
+                    ) {
+                        Text("Pair a new PC")
+                    }
+                    Text(
+                        text = "First time with this PC",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DesignColors.TextMuted,
+                    )
                 }
-                OutlinedButton(
-                    onClick = onDiscoverRequested,
-                    enabled = !isConnecting && !isDiscovering,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, DesignColors.Outline),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = DesignColors.TextPrimary),
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp),
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text(if (isDiscovering) "Scanning..." else "Find PC")
+                    OutlinedButton(
+                        onClick = onDiscoverRequested,
+                        enabled = !isConnecting && !isDiscovering,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, DesignColors.Outline),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = DesignColors.TextPrimary),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp),
+                    ) {
+                        Text(if (isDiscovering) "Scanning..." else "Find PC")
+                    }
+                    Text(
+                        text = "Look for your PC on the network",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DesignColors.TextMuted,
+                    )
                 }
             }
         }
@@ -453,7 +495,7 @@ private fun ConnectTabContent(
                         color = DesignColors.TextSecondary,
                     )
                     Text(
-                        text = if (selectedLayout == LayoutId.WIDE) "Wide" else "Xbox",
+                        text = if (selectedLayout == LayoutId.WIDE) "Switch" else "Xbox",
                         style = MaterialTheme.typography.titleMedium,
                         color = DesignColors.TextPrimary,
                     )

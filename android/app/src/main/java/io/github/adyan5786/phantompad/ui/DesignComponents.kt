@@ -255,11 +255,11 @@ fun ChevronLineIcon(
         val h = size.height
         val sw = 2.dp.toPx()
         if (expanded) {
+            drawLine(tint, Offset(w * 0.28f, h * 0.62f), Offset(w * 0.50f, h * 0.40f), strokeWidth = sw, cap = StrokeCap.Round)
+            drawLine(tint, Offset(w * 0.50f, h * 0.40f), Offset(w * 0.72f, h * 0.62f), strokeWidth = sw, cap = StrokeCap.Round)
+        } else {
             drawLine(tint, Offset(w * 0.28f, h * 0.40f), Offset(w * 0.50f, h * 0.62f), strokeWidth = sw, cap = StrokeCap.Round)
             drawLine(tint, Offset(w * 0.50f, h * 0.62f), Offset(w * 0.72f, h * 0.40f), strokeWidth = sw, cap = StrokeCap.Round)
-        } else {
-            drawLine(tint, Offset(w * 0.40f, h * 0.28f), Offset(w * 0.62f, h * 0.50f), strokeWidth = sw, cap = StrokeCap.Round)
-            drawLine(tint, Offset(w * 0.62f, h * 0.50f), Offset(w * 0.40f, h * 0.72f), strokeWidth = sw, cap = StrokeCap.Round)
         }
     }
 }
