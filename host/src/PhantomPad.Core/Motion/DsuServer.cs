@@ -9,7 +9,6 @@ public sealed record DsuServerOptions
 {
     public ushort Port { get; init; } = DsuConstants.DefaultPort;
     public TimeSpan SubscriptionTimeout { get; init; } = TimeSpan.FromSeconds(5);
-    public PhoneLandscapeRotation LandscapeRotation { get; init; } = PhoneLandscapeRotation.Rotation90;
     public uint? ServerId { get; init; }
 }
 

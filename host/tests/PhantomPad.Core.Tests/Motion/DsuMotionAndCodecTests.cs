@@ -13,7 +13,14 @@ public sealed class DsuMotionAndCodecTests
         // Standard IEEE 802.3 CRC32("123456789") = 0xCBF43926 when bytes [8..11] are outside or zeroed.
         // Construct a 12-byte packet where bytes 0..7 + 12..12 hold "123456789" around zeroed [8..11]?
         // Better: verify known 20-byte packet CRC32 with non-zero bytes in [8..11] equals CRC32 with zeroed [8..11].
-        byte[] packet = "DSUC\xe9\x03\x04\x00\xDE\xAD\xBE\xEF\x44\x33\x22\x11\x00\x00\x10\x00"u8.ToArray();
+        byte[] packet =
+        [
+            (byte)'D', (byte)'S', (byte)'U', (byte)'C',
+            0xE9, 0x03, 0x04, 0x00,
+            0xDE, 0xAD, 0xBE, 0xEF,
+            0x44, 0x33, 0x22, 0x11,
+            0x00, 0x00, 0x10, 0x00,
+        ];
         uint crcA = DsuCodec.ComputePacketCrc32(packet);
         BinaryPrimitives.WriteUInt32LittleEndian(packet.AsSpan(8, 4), 0u);
         uint crcB = DsuCodec.ComputePacketCrc32(packet);
@@ -62,6 +69,20 @@ public sealed class DsuMotionAndCodecTests
         Assert.Equal(30f, out90.GyroPitch, 4);
         Assert.Equal(-40f, out90.GyroYaw, 4);
         Assert.Equal(-20f, out90.GyroRoll, 4);
+    }
+
+    [Theory]
+    [InlineData(0, 0, 4096, 0f, -1f, 0f)]      // Flat face up (screen up)
+    [InlineData(-4096, 0, 0, 0f, 0f, -1f)]     // Upright facing the player
+    [InlineData(0, 4096, 0, 1f, 0f, 0f)]       // Tilted right (USB port down)
+    [InlineData(4096, 0, 0, 0f, 0f, 1f)]       // Tilted forward (screen away from player)
+    public void AxisConversion_ReferencePoses_MatchDocumentedTable(
+        short phoneAx, short phoneAy, short phoneAz,
+        float dsuAx, float dsuAy, float dsuAz)
+    {
+        var sample = new MotionSample(0, 0, 0, phoneAx, phoneAy, phoneAz, ProtocolConstants.MotionFlagValid, 100);
+        DsuMotionAxes axes = DsuMotionConverter.Convert(in sample);
+        Assert.Equal(new DsuMotionAxes(dsuAx, dsuAy, dsuAz, 0f, 0f, 0f), axes);
     }
 
     [Fact]
@@ -133,6 +154,39 @@ public sealed class DsuMotionAndCodecTests
             rng.NextBytes(buf.AsSpan(0, len));
             bool ok = DsuCodec.TryReadRequest(buf.AsSpan(0, len), out _);
             Assert.False(ok);
+        }
+    }
+
+    [Fact]
+    public void RequestValidation_StructuredFuzzWithValidHeaderAndCrc_NeverThrows()
+    {
+        var rng = new Random(0x50504454);
+        byte[] buf = new byte[DsuConstants.MaxRequestPacketSize + 64];
+        uint[] messageTypes =
+        [
+            DsuConstants.VersionMessageType,
+            DsuConstants.InfoMessageType,
+            DsuConstants.DataMessageType,
+            0u,
+        ];
+
+        for (int i = 0; i < 10_000; i++)
+        {
+            int len = rng.Next(DsuConstants.HeaderSize, buf.Length + 1);
+            Span<byte> pkt = buf.AsSpan(0, len);
+            rng.NextBytes(pkt);
+
+            DsuConstants.ClientMagic.CopyTo(pkt);
+            BinaryPrimitives.WriteUInt16LittleEndian(pkt.Slice(4, 2), DsuConstants.ProtocolVersion);
+            BinaryPrimitives.WriteUInt16LittleEndian(pkt.Slice(6, 2), (ushort)(len - DsuConstants.HeaderSize));
+            if (len >= DsuConstants.MinPacketSize && i % 2 == 0)
+            {
+                uint msgType = messageTypes[rng.Next(messageTypes.Length)];
+                BinaryPrimitives.WriteUInt32LittleEndian(pkt.Slice(16, 4), msgType);
+            }
+
+            BinaryPrimitives.WriteUInt32LittleEndian(pkt.Slice(8, 4), DsuCodec.ComputePacketCrc32(pkt));
+            _ = DsuCodec.TryReadRequest(pkt, out _);
         }
     }
 }

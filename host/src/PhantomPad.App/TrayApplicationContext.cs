@@ -299,8 +299,7 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
             || updated.LinkLostGraceSec != _settings.LinkLostGraceSec
             || updated.TapHoldMs != _settings.TapHoldMs
             || updated.DsuEnabled != _settings.DsuEnabled
-            || updated.DsuPort != _settings.DsuPort
-            || updated.DsuLandscapeRotation != _settings.DsuLandscapeRotation;
+            || updated.DsuPort != _settings.DsuPort;
 
         bool deferred = linkSettingsChanged && _runtime.State == HostRuntimeState.Connected;
         ApplySettings(updated);
@@ -352,8 +351,7 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
             || updated.LinkLostGraceSec != _settings.LinkLostGraceSec
             || updated.TapHoldMs != _settings.TapHoldMs
             || updated.DsuEnabled != _settings.DsuEnabled
-            || updated.DsuPort != _settings.DsuPort
-            || updated.DsuLandscapeRotation != _settings.DsuLandscapeRotation;
+            || updated.DsuPort != _settings.DsuPort;
 
         _settings = updated with { StartListening = _settings.StartListening };
         _settingsStore.TrySave(_settings);
@@ -402,7 +400,6 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
         TapHoldMs = _settings.TapHoldMs,
         DsuEnabled = _settings.DsuEnabled,
         DsuPort = _settings.DsuPort,
-        DsuLandscapeRotation = _settings.DsuLandscapeRotation,
         Log = msg => _fileLogger.Info("Runtime", msg),
     };
 

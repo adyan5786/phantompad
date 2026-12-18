@@ -73,11 +73,26 @@ A 4-byte `uint32` **Message Type** follows at offset `16`.
 
 ## Phone Landscape -> DS4 Axis Conversion
 
+Only USB-right landscape (`ROTATION_90`, top of phone on left, USB port on right) is supported. This frame was verified in Eden.
+
 Android sensors use `+X_p` right (portrait), `+Y_p` top (portrait), `+Z_p` out of screen toward user (`TYPE_ACCELEROMETER` reads `(0, 0, +1g)` flat face-up; `TYPE_GYROSCOPE` uses right-hand rule in `rad/s`, scaled in `STATE` to `deg/s * 16`).
 
-Mapped to the DS4 right-handed frame (`+X` right, `+Y` up out of face, `+Z` toward player):
+### Axis Mapping (USB-Right Landscape -> DS4)
 
-| Landscape Orientation | DS4 `Accel` `(X, Y, Z)` | DS4 `Gyro` `(Pitch, Yaw, Roll)` |
+| Phone Axis | DSU Field | Sign |
 | --- | --- | --- |
-| `Rotation90` (top of phone on left) | `(-phoneY, +phoneZ, -phoneX)` | `(-phoneGyroY, +phoneGyroZ, -phoneGyroX)` |
-| `Rotation270` (top of phone on right) | `(+phoneY, +phoneZ, +phoneX)` | `(+phoneGyroY, +phoneGyroZ, +phoneGyroX)` |
+| `AccelY` (`+Y_p`) | `AccelX` | `+` |
+| `AccelZ` (`+Z_p`) | `AccelY` | `-` |
+| `AccelX` (`+X_p`) | `AccelZ` | `+` |
+| `GyroY` (`+Y_p`) | `GyroPitch` | `-` |
+| `GyroZ` (`+Z_p`) | `GyroYaw` | `-` |
+| `GyroX` (`+X_p`) | `GyroRoll` | `+` |
+
+### Reference Poses (USB-Right Landscape, 90° / 1g)
+
+| Pose | Phone `Accel` `(X, Y, Z)` in `g` | DSU `Accel` `(X, Y, Z)` in `g` |
+| --- | --- | --- |
+| Flat face up (screen up) | `(0, 0, +1)` | `(0, -1, 0)` |
+| Upright facing the player | `(-1, 0, 0)` | `(0, 0, -1)` |
+| Tilted right (USB port down) | `(0, +1, 0)` | `(+1, 0, 0)` |
+| Tilted forward (screen away from player) | `(+1, 0, 0)` | `(0, 0, +1)` |

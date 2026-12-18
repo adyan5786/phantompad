@@ -26,7 +26,6 @@ public sealed record HostSettings
     public int TapHoldMs { get; init; } = PhantomPadDefaults.TapHoldMs;
     public bool DsuEnabled { get; init; }
     public ushort DsuPort { get; init; } = DsuConstants.DefaultPort;
-    public PhoneLandscapeRotation DsuLandscapeRotation { get; init; } = PhoneLandscapeRotation.Rotation90;
 }
 
 public sealed class HostSettingsStore
@@ -114,9 +113,6 @@ public sealed class HostSettingsStore
         int linkLostGraceSec = Math.Clamp(settings.LinkLostGraceSec, HostSettings.MinGraceSec, HostSettings.MaxGraceSec);
         int tapHoldMs = Math.Clamp(settings.TapHoldMs, HostSettings.MinTapHoldMs, HostSettings.MaxTapHoldMs);
         ushort dsuPort = settings.DsuPort == 0 ? DsuConstants.DefaultPort : settings.DsuPort;
-        PhoneLandscapeRotation dsuRotation = Enum.IsDefined(settings.DsuLandscapeRotation)
-            ? settings.DsuLandscapeRotation
-            : PhoneLandscapeRotation.Rotation90;
 
         return settings with
         {
@@ -127,7 +123,6 @@ public sealed class HostSettingsStore
             LinkLostGraceSec = linkLostGraceSec,
             TapHoldMs = tapHoldMs,
             DsuPort = dsuPort,
-            DsuLandscapeRotation = dsuRotation,
         };
     }
 }

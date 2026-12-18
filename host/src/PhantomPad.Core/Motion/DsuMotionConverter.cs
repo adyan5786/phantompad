@@ -2,12 +2,6 @@ using PhantomPad.Core.Protocol;
 
 namespace PhantomPad.Core.Motion;
 
-public enum PhoneLandscapeRotation
-{
-    Rotation90 = 0,
-    Rotation270 = 1,
-}
-
 public readonly record struct DsuMotionAxes(
     float AccelX,
     float AccelY,

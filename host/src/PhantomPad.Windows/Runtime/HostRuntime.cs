@@ -35,7 +35,6 @@ public sealed record HostRuntimeOptions
     public int? TapHoldMs { get; init; }
     public bool DsuEnabled { get; init; }
     public ushort DsuPort { get; init; } = DsuConstants.DefaultPort;
-    public PhoneLandscapeRotation DsuLandscapeRotation { get; init; } = PhoneLandscapeRotation.Rotation90;
     public Action<string>? Log { get; init; }
 }
 
@@ -219,7 +218,6 @@ public sealed class HostRuntime : IDisposable
                 dsuServer = new DsuServer(dsuTransport, _clock, new DsuServerOptions
                 {
                     Port = options.DsuPort,
-                    LandscapeRotation = options.DsuLandscapeRotation,
                 });
                 dsuServer.StreamingChanged += OnDsuStreamingChanged;
             }

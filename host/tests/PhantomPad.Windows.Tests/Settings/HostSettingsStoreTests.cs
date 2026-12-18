@@ -34,7 +34,6 @@ public sealed class HostSettingsStoreTests : IDisposable
         Assert.True(settings.StartListening);
         Assert.False(settings.DsuEnabled);
         Assert.Equal(DsuConstants.DefaultPort, settings.DsuPort);
-        Assert.Equal(PhoneLandscapeRotation.Rotation90, settings.DsuLandscapeRotation);
     }
 
     [Fact]
@@ -52,7 +51,6 @@ public sealed class HostSettingsStoreTests : IDisposable
             StartListening = false,
             DsuEnabled = true,
             DsuPort = 26761,
-            DsuLandscapeRotation = PhoneLandscapeRotation.Rotation270,
         };
 
         Assert.True(store.TrySave(input));
@@ -65,7 +63,6 @@ public sealed class HostSettingsStoreTests : IDisposable
         Assert.False(loaded.StartListening);
         Assert.True(loaded.DsuEnabled);
         Assert.Equal((ushort)26761, loaded.DsuPort);
-        Assert.Equal(PhoneLandscapeRotation.Rotation270, loaded.DsuLandscapeRotation);
     }
 
     [Fact]
