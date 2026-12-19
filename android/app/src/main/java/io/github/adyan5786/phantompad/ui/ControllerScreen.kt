@@ -1,7 +1,13 @@
 package io.github.adyan5786.phantompad.ui
 
 import android.app.Activity
+import android.content.Context
 import android.content.pm.ActivityInfo
+import android.hardware.display.DisplayManager
+import android.os.Handler
+import android.os.Looper
+import android.view.Display
+import android.view.Surface
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
@@ -57,6 +63,7 @@ import io.github.adyan5786.phantompad.core.input.CanvasInsets
 import io.github.adyan5786.phantompad.core.input.ControllerWidgetLayout
 import io.github.adyan5786.phantompad.core.input.MultiTouchProcessor
 import io.github.adyan5786.phantompad.core.input.SafeInsets
+import io.github.adyan5786.phantompad.core.motion.LandscapeRotation
 import io.github.adyan5786.phantompad.core.motion.MotionConfig
 import io.github.adyan5786.phantompad.core.motion.MotionOutput
 import io.github.adyan5786.phantompad.core.motion.MotionPadPipeline
@@ -190,6 +197,41 @@ fun ControllerScreen(
                 val attrs = window.attributes
                 attrs.preferredRefreshRate = prevRate
                 window.attributes = attrs
+            }
+        }
+    }
+
+    val rotationCache = remember(motionPipeline) {
+        DisplayRotationCache { rotation ->
+            motionPipeline?.setRotation(rotation)
+        }
+    }
+
+    DisposableEffect(context, activity, motionPipeline, motionOutput, rotationCache) {
+        if (motionOutput == MotionOutput.DSU) {
+            rotationCache.updateFromSurfaceRotation(Surface.ROTATION_90, MotionOutput.DSU)
+            motionPipeline?.setRotation(LandscapeRotation.ROTATION_90)
+            onDispose {}
+        } else {
+            val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+            val initialDisplay = activity?.display ?: displayManager?.getDisplay(Display.DEFAULT_DISPLAY)
+            val trackedDisplayId = initialDisplay?.displayId ?: Display.DEFAULT_DISPLAY
+            initialDisplay?.rotation?.let { rot ->
+                rotationCache.updateFromSurfaceRotation(rot, motionOutput)
+            }
+            motionPipeline?.setRotation(rotationCache.current)
+            val listener = object : DisplayManager.DisplayListener {
+                override fun onDisplayAdded(displayId: Int) = Unit
+                override fun onDisplayRemoved(displayId: Int) = Unit
+                override fun onDisplayChanged(displayId: Int) {
+                    if (displayId != trackedDisplayId) return
+                    val rot = displayManager?.getDisplay(displayId)?.rotation ?: return
+                    rotationCache.updateFromSurfaceRotation(rot, motionOutput)
+                }
+            }
+            displayManager?.registerDisplayListener(listener, Handler(Looper.getMainLooper()))
+            onDispose {
+                displayManager?.unregisterDisplayListener(listener)
             }
         }
     }
@@ -575,4 +617,25 @@ private fun DevStatsOverlay(
 internal fun controllerOrientationFor(motionOutput: MotionOutput): Int = when (motionOutput) {
     MotionOutput.DSU -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
     MotionOutput.STICK -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+}
+
+internal class DisplayRotationCache(
+    private val onRotationChanged: (LandscapeRotation) -> Unit = {},
+) {
+    @Volatile
+    var current: LandscapeRotation = LandscapeRotation.ROTATION_90
+        private set
+
+    fun updateFromSurfaceRotation(surfaceRotation: Int, motionOutput: MotionOutput): LandscapeRotation {
+        val next = if (motionOutput == MotionOutput.DSU) {
+            LandscapeRotation.ROTATION_90
+        } else {
+            LandscapeRotation.fromAndroidSurfaceRotation(surfaceRotation)
+        }
+        if (current != next) {
+            current = next
+            onRotationChanged(next)
+        }
+        return next
+    }
 }

@@ -40,6 +40,10 @@ class MotionPadPipeline(
     @Volatile
     var outputSink: PadOutputSink? = null
 
+    @Volatile
+    var cachedRotation: LandscapeRotation = LandscapeRotation.ROTATION_90
+        private set
+
     private var touchButtons: Int = PadButtons.NONE
     private var touchLeftX: Short = 0
     private var touchLeftY: Short = 0
@@ -101,6 +105,7 @@ class MotionPadPipeline(
     }
 
     fun setRotation(rotation: LandscapeRotation): Boolean = updateAndEmit {
+        cachedRotation = rotation
         gyroMapper.rotation = rotation
         tiltMapper.rotation = rotation
         recomputeLocked()

@@ -22,7 +22,7 @@ android/core/src/main/java/io/github/adyan5786/phantompad/core/motion/MotionLife
 android/core/src/main/java/io/github/adyan5786/phantompad/core/motion/GyroBiasCalibration.kt | 0-alloc 3s gyro bias calibrator | GyroBias, GyroBiasCalibrator | GyroCalibrationAndDriftTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/motion/GyroBiasStore.kt | Per-device atomic gyro bias file store | IGyroBiasStore, FileGyroBiasStore | GyroCalibrationAndDriftTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/motion/GyroDriftSelfCheck.kt | 0-alloc 60s gyro drift self-check | GyroDriftSelfCheck, GyroDriftCheckResult | GyroCalibrationAndDriftTests
-android/core/src/main/java/io/github/adyan5786/phantompad/core/motion/MotionPadPipeline.kt | Thread-safe 0-alloc motion+touch+DSU pipeline | MotionPadPipeline, PadOutputSink | GyroCalibrationAndDriftTests, MotionDsuTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/motion/MotionPadPipeline.kt | Thread-safe 0-alloc motion+touch+DSU pipeline (+cachedRotation) | MotionPadPipeline, PadOutputSink | GyroCalibrationAndDriftTests, MotionDsuTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/input/InputGeometry.kt | Pure 2D hit shapes and smallest-area-then-zOrder hit testing | HitShape, RectZone, CircleZone, HitTesting | DpadAndMultiTouchTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/input/StickMath.kt | 0-alloc stick math & expo | StickMath, ResponseCurve | StickAndTriggerInputTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/input/DpadAndTriggerMath.kt | Pure 8-way d-pad with radial/angular hysteresis and button/slider triggers | DpadMath, TriggerSpec, TriggerMode, TriggerMath | DpadAndMultiTouchTests, StickAndTriggerInputTests
@@ -114,13 +114,13 @@ android/app/src/main/java/io/github/adyan5786/phantompad/ui/HomeScreen.kt | 3-ta
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutsTab.kt | Layouts tab for Switch (LayoutId.WIDE) / Xbox selection and descriptions | LayoutsTab | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/SettingsTab.kt | Settings tab: haptics, rumble, refresh, Motion, paired PCs, dev (+bias) | SettingsTab | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/MotionSettingsCard.kt | Motion settings card: 1x2 output, 2x2 streaming/gyro, full-width cal, reset | MotionSettingsCard, formatCalibrationStatus | MotionSettingsCardTests
-android/app/src/test/java/io/github/adyan5786/phantompad/ui/MotionSettingsCardTests.kt | Unit tests for MotionSettingsCard, cal status, DSU orientation, auto-Always | MotionSettingsCardTests | MotionSettingsCardTests
+android/app/src/test/java/io/github/adyan5786/phantompad/ui/MotionSettingsCardTests.kt | Unit tests for MotionSettingsCard, rotation cache, DSU orientation | MotionSettingsCardTests | MotionSettingsCardTests
 android/app/src/test/java/io/github/adyan5786/phantompad/ui/PhoneUiStateTests.kt | Unit tests for Connect status/last-connected, primary PC, dev unlock, HUD | PhoneUiStateTests | PhoneUiStateTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/HostPickerDialog.kt | Material3 dialog to choose among multiple paired hosts by name/id | HostPickerDialog | -
 android/app/src/test/java/io/github/adyan5786/phantompad/net/NetworkSelectorTests.kt | Subnet match, preference order, LinkKind, labels, API 37+ tests | NetworkSelectorTests | NetworkSelectorTests
 android/app/src/test/java/io/github/adyan5786/phantompad/net/UdpPadClientSocketTests.kt | RebindableUdpSocket close/rebind/default EF trafficClass & InputCoalescer tests | UdpPadClientSocketTests | UdpPadClientSocketTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/PairingScreen.kt | Auto-discovering one-tap PC picker, empty manual IP hint, 6-digit verify | PairingScreen, DiscoveredPairingHost | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerScreen.kt | Widget Canvas (#000), visibleWhen filter, DSU/stick orientation, HUD | ControllerScreen, controllerOrientationFor | MotionSettingsCardTests
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerScreen.kt | Widget Canvas (#000), DisplayListener rotation cache, DSU/stick orientation, HUD | ControllerScreen, DisplayRotationCache, controllerOrientationFor | MotionSettingsCardTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerCanvasRenderer.kt | 0-alloc #000 flat renderer, neutral/ABXY rings, D-pad arrows, hitboxes | DesignColors, drawControllerWidgets | -
 android/app/src/main/java/io/github/adyan5786/phantompad/trust/KeyWrapper.kt | AndroidKeyStore AES-GCM key wrapper | KeyWrapper, AndroidKeystoreAesGcmWrapper | -
 android/app/src/main/java/io/github/adyan5786/phantompad/trust/KeyStoreBinaryCodec.kt | CRC32 v3 code-pinned & v1/v2-reading codec with record validation | KeyStoreBinaryCodec | AndroidKeyStoreTests

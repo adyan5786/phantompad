@@ -1,10 +1,14 @@
 package io.github.adyan5786.phantompad.ui
 
 import android.content.pm.ActivityInfo
+import android.view.Surface
 import io.github.adyan5786.phantompad.core.motion.GyroBias
 import io.github.adyan5786.phantompad.core.motion.GyroMode
+import io.github.adyan5786.phantompad.core.motion.LandscapeRotation
 import io.github.adyan5786.phantompad.core.motion.MotionConfig
 import io.github.adyan5786.phantompad.core.motion.MotionOutput
+import io.github.adyan5786.phantompad.core.motion.MotionPadPipeline
+import io.github.adyan5786.phantompad.core.motion.YawSpace
 import io.github.adyan5786.phantompad.motion.motionConfigForOutputChange
 import java.time.Instant
 import java.time.ZoneOffset
@@ -93,5 +97,56 @@ class MotionSettingsCardTests {
         )
         assertEquals("Gyro bias: none", formatRawGyroBias(null))
         assertEquals("Gyro bias: 0.0100, -0.0200, 0.0050 rad/s", formatRawGyroBias(bias))
+    }
+
+    @Test
+    fun displayRotationCache_tracksFlipsInStickModeAndLocksUsbRightInDsu() {
+        val pipeline = MotionPadPipeline()
+        pipeline.setConfig(
+            MotionConfig(
+                motionOutput = MotionOutput.STICK,
+                gyroMode = GyroMode.ALWAYS,
+                yawSpace = YawSpace.LOCAL,
+                deadzone = 0f,
+                smoothing = 0f,
+                fullScaleRadPerSec = 2.0f,
+                tiltEnabled = true,
+                tiltRangeDegrees = 45f,
+                tiltSmoothing = 0f,
+            ),
+        )
+        val cache = DisplayRotationCache { rot -> pipeline.setRotation(rot) }
+        assertEquals(LandscapeRotation.ROTATION_90, cache.current)
+        assertEquals(LandscapeRotation.ROTATION_90, pipeline.cachedRotation)
+
+        // Initial ROTATION_90: gyro pitch (-cy) and tilt (+gy) steer positive
+        cache.updateFromSurfaceRotation(Surface.ROTATION_90, MotionOutput.STICK)
+        pipeline.onGyro(0f, -1.0f, 0f, 8_000_000L)
+        assertTrue(pipeline.outRightY > 0)
+        pipeline.onGravity(9.81f * 0.9238795f, 9.81f * 0.38268343f, 0f, 8_000_000L)
+        assertTrue(pipeline.outLeftX > 0)
+
+        // 180-degree flip during session to ROTATION_270
+        cache.updateFromSurfaceRotation(Surface.ROTATION_270, MotionOutput.STICK)
+        assertEquals(LandscapeRotation.ROTATION_270, cache.current)
+        assertEquals(LandscapeRotation.ROTATION_270, pipeline.cachedRotation)
+        assertEquals(LandscapeRotation.ROTATION_270, pipeline.gyroMapper.rotation)
+        assertEquals(LandscapeRotation.ROTATION_270, pipeline.tiltMapper.rotation)
+
+        // In ROTATION_270, +cy pitches up (+rightY) and -gy steers right (+leftX)
+        pipeline.onGyro(0f, 1.0f, 0f, 16_000_000L)
+        assertTrue(pipeline.outRightY > 0)
+        pipeline.onGravity(-9.81f * 0.9238795f, -9.81f * 0.38268343f, 0f, 16_000_000L)
+        assertTrue(pipeline.outLeftX > 0)
+
+        // Flip back to ROTATION_90
+        cache.updateFromSurfaceRotation(Surface.ROTATION_90, MotionOutput.STICK)
+        assertEquals(LandscapeRotation.ROTATION_90, cache.current)
+        assertEquals(LandscapeRotation.ROTATION_90, pipeline.cachedRotation)
+
+        // DSU mode ignores ROTATION_270 and stays locked to ROTATION_90
+        cache.updateFromSurfaceRotation(Surface.ROTATION_270, MotionOutput.DSU)
+        assertEquals(LandscapeRotation.ROTATION_90, cache.current)
+        assertEquals(LandscapeRotation.ROTATION_90, pipeline.cachedRotation)
     }
 }
