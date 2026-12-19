@@ -1,0 +1,436 @@
+package io.github.adyan5786.phantompad.core.layout
+
+import io.github.adyan5786.phantompad.core.input.ResponseCurve
+import io.github.adyan5786.phantompad.core.input.ResponseCurveType
+import io.github.adyan5786.phantompad.core.input.SliderAxis
+import io.github.adyan5786.phantompad.core.input.StickOriginMode
+import io.github.adyan5786.phantompad.core.input.TriggerMode
+import io.github.adyan5786.phantompad.core.input.TriggerTarget
+import io.github.adyan5786.phantompad.core.motion.GyroMode
+import io.github.adyan5786.phantompad.core.motion.MotionConfig
+import io.github.adyan5786.phantompad.core.motion.MotionOutput
+import io.github.adyan5786.phantompad.core.motion.OneEuroFilterParams
+import io.github.adyan5786.phantompad.core.motion.TiltAxis
+import io.github.adyan5786.phantompad.core.motion.TiltOutputAxis
+import io.github.adyan5786.phantompad.core.motion.YawSpace
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LayoutCodecAndValidationTests {
+    private val codec = LayoutCodec()
+
+    private fun sampleDocument(): LayoutDocument = LayoutDocument(
+        schemaVersion = 1,
+        name = "FPS Pro",
+        author = "PhantomPad",
+        orientation = LayoutOrientation.LANDSCAPE,
+        macros = listOf(
+            MacroDefinition(
+                id = "m_reload_cancel",
+                name = "Reload Cancel",
+                mode = MacroMode.ONCE,
+                repeatRateHz = 12.0f,
+                steps = listOf(
+                    MacroStep(MacroStepType.PRESS, button = GamepadButtonId.X, durationMs = 40),
+                    MacroStep(MacroStepType.WAIT, durationMs = 120),
+                    MacroStep(MacroStepType.RELEASE, button = GamepadButtonId.X, durationMs = 0),
+                ),
+            ),
+        ),
+        motion = LayoutMotionConfig(
+            gyroMode = GyroMode.HOLD,
+            sensitivityX = 1.4f,
+            sensitivityY = 1.1f,
+            deadzone = 0.03f,
+            smoothing = 0.30f,
+            yawSpace = YawSpace.LOCAL,
+            tiltEnabled = true,
+            tiltRangeDegrees = 50.0f,
+            tiltAxis = TiltAxis.PITCH,
+            tiltTargetAxis = TiltOutputAxis.RIGHT_X,
+            tiltCenterDegrees = -5.0f,
+            tiltDeadzone = 0.05f,
+            accelerationCurve = ResponseCurveSpec(ResponseCurveType.EXPO, 1.5f),
+            tiltCurve = ResponseCurveSpec(ResponseCurveType.EXPO, 1.2f),
+            tiltSmoothing = 0.40f,
+            fullScaleRadPerSec = 3.0f,
+            motionOutput = MotionOutput.DSU,
+        ),
+        widgets = listOf(
+            LayoutWidget(
+                id = "ls",
+                type = WidgetType.STICK,
+                x = 0.08f,
+                y = 0.35f,
+                w = 0.18f,
+                h = 0.32f,
+                label = "LS",
+                iconId = "stick_left",
+                opacity = 0.85f,
+                colorToken = "surface_primary",
+                hitPadding = 0.02f,
+                stickOptions = StickOptions(
+                    originMode = StickOriginMode.FLOATING,
+                    touchZone = NormalizedRect(0.02f, 0.25f, 0.35f, 0.65f),
+                    travelRadius = 0.10f,
+                    deadzone = 0.12f,
+                    curve = ResponseCurveSpec(ResponseCurveType.EXPO, 1.4f),
+                    outerClamp = 0.95f,
+                ),
+            ),
+            LayoutWidget(
+                id = "lt",
+                type = WidgetType.TRIGGER,
+                x = 0.05f,
+                y = 0.05f,
+                w = 0.12f,
+                h = 0.20f,
+                label = "LT",
+                action = LayoutAction.Trigger(TriggerTarget.LEFT),
+                triggerOptions = TriggerOptions(
+                    mode = TriggerMode.SLIDER,
+                    axis = SliderAxis.VERTICAL_DOWN,
+                    deadzone = 0.05f,
+                ),
+            ),
+            LayoutWidget(
+                id = "btn_a",
+                type = WidgetType.BUTTON,
+                x = 0.80f,
+                y = 0.60f,
+                w = 0.10f,
+                h = 0.18f,
+                label = "A",
+                action = LayoutAction.GamepadButton(GamepadButtonId.A, chord = listOf(GamepadButtonId.LB)),
+                buttonOptions = ButtonOptions(mode = ButtonInputMode.TOGGLE),
+                visibleWhen = WidgetVisibilitySpec(
+                    motionOutput = MotionOutput.DSU,
+                    gyroModes = listOf(GyroMode.HOLD, GyroMode.TOGGLE),
+                ),
+            ),
+            LayoutWidget(
+                id = "dpad",
+                type = WidgetType.DPAD,
+                x = 0.22f,
+                y = 0.60f,
+                w = 0.15f,
+                h = 0.26f,
+                dpadOptions = DpadOptions(
+                    deadzoneRatio = 0.22f,
+                    angularHysteresisDeg = 8.0f,
+                    radialHysteresisRatio = 0.18f,
+                ),
+            ),
+            LayoutWidget(
+                id = "btn_macro",
+                type = WidgetType.BUTTON,
+                x = 0.65f,
+                y = 0.10f,
+                w = 0.10f,
+                h = 0.12f,
+                label = "M1",
+                action = LayoutAction.Macro("m_reload_cancel"),
+            ),
+            LayoutWidget(
+                id = "btn_axis",
+                type = WidgetType.BUTTON,
+                x = 0.50f,
+                y = 0.10f,
+                w = 0.10f,
+                h = 0.12f,
+                label = "AX",
+                action = LayoutAction.GamepadAxis(TiltOutputAxis.LEFT_Y, value = -0.75f),
+            ),
+        ),
+    )
+
+    @Test
+    fun roundTripPreservesAllFieldsAndNeverSerializesFilterParams() {
+        val doc = sampleDocument()
+        val encoded = codec.encode(doc) as LayoutEncodeResult.Success
+        assertTrue(encoded.warnings.isEmpty())
+        assertFalse(encoded.json.contains("filterParams"))
+        assertFalse(encoded.json.contains("tiltFilterParams"))
+
+        val decoded = codec.decode(encoded.json) as LayoutDecodeResult.Success
+        assertTrue(decoded.warnings.isEmpty())
+        assertEquals(doc, decoded.document)
+
+        // Verify MotionConfig conversion retains all 17 fields without derived filterParams leakage
+        val mc = MotionConfig(
+            gyroMode = GyroMode.TOGGLE,
+            sensitivityX = 1.8f,
+            sensitivityY = 0.9f,
+            deadzone = 0.04f,
+            smoothing = 0.5f,
+            yawSpace = YawSpace.LOCAL,
+            tiltEnabled = true,
+            tiltRangeDegrees = 60f,
+            tiltAxis = TiltAxis.PITCH,
+            fullScaleRadPerSec = 4.0f,
+            filterParams = OneEuroFilterParams(minCutoffHz = 99f, beta = 1f, dCutoffHz = 3f),
+            accelerationCurve = ResponseCurve.expo(1.6f),
+            tiltTargetAxis = TiltOutputAxis.RIGHT_Y,
+            tiltCenterDegrees = 10f,
+            tiltDeadzone = 0.1f,
+            tiltCurve = ResponseCurve.expo(1.3f),
+            tiltSmoothing = 0.2f,
+            tiltFilterParams = OneEuroFilterParams(minCutoffHz = 77f, beta = 2f, dCutoffHz = 4f),
+            motionOutput = MotionOutput.DSU,
+        )
+        val roundTrippedMotion = LayoutMotionConfig.fromMotionConfig(mc).toMotionConfig()
+        assertEquals(mc.gyroMode, roundTrippedMotion.gyroMode)
+        assertEquals(mc.motionOutput, roundTrippedMotion.motionOutput)
+        assertEquals(mc.tiltSmoothing, roundTrippedMotion.tiltSmoothing)
+        // Derived filterParams are recomputed from smoothing rather than copied from custom overrides
+        assertEquals(OneEuroFilterParams.fromSmoothing(0.5f), roundTrippedMotion.effectiveFilterParams())
+    }
+
+    @Test
+    fun reservedActionsEmitWarningsAndArePreservedOnSave() {
+        val doc = sampleDocument().let { base ->
+            base.copy(
+                widgets = base.widgets + listOf(
+                    LayoutWidget(
+                        id = "res_key",
+                        type = WidgetType.BUTTON,
+                        x = 0.40f,
+                        y = 0.80f,
+                        w = 0.08f,
+                        h = 0.10f,
+                        action = LayoutAction.Key("KEY_SPACE", modifiers = listOf("SHIFT")),
+                    ),
+                    LayoutWidget(
+                        id = "res_mb",
+                        type = WidgetType.BUTTON,
+                        x = 0.50f,
+                        y = 0.80f,
+                        w = 0.08f,
+                        h = 0.10f,
+                        action = LayoutAction.MouseButton("LEFT"),
+                    ),
+                    LayoutWidget(
+                        id = "res_mm",
+                        type = WidgetType.BUTTON,
+                        x = 0.60f,
+                        y = 0.80f,
+                        w = 0.08f,
+                        h = 0.10f,
+                        action = LayoutAction.MouseMove(12.5f, -4.0f),
+                    ),
+                ),
+            )
+        }
+
+        val encoded = codec.encode(doc) as LayoutEncodeResult.Success
+        assertEquals(3, encoded.warnings.size)
+
+        val decoded = codec.decode(encoded.json) as LayoutDecodeResult.Success
+        assertEquals(3, decoded.warnings.size)
+        assertEquals(doc, decoded.document)
+
+        val reEncoded = codec.encode(decoded.document) as LayoutEncodeResult.Success
+        val reDecoded = codec.decode(reEncoded.json) as LayoutDecodeResult.Success
+        assertEquals(doc, reDecoded.document)
+    }
+
+    @Test
+    fun unknownFieldsAreIgnored() {
+        val raw = """
+            {
+              "schemaVersion": 1,
+              "name": "Unknowns",
+              "futureTopLevel": { "nested": [1, 2, 3] },
+              "motion": { "gyroMode": "OFF", "futureMotionFlag": true },
+              "widgets": [
+                {
+                  "id": "b1",
+                  "type": "BUTTON",
+                  "x": 0.1,
+                  "y": 0.1,
+                  "w": 0.1,
+                  "h": 0.1,
+                  "futureWidgetProp": "ignored",
+                  "action": { "kind": "GamepadButton", "button": "A", "futureActionField": 42 }
+                }
+              ]
+            }
+        """.trimIndent()
+        val res = codec.decode(raw)
+        assertTrue(res is LayoutDecodeResult.Success)
+        val doc = (res as LayoutDecodeResult.Success).document
+        assertEquals("Unknowns", doc.name)
+        assertEquals(1, doc.widgets.size)
+    }
+
+    @Test
+    fun rejectsNewerAndInvalidSchemaVersions() {
+        val newer = """{"schemaVersion": 2, "name": "Future", "widgets": []}"""
+        val newerRes = codec.decode(newer) as LayoutDecodeResult.Failure
+        assertTrue(newerRes.message.contains("2"))
+        assertTrue(newerRes.message.contains("newer", ignoreCase = true))
+
+        val zero = """{"schemaVersion": 0, "name": "Zero", "widgets": []}"""
+        assertTrue(codec.decode(zero) is LayoutDecodeResult.Failure)
+
+        val missing = """{"name": "NoVer", "widgets": []}"""
+        assertTrue(codec.decode(missing) is LayoutDecodeResult.Failure)
+    }
+
+    @Test
+    fun rejectsMalformedAndOversizedInputs() {
+        assertTrue(codec.decode("{not valid json") is LayoutDecodeResult.Failure)
+        assertTrue(codec.decode("[]") is LayoutDecodeResult.Failure)
+        assertTrue(codec.decode("""{"schemaVersion": 1, "widgets": "bad"}""") is LayoutDecodeResult.Failure)
+
+        val oversized = ByteArray(LayoutCodec.MAX_FILE_BYTES + 1) { ' '.code.toByte() }
+        val overRes = codec.decode(oversized) as LayoutDecodeResult.Failure
+        assertTrue(overRes.message.contains("256 KiB"))
+
+        val overString = " ".repeat(LayoutCodec.MAX_FILE_BYTES + 1)
+        assertTrue(codec.decode(overString) is LayoutDecodeResult.Failure)
+    }
+
+    @Test
+    fun rejectsValidationRuleViolations() {
+        val base = sampleDocument()
+
+        // Duplicate widget IDs
+        val dupWidget = base.copy(widgets = listOf(base.widgets[2], base.widgets[2]))
+        assertInvalid(dupWidget, "Duplicate widget id")
+
+        // > 80 widgets
+        val tooManyWidgets = base.copy(
+            widgets = (1..81).map { i ->
+                LayoutWidget(id = "w_$i", type = WidgetType.BUTTON, x = 0.0f, y = 0.0f, w = 0.05f, h = 0.05f)
+            },
+        )
+        assertInvalid(tooManyWidgets, "80")
+
+        // Out-of-bounds widget
+        assertInvalid(
+            base.copy(widgets = listOf(LayoutWidget("bad", WidgetType.BUTTON, x = 0.9f, y = 0.1f, w = 0.2f, h = 0.1f))),
+            "exceed normalized",
+        )
+        // Too small widget
+        assertInvalid(
+            base.copy(widgets = listOf(LayoutWidget("tiny", WidgetType.BUTTON, x = 0.1f, y = 0.1f, w = 0.01f, h = 0.1f))),
+            "0.02",
+        )
+        // Bad opacity and hitPadding
+        assertInvalid(
+            base.copy(widgets = listOf(LayoutWidget("op", WidgetType.BUTTON, x = 0.1f, y = 0.1f, w = 0.1f, h = 0.1f, opacity = 1.5f))),
+            "opacity",
+        )
+        assertInvalid(
+            base.copy(widgets = listOf(LayoutWidget("hp", WidgetType.BUTTON, x = 0.1f, y = 0.1f, w = 0.1f, h = 0.1f, hitPadding = 0.2f))),
+            "hitPadding",
+        )
+        // Empty visibleWhen.gyroModes
+        assertInvalid(
+            base.copy(
+                widgets = listOf(
+                    LayoutWidget(
+                        "vw",
+                        WidgetType.BUTTON,
+                        0.1f,
+                        0.1f,
+                        0.1f,
+                        0.1f,
+                        visibleWhen = WidgetVisibilitySpec(gyroModes = emptyList()),
+                    ),
+                ),
+            ),
+            "gyroModes",
+        )
+        // Mismatched type options
+        assertInvalid(
+            base.copy(
+                widgets = listOf(
+                    LayoutWidget("mismatch", WidgetType.BUTTON, 0.1f, 0.1f, 0.1f, 0.1f, stickOptions = StickOptions()),
+                ),
+            ),
+            "stickOptions",
+        )
+        // Unknown macro reference
+        assertInvalid(
+            base.copy(
+                widgets = listOf(
+                    LayoutWidget("mref", WidgetType.BUTTON, 0.1f, 0.1f, 0.1f, 0.1f, action = LayoutAction.Macro("missing")),
+                ),
+            ),
+            "unknown macroId",
+        )
+        // Macro limits: >32 steps, >10_000 ms total, rate > 20 Hz, WAIT with 0 ms
+        assertInvalid(
+            base.copy(
+                macros = listOf(
+                    MacroDefinition(
+                        id = "m_bad_rate",
+                        name = "Bad",
+                        repeatRateHz = 25f,
+                        steps = listOf(MacroStep(MacroStepType.WAIT, durationMs = 100)),
+                    ),
+                ),
+            ),
+            "repeatRateHz",
+        )
+        assertInvalid(
+            base.copy(
+                macros = listOf(
+                    MacroDefinition(
+                        id = "m_too_long",
+                        name = "TooLong",
+                        steps = listOf(
+                            MacroStep(MacroStepType.WAIT, durationMs = 5000),
+                            MacroStep(MacroStepType.WAIT, durationMs = 5000),
+                            MacroStep(MacroStepType.WAIT, durationMs = 100),
+                        ),
+                    ),
+                ),
+            ),
+            "total duration",
+        )
+        assertInvalid(
+            base.copy(
+                macros = listOf(
+                    MacroDefinition(
+                        id = "m_too_many_steps",
+                        name = "Many",
+                        steps = (1..33).map { MacroStep(MacroStepType.WAIT, durationMs = 10) },
+                    ),
+                ),
+            ),
+            "32 steps",
+        )
+        assertInvalid(
+            base.copy(
+                macros = listOf(
+                    MacroDefinition(
+                        id = "m_zero_wait",
+                        name = "ZeroWait",
+                        steps = listOf(MacroStep(MacroStepType.WAIT, durationMs = 0)),
+                    ),
+                ),
+            ),
+            "WAIT",
+        )
+        // Motion config invalid smoothing
+        assertInvalid(
+            base.copy(motion = LayoutMotionConfig(smoothing = 1.5f)),
+            "motion.smoothing",
+        )
+    }
+
+    private fun assertInvalid(doc: LayoutDocument, expectedSubstring: String) {
+        val result = LayoutValidator.validate(doc)
+        assertFalse("Expected validation failure for $expectedSubstring", result.isValid)
+        assertTrue(
+            "Expected '$expectedSubstring' in ${result.errors}",
+            result.errors.any { it.contains(expectedSubstring, ignoreCase = true) },
+        )
+        assertTrue(codec.encode(doc) is LayoutEncodeResult.Failure)
+    }
+}

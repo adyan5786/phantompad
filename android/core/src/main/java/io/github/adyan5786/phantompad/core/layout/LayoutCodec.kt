@@ -1,0 +1,127 @@
+package io.github.adyan5786.phantompad.core.layout
+
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.intOrNull
+
+sealed class LayoutDecodeResult {
+    data class Success(
+        val document: LayoutDocument,
+        val warnings: List<String> = emptyList(),
+    ) : LayoutDecodeResult()
+
+    data class Failure(
+        val message: String,
+    ) : LayoutDecodeResult()
+}
+
+sealed class LayoutEncodeResult {
+    data class Success(
+        val json: String,
+        val warnings: List<String> = emptyList(),
+    ) : LayoutEncodeResult()
+
+    data class Failure(
+        val message: String,
+    ) : LayoutEncodeResult()
+}
+
+/**
+ * Non-throwing JSON codec for [LayoutDocument] with size limit enforcement,
+ * unknown-field tolerance, schema version checks, migration, and validation.
+ */
+class LayoutCodec(
+    private val migrator: LayoutMigrator = LayoutMigrator(),
+) {
+    @OptIn(ExperimentalSerializationApi::class)
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        explicitNulls = false
+        classDiscriminator = "kind"
+    }
+
+    fun decode(bytes: ByteArray): LayoutDecodeResult {
+        if (bytes.size > MAX_FILE_BYTES) {
+            return LayoutDecodeResult.Failure(
+                "Layout file size ${bytes.size} bytes exceeds maximum of $MAX_FILE_BYTES bytes (256 KiB).",
+            )
+        }
+        return decode(bytes.decodeToString())
+    }
+
+    fun decode(jsonText: String): LayoutDecodeResult {
+        val byteLen = jsonText.encodeToByteArray().size
+        if (byteLen > MAX_FILE_BYTES) {
+            return LayoutDecodeResult.Failure(
+                "Layout file size $byteLen bytes exceeds maximum of $MAX_FILE_BYTES bytes (256 KiB).",
+            )
+        }
+
+        val rootElement = try {
+            json.parseToJsonElement(jsonText)
+        } catch (e: SerializationException) {
+            return LayoutDecodeResult.Failure("Malformed layout JSON: ${e.message ?: "parse error"}")
+        } catch (e: IllegalArgumentException) {
+            return LayoutDecodeResult.Failure("Malformed layout JSON: ${e.message ?: "invalid input"}")
+        }
+
+        val rootObject = rootElement as? JsonObject
+            ?: return LayoutDecodeResult.Failure("Layout JSON root must be an object.")
+
+        val versionPrimitive = rootObject["schemaVersion"] as? JsonPrimitive
+            ?: return LayoutDecodeResult.Failure("Missing required integer field 'schemaVersion'.")
+        val schemaVersion = versionPrimitive.intOrNull
+            ?: return LayoutDecodeResult.Failure("Field 'schemaVersion' must be an integer.")
+
+        val migratedObject = when (val mig = migrator.migrate(rootObject, schemaVersion)) {
+            is MigrationResult.Failure -> return LayoutDecodeResult.Failure(mig.message)
+            is MigrationResult.Success -> mig.json
+        }
+
+        val document = try {
+            json.decodeFromJsonElement<LayoutDocument>(migratedObject)
+        } catch (e: SerializationException) {
+            return LayoutDecodeResult.Failure("Invalid layout structure: ${e.message ?: "decode error"}")
+        } catch (e: IllegalArgumentException) {
+            return LayoutDecodeResult.Failure("Invalid layout structure: ${e.message ?: "decode error"}")
+        }
+
+        val validation = LayoutValidator.validate(document)
+        if (!validation.isValid) {
+            return LayoutDecodeResult.Failure(validation.errors.joinToString(separator = "; "))
+        }
+
+        return LayoutDecodeResult.Success(document = document, warnings = validation.warnings)
+    }
+
+    fun encode(document: LayoutDocument): LayoutEncodeResult {
+        val validation = LayoutValidator.validate(document)
+        if (!validation.isValid) {
+            return LayoutEncodeResult.Failure(validation.errors.joinToString(separator = "; "))
+        }
+
+        val encoded = try {
+            json.encodeToString(LayoutDocument.serializer(), document)
+        } catch (e: SerializationException) {
+            return LayoutEncodeResult.Failure("Failed to encode layout: ${e.message ?: "encode error"}")
+        }
+
+        val byteLen = encoded.encodeToByteArray().size
+        if (byteLen > MAX_FILE_BYTES) {
+            return LayoutEncodeResult.Failure(
+                "Encoded layout size $byteLen bytes exceeds maximum of $MAX_FILE_BYTES bytes (256 KiB).",
+            )
+        }
+
+        return LayoutEncodeResult.Success(json = encoded, warnings = validation.warnings)
+    }
+
+    companion object {
+        const val MAX_FILE_BYTES: Int = 256 * 1024
+    }
+}

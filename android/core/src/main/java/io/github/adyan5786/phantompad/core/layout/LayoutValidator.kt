@@ -1,0 +1,252 @@
+package io.github.adyan5786.phantompad.core.layout
+
+import io.github.adyan5786.phantompad.core.input.ResponseCurve
+
+data class ValidationResult(
+    val errors: List<String>,
+    val warnings: List<String>,
+) {
+    val isValid: Boolean get() = errors.isEmpty()
+}
+
+object LayoutValidator {
+    const val MAX_WIDGETS: Int = 80
+    const val MAX_MACROS: Int = 32
+    const val MAX_MACRO_STEPS: Int = 32
+    const val MAX_MACRO_STEP_DURATION_MS: Int = 5_000
+    const val MAX_MACRO_TOTAL_DURATION_MS: Int = 10_000
+    const val MAX_MACRO_REPEAT_RATE_HZ: Float = 20.0f
+    const val MAX_ID_LENGTH: Int = 64
+    const val MAX_NAME_LENGTH: Int = 64
+    const val MAX_LABEL_LENGTH: Int = 32
+    const val MIN_WIDGET_SIZE: Float = 0.02f
+    const val MAX_HIT_PADDING: Float = 0.15f
+    private const val BOUNDS_EPSILON: Float = 1e-5f
+
+    fun validate(doc: LayoutDocument): ValidationResult {
+        val errors = mutableListOf<String>()
+        val warnings = mutableListOf<String>()
+
+        if (doc.schemaVersion != LayoutDocument.CURRENT_SCHEMA_VERSION) {
+            errors += "Unsupported schemaVersion ${doc.schemaVersion}; expected ${LayoutDocument.CURRENT_SCHEMA_VERSION}."
+        }
+        val trimmedName = doc.name.trim()
+        if (trimmedName.isEmpty() || trimmedName.length > MAX_NAME_LENGTH) {
+            errors += "Layout name must be 1..$MAX_NAME_LENGTH non-blank characters."
+        }
+        if (doc.author.length > MAX_NAME_LENGTH) {
+            errors += "Layout author must be <= $MAX_NAME_LENGTH characters."
+        }
+        if (doc.widgets.size > MAX_WIDGETS) {
+            errors += "Too many widgets (${doc.widgets.size}); maximum is $MAX_WIDGETS."
+        }
+        if (doc.macros.size > MAX_MACROS) {
+            errors += "Too many macros (${doc.macros.size}); maximum is $MAX_MACROS."
+        }
+
+        val macroIds = validateMacros(doc.macros, errors)
+        validateWidgets(doc.widgets, macroIds, errors, warnings)
+        validateMotion(doc.motion, errors)
+
+        return ValidationResult(errors = errors, warnings = warnings)
+    }
+
+    private fun validateMacros(macros: List<MacroDefinition>, errors: MutableList<String>): Set<String> {
+        val ids = HashSet<String>(macros.size)
+        for ((index, macro) in macros.withIndex()) {
+            val prefix = "macros[$index]"
+            if (macro.id.isBlank() || macro.id.length > MAX_ID_LENGTH) {
+                errors += "$prefix.id must be 1..$MAX_ID_LENGTH non-blank characters."
+            } else if (!ids.add(macro.id)) {
+                errors += "Duplicate macro id '${macro.id}'."
+            }
+            if (macro.name.isBlank() || macro.name.length > MAX_NAME_LENGTH) {
+                errors += "$prefix.name must be 1..$MAX_NAME_LENGTH non-blank characters."
+            }
+            if (!macro.repeatRateHz.isFinite() || macro.repeatRateHz <= 0f || macro.repeatRateHz > MAX_MACRO_REPEAT_RATE_HZ) {
+                errors += "$prefix.repeatRateHz must be in (0, $MAX_MACRO_REPEAT_RATE_HZ]."
+            }
+            if (macro.steps.isEmpty() || macro.steps.size > MAX_MACRO_STEPS) {
+                errors += "$prefix.steps must contain 1..$MAX_MACRO_STEPS steps."
+            }
+            var totalDurationMs = 0L
+            for ((stepIndex, step) in macro.steps.withIndex()) {
+                if (step.durationMs < 0 || step.durationMs > MAX_MACRO_STEP_DURATION_MS) {
+                    errors += "$prefix.steps[$stepIndex].durationMs must be in 0..$MAX_MACRO_STEP_DURATION_MS."
+                }
+                if (step.type == MacroStepType.WAIT && step.durationMs <= 0) {
+                    errors += "$prefix.steps[$stepIndex] WAIT must have durationMs > 0."
+                }
+                if ((step.type == MacroStepType.PRESS || step.type == MacroStepType.RELEASE) && step.button == null) {
+                    errors += "$prefix.steps[$stepIndex] ${step.type} requires a button."
+                }
+                totalDurationMs += step.durationMs.toLong().coerceAtLeast(0L)
+            }
+            if (totalDurationMs > MAX_MACRO_TOTAL_DURATION_MS) {
+                errors += "$prefix total duration ${totalDurationMs}ms exceeds limit ${MAX_MACRO_TOTAL_DURATION_MS}ms."
+            }
+        }
+        return ids
+    }
+
+    private fun validateWidgets(
+        widgets: List<LayoutWidget>,
+        macroIds: Set<String>,
+        errors: MutableList<String>,
+        warnings: MutableList<String>,
+    ) {
+        val ids = HashSet<String>(widgets.size)
+        for ((index, widget) in widgets.withIndex()) {
+            val prefix = "widgets[$index]"
+            if (widget.id.isBlank() || widget.id.length > MAX_ID_LENGTH) {
+                errors += "$prefix.id must be 1..$MAX_ID_LENGTH non-blank characters."
+            } else if (!ids.add(widget.id)) {
+                errors += "Duplicate widget id '${widget.id}'."
+            }
+            validateRect(prefix, widget.x, widget.y, widget.w, widget.h, errors)
+            if (widget.label.length > MAX_LABEL_LENGTH) {
+                errors += "$prefix.label must be <= $MAX_LABEL_LENGTH characters."
+            }
+            if (widget.iconId != null && widget.iconId.length > MAX_ID_LENGTH) {
+                errors += "$prefix.iconId must be <= $MAX_ID_LENGTH characters."
+            }
+            if (widget.colorToken != null && widget.colorToken.length > MAX_ID_LENGTH) {
+                errors += "$prefix.colorToken must be <= $MAX_ID_LENGTH characters."
+            }
+            if (!widget.opacity.isFinite() || widget.opacity !in 0f..1f) {
+                errors += "$prefix.opacity must be in [0, 1]."
+            }
+            if (!widget.hitPadding.isFinite() || widget.hitPadding !in 0f..MAX_HIT_PADDING) {
+                errors += "$prefix.hitPadding must be in [0, $MAX_HIT_PADDING]."
+            }
+            val vw = widget.visibleWhen
+            if (vw?.gyroModes != null && vw.gyroModes.isEmpty()) {
+                errors += "$prefix.visibleWhen.gyroModes must not be empty when specified."
+            }
+            validateWidgetTypeOptions(prefix, widget, errors)
+            widget.action?.let { validateAction(prefix, widget.id, it, macroIds, errors, warnings) }
+        }
+    }
+
+    private fun validateRect(
+        prefix: String,
+        x: Float,
+        y: Float,
+        w: Float,
+        h: Float,
+        errors: MutableList<String>,
+    ) {
+        if (!x.isFinite() || !y.isFinite() || !w.isFinite() || !h.isFinite()) {
+            errors += "$prefix geometry must be finite."
+            return
+        }
+        if (x < 0f || y < 0f || x > 1f || y > 1f) {
+            errors += "$prefix (x, y) must be in [0, 1]."
+        }
+        if (w < MIN_WIDGET_SIZE || w > 1f || h < MIN_WIDGET_SIZE || h > 1f) {
+            errors += "$prefix (w, h) must be in [$MIN_WIDGET_SIZE, 1]."
+        }
+        if (x + w > 1f + BOUNDS_EPSILON || y + h > 1f + BOUNDS_EPSILON) {
+            errors += "$prefix bounds exceed normalized [0, 1] canvas."
+        }
+    }
+
+    private fun validateWidgetTypeOptions(prefix: String, w: LayoutWidget, errors: MutableList<String>) {
+        if (w.stickOptions != null && w.type != WidgetType.STICK) errors += "$prefix.stickOptions only valid for STICK."
+        if (w.triggerOptions != null && w.type != WidgetType.TRIGGER) errors += "$prefix.triggerOptions only valid for TRIGGER."
+        if (w.buttonOptions != null && w.type != WidgetType.BUTTON) errors += "$prefix.buttonOptions only valid for BUTTON."
+        if (w.dpadOptions != null && w.type != WidgetType.DPAD) errors += "$prefix.dpadOptions only valid for DPAD."
+
+        w.stickOptions?.let { s ->
+            s.touchZone?.let { tz -> validateRect("$prefix.stickOptions.touchZone", tz.x, tz.y, tz.w, tz.h, errors) }
+            if (!s.travelRadius.isFinite() || s.travelRadius <= 0f || s.travelRadius > 0.5f) {
+                errors += "$prefix.stickOptions.travelRadius must be in (0, 0.5]."
+            }
+            if (!s.deadzone.isFinite() || s.deadzone < 0f || s.deadzone >= 0.99f) {
+                errors += "$prefix.stickOptions.deadzone must be in [0, 0.99)."
+            }
+            if (!s.outerClamp.isFinite() || s.outerClamp <= 0f || s.outerClamp > 1f) {
+                errors += "$prefix.stickOptions.outerClamp must be in (0, 1]."
+            }
+            validateCurve("$prefix.stickOptions.curve", s.curve, errors)
+        }
+        w.triggerOptions?.let { t ->
+            if (!t.deadzone.isFinite() || t.deadzone < 0f || t.deadzone >= 0.99f) {
+                errors += "$prefix.triggerOptions.deadzone must be in [0, 0.99)."
+            }
+        }
+        w.dpadOptions?.let { d ->
+            if (!d.deadzoneRatio.isFinite() || d.deadzoneRatio !in 0f..0.9f) {
+                errors += "$prefix.dpadOptions.deadzoneRatio must be in [0, 0.9]."
+            }
+            if (!d.angularHysteresisDeg.isFinite() || d.angularHysteresisDeg !in 0f..22f) {
+                errors += "$prefix.dpadOptions.angularHysteresisDeg must be in [0, 22]."
+            }
+            if (!d.radialHysteresisRatio.isFinite() || d.radialHysteresisRatio !in 0f..0.9f) {
+                errors += "$prefix.dpadOptions.radialHysteresisRatio must be in [0, 0.9]."
+            }
+        }
+    }
+
+    private fun validateAction(
+        prefix: String,
+        widgetId: String,
+        action: LayoutAction,
+        macroIds: Set<String>,
+        errors: MutableList<String>,
+        warnings: MutableList<String>,
+    ) {
+        when (action) {
+            is LayoutAction.GamepadButton -> Unit
+            is LayoutAction.GamepadAxis -> {
+                if (!action.value.isFinite() || action.value !in -1f..1f) {
+                    errors += "$prefix.action.value must be in [-1, 1]."
+                }
+            }
+            is LayoutAction.Trigger -> Unit
+            is LayoutAction.Macro -> {
+                if (action.macroId !in macroIds) {
+                    errors += "$prefix.action references unknown macroId '${action.macroId}'."
+                }
+            }
+            is LayoutAction.Key -> {
+                if (action.keyCode.isBlank()) errors += "$prefix.action.keyCode must be non-blank."
+                warnings += "Widget '$widgetId' uses reserved Key action; ignored at runtime in v1."
+            }
+            is LayoutAction.MouseButton -> {
+                if (action.button.isBlank()) errors += "$prefix.action.button must be non-blank."
+                warnings += "Widget '$widgetId' uses reserved MouseButton action; ignored at runtime in v1."
+            }
+            is LayoutAction.MouseMove -> {
+                if (!action.dx.isFinite() || !action.dy.isFinite()) errors += "$prefix.action MouseMove must be finite."
+                warnings += "Widget '$widgetId' uses reserved MouseMove action; ignored at runtime in v1."
+            }
+        }
+    }
+
+    private fun validateCurve(prefix: String, curve: ResponseCurveSpec, errors: MutableList<String>) {
+        if (!curve.param.isFinite() || curve.param !in ResponseCurve.MIN_EXPO_PARAM..ResponseCurve.MAX_EXPO_PARAM) {
+            errors += "$prefix.param must be in [${ResponseCurve.MIN_EXPO_PARAM}, ${ResponseCurve.MAX_EXPO_PARAM}]."
+        }
+    }
+
+    private fun validateMotion(m: LayoutMotionConfig, errors: MutableList<String>) {
+        if (!m.sensitivityX.isFinite() || m.sensitivityX < 0f) errors += "motion.sensitivityX must be >= 0."
+        if (!m.sensitivityY.isFinite() || m.sensitivityY < 0f) errors += "motion.sensitivityY must be >= 0."
+        if (!m.deadzone.isFinite() || m.deadzone < 0f) errors += "motion.deadzone must be >= 0."
+        if (!m.smoothing.isFinite() || m.smoothing !in 0f..1f) errors += "motion.smoothing must be in [0, 1]."
+        if (!m.tiltRangeDegrees.isFinite() || m.tiltRangeDegrees <= 0f) errors += "motion.tiltRangeDegrees must be > 0."
+        if (!m.fullScaleRadPerSec.isFinite() || m.fullScaleRadPerSec <= 0f) errors += "motion.fullScaleRadPerSec must be > 0."
+        if (!m.tiltCenterDegrees.isFinite() || m.tiltCenterDegrees !in -180f..180f) {
+            errors += "motion.tiltCenterDegrees must be in [-180, 180]."
+        }
+        if (!m.tiltDeadzone.isFinite() || m.tiltDeadzone < 0f || m.tiltDeadzone >= 1f) {
+            errors += "motion.tiltDeadzone must be in [0, 1)."
+        }
+        if (m.tiltSmoothing != null && (!m.tiltSmoothing.isFinite() || m.tiltSmoothing !in 0f..1f)) {
+            errors += "motion.tiltSmoothing must be in [0, 1]."
+        }
+        validateCurve("motion.accelerationCurve", m.accelerationCurve, errors)
+        m.tiltCurve?.let { validateCurve("motion.tiltCurve", it, errors) }
+    }
+}

@@ -1,0 +1,133 @@
+# PhantomPad Layout Format (v1)
+
+Normative specification for PhantomPad JSON controller layout files (`schemaVersion = 1`).
+Implementation lives in `android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/`.
+
+## 1. File Limits & Encoding
+
+- **Encoding**: UTF-8 JSON without BOM.
+- **Max file size**: `262144` bytes (256 KiB). Implementations MUST check the byte length before parsing and reject oversized inputs without allocating a full DOM.
+- **Unknown fields**: Unknown JSON keys MUST be ignored when decoding (`ignoreUnknownKeys = true`).
+- **Schema versioning**:
+  - `schemaVersion == 1` is the current version.
+  - `schemaVersion < 1` is invalid and rejected.
+  - `schemaVersion > 1` is rejected with a clear message indicating the file was created for a newer version of PhantomPad.
+  - Prior to decoding a `schemaVersion < CURRENT_SCHEMA_VERSION` document (when future versions exist), the migration pipeline transforms the raw `JsonObject` step-by-step from `schemaVersion` to `CURRENT_SCHEMA_VERSION`. For v1, the migration list is empty.
+
+## 2. Top-Level Object (`LayoutDocument`)
+
+| Field | Type | Required | Default | Constraints |
+| --- | --- | --- | --- | --- |
+| `schemaVersion` | integer | yes | `1` | Must equal `1` after migration (`>= 1`, `<= 1`). |
+| `name` | string | yes | — | Non-blank, `1..64` chars after trimming. |
+| `author` | string | no | `""` | `0..64` chars. |
+| `orientation` | enum string | no | `"LANDSCAPE"` | Currently `"LANDSCAPE"`. |
+| `widgets` | array | yes | `[]` | `0..80` items. |
+| `macros` | array | no | `[]` | `0..32` items. |
+| `motion` | object | no | default `LayoutMotionConfig` | Layout-level motion configuration (Section 6). |
+
+## 3. Coordinates & Visibility
+
+All widget geometry is expressed in **normalized coordinates `[0.0, 1.0]`** relative to the usable landscape canvas area (after display cutout / gesture-nav safe insets):
+- `(x, y)` is the top-left corner of the widget's visual bounding box (`0.0 <= x < 1.0`, `0.0 <= y < 1.0`).
+- `(w, h)` are width and height (`0.02 <= w <= 1.0`, `0.02 <= h <= 1.0`), and `x + w <= 1.0`, `y + h <= 1.0`.
+- `hitPadding` (optional float, default `0.0`): extra normalized hit-test padding around the widget (`0.0 <= hitPadding <= 0.15`).
+
+### `visibleWhen` (`WidgetVisibilitySpec`, optional)
+
+Controls conditional visibility based on the active `MotionConfig`:
+- `motionOutput`: optional `"STICK"` or `"DSU"`.
+- `gyroModes`: optional array of `"OFF"`, `"TOGGLE"`, `"HOLD"`, `"ALWAYS"` (must be non-empty if present).
+
+## 4. Widgets (`widgets[]`)
+
+Common fields on every widget:
+- `id`: string, required, non-blank, `1..64` chars, unique across all widgets in the layout.
+- `type`: `"STICK"` | `"TRIGGER"` | `"BUTTON"` | `"DPAD"`.
+- `x`, `y`, `w`, `h`: finite floats in normalized `[0.0, 1.0]` space.
+- `label`: string, optional (default `""`, max `32` chars).
+- `iconId`: string?, optional (max `64` chars if non-null).
+- `opacity`: float, optional (default `1.0`, range `[0.0, 1.0]`).
+- `colorToken`: string?, optional (max `64` chars if non-null).
+- `hitPadding`: float, optional (default `0.0`, range `[0.0, 0.15]`).
+- `visibleWhen`: `WidgetVisibilitySpec?`, optional.
+- `action`: `LayoutAction?`, optional (used by `BUTTON`, `TRIGGER`, or custom bindings).
+
+Per-type option blocks (only the matching option block for `type` should be set):
+
+1. **`STICK` (`stickOptions`)**:
+   - `originMode`: `"RELATIVE"` (default) | `"FIXED"` | `"FLOATING"`.
+   - `touchZone`: optional `NormalizedRect { x, y, w, h }` independent of the visual base (`0 <= x, y`, `w, h >= 0.02`, `x + w <= 1.0`, `y + h <= 1.0`).
+   - `travelRadius`: float, default `0.08`, range `(0.0, 0.5]`.
+   - `deadzone`: float, default `0.10`, range `[0.0, 0.99)`.
+   - `curve`: `ResponseCurveSpec { type: "LINEAR" | "EXPO", param: Float }`, default `LINEAR (1.0)`, `param` in `[0.05, 10.0]`.
+   - `outerClamp`: float, default `1.0`, range `(0.0, 1.0]`.
+
+2. **`TRIGGER` (`triggerOptions`)**:
+   - `mode`: `"BUTTON"` (default) | `"SLIDER"`.
+   - `axis`: `"VERTICAL_DOWN"` (default) | `"VERTICAL_UP"` | `"HORIZONTAL_RIGHT"` | `"HORIZONTAL_LEFT"`.
+   - `deadzone`: float, default `0.0`, range `[0.0, 0.99)`.
+
+3. **`BUTTON` (`buttonOptions`)**:
+   - `mode`: `"HOLD"` (default) | `"TOGGLE"`.
+
+4. **`DPAD` (`dpadOptions`)**:
+   - `deadzoneRatio`: float, default `0.20`, range `[0.0, 0.9]`.
+   - `angularHysteresisDeg`: float, default `6.0`, range `[0.0, 22.0]`.
+   - `radialHysteresisRatio`: float, default `0.15`, range `[0.0, 0.9]`.
+
+## 5. Actions & Macros
+
+### `LayoutAction` (polymorphic `"kind"` discriminator)
+
+Supported in v1:
+- `GamepadButton`: `{ "kind": "GamepadButton", "button": "<A|B|X|Y|LB|RB|BACK|START|L_STICK|R_STICK|D_UP|D_DOWN|D_LEFT|D_RIGHT|GUIDE>" }` (also supports optional `chord: ["..."]` for multi-button chords).
+- `GamepadAxis`: `{ "kind": "GamepadAxis", "axis": "<LEFT_X|LEFT_Y|RIGHT_X|RIGHT_Y>", "value": -1.0..1.0 }`
+- `Trigger`: `{ "kind": "Trigger", "target": "<LEFT|RIGHT>" }`
+- `Macro`: `{ "kind": "Macro", "macroId": "<id>" }` (must reference an existing macro in `macros[]`).
+
+Reserved for future phases (v1 **ignores** at runtime with a non-fatal decode warning and **preserves** verbatim on save):
+- `Key`: `{ "kind": "Key", "keyCode": <string>, "modifiers": [<string>] }`
+- `MouseButton`: `{ "kind": "MouseButton", "button": <string> }`
+- `MouseMove`: `{ "kind": "MouseMove", "dx": <float>, "dy": <float> }`
+
+### `macros[]` (`MacroDefinition`)
+
+Stored and validated in v1; execution is deferred to phase F9.
+- `id`: string, non-blank, `1..64` chars, unique within `macros[]`.
+- `name`: string, non-blank, `1..64` chars.
+- `mode`: `"ONCE"` (default) | `"HOLD_REPEAT"` | `"TOGGLE"`.
+- `repeatRateHz`: float, default `10.0`, range `(0.0, 20.0]`.
+- `steps`: array of `MacroStep` (`1..32` steps):
+  - `type`: `"PRESS"` | `"RELEASE"` | `"WAIT"`.
+  - `button`: optional button name (required for `PRESS`/`RELEASE`).
+  - `durationMs`: integer (`0..5000` ms; required `> 0` for `WAIT`).
+- **Hard limits**:
+  - At most `32` macros per layout.
+  - At most `32` steps per macro.
+  - Sum of `durationMs` across a macro's steps `<= 10000` ms (10 s).
+  - `repeatRateHz` in `(0.0, 20.0]`.
+
+## 6. Layout-Level Motion Config (`motion`)
+
+Serializes **only** the 17 user-facing `MotionConfig` fields. Derived filter fields (`filterParams`, `tiltFilterParams`) MUST NEVER be serialized.
+
+| Field | Type | Default | Constraints |
+| --- | --- | --- | --- |
+| `gyroMode` | `"OFF" \| "TOGGLE" \| "HOLD" \| "ALWAYS"` | `"OFF"` | — |
+| `sensitivityX` | float | `1.0` | finite, `>= 0.0` |
+| `sensitivityY` | float | `1.0` | finite, `>= 0.0` |
+| `deadzone` | float | `0.02` | finite, `>= 0.0` |
+| `smoothing` | float | `0.25` | finite, `[0.0, 1.0]` |
+| `yawSpace` | `"GRAVITY" \| "LOCAL"` | `"GRAVITY"` | — |
+| `tiltEnabled` | boolean | `false` | — |
+| `tiltRangeDegrees` | float | `45.0` | finite, `> 0.0` (clamped `[20.0, 90.0]` at runtime) |
+| `tiltAxis` | `"ROLL" \| "PITCH"` | `"ROLL"` | — |
+| `tiltTargetAxis` | `"LEFT_X" \| "LEFT_Y" \| "RIGHT_X" \| "RIGHT_Y"` | `"LEFT_X"` | — |
+| `tiltCenterDegrees` | float | `0.0` | finite, `[-180.0, 180.0]` |
+| `tiltDeadzone` | float | `0.0` | finite, `[0.0, 1.0)` |
+| `accelerationCurve` | `ResponseCurveSpec` | `LINEAR (1.0)` | `param` in `[0.05, 10.0]` |
+| `tiltCurve` | `ResponseCurveSpec?` | `null` | `param` in `[0.05, 10.0]` if non-null |
+| `tiltSmoothing` | float? | `null` | finite, `[0.0, 1.0]` if non-null |
+| `fullScaleRadPerSec` | float | `2.5` | finite, `> 0.0` |
+| `motionOutput` | `"STICK" \| "DSU"` | `"STICK"` | — |

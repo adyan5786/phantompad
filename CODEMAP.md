@@ -2,7 +2,7 @@
 One line per file or module: path | purpose | key types | tests. Under 160 characters per line. Update only entries you touched.
 
 ## Android core (android/core)
-android/core/build.gradle.kts | Pure Kotlin/JVM module build (JVM 17, Torann 0.3.2, JUnit, vectors/scenarios sysprops) | - | SmokeTest, ProtocolVectorTests, ScenarioRunnerTests
+android/core/build.gradle.kts | Pure Kotlin/JVM module build (JVM 17, Torann, kotlinx-serialization-json, JUnit) | - | SmokeTest, ProtocolVectorTests, ScenarioRunnerTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/PhantomPadDefaults.kt | Measured protocol and input defaults (125 Hz cap, 30 Hz heartbeat, timeouts) | PhantomPadDefaults | StateSenderTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/PadState.kt | Xbox 360 button flags and normalized pad state | PadButtons, PadState | FrameFuzzAndRoundTripTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/pad/StateSenderOptions.kt | Configurable 8 ms min interval and 33 ms heartbeat options | StateSenderOptions | StateSenderTests
@@ -30,6 +30,12 @@ android/core/src/main/java/io/github/adyan5786/phantompad/core/input/InputWidget
 android/core/src/main/java/io/github/adyan5786/phantompad/core/input/MultiTouchProcessor.kt | 0-alloc touch+gyro+tilt+recenter processor (+MOTION/GYRO labels) | MultiTouchProcessor | DpadAndMultiTouchTests, ControllerCanvasLayoutTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/input/CanvasInsets.kt | Pure cutout/gesture-nav safe bounds and accidental edge-touch guard | SafeInsets, EdgeGuard, CanvasInsets | ControllerCanvasLayoutTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/input/ControllerWidgetLayout.kt | Pure XBOX/WIDE Switch-labeled builder (+GYRO, RECENTER, filterVisible) | ControllerWidgetLayout, WidgetVisual | ControllerCanvasLayoutTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutModels.kt | Serializable v1 layout document, widgets, per-type options, visibility | LayoutDocument, LayoutWidget, StickOptions | LayoutCodecAndValidationTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutActionAndMacro.kt | Polymorphic widget actions (+reserved) and macro definitions | LayoutAction, MacroDefinition, MacroStep | LayoutCodecAndValidationTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutMotionSpec.kt | 17-field user-facing MotionConfig serialization without filterParams | LayoutMotionConfig | LayoutCodecAndValidationTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutMigration.kt | Non-throwing JSON layout schema migration pipeline (empty for v1) | LayoutMigration, LayoutMigrator, MigrationResult | LayoutMigrationTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutValidator.kt | Pure layout bounds, unique ID, macro, motion, and reserved-action validator | LayoutValidator, ValidationResult | LayoutCodecAndValidationTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutCodec.kt | Non-throwing 256 KiB-bounded JSON layout encoder/decoder | LayoutCodec, LayoutDecodeResult, LayoutEncodeResult | LayoutCodecAndValidationTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/time/IClock.kt | Injectable monotonic clock and timer scheduling interface | IClock, ScheduledTask | FakeClock
 android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/ProtocolConstants.kt | Wire v1 constants, enums, ProtocolVersionRange | ProtocolConstants, MessageType, HsPattern, ProtocolVersionRange, ProtocolErrorCode | ProtocolVectorTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/ProtocolMessages.kt | Immutable and mutable v1 header and payload types (incl. HsMsgPayload) | FrameHeader, MutableStatePayload, StatePayload, HsMsgPayload | ProtocolVectorTests
@@ -82,6 +88,8 @@ android/core/src/test/java/io/github/adyan5786/phantompad/core/motion/GyroCalibr
 android/core/src/test/java/io/github/adyan5786/phantompad/core/input/StickAndTriggerInputTests.kt | Unit and property tests for stick modes, curves, symmetry, clamp, triggers | StickAndTriggerInputTests | StickAndTriggerInputTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/input/DpadAndMultiTouchTests.kt | Hysteresis, zone hit-test, overlap priority, 10-pointer & 0-alloc tests | DpadAndMultiTouchTests | DpadAndMultiTouchTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/input/ControllerCanvasLayoutTests.kt | Unit tests for CanvasInsets, bounds, visibleWhen, fallback, non-overlap | ControllerCanvasLayoutTests | ControllerCanvasLayoutTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/layout/LayoutCodecAndValidationTests.kt | Round-trip, validation, reserved actions, oversize, malformed JSON tests | LayoutCodecAndValidationTests | LayoutCodecAndValidationTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/layout/LayoutMigrationTests.kt | Unit tests for v1 migration pass-through, chaining, and failure | LayoutMigrationTests | LayoutMigrationTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/session/PhoneSessionTests.kt | Table-driven 9x15 matrix, FakeClock timer, backoff, and auto-reconnect tests | PhoneSessionTests | PhoneSessionTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/session/SecureSessionTests.kt | XX/IK handshake, version nego, vector interop, tamper/replay/exhaustion tests | SecureSessionTests | SecureSessionTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/session/SecureSessionFuzzTests.kt | Seeded time/alloc-bounded fuzz tests for handshake parsing and TryDecrypt | SecureSessionFuzzTests | SecureSessionFuzzTests
@@ -276,6 +284,7 @@ host/src/PhantomPad.Cli/Program.cs | CLI entry point delegating --listen/--pair 
 
 ## Tools, protocol, scripts
 docs/PROTOCOL.md | Normative PhantomPad v1 wire protocol specification | - | -
+docs/LAYOUT_FORMAT.md | Normative PhantomPad v1 JSON controller layout format specification | - | -
 docs/DSU.md | Emulator DSU setup guide, Cemuhook DSU v1001 spec, and USB-right axis/pose tables | - | -
 docs/THREAT_MODEL.md | Assets, attackers, defended vs non-defended scope, and section 5 test map | - | -
 protocol/vectors/input.json | Golden hex vector for STATE input frame | - | -
