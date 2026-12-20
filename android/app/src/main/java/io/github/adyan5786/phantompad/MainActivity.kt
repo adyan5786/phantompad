@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import io.github.adyan5786.phantompad.core.discovery.DiscoveryResult
 import io.github.adyan5786.phantompad.core.discovery.HostIdHash
+import io.github.adyan5786.phantompad.core.layout.BuiltinLayouts
 import io.github.adyan5786.phantompad.core.pad.LayoutId
 import io.github.adyan5786.phantompad.core.session.PhoneSessionState
 import io.github.adyan5786.phantompad.core.session.SessionMessage
@@ -135,6 +136,7 @@ class MainActivity : ComponentActivity() {
                         sessionState == PhoneSessionState.Weak
                     ControllerScreen(
                         layoutId = selectedLayout,
+                        layoutDocument = BuiltinLayouts.forLayoutId(selectedLayout),
                         onPadStateChanged = { buttons, lx, ly, rx, ry, lt, rt, gx, gy, gz, ax, ay, az, mf ->
                             udpClient.submitInput(buttons, lx, ly, rx, ry, lt, rt, gx, gy, gz, ax, ay, az, mf)
                         },
@@ -232,7 +234,11 @@ class MainActivity : ComponentActivity() {
                             statusMessage = null
                         },
                         selectedLayout = selectedLayout,
-                        onLayoutSelected = { selectedLayout = it },
+                        onLayoutSelected = { newLayout ->
+                            selectedLayout = newLayout
+                            motionCoordinator.selectActiveLayout(BuiltinLayouts.forLayoutId(newLayout))
+                            udpClient.setMotionConfig(motionCoordinator.motionConfig)
+                        },
                         pressHapticsStrength = pressHapticsStrength,
                         onPressHapticsStrengthChange = { strength ->
                             val clamped = strength.coerceIn(0, 100)
@@ -253,6 +259,7 @@ class MainActivity : ComponentActivity() {
                             prefs.edit().putInt("refresh_rate_cap_hz", normalized).apply()
                         },
                         motionConfig = motionCoordinator.motionConfig,
+                        activeLayoutName = motionCoordinator.activeLayout.name,
                         savedBias = motionCoordinator.savedBias,
                         calibrationResult = motionCoordinator.calibrationResult,
                         driftCheckResult = motionCoordinator.driftCheckResult,

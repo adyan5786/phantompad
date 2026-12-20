@@ -9,11 +9,14 @@ data class WidgetVisibilityCondition(
     val motionOutput: MotionOutput? = null,
     val gyroModes: List<GyroMode>? = null,
     val requireTiltOrGyro: Boolean = false,
+    val motionActive: Boolean? = null,
 ) {
     fun matches(config: MotionConfig): Boolean {
         if (motionOutput != null && config.motionOutput != motionOutput) return false
         if (gyroModes != null && config.gyroMode !in gyroModes) return false
-        if (requireTiltOrGyro && !config.tiltEnabled && config.gyroMode == GyroMode.OFF) return false
+        val isActive = config.tiltEnabled || config.gyroMode != GyroMode.OFF
+        if (requireTiltOrGyro && !isActive) return false
+        if (motionActive != null && isActive != motionActive) return false
         return true
     }
 }
@@ -32,6 +35,7 @@ data class ButtonWidget(
     val buttonMask: Int,
     val isGyroControl: Boolean = false,
     val isRecenterControl: Boolean = false,
+    val isToggle: Boolean = false,
     override val visibleWhen: WidgetVisibilityCondition? = null,
 ) : InputWidget() {
     companion object {

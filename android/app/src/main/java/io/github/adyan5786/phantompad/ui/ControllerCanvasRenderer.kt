@@ -94,13 +94,13 @@ fun DrawScope.drawControllerWidgets(
                     (v.buttonMask != PadButtons.NONE && (buttons and v.buttonMask) != 0) ||
                         processor.isWidgetPressed(i)
                 }
-                drawFlatRectWidget(r, processor.widgetDisplayLabel(v), pressed, resources)
+                drawFlatRectWidget(r, processor.widgetDisplayLabel(v), pressed, v.opacity, resources)
             }
 
             WidgetVisualKind.BUTTON_ROUND -> {
                 val c = v.shape as? CircleZone ?: continue
                 val pressed = (buttons and v.buttonMask) != 0
-                drawFlatRoundButton(c, v.label, v.colorRole, pressed, resources)
+                drawFlatRoundButton(c, v.label, v.colorRole, pressed, v.opacity, resources)
             }
 
             WidgetVisualKind.STICK -> {
@@ -112,12 +112,12 @@ fun DrawScope.drawControllerWidgets(
                 val axisX = if (isLeft) processor.leftX else processor.rightX
                 val axisY = if (isLeft) processor.leftY else processor.rightY
                 val dz = (widgets.getOrNull(i) as? StickWidget)?.spec?.deadzone ?: 0.10f
-                drawFlatStick(baseX, baseY, c.radius, dz, axisX, axisY, engaged, v.label, resources)
+                drawFlatStick(baseX, baseY, c.radius, dz, axisX, axisY, engaged, v.label, v.opacity, resources)
             }
 
             WidgetVisualKind.DPAD_CROSS -> {
                 val c = v.shape as? CircleZone ?: continue
-                drawFlatDpad(c.cx, c.cy, c.radius, buttons, resources)
+                drawFlatDpad(c.cx, c.cy, c.radius, buttons, v.opacity, resources)
             }
         }
     }
@@ -154,20 +154,22 @@ private fun DrawScope.drawFlatRectWidget(
     rect: RectZone,
     label: String,
     pressed: Boolean,
+    opacity: Float,
     res: CanvasDrawResources,
 ) {
+    val alpha = opacity.coerceIn(0f, 1f)
     val w = rect.width
     val h = rect.height
     val corner = min(res.cornerRadiusPx, min(w, h) * 0.4f)
     val cr = CornerRadius(corner, corner)
     drawRoundRect(
-        color = if (pressed) DesignColors.Accent else DesignColors.Surface,
+        color = (if (pressed) DesignColors.Accent else DesignColors.Surface).let { if (alpha < 1f) it.copy(alpha = it.alpha * alpha) else it },
         topLeft = Offset(rect.left, rect.top),
         size = Size(w, h),
         cornerRadius = cr,
     )
     drawRoundRect(
-        color = if (pressed) DesignColors.Accent else DesignColors.Outline,
+        color = (if (pressed) DesignColors.Accent else DesignColors.Outline).let { if (alpha < 1f) it.copy(alpha = it.alpha * alpha) else it },
         topLeft = Offset(rect.left, rect.top),
         size = Size(w, h),
         cornerRadius = cr,
@@ -189,6 +191,7 @@ private fun DrawScope.drawFlatRectWidget(
             cx = (rect.left + rect.right) * 0.5f,
             cy = (rect.top + rect.bottom) * 0.5f,
             textSizePx = fittedSize,
+            alpha = alpha,
             paint = paint,
         )
     }
@@ -199,8 +202,10 @@ private fun DrawScope.drawFlatRoundButton(
     label: String,
     role: WidgetColorRole,
     pressed: Boolean,
+    opacity: Float,
     res: CanvasDrawResources,
 ) {
+    val alpha = opacity.coerceIn(0f, 1f)
     val accent = abxyColor(role)
     val ringColor = if (role == WidgetColorRole.NEUTRAL && !pressed) {
         DesignColors.Outline
@@ -209,12 +214,12 @@ private fun DrawScope.drawFlatRoundButton(
     }
     val center = Offset(circle.cx, circle.cy)
     drawCircle(
-        color = if (pressed) accent else DesignColors.Surface,
+        color = (if (pressed) accent else DesignColors.Surface).let { if (alpha < 1f) it.copy(alpha = it.alpha * alpha) else it },
         radius = circle.radius,
         center = center,
     )
     drawCircle(
-        color = ringColor,
+        color = if (alpha < 1f) ringColor.copy(alpha = ringColor.alpha * alpha) else ringColor,
         radius = circle.radius,
         center = center,
         style = if (pressed) res.activeOutlineStroke else res.outlineStroke,
@@ -225,6 +230,7 @@ private fun DrawScope.drawFlatRoundButton(
             cx = circle.cx,
             cy = circle.cy,
             textSizePx = circle.radius * 0.85f,
+            alpha = alpha,
             paint = if (pressed) res.activeLabelPaint else res.labelPaint,
         )
     }
@@ -239,22 +245,24 @@ private fun DrawScope.drawFlatStick(
     axisY: Short,
     engaged: Boolean,
     label: String,
+    opacity: Float,
     res: CanvasDrawResources,
 ) {
+    val alpha = opacity.coerceIn(0f, 1f)
     val baseCenter = Offset(baseCx, baseCy)
     drawCircle(
-        color = DesignColors.Surface,
+        color = if (alpha < 1f) DesignColors.Surface.copy(alpha = alpha) else DesignColors.Surface,
         radius = radius,
         center = baseCenter,
     )
     drawCircle(
-        color = if (engaged) DesignColors.Accent else DesignColors.Outline,
+        color = (if (engaged) DesignColors.Accent else DesignColors.Outline).let { if (alpha < 1f) it.copy(alpha = it.alpha * alpha) else it },
         radius = radius,
         center = baseCenter,
         style = if (engaged) res.activeOutlineStroke else res.outlineStroke,
     )
     drawCircle(
-        color = DesignColors.Outline,
+        color = if (alpha < 1f) DesignColors.Outline.copy(alpha = alpha) else DesignColors.Outline,
         radius = radius * deadzone,
         center = baseCenter,
         style = res.deadzoneStroke,
@@ -266,12 +274,12 @@ private fun DrawScope.drawFlatStick(
     val knobR = radius * 0.42f
     val knobCenter = Offset(knobX, knobY)
     drawCircle(
-        color = if (engaged) DesignColors.Accent else DesignColors.SurfaceRaised,
+        color = (if (engaged) DesignColors.Accent else DesignColors.SurfaceRaised).let { if (alpha < 1f) it.copy(alpha = it.alpha * alpha) else it },
         radius = knobR,
         center = knobCenter,
     )
     drawCircle(
-        color = if (engaged) DesignColors.Accent else DesignColors.Outline,
+        color = (if (engaged) DesignColors.Accent else DesignColors.Outline).let { if (alpha < 1f) it.copy(alpha = it.alpha * alpha) else it },
         radius = knobR,
         center = knobCenter,
         style = if (engaged) res.activeOutlineStroke else res.outlineStroke,
@@ -281,6 +289,7 @@ private fun DrawScope.drawFlatStick(
         cx = knobX,
         cy = knobY,
         textSizePx = knobR * 0.65f,
+        alpha = alpha,
         paint = if (engaged) res.activeLabelPaint else res.labelPaint,
     )
 }
@@ -290,11 +299,13 @@ private fun DrawScope.drawFlatDpad(
     cy: Float,
     radius: Float,
     buttons: Int,
+    opacity: Float,
     res: CanvasDrawResources,
 ) {
+    val alpha = opacity.coerceIn(0f, 1f)
     val center = Offset(cx, cy)
-    drawCircle(color = DesignColors.Surface, radius = radius, center = center)
-    drawCircle(color = DesignColors.Outline, radius = radius, center = center, style = res.outlineStroke)
+    drawCircle(color = if (alpha < 1f) DesignColors.Surface.copy(alpha = alpha) else DesignColors.Surface, radius = radius, center = center)
+    drawCircle(color = if (alpha < 1f) DesignColors.Outline.copy(alpha = alpha) else DesignColors.Outline, radius = radius, center = center, style = res.outlineStroke)
 
     val armLen = radius * 0.44f
     val armWidth = radius * 0.38f
@@ -311,6 +322,7 @@ private fun DrawScope.drawFlatDpad(
         pressed = (buttons and PadButtons.D_UP) != 0,
         arrow = "▲",
         arrowSizePx = arrowSize,
+        alpha = alpha,
         res = res,
     )
     drawDpadArm(
@@ -322,6 +334,7 @@ private fun DrawScope.drawFlatDpad(
         pressed = (buttons and PadButtons.D_DOWN) != 0,
         arrow = "▼",
         arrowSizePx = arrowSize,
+        alpha = alpha,
         res = res,
     )
     drawDpadArm(
@@ -333,6 +346,7 @@ private fun DrawScope.drawFlatDpad(
         pressed = (buttons and PadButtons.D_LEFT) != 0,
         arrow = "◀",
         arrowSizePx = arrowSize,
+        alpha = alpha,
         res = res,
     )
     drawDpadArm(
@@ -344,6 +358,7 @@ private fun DrawScope.drawFlatDpad(
         pressed = (buttons and PadButtons.D_RIGHT) != 0,
         arrow = "▶",
         arrowSizePx = arrowSize,
+        alpha = alpha,
         res = res,
     )
 }
@@ -357,18 +372,19 @@ private fun DrawScope.drawDpadArm(
     pressed: Boolean,
     arrow: String,
     arrowSizePx: Float,
+    alpha: Float,
     res: CanvasDrawResources,
 ) {
     val topLeft = Offset(left, top)
     val armSize = Size(width, height)
     drawRoundRect(
-        color = if (pressed) DesignColors.Accent else DesignColors.SurfaceRaised,
+        color = (if (pressed) DesignColors.Accent else DesignColors.SurfaceRaised).let { if (alpha < 1f) it.copy(alpha = it.alpha * alpha) else it },
         topLeft = topLeft,
         size = armSize,
         cornerRadius = cornerRadius,
     )
     drawRoundRect(
-        color = if (pressed) DesignColors.Accent else DesignColors.Outline,
+        color = (if (pressed) DesignColors.Accent else DesignColors.Outline).let { if (alpha < 1f) it.copy(alpha = it.alpha * alpha) else it },
         topLeft = topLeft,
         size = armSize,
         cornerRadius = cornerRadius,
@@ -379,6 +395,7 @@ private fun DrawScope.drawDpadArm(
         cx = left + width * 0.5f,
         cy = top + height * 0.5f,
         textSizePx = arrowSizePx,
+        alpha = alpha,
         paint = if (pressed) res.activeLabelPaint else res.labelPaint,
     )
 }
@@ -388,9 +405,17 @@ private fun DrawScope.drawCenteredLabel(
     cx: Float,
     cy: Float,
     textSizePx: Float,
+    alpha: Float,
     paint: Paint,
 ) {
+    val prevAlpha = paint.alpha
+    if (alpha < 1f) {
+        paint.alpha = (alpha * 255f).toInt().coerceIn(0, 255)
+    }
     paint.textSize = textSizePx
     val yOffset = -(paint.descent() + paint.ascent()) * 0.5f
     drawContext.canvas.nativeCanvas.drawText(text, cx, cy + yOffset, paint)
+    if (alpha < 1f) {
+        paint.alpha = prevAlpha
+    }
 }

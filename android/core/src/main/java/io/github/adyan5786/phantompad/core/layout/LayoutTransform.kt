@@ -1,0 +1,407 @@
+package io.github.adyan5786.phantompad.core.layout
+
+import io.github.adyan5786.phantompad.core.input.ButtonWidget
+import io.github.adyan5786.phantompad.core.input.CanvasInsets
+import io.github.adyan5786.phantompad.core.input.CircleZone
+import io.github.adyan5786.phantompad.core.input.ControllerWidgetLayout
+import io.github.adyan5786.phantompad.core.input.DpadMath
+import io.github.adyan5786.phantompad.core.input.DpadWidget
+import io.github.adyan5786.phantompad.core.input.HitShape
+import io.github.adyan5786.phantompad.core.input.InputWidget
+import io.github.adyan5786.phantompad.core.input.RectZone
+import io.github.adyan5786.phantompad.core.input.SafeInsets
+import io.github.adyan5786.phantompad.core.input.StickOriginMode
+import io.github.adyan5786.phantompad.core.input.StickSpec
+import io.github.adyan5786.phantompad.core.input.StickTarget
+import io.github.adyan5786.phantompad.core.input.StickWidget
+import io.github.adyan5786.phantompad.core.input.TriggerSpec
+import io.github.adyan5786.phantompad.core.input.TriggerWidget
+import io.github.adyan5786.phantompad.core.input.WidgetColorRole
+import io.github.adyan5786.phantompad.core.input.WidgetVisibilityCondition
+import io.github.adyan5786.phantompad.core.input.WidgetVisual
+import io.github.adyan5786.phantompad.core.input.WidgetVisualKind
+import io.github.adyan5786.phantompad.core.input.combineChordMasks
+import io.github.adyan5786.phantompad.core.motion.LandscapeRotation
+import io.github.adyan5786.phantompad.core.pad.LayoutId
+import io.github.adyan5786.phantompad.core.pad.PadButtons
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Pure normalized-to-pixel coordinate transforms, clamping, and LayoutDocument binding.
+ */
+object LayoutTransform {
+    private const val MIN_CLAMPED_SIZE_PX: Float = 1f
+    private const val MAX_SEVERE_OVERLAP_RATIO: Float = 0.85f
+
+    /**
+     * Computes safe canvas bounds for either landscape rotation, taking per-side max of
+     * display cutout, system gesture insets, and minimum padding.
+     */
+    fun safeBoundsForRotation(
+        canvasWidth: Float,
+        canvasHeight: Float,
+        cutout: SafeInsets = SafeInsets.ZERO,
+        systemGestures: SafeInsets = SafeInsets.ZERO,
+        minPaddingPx: Float = 0f,
+        rotation: LandscapeRotation = LandscapeRotation.ROTATION_90,
+    ): RectZone {
+        val rotCutout = when (rotation) {
+            LandscapeRotation.ROTATION_90 -> cutout
+            LandscapeRotation.ROTATION_270 -> SafeInsets(
+                left = cutout.right,
+                top = cutout.bottom,
+                right = cutout.left,
+                bottom = cutout.top,
+            )
+        }
+        val rotGestures = when (rotation) {
+            LandscapeRotation.ROTATION_90 -> systemGestures
+            LandscapeRotation.ROTATION_270 -> SafeInsets(
+                left = systemGestures.right,
+                top = systemGestures.bottom,
+                right = systemGestures.left,
+                bottom = systemGestures.top,
+            )
+        }
+        return CanvasInsets.computeSafeBounds(
+            canvasWidth = canvasWidth,
+            canvasHeight = canvasHeight,
+            cutout = rotCutout,
+            systemGestures = rotGestures,
+            minPaddingPx = minPaddingPx,
+        )
+    }
+
+    /**
+     * Pure normalized [0,1] -> pixel RectZone transform, clamped inside [safeBounds].
+     * Handles NaN, Infinite, negative, and oversized inputs without throwing.
+     */
+    fun normalizedRectToPixels(
+        x: Float,
+        y: Float,
+        w: Float,
+        h: Float,
+        safeBounds: RectZone,
+    ): RectZone {
+        if (safeBounds.width <= 0f || safeBounds.height <= 0f) {
+            return RectZone(safeBounds.left, safeBounds.top, safeBounds.left, safeBounds.top)
+        }
+        val sx = if (x.isFinite()) x else 0f
+        val sy = if (y.isFinite()) y else 0f
+        val sw = if (w.isFinite() && w > 0f) w else 0f
+        val sh = if (h.isFinite() && h > 0f) h else 0f
+
+        val rawW = (sw * safeBounds.width).coerceIn(min(MIN_CLAMPED_SIZE_PX, safeBounds.width), safeBounds.width)
+        val rawH = (sh * safeBounds.height).coerceIn(min(MIN_CLAMPED_SIZE_PX, safeBounds.height), safeBounds.height)
+
+        val rawL = safeBounds.left + sx * safeBounds.width
+        val rawT = safeBounds.top + sy * safeBounds.height
+        val cl = rawL.coerceIn(safeBounds.left, safeBounds.right - rawW)
+        val ct = rawT.coerceIn(safeBounds.top, safeBounds.bottom - rawH)
+        return RectZone(cl, ct, cl + rawW, ct + rawH)
+    }
+
+    /**
+     * Mirrors a pixel rect 180 degrees inside [bounds] (for switching between landscape orientations).
+     */
+    fun rotateRect180(rect: RectZone, bounds: RectZone): RectZone = RectZone(
+        left = bounds.left + (bounds.right - rect.right),
+        top = bounds.top + (bounds.bottom - rect.bottom),
+        right = bounds.left + (bounds.right - rect.left),
+        bottom = bounds.top + (bounds.bottom - rect.top),
+    )
+
+    /**
+     * Draws a circle of the smaller dimension centered inside [rect], clamped to [safeBounds].
+     */
+    fun inscribedCircle(rect: RectZone, safeBounds: RectZone): CircleZone {
+        val r = min(rect.width, rect.height) * 0.5f
+        val maxR = min(safeBounds.width, safeBounds.height) * 0.5f
+        val clampedR = r.coerceIn(0f, max(0f, maxR))
+        val cx = ((rect.left + rect.right) * 0.5f).coerceIn(safeBounds.left + clampedR, safeBounds.right - clampedR)
+        val cy = ((rect.top + rect.bottom) * 0.5f).coerceIn(safeBounds.top + clampedR, safeBounds.bottom - clampedR)
+        return CircleZone(cx, cy, clampedR)
+    }
+
+    fun resolveColorRole(colorToken: String?): WidgetColorRole = when (colorToken) {
+        "abxy_a" -> WidgetColorRole.ABXY_A
+        "abxy_b" -> WidgetColorRole.ABXY_B
+        "abxy_x" -> WidgetColorRole.ABXY_X
+        "abxy_y" -> WidgetColorRole.ABXY_Y
+        "accent" -> WidgetColorRole.ACCENT
+        else -> WidgetColorRole.NEUTRAL
+    }
+
+    fun isCircularButton(widget: LayoutWidget): Boolean =
+        widget.iconId == "circle" ||
+            widget.iconId == "round" ||
+            widget.colorToken?.startsWith("abxy_") == true
+
+    fun toVisibilityCondition(spec: WidgetVisibilitySpec?): WidgetVisibilityCondition? {
+        if (spec == null) return null
+        return WidgetVisibilityCondition(
+            motionOutput = spec.motionOutput,
+            gyroModes = spec.gyroModes,
+            motionActive = spec.motionActive,
+        )
+    }
+
+    fun buildFromDocument(
+        doc: LayoutDocument,
+        safeBounds: RectZone,
+        defaultHitPadPx: Float = 0f,
+    ): ControllerWidgetLayout {
+        val layoutId = if (doc.id == BuiltinLayouts.XBOX_ID) LayoutId.XBOX else LayoutId.WIDE
+        if (safeBounds.width <= 0f || safeBounds.height <= 0f) {
+            return ControllerWidgetLayout(
+                layoutId = layoutId,
+                safeBounds = safeBounds,
+                hitPadPx = 0f,
+                widgets = emptyArray(),
+                visuals = emptyArray(),
+            )
+        }
+
+        val fallbackPad = if (defaultHitPadPx.isFinite() && defaultHitPadPx > 0f) defaultHitPadPx else 0f
+        val minDim = min(safeBounds.width, safeBounds.height)
+        val widgets = ArrayList<InputWidget>(doc.widgets.size)
+        val visuals = ArrayList<WidgetVisual>(doc.widgets.size)
+        val placedRects = ArrayList<RectZone>(doc.widgets.size)
+        var nextId = 1
+
+        for (i in doc.widgets.indices) {
+            val lw = doc.widgets[i]
+            val baseRect = normalizedRectToPixels(lw.x, lw.y, lw.w, lw.h, safeBounds)
+            val rect = clampSevereOverlap(baseRect, placedRects, safeBounds)
+            val hitPad = if (lw.hitPadding.isFinite() && lw.hitPadding > 0f) {
+                lw.hitPadding * minDim
+            } else {
+                fallbackPad
+            }
+            val opacity = if (lw.opacity.isFinite()) lw.opacity.coerceIn(0f, 1f) else 1f
+            val visCond = toVisibilityCondition(lw.visibleWhen)
+            val colorRole = resolveColorRole(lw.colorToken)
+            val zOrder = i
+
+            when (lw.type) {
+                WidgetType.STICK -> {
+                    val opts = lw.stickOptions ?: continue
+                    val target = opts.target ?: continue
+                    val circle = inscribedCircle(rect, safeBounds)
+                    val travelR = if (opts.travelRadius.isFinite() && opts.travelRadius > 0f) {
+                        (opts.travelRadius * minDim).coerceAtLeast(1f)
+                    } else {
+                        circle.radius
+                    }
+                    val touchZone = opts.touchZone?.let { tz ->
+                        normalizedRectToPixels(tz.x, tz.y, tz.w, tz.h, safeBounds)
+                    } ?: StickSpec.defaultTouchZone(circle.cx, circle.cy, circle.radius)
+                    val deadzone = if (opts.deadzone.isFinite()) opts.deadzone.coerceIn(0f, 0.98f) else 0.10f
+                    val spec = StickSpec(
+                        baseCx = circle.cx,
+                        baseCy = circle.cy,
+                        baseRadius = circle.radius,
+                        touchZone = touchZone,
+                        originMode = opts.originMode,
+                        travelRadius = travelR,
+                        deadzone = deadzone,
+                        curve = opts.curve.toResponseCurve(),
+                    )
+                    val id = nextId++
+                    widgets.add(StickWidget(id = id, zOrder = zOrder, target = target, spec = spec))
+                    visuals.add(
+                        WidgetVisual(
+                            widgetId = id,
+                            kind = WidgetVisualKind.STICK,
+                            shape = circle,
+                            label = lw.label,
+                            colorRole = colorRole,
+                            stickTarget = target,
+                            visibleWhen = visCond,
+                            opacity = opacity,
+                        ),
+                    )
+                    placedRects.add(rect)
+                }
+
+                WidgetType.TRIGGER -> {
+                    val action = lw.action as? LayoutAction.Trigger ?: continue
+                    val opts = lw.triggerOptions
+                    val id = nextId++
+                    val spec = TriggerSpec(
+                        target = action.target,
+                        mode = opts?.mode ?: io.github.adyan5786.phantompad.core.input.TriggerMode.BUTTON,
+                        axis = opts?.axis ?: io.github.adyan5786.phantompad.core.input.SliderAxis.VERTICAL_DOWN,
+                        deadzone = opts?.deadzone ?: 0f,
+                    )
+                    widgets.add(TriggerWidget(id = id, zOrder = zOrder, hitShape = padRect(rect, hitPad), spec = spec))
+                    visuals.add(
+                        WidgetVisual(
+                            widgetId = id,
+                            kind = WidgetVisualKind.TRIGGER,
+                            shape = rect,
+                            label = lw.label,
+                            colorRole = colorRole,
+                            triggerTarget = action.target,
+                            visibleWhen = visCond,
+                            opacity = opacity,
+                        ),
+                    )
+                    placedRects.add(rect)
+                }
+
+                WidgetType.DPAD -> {
+                    val circle = inscribedCircle(rect, safeBounds)
+                    val opts = lw.dpadOptions
+                    val dzRatio = opts?.deadzoneRatio ?: 0.22f
+                    val id = nextId++
+                    widgets.add(
+                        DpadWidget(
+                            id = id,
+                            zOrder = zOrder,
+                            hitShape = padCircle(circle, hitPad),
+                            cx = circle.cx,
+                            cy = circle.cy,
+                            deadzoneRadius = circle.radius * dzRatio,
+                            angularHysteresisDeg = opts?.angularHysteresisDeg ?: DpadMath.DEFAULT_ANGULAR_HYSTERESIS_DEG,
+                            radialHysteresisRatio = opts?.radialHysteresisRatio ?: DpadMath.DEFAULT_RADIAL_HYSTERESIS_RATIO,
+                        ),
+                    )
+                    visuals.add(
+                        WidgetVisual(
+                            widgetId = id,
+                            kind = WidgetVisualKind.DPAD_CROSS,
+                            shape = circle,
+                            label = lw.label,
+                            colorRole = colorRole,
+                            visibleWhen = visCond,
+                            opacity = opacity,
+                        ),
+                    )
+                    placedRects.add(rect)
+                }
+
+                WidgetType.BUTTON -> {
+                    var buttonMask = PadButtons.NONE
+                    var isGyroControl = false
+                    var isRecenterControl = false
+
+                    when (val action = lw.action) {
+                        is LayoutAction.GamepadButton -> {
+                            buttonMask = action.button.mask
+                            if (action.chord.isNotEmpty()) {
+                                val chordMasks = IntArray(action.chord.size + 1)
+                                chordMasks[0] = action.button.mask
+                                for (k in action.chord.indices) {
+                                    chordMasks[k + 1] = action.chord[k].mask
+                                }
+                                buttonMask = combineChordMasks(*chordMasks)
+                            }
+                        }
+                        LayoutAction.MotionSwitch -> isGyroControl = true
+                        LayoutAction.Recenter -> isRecenterControl = true
+                        is LayoutAction.Macro -> buttonMask = PadButtons.NONE // Ignored until F9
+                        is LayoutAction.GamepadAxis,
+                        is LayoutAction.Trigger,
+                        is LayoutAction.Key,
+                        is LayoutAction.MouseButton,
+                        is LayoutAction.MouseMove,
+                        null,
+                        -> buttonMask = PadButtons.NONE
+                    }
+
+                    val isToggle = lw.buttonOptions?.mode == ButtonInputMode.TOGGLE
+                    val isRound = isCircularButton(lw)
+                    val shape: HitShape = if (isRound) inscribedCircle(rect, safeBounds) else rect
+                    val hitShape: HitShape = when (shape) {
+                        is CircleZone -> padCircle(shape, hitPad)
+                        is RectZone -> padRect(shape, hitPad)
+                    }
+                    val id = nextId++
+                    widgets.add(
+                        ButtonWidget(
+                            id = id,
+                            zOrder = zOrder,
+                            hitShape = hitShape,
+                            buttonMask = buttonMask,
+                            isGyroControl = isGyroControl,
+                            isRecenterControl = isRecenterControl,
+                            isToggle = isToggle,
+                            visibleWhen = visCond,
+                        ),
+                    )
+                    visuals.add(
+                        WidgetVisual(
+                            widgetId = id,
+                            kind = if (isRound) WidgetVisualKind.BUTTON_ROUND else WidgetVisualKind.BUTTON_RECT,
+                            shape = shape,
+                            label = lw.label,
+                            colorRole = colorRole,
+                            buttonMask = buttonMask,
+                            isGyroControl = isGyroControl,
+                            isRecenterControl = isRecenterControl,
+                            visibleWhen = visCond,
+                            opacity = opacity,
+                        ),
+                    )
+                    placedRects.add(rect)
+                }
+            }
+        }
+
+        return ControllerWidgetLayout(
+            layoutId = layoutId,
+            safeBounds = safeBounds,
+            hitPadPx = fallbackPad,
+            widgets = widgets.toTypedArray(),
+            visuals = visuals.toTypedArray(),
+        )
+    }
+
+    private fun padRect(r: RectZone, pad: Float): RectZone =
+        RectZone(r.left - pad, r.top - pad, r.right + pad, r.bottom + pad)
+
+    private fun padCircle(c: CircleZone, pad: Float): CircleZone =
+        CircleZone(c.cx, c.cy, c.radius + pad)
+
+    private fun overlapArea(a: RectZone, b: RectZone): Float {
+        val ix = min(a.right, b.right) - max(a.left, b.left)
+        val iy = min(a.bottom, b.bottom) - max(a.top, b.top)
+        return if (ix > 0f && iy > 0f) ix * iy else 0f
+    }
+
+    private fun clampSevereOverlap(
+        candidate: RectZone,
+        placed: List<RectZone>,
+        bounds: RectZone,
+    ): RectZone {
+        val cArea = candidate.width * candidate.height
+        if (cArea <= 0f) return candidate
+        for (existing in placed) {
+            val eArea = existing.width * existing.height
+            val minArea = min(cArea, eArea)
+            if (minArea > 0f && overlapArea(candidate, existing) / minArea > MAX_SEVERE_OVERLAP_RATIO) {
+                val shiftY = existing.bottom - candidate.top
+                val shiftedTop = candidate.top + shiftY
+                val shiftedBottom = shiftedTop + candidate.height
+                if (shiftedBottom <= bounds.bottom) {
+                    return RectZone(candidate.left, shiftedTop, candidate.right, shiftedBottom)
+                }
+                val shiftX = existing.right - candidate.left
+                val shiftedLeft = candidate.left + shiftX
+                val shiftedRight = shiftedLeft + candidate.width
+                if (shiftedRight <= bounds.right) {
+                    return RectZone(shiftedLeft, candidate.top, shiftedRight, candidate.bottom)
+                }
+                return RectZone(
+                    candidate.left.coerceIn(bounds.left, bounds.right - candidate.width),
+                    candidate.top.coerceIn(bounds.top, bounds.bottom - candidate.height),
+                    (candidate.left + candidate.width).coerceAtMost(bounds.right),
+                    (candidate.top + candidate.height).coerceAtMost(bounds.bottom),
+                )
+            }
+        }
+        return candidate
+    }
+}

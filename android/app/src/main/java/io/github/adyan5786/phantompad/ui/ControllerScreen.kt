@@ -63,6 +63,8 @@ import io.github.adyan5786.phantompad.core.input.CanvasInsets
 import io.github.adyan5786.phantompad.core.input.ControllerWidgetLayout
 import io.github.adyan5786.phantompad.core.input.MultiTouchProcessor
 import io.github.adyan5786.phantompad.core.input.SafeInsets
+import io.github.adyan5786.phantompad.core.layout.BuiltinLayouts
+import io.github.adyan5786.phantompad.core.layout.LayoutDocument
 import io.github.adyan5786.phantompad.core.motion.LandscapeRotation
 import io.github.adyan5786.phantompad.core.motion.MotionConfig
 import io.github.adyan5786.phantompad.core.motion.MotionOutput
@@ -78,6 +80,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun ControllerScreen(
     layoutId: LayoutId = LayoutId.WIDE,
+    layoutDocument: LayoutDocument = BuiltinLayouts.forLayoutId(layoutId),
     onPadStateChanged: (
         buttons: Int,
         leftX: Short,
@@ -264,9 +267,12 @@ fun ControllerScreen(
     val edgeGuard = remember(cutoutInsets, minEdgeGuardPx) {
         CanvasInsets.computeEdgeGuard(cutoutInsets, minEdgeGuardPx)
     }
-    val widgetLayout = remember(layoutId, safeBounds, hitPadPx, motionConfig) {
-        ControllerWidgetLayout.build(layoutId = layoutId, safeBounds = safeBounds, hitPadPx = hitPadPx)
-            .filterVisible(motionConfig)
+    val widgetLayout = remember(layoutDocument, safeBounds, hitPadPx, motionConfig) {
+        ControllerWidgetLayout.fromDocument(
+            document = layoutDocument,
+            safeBounds = safeBounds,
+            hitPadPx = hitPadPx,
+        ).filterVisible(motionConfig)
     }
     val processor = remember(widgetLayout, motionPipeline) {
         MultiTouchProcessor(

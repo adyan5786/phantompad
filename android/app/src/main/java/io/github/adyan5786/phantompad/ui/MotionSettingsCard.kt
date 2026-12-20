@@ -47,6 +47,7 @@ import kotlin.math.roundToInt
 @Composable
 fun MotionSettingsCard(
     motionConfig: MotionConfig,
+    activeLayoutName: String = "",
     savedBias: GyroBias?,
     calibrationResult: GyroCalibrationResult,
     driftCheckResult: GyroDriftCheckResult,
@@ -82,7 +83,7 @@ fun MotionSettingsCard(
 
     FlatCard {
         Text(
-            text = "Motion",
+            text = if (activeLayoutName.isNotBlank()) "Motion ($activeLayoutName)" else "Motion",
             style = MaterialTheme.typography.titleMedium,
             color = DesignColors.TextPrimary,
         )

@@ -8,6 +8,8 @@ import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.github.adyan5786.phantompad.core.layout.BuiltinLayouts
+import io.github.adyan5786.phantompad.core.layout.LayoutDocument
 import io.github.adyan5786.phantompad.core.motion.FileGyroBiasStore
 import io.github.adyan5786.phantompad.core.motion.GyroBias
 import io.github.adyan5786.phantompad.core.motion.GyroBiasCalibrator
@@ -36,6 +38,7 @@ class PhoneMotionCoordinator(
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val biasStore = FileGyroBiasStore(File(context.filesDir, "motion/gyro_bias.dat"))
+    private val layoutMotionStore = LayoutMotionStore(SharedPrefsMotionPrefStore(prefs))
     private val deviceId: String = "${Build.MANUFACTURER}_${Build.MODEL}_${Build.HARDWARE}"
 
     private val calibrator = GyroBiasCalibrator()
@@ -52,7 +55,15 @@ class PhoneMotionCoordinator(
         get() = MotionSensorKind.GRAVITY in motionSource.availableSensors ||
             MotionSensorKind.GAME_ROTATION_VECTOR in motionSource.availableSensors
 
-    var motionConfig by mutableStateOf(loadConfig())
+    var activeLayout by mutableStateOf(BuiltinLayouts.SWITCH)
+        private set
+
+    var motionConfig by mutableStateOf(
+        run {
+            layoutMotionStore.migrateLegacyIfNeeded()
+            layoutMotionStore.getEffective(BuiltinLayouts.SWITCH)
+        },
+    )
         private set
 
     var savedBias by mutableStateOf(biasStore.load(deviceId))
@@ -268,50 +279,23 @@ class PhoneMotionCoordinator(
         pipeline.outputSink = null
     }
 
+    fun selectActiveLayout(layout: LayoutDocument) {
+        activeLayout = layout
+        val effective = layoutMotionStore.getEffective(layout)
+        motionConfig = effective
+        pipeline.setConfig(effective)
+    }
+
     private fun updateConfig(next: MotionConfig) {
         motionConfig = next
         pipeline.setConfig(next)
-        saveConfig(next)
-    }
-
-    private fun loadConfig(): MotionConfig {
-        val modeName = prefs.getString(KEY_GYRO_MODE, GyroMode.OFF.name) ?: GyroMode.OFF.name
-        val mode = GyroMode.entries.firstOrNull { it.name == modeName } ?: GyroMode.OFF
-        val sensitivity = prefs.getFloat(KEY_SENSITIVITY, 1.0f).coerceIn(MIN_SENSITIVITY, MAX_SENSITIVITY)
-        val tiltEnabled = prefs.getBoolean(KEY_TILT_ENABLED, false)
-        val tiltRange = prefs.getFloat(KEY_TILT_RANGE_DEG, 45.0f)
-            .coerceIn(MotionConfig.MIN_TILT_RANGE_DEGREES, MotionConfig.MAX_TILT_RANGE_DEGREES)
-        val outputName = prefs.getString(KEY_MOTION_OUTPUT, MotionOutput.STICK.name) ?: MotionOutput.STICK.name
-        val motionOutput = MotionOutput.entries.firstOrNull { it.name == outputName } ?: MotionOutput.STICK
-        return MotionConfig(
-            gyroMode = mode,
-            sensitivityX = sensitivity,
-            sensitivityY = sensitivity,
-            tiltEnabled = tiltEnabled,
-            tiltRangeDegrees = tiltRange,
-            motionOutput = motionOutput,
-        )
-    }
-
-    private fun saveConfig(config: MotionConfig) {
-        prefs.edit()
-            .putString(KEY_GYRO_MODE, config.gyroMode.name)
-            .putFloat(KEY_SENSITIVITY, config.sensitivityX)
-            .putBoolean(KEY_TILT_ENABLED, config.tiltEnabled)
-            .putFloat(KEY_TILT_RANGE_DEG, config.tiltRangeDegrees)
-            .putString(KEY_MOTION_OUTPUT, config.motionOutput.name)
-            .apply()
+        layoutMotionStore.saveOverride(activeLayout.id, next)
     }
 
     companion object {
         const val MIN_SENSITIVITY: Float = 0.25f
         const val MAX_SENSITIVITY: Float = 3.00f
         private const val UI_PROGRESS_INTERVAL_NS: Long = 100_000_000L
-        private const val KEY_GYRO_MODE = "motion_gyro_mode"
-        private const val KEY_SENSITIVITY = "motion_sensitivity"
-        private const val KEY_TILT_ENABLED = "motion_tilt_enabled"
-        private const val KEY_TILT_RANGE_DEG = "motion_tilt_range_deg"
-        private const val KEY_MOTION_OUTPUT = "motion_output"
     }
 }
 

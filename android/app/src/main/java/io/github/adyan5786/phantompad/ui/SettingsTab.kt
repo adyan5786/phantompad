@@ -56,6 +56,7 @@ fun SettingsTab(
     refreshRateCapHz: Int,
     onRefreshRateCapChange: (Int) -> Unit,
     motionConfig: MotionConfig = MotionConfig.OFF,
+    activeLayoutName: String = "",
     savedBias: GyroBias? = null,
     calibrationResult: GyroCalibrationResult = GyroCalibrationResult.Idle,
     driftCheckResult: GyroDriftCheckResult = GyroDriftCheckResult.Idle,
@@ -211,6 +212,7 @@ fun SettingsTab(
 
         MotionSettingsCard(
             motionConfig = motionConfig,
+            activeLayoutName = activeLayoutName,
             savedBias = savedBias,
             calibrationResult = calibrationResult,
             driftCheckResult = driftCheckResult,

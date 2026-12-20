@@ -45,6 +45,7 @@ class MultiTouchProcessor(
     private val pointerCurY = FloatArray(MAX_POINTERS)
 
     private val dpadPrevMasks = IntArray(widgets.size)
+    private val toggleStates = BooleanArray(widgets.size)
 
     var buttons: Int = PadButtons.NONE
         private set
@@ -129,6 +130,9 @@ class MultiTouchProcessor(
         if (w is ButtonWidget && w.isGyroControl && gyroMapper != null) {
             return gyroMapper.isGyroEnabled
         }
+        if (w is ButtonWidget && w.isToggle) {
+            return toggleStates[widgetIdx]
+        }
         return findPrimarySlotForWidget(widgetIdx) >= 0
     }
 
@@ -169,6 +173,9 @@ class MultiTouchProcessor(
         pointerCurX[slot] = x
         pointerCurY[slot] = y
         if (widgetIdx < 0) return false
+        if (btn?.isToggle == true && !isGyroCtrl && !isRecenterCtrl) {
+            toggleStates[widgetIdx] = !toggleStates[widgetIdx]
+        }
         if (isGyroCtrl && !wasGyroHeld && gyroMapper?.config?.gyroMode == GyroMode.TOGGLE) {
             gyroMapper.onTogglePressed()
         }
@@ -311,7 +318,10 @@ class MultiTouchProcessor(
         var newRt = 0
 
         for (i in widgets.indices) {
-            if (widgets[i] is DpadWidget) {
+            val w = widgets[i]
+            if (w is ButtonWidget && w.isToggle && toggleStates[i]) {
+                newButtons = newButtons or (w.buttonMask and PadButtons.ALL_VALID)
+            } else if (w is DpadWidget) {
                 var activeSlot = -1
                 for (s in 0 until MAX_POINTERS) {
                     if (pointerActive[s] && pointerWidgetIdx[s] == i) {

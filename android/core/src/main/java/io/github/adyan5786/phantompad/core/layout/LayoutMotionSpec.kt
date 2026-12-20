@@ -7,6 +7,7 @@ import io.github.adyan5786.phantompad.core.motion.TiltAxis
 import io.github.adyan5786.phantompad.core.motion.TiltOutputAxis
 import io.github.adyan5786.phantompad.core.motion.YawSpace
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 /**
  * Serializes ONLY the 17 user-facing MotionConfig fields.
@@ -53,6 +54,19 @@ data class LayoutMotionConfig(
     )
 
     companion object {
+        private val json = Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+        }
+
+        fun encodeJson(config: LayoutMotionConfig): String =
+            json.encodeToString(serializer(), config)
+
+        fun decodeJson(raw: String?): LayoutMotionConfig? {
+            if (raw.isNullOrBlank()) return null
+            return runCatching { json.decodeFromString(serializer(), raw) }.getOrNull()
+        }
+
         fun fromMotionConfig(config: MotionConfig): LayoutMotionConfig = LayoutMotionConfig(
             gyroMode = config.gyroMode,
             sensitivityX = config.sensitivityX,
