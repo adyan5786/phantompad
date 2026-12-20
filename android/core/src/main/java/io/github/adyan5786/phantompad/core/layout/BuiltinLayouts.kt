@@ -6,6 +6,7 @@ object BuiltinLayouts {
     const val SWITCH_ID: String = LayoutPresets.SWITCH_ID
     const val XBOX_ID: String = LayoutPresets.XBOX_ID
     const val DUALSENSE_ID: String = LayoutPresets.DUALSENSE_ID
+    const val GAMECUBE_ID: String = LayoutPresets.GAMECUBE_ID
     const val FPS_ID: String = LayoutPresets.FPS_ID
     const val RACING_ID: String = LayoutPresets.RACING_ID
     const val MINIMAL_ID: String = LayoutPresets.MINIMAL_ID
@@ -15,6 +16,7 @@ object BuiltinLayouts {
     val SWITCH: LayoutDocument get() = LayoutPresets.SWITCH
     val XBOX: LayoutDocument get() = LayoutPresets.XBOX
     val DUALSENSE: LayoutDocument get() = LayoutPresets.DUALSENSE
+    val GAMECUBE: LayoutDocument get() = LayoutPresets.GAMECUBE
     val FPS: LayoutDocument get() = LayoutPresets.FPS
     val RACING: LayoutDocument get() = LayoutPresets.RACING
     val MINIMAL: LayoutDocument get() = LayoutPresets.MINIMAL

@@ -58,6 +58,38 @@ data class StickSpec(
 ) {
     companion object {
         const val DEFAULT_ZONE_SCALE = 2f
+        const val FIXED_STICK_HIT_SCALE = 1.40f
+
+        fun fixedHitZone(
+            baseCx: Float,
+            baseCy: Float,
+            baseRadius: Float,
+            bounds: RectZone? = null,
+        ): RectZone {
+            val r = if (baseRadius.isFinite() && baseRadius > 0f) baseRadius else 0f
+            val half = r * FIXED_STICK_HIT_SCALE
+            val left = baseCx - half
+            val top = baseCy - half
+            val right = baseCx + half
+            val bottom = baseCy + half
+            return if (bounds != null && bounds.width > 0f && bounds.height > 0f) {
+                RectZone(
+                    left = left.coerceIn(bounds.left, bounds.right),
+                    top = top.coerceIn(bounds.top, bounds.bottom),
+                    right = right.coerceIn(bounds.left, bounds.right),
+                    bottom = bottom.coerceIn(bounds.top, bounds.bottom),
+                )
+            } else {
+                RectZone(left, top, right, bottom)
+            }
+        }
+
+        fun defaultHitShape(spec: StickSpec): HitShape =
+            if (spec.originMode == StickOriginMode.FIXED) {
+                fixedHitZone(spec.baseCx, spec.baseCy, spec.baseRadius)
+            } else {
+                spec.touchZone
+            }
 
         fun defaultTouchZone(baseCx: Float, baseCy: Float, baseRadius: Float, scale: Float = DEFAULT_ZONE_SCALE): RectZone {
             val r = if (baseRadius.isFinite() && baseRadius > 0f) baseRadius else 0f

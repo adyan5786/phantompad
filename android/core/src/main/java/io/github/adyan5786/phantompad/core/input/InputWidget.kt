@@ -58,10 +58,8 @@ data class StickWidget(
     override val zOrder: Int = 0,
     val target: StickTarget,
     val spec: StickSpec,
-) : InputWidget() {
-    override val hitShape: HitShape
-        get() = spec.touchZone
-}
+    override val hitShape: HitShape = StickSpec.defaultHitShape(spec),
+) : InputWidget()
 
 data class DpadWidget(
     override val id: Int,

@@ -94,14 +94,20 @@ class ControllerCanvasLayoutTests {
                         assertTrue("$layoutId circle right inside safeBounds", s.cx + s.radius <= safe.right + 0.01f)
                         assertTrue("$layoutId circle bottom inside safeBounds", s.cy + s.radius <= safe.bottom + 0.01f)
                         if (widget is StickWidget) {
-                            val expectedZone = StickSpec.defaultTouchZone(
+                            assertEquals(StickOriginMode.FIXED, widget.spec.originMode)
+                            val hit = widget.hitShape as RectZone
+                            val expected = StickSpec.fixedHitZone(
                                 widget.spec.baseCx,
                                 widget.spec.baseCy,
                                 widget.spec.baseRadius,
+                                safe,
                             )
-                            assertEquals(StickOriginMode.FIXED, widget.spec.originMode)
-                            assertEquals(expectedZone, widget.spec.touchZone)
-                            assertEquals(expectedZone, widget.hitShape)
+                            assertEquals(expected.left, hit.left, 0.01f)
+                            assertEquals(expected.top, hit.top, 0.01f)
+                            assertEquals(expected.right, hit.right, 0.01f)
+                            assertEquals(expected.bottom, hit.bottom, 0.01f)
+                            assertTrue(hit.width <= widget.spec.baseRadius * 2f * StickSpec.FIXED_STICK_HIT_SCALE + 0.01f)
+                            assertTrue(hit.height <= widget.spec.baseRadius * 2f * StickSpec.FIXED_STICK_HIT_SCALE + 0.01f)
                         } else {
                             val hit = widget.hitShape as CircleZone
                             assertEquals(s.radius + hitPad, hit.radius, 0.01f)
@@ -137,7 +143,7 @@ class ControllerCanvasLayoutTests {
         assertEquals(v1, processor.visualStateVersion)
 
         // Background miss does not increment visualStateVersion.
-        assertFalse(processor.onPointerDown(2L, 1000f, 200f))
+        assertFalse(processor.onPointerDown(2L, 1000f, 700f))
         assertEquals(v1, processor.visualStateVersion)
         assertFalse(processor.onPointerUp(2L))
         assertEquals(v1, processor.visualStateVersion)
@@ -298,5 +304,204 @@ class ControllerCanvasLayoutTests {
         val holdMapper = GyroStickMapper(MotionConfig(gyroMode = GyroMode.HOLD))
         MultiTouchProcessor(noGyroWidgets, holdMapper)
         assertTrue(holdMapper.isGyroEnabled)
+    }
+
+    @Test
+    fun fixedStickCompactSquareHitboxCatchesCornersAndPreventsMisTaps() {
+        val bounds = RectZone(0f, 0f, 2000f, 1000f)
+        val presets = listOf(
+            io.github.adyan5786.phantompad.core.layout.LayoutPresets.SWITCH,
+            io.github.adyan5786.phantompad.core.layout.LayoutPresets.XBOX,
+            io.github.adyan5786.phantompad.core.layout.LayoutPresets.DUALSENSE,
+            io.github.adyan5786.phantompad.core.layout.LayoutPresets.GAMECUBE,
+            io.github.adyan5786.phantompad.core.layout.LayoutPresets.FPS,
+            io.github.adyan5786.phantompad.core.layout.LayoutPresets.MINIMAL,
+        )
+
+        for (doc in presets) {
+            val built = ControllerWidgetLayout.fromDocument(doc, bounds, hitPadPx = 18f)
+            val proc = MultiTouchProcessor(built.widgets)
+            val rightStickIdx = built.widgets.indexOfFirst { it is StickWidget && it.target == StickTarget.RIGHT }
+            val rightStick = if (rightStickIdx >= 0) built.widgets[rightStickIdx] as StickWidget else null
+
+            // Empty center between face buttons must never activate the right stick.
+            val faceLabels = when (doc.id) {
+                "dualsense" -> setOf("triangle", "square", "circle", "cross")
+                else -> setOf("a", "b", "x", "y")
+            }
+            val faceCircles = doc.widgets.indices
+                .filter { doc.widgets[it].id in faceLabels }
+                .mapNotNull { built.visuals.getOrNull(it)?.shape as? CircleZone }
+            if (faceCircles.size >= 3 && rightStick != null) {
+                val centerX = faceCircles.map { it.cx }.average().toFloat()
+                val centerY = faceCircles.map { it.cy }.average().toFloat()
+                proc.onPointerDown(10L, centerX, centerY)
+                assertTrue(
+                    "${doc.id}: empty face-button center activated right stick",
+                    proc.ownerWidgetId(10L) != rightStick.id,
+                )
+                proc.onPointerUp(10L)
+            }
+
+            // Tapping D-pad edge or SPRINT/HOME/START/LS/RS/Exit must never activate a stick.
+            val stickIds = built.widgets.filterIsInstance<StickWidget>().map { it.id }.toSet()
+            for (i in built.visuals.indices) {
+                val w = built.widgets[i]
+                val v = built.visuals[i]
+                val isTargetButton = v.label in setOf("SPRINT", "HOME", "START", "LS", "RS", "MELEE")
+                if (w is DpadWidget) {
+                    val c = v.shape as CircleZone
+                    proc.onPointerDown(20L, c.cx + c.radius * 0.85f, c.cy)
+                    assertFalse(
+                        "${doc.id}: D-pad edge activated a stick",
+                        proc.ownerWidgetId(20L) in stickIds,
+                    )
+                    proc.onPointerUp(20L)
+                } else if (isTargetButton) {
+                    val (tx, ty) = when (val s = v.shape) {
+                        is RectZone -> ((s.left + s.right) * 0.5f) to ((s.top + s.bottom) * 0.5f)
+                        is CircleZone -> s.cx to s.cy
+                    }
+                    proc.onPointerDown(21L, tx, ty)
+                    assertFalse(
+                        "${doc.id}: '${v.label}' activated a stick",
+                        proc.ownerWidgetId(21L) in stickIds,
+                    )
+                    proc.onPointerUp(21L)
+                }
+            }
+
+            // Verify compact centered square hitbox, side margin, and square corner catches.
+            for (stick in built.widgets.filterIsInstance<StickWidget>()) {
+                val hit = stick.hitShape as RectZone
+                val expected = StickSpec.fixedHitZone(
+                    stick.spec.baseCx,
+                    stick.spec.baseCy,
+                    stick.spec.baseRadius,
+                    bounds,
+                )
+                assertEquals(expected.left, hit.left, 0.01f)
+                assertEquals(expected.top, hit.top, 0.01f)
+                assertEquals(expected.right, hit.right, 0.01f)
+                assertEquals(expected.bottom, hit.bottom, 0.01f)
+
+                // Point just outside visible ring (at 1.20 * r) inside the 1.40 * r square margin.
+                val marginX = (stick.spec.baseCx + stick.spec.baseRadius * 1.20f)
+                    .coerceIn(hit.left + 1f, hit.right - 1f)
+                val marginY = stick.spec.baseCy
+                val nonStickAtMargin = built.widgets.any { it !is StickWidget && it.hitShape.contains(marginX, marginY) }
+                if (!nonStickAtMargin) {
+                    assertTrue(proc.onPointerDown(30L, marginX, marginY))
+                    assertEquals(stick.id, proc.ownerWidgetId(30L))
+                    proc.onPointerUp(30L)
+                }
+
+                // Square corner just inside the 1.40 * r box (outside the inscribed circle of radius 1.40 * r).
+                val cornerX = stick.spec.baseCx + (hit.right - stick.spec.baseCx) * 0.92f
+                val cornerY = stick.spec.baseCy + (hit.bottom - stick.spec.baseCy) * 0.92f
+                val nonStickAtCorner = built.widgets.any { it !is StickWidget && it.hitShape.contains(cornerX, cornerY) }
+                if (!nonStickAtCorner && hit.contains(cornerX, cornerY)) {
+                    assertTrue(proc.onPointerDown(31L, cornerX, cornerY))
+                    assertEquals(stick.id, proc.ownerWidgetId(31L))
+                    proc.onPointerUp(31L)
+                }
+
+                // Tapping far from the stick (opposite half of screen) must not activate this stick.
+                val farX = if (stick.spec.baseCx < bounds.width * 0.5f) bounds.width * 0.85f else bounds.width * 0.15f
+                val farY = bounds.height * 0.5f
+                proc.onPointerDown(32L, farX, farY)
+                assertTrue(
+                    "${doc.id}: far tap activated stick ${stick.target}",
+                    proc.ownerWidgetId(32L) != stick.id,
+                )
+                proc.onPointerUp(32L)
+            }
+        }
+    }
+
+    @Test
+    fun fixedStickHonorsExplicitTouchZoneWhenConfigured() {
+        val bounds = RectZone(0f, 0f, 2000f, 1000f)
+        val doc = io.github.adyan5786.phantompad.core.layout.LayoutDocument(
+            id = "fixed_explicit_zone_test",
+            name = "FixedExplicit",
+            widgets = listOf(
+                io.github.adyan5786.phantompad.core.layout.LayoutWidget(
+                    id = "fx",
+                    type = io.github.adyan5786.phantompad.core.layout.WidgetType.STICK,
+                    x = 0.10f,
+                    y = 0.40f,
+                    w = 0.16f,
+                    h = 0.32f,
+                    label = "L",
+                    stickOptions = io.github.adyan5786.phantompad.core.layout.StickOptions(
+                        target = StickTarget.LEFT,
+                        originMode = StickOriginMode.FIXED,
+                        touchZone = io.github.adyan5786.phantompad.core.layout.NormalizedRect(0.02f, 0.20f, 0.45f, 0.78f),
+                    ),
+                ),
+            ),
+        )
+        val built = ControllerWidgetLayout.fromDocument(doc, bounds)
+        val stick = built.widgets.filterIsInstance<StickWidget>().single()
+        val hit = stick.hitShape as RectZone
+        assertEquals(0.02f * bounds.width, hit.left, 0.01f)
+        assertEquals(0.20f * bounds.height, hit.top, 0.01f)
+        assertEquals(0.47f * bounds.width, hit.right, 0.01f)
+        assertEquals(0.98f * bounds.height, hit.bottom, 0.01f)
+    }
+
+    @Test
+    fun floatingStickHonorsExplicitTouchZoneAndNonStickTakesPriority() {
+        val bounds = RectZone(0f, 0f, 2000f, 1000f)
+        val doc = io.github.adyan5786.phantompad.core.layout.LayoutDocument(
+            id = "floating_test",
+            name = "Floating",
+            widgets = listOf(
+                io.github.adyan5786.phantompad.core.layout.LayoutWidget(
+                    id = "fs",
+                    type = io.github.adyan5786.phantompad.core.layout.WidgetType.STICK,
+                    x = 0.10f,
+                    y = 0.40f,
+                    w = 0.16f,
+                    h = 0.32f,
+                    label = "L",
+                    stickOptions = io.github.adyan5786.phantompad.core.layout.StickOptions(
+                        target = StickTarget.LEFT,
+                        originMode = StickOriginMode.FLOATING,
+                        touchZone = io.github.adyan5786.phantompad.core.layout.NormalizedRect(0.02f, 0.20f, 0.45f, 0.78f),
+                    ),
+                ),
+                io.github.adyan5786.phantompad.core.layout.LayoutWidget(
+                    id = "btn_inside",
+                    type = io.github.adyan5786.phantompad.core.layout.WidgetType.BUTTON,
+                    x = 0.30f,
+                    y = 0.30f,
+                    w = 0.10f,
+                    h = 0.10f,
+                    label = "A",
+                    action = io.github.adyan5786.phantompad.core.layout.LayoutAction.GamepadButton(
+                        io.github.adyan5786.phantompad.core.layout.GamepadButtonId.A,
+                    ),
+                ),
+            ),
+        )
+        val built = ControllerWidgetLayout.fromDocument(doc, bounds)
+        val stick = built.widgets.filterIsInstance<StickWidget>().single()
+        val btn = built.widgets.filterIsInstance<ButtonWidget>().single()
+        assertTrue(stick.hitShape is RectZone)
+
+        val proc = MultiTouchProcessor(built.widgets)
+        // Inside explicit floating touchZone but outside visual base circle -> activates stick
+        proc.onPointerDown(1L, 0.06f * bounds.width, 0.25f * bounds.height)
+        assertEquals(stick.id, proc.ownerWidgetId(1L))
+        proc.onPointerUp(1L)
+
+        // Button inside floating touchZone takes strict priority over stick
+        val br = btn.hitShape as RectZone
+        proc.onPointerDown(2L, (br.left + br.right) * 0.5f, (br.top + br.bottom) * 0.5f)
+        assertEquals(btn.id, proc.ownerWidgetId(2L))
+        assertEquals(PadButtons.A, proc.buttons)
+        proc.onPointerUp(2L)
     }
 }

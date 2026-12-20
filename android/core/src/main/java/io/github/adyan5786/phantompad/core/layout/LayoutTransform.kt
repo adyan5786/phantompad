@@ -130,6 +130,7 @@ object LayoutTransform {
         "abxy_x" -> WidgetColorRole.ABXY_X
         "abxy_y" -> WidgetColorRole.ABXY_Y
         "magenta" -> WidgetColorRole.MAGENTA
+        "indigo" -> WidgetColorRole.INDIGO
         "accent" -> WidgetColorRole.ACCENT
         else -> WidgetColorRole.NEUTRAL
     }
@@ -197,10 +198,15 @@ object LayoutTransform {
                     } else {
                         circle.radius
                     }
-                    val touchZone = opts.touchZone?.let { tz ->
-                        normalizedRectToPixels(tz.x, tz.y, tz.w, tz.h, safeBounds)
-                    } ?: StickSpec.defaultTouchZone(circle.cx, circle.cy, circle.radius)
                     val deadzone = if (opts.deadzone.isFinite()) opts.deadzone.coerceIn(0f, 0.98f) else 0.10f
+                    val touchZone: RectZone = opts.touchZone?.let { tz ->
+                        normalizedRectToPixels(tz.x, tz.y, tz.w, tz.h, safeBounds)
+                    } ?: if (opts.originMode == StickOriginMode.FIXED) {
+                        StickSpec.fixedHitZone(circle.cx, circle.cy, circle.radius, safeBounds)
+                    } else {
+                        StickSpec.defaultTouchZone(circle.cx, circle.cy, circle.radius)
+                    }
+                    val stickHitShape: HitShape = touchZone
                     val spec = StickSpec(
                         baseCx = circle.cx,
                         baseCy = circle.cy,
@@ -212,7 +218,7 @@ object LayoutTransform {
                         curve = opts.curve.toResponseCurve(),
                     )
                     val id = nextId++
-                    widgets.add(StickWidget(id = id, zOrder = zOrder, target = target, spec = spec))
+                    widgets.add(StickWidget(id = id, zOrder = zOrder, target = target, spec = spec, hitShape = stickHitShape))
                     visuals.add(
                         WidgetVisual(
                             widgetId = id,

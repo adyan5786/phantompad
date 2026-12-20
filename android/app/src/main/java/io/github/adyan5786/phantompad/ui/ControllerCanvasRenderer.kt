@@ -45,6 +45,7 @@ object DesignColors {
     val AbxyX = Color(0xFF1E88E5)
     val AbxyY = Color(0xFFFDD835)
     val Magenta = Color(0xFFEC407A)
+    val Indigo = Color(0xFF5C6BC0)
 }
 
 class CanvasDrawResources(densityPx: Float) {
@@ -103,7 +104,7 @@ fun DrawScope.drawControllerWidgets(
                 } else {
                     0f
                 }
-                drawFlatRectWidget(r, processor.widgetDisplayLabel(v), v.iconId, pressed, v.opacity, resources, maxLabelSizePx)
+                drawFlatRectWidget(r, processor.widgetDisplayLabel(v), v.iconId, v.colorRole, pressed, v.opacity, resources, maxLabelSizePx)
             }
 
             WidgetVisualKind.BUTTON_ROUND -> {
@@ -121,7 +122,7 @@ fun DrawScope.drawControllerWidgets(
                 val axisX = if (isLeft) processor.leftX else processor.rightX
                 val axisY = if (isLeft) processor.leftY else processor.rightY
                 val dz = (widgets.getOrNull(i) as? StickWidget)?.spec?.deadzone ?: 0.10f
-                drawFlatStick(baseX, baseY, c.radius, dz, axisX, axisY, engaged, v.label, v.opacity, resources)
+                drawFlatStick(baseX, baseY, c.radius, dz, axisX, axisY, engaged, v.label, v.colorRole, v.opacity, resources)
             }
 
             WidgetVisualKind.DPAD_CROSS -> {
@@ -157,6 +158,7 @@ private fun abxyColor(role: WidgetColorRole): Color = when (role) {
     WidgetColorRole.ABXY_X -> DesignColors.AbxyX
     WidgetColorRole.ABXY_Y -> DesignColors.AbxyY
     WidgetColorRole.MAGENTA -> DesignColors.Magenta
+    WidgetColorRole.INDIGO -> DesignColors.Indigo
     else -> DesignColors.Accent
 }
 
@@ -198,24 +200,28 @@ private fun DrawScope.drawFlatRectWidget(
     rect: RectZone,
     label: String,
     iconId: String?,
+    role: WidgetColorRole,
     pressed: Boolean,
     opacity: Float,
     res: CanvasDrawResources,
     maxTextSizePx: Float = 0f,
 ) {
     val alpha = opacity.coerceIn(0f, 1f)
+    val accent = abxyColor(role)
+    val fillColor = if (pressed) accent else DesignColors.Surface
+    val borderColor = if (role == WidgetColorRole.NEUTRAL && !pressed) DesignColors.Outline else accent
     val w = rect.width
     val h = rect.height
     val corner = min(res.cornerRadiusPx, min(w, h) * 0.4f)
     val cr = CornerRadius(corner, corner)
     drawRoundRect(
-        color = (if (pressed) DesignColors.Accent else DesignColors.Surface).let { if (alpha < 1f) it.copy(alpha = it.alpha * alpha) else it },
+        color = if (alpha < 1f) fillColor.copy(alpha = fillColor.alpha * alpha) else fillColor,
         topLeft = Offset(rect.left, rect.top),
         size = Size(w, h),
         cornerRadius = cr,
     )
     drawRoundRect(
-        color = (if (pressed) DesignColors.Accent else DesignColors.Outline).let { if (alpha < 1f) it.copy(alpha = it.alpha * alpha) else it },
+        color = if (alpha < 1f) borderColor.copy(alpha = borderColor.alpha * alpha) else borderColor,
         topLeft = Offset(rect.left, rect.top),
         size = Size(w, h),
         cornerRadius = cr,
@@ -311,10 +317,13 @@ private fun DrawScope.drawFlatStick(
     axisY: Short,
     engaged: Boolean,
     label: String,
+    role: WidgetColorRole,
     opacity: Float,
     res: CanvasDrawResources,
 ) {
     val alpha = opacity.coerceIn(0f, 1f)
+    val accent = abxyColor(role)
+    val ringColor = if (role == WidgetColorRole.NEUTRAL && !engaged) DesignColors.Outline else accent
     val baseCenter = Offset(baseCx, baseCy)
     drawCircle(
         color = if (alpha < 1f) DesignColors.Surface.copy(alpha = alpha) else DesignColors.Surface,
@@ -322,7 +331,7 @@ private fun DrawScope.drawFlatStick(
         center = baseCenter,
     )
     drawCircle(
-        color = (if (engaged) DesignColors.Accent else DesignColors.Outline).let { if (alpha < 1f) it.copy(alpha = it.alpha * alpha) else it },
+        color = if (alpha < 1f) ringColor.copy(alpha = ringColor.alpha * alpha) else ringColor,
         radius = radius,
         center = baseCenter,
         style = if (engaged) res.activeOutlineStroke else res.outlineStroke,
@@ -339,13 +348,15 @@ private fun DrawScope.drawFlatStick(
     val knobY = baseCy - (axisY.toFloat() / Short.MAX_VALUE.toFloat()) * maxTravel
     val knobR = radius * 0.42f
     val knobCenter = Offset(knobX, knobY)
+    val knobFill = if (engaged) accent else DesignColors.SurfaceRaised
+    val knobRing = if (role == WidgetColorRole.NEUTRAL && !engaged) DesignColors.Outline else accent
     drawCircle(
-        color = (if (engaged) DesignColors.Accent else DesignColors.SurfaceRaised).let { if (alpha < 1f) it.copy(alpha = it.alpha * alpha) else it },
+        color = if (alpha < 1f) knobFill.copy(alpha = knobFill.alpha * alpha) else knobFill,
         radius = knobR,
         center = knobCenter,
     )
     drawCircle(
-        color = (if (engaged) DesignColors.Accent else DesignColors.Outline).let { if (alpha < 1f) it.copy(alpha = it.alpha * alpha) else it },
+        color = if (alpha < 1f) knobRing.copy(alpha = knobRing.alpha * alpha) else knobRing,
         radius = knobR,
         center = knobCenter,
         style = if (engaged) res.activeOutlineStroke else res.outlineStroke,
@@ -373,11 +384,11 @@ private fun DrawScope.drawFlatDpad(
     drawCircle(color = if (alpha < 1f) DesignColors.Surface.copy(alpha = alpha) else DesignColors.Surface, radius = radius, center = center)
     drawCircle(color = if (alpha < 1f) DesignColors.Outline.copy(alpha = alpha) else DesignColors.Outline, radius = radius, center = center, style = res.outlineStroke)
 
-    val armLen = radius * 0.44f
-    val armWidth = radius * 0.38f
+    val armLen = radius * 0.62f
+    val armWidth = radius * 0.44f
     val innerOffset = radius * 0.24f
     val cr = CornerRadius(res.dpadArmCornerPx, res.dpadArmCornerPx)
-    val arrowSize = min(armLen, armWidth) * 0.56f
+    val arrowSize = min(armLen, armWidth) * 0.68f
 
     drawDpadArm(
         left = cx - armWidth * 0.5f,

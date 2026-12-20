@@ -78,6 +78,7 @@ object HitTesting {
     fun findWinningWidgetIndex(widgets: Array<InputWidget>, x: Float, y: Float): Int {
         if (!x.isFinite() || !y.isFinite()) return -1
         var bestIdx = -1
+        var bestIsStick = false
         var bestArea = Float.POSITIVE_INFINITY
         var bestZ = Int.MIN_VALUE
 
@@ -86,21 +87,33 @@ object HitTesting {
             if (!w.hitShape.contains(x, y)) continue
             val area = w.hitShape.area
             if (!area.isFinite() || area <= 0f) continue
+            val isStick = w is StickWidget
 
             if (bestIdx < 0) {
                 bestIdx = i
+                bestIsStick = isStick
                 bestArea = area
                 bestZ = w.zOrder
+            } else if (!isStick && bestIsStick) {
+                // Non-stick widgets always take strict hit-test priority over stick zones.
+                bestIdx = i
+                bestIsStick = false
+                bestArea = area
+                bestZ = w.zOrder
+            } else if (isStick && !bestIsStick) {
+                continue
             } else {
                 val scale = max(1f, max(area, bestArea))
                 val eps = scale * AREA_REL_EPS
                 if (area < bestArea - eps) {
                     bestIdx = i
+                    bestIsStick = isStick
                     bestArea = area
                     bestZ = w.zOrder
                 } else if (abs(area - bestArea) <= eps) {
                     if (w.zOrder > bestZ || (w.zOrder == bestZ && i > bestIdx)) {
                         bestIdx = i
+                        bestIsStick = isStick
                         bestArea = area
                         bestZ = w.zOrder
                     }

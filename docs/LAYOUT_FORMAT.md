@@ -52,7 +52,7 @@ Common fields on every widget:
 - `label`: string, optional (default `""`, max `32` chars).
 - `iconId`: string?, optional (max `64` chars if non-null). The app currently defines no icon IDs; unknown values render with the default (text label / no icon) and are never errors.
 - `opacity`: float, optional (default `1.0`, range `[0.0, 1.0]`).
-- `colorToken`: string?, optional (max `64` chars if non-null). Color tokens currently used by the app (`WidgetColorRole`): `"neutral"`, `"accent"`, `"abxy_a"`, `"abxy_b"`, `"abxy_x"`, `"abxy_y"`, `"magenta"`. Unknown values render with the default color and are never errors.
+- `colorToken`: string?, optional (max `64` chars if non-null). Color tokens currently used by the app (`WidgetColorRole`): `"neutral"`, `"accent"`, `"abxy_a"`, `"abxy_b"`, `"abxy_x"`, `"abxy_y"`, `"magenta"`, `"indigo"`. Unknown values render with the default color and are never errors.
 - `hitPadding`: float, optional (default `0.0`, range `[0.0, 0.15]`).
 - `visibleWhen`: `WidgetVisibilitySpec?`, optional.
 - `action`: `LayoutAction?`, optional. Required actions by widget type:

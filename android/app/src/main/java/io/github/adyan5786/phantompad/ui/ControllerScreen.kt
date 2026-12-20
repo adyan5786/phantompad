@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -240,29 +239,22 @@ fun ControllerScreen(
     }
 
     val cutout = WindowInsets.displayCutout
-    val gestures = WindowInsets.systemGestures
     val cutoutInsets = SafeInsets(
         left = cutout.getLeft(density, layoutDirection).toFloat(),
         top = cutout.getTop(density).toFloat(),
         right = cutout.getRight(density, layoutDirection).toFloat(),
         bottom = cutout.getBottom(density).toFloat(),
     )
-    val gestureInsets = SafeInsets(
-        left = gestures.getLeft(density, layoutDirection).toFloat(),
-        top = gestures.getTop(density).toFloat(),
-        right = gestures.getRight(density, layoutDirection).toFloat(),
-        bottom = gestures.getBottom(density).toFloat(),
-    )
 
-    val minPaddingPx = with(density) { 8.dp.toPx() }
-    val minEdgeGuardPx = with(density) { 12.dp.toPx() }
-    val hitPadPx = with(density) { 8.dp.toPx() }
+    val minPaddingPx = 0f
+    val minEdgeGuardPx = 0f
+    val hitPadPx = 0f
 
     var canvasWidth by remember { mutableFloatStateOf(0f) }
     var canvasHeight by remember { mutableFloatStateOf(0f) }
 
-    val safeBounds = remember(canvasWidth, canvasHeight, cutoutInsets, gestureInsets, minPaddingPx) {
-        CanvasInsets.computeSafeBounds(canvasWidth, canvasHeight, cutoutInsets, gestureInsets, minPaddingPx)
+    val safeBounds = remember(canvasWidth, canvasHeight, cutoutInsets, minPaddingPx) {
+        CanvasInsets.computeSafeBounds(canvasWidth, canvasHeight, cutoutInsets, SafeInsets.ZERO, minPaddingPx)
     }
     val edgeGuard = remember(cutoutInsets, minEdgeGuardPx) {
         CanvasInsets.computeEdgeGuard(cutoutInsets, minEdgeGuardPx)

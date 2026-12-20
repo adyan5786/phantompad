@@ -23,6 +23,7 @@ enum class WidgetColorRole {
     ABXY_X,
     ABXY_Y,
     MAGENTA,
+    INDIGO,
 }
 
 enum class GyroVisualLook {
