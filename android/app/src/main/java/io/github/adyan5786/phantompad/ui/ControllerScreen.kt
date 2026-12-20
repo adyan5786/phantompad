@@ -275,7 +275,7 @@ fun ControllerScreen(
     }
     val drawResources = remember(density.density) { CanvasDrawResources(density.density) }
 
-    DisposableEffect(motionPipeline, isActive, isPausedIdle, processor) {
+    DisposableEffect(motionPipeline, isActive, isPausedIdle) {
         if (motionPipeline != null) {
             if (isActive && !isPausedIdle) {
                 motionPipeline.outputSink = PadOutputSink { b, lx, ly, rx, ry, lt, rt, gx, gy, gz, ax, ay, az, mf ->
@@ -292,6 +292,12 @@ fun ControllerScreen(
         }
         onDispose {
             motionPipeline?.outputSink = null
+        }
+    }
+
+    DisposableEffect(processor) {
+        onDispose {
+            releaseHeldInputsOnDispose(processor, motionPipeline, onPadStateChanged)
         }
     }
 
@@ -609,6 +615,38 @@ private fun DevStatsOverlay(
                 )
             }
         }
+    }
+}
+
+internal fun releaseHeldInputsOnDispose(
+    processor: MultiTouchProcessor,
+    motionPipeline: MotionPadPipeline?,
+    onPadStateChanged: (
+        buttons: Int,
+        leftX: Short,
+        leftY: Short,
+        rightX: Short,
+        rightY: Short,
+        leftTrigger: Int,
+        rightTrigger: Int,
+        gyroX: Short,
+        gyroY: Short,
+        gyroZ: Short,
+        accelX: Short,
+        accelY: Short,
+        accelZ: Short,
+        motionFlags: Int,
+    ) -> Unit,
+) {
+    if (motionPipeline != null) {
+        motionPipeline.withLock {
+            processor.resetAll()
+            motionPipeline.syncFromProcessorLocked(processor)
+        }
+        motionPipeline.emitSnapshotIfChanged(true)
+    } else {
+        processor.resetAll()
+        onPadStateChanged(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
     }
 }
 

@@ -385,27 +385,29 @@ fun MotionSettingsCard(
                 )
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                OutlinedButton(
-                    onClick = onRecenterMotion,
-                    enabled = enabled,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, DesignColors.Outline),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = DesignColors.TextPrimary),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp),
-                ) {
+            if (showStickMotionControls(motionConfig.motionOutput)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    OutlinedButton(
+                        onClick = onRecenterMotion,
+                        enabled = enabled,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, DesignColors.Outline),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = DesignColors.TextPrimary),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp),
+                    ) {
+                        Text(
+                            text = "Recenter",
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                     Text(
-                        text = "Recenter",
-                        textAlign = TextAlign.Center,
+                        text = "Use the current angle as neutral for tilt steering.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DesignColors.TextMuted,
                     )
                 }
-                Text(
-                    text = "Use the current angle as neutral for tilt steering.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = DesignColors.TextMuted,
-                )
             }
 
             if (savedBias != null && !isCalibrating && !isCheckingDrift) {

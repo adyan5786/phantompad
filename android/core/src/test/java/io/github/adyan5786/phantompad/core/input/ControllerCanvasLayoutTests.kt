@@ -504,4 +504,89 @@ class ControllerCanvasLayoutTests {
         assertEquals(PadButtons.A, proc.buttons)
         proc.onPointerUp(2L)
     }
+
+    @Test
+    fun triggerAndDpadTakePriorityOverOverlappingStick() {
+        val bounds = RectZone(0f, 0f, 2000f, 1000f)
+        val stick = StickWidget(
+            id = 1,
+            target = StickTarget.LEFT,
+            spec = StickSpec(baseCx = 300f, baseCy = 500f, baseRadius = 150f, originMode = StickOriginMode.FLOATING),
+            hitShape = bounds,
+        )
+        val trigger = TriggerWidget(
+            id = 2,
+            spec = TriggerSpec(target = TriggerTarget.LEFT, mode = TriggerMode.BUTTON),
+            hitShape = RectZone(100f, 100f, 300f, 220f),
+        )
+        val dpad = DpadWidget(
+            id = 3,
+            hitShape = CircleZone(500f, 700f, 100f),
+            cx = 500f,
+            cy = 700f,
+        )
+        val proc = MultiTouchProcessor(arrayOf(stick, trigger, dpad))
+
+        assertTrue(proc.onPointerDown(1L, 200f, 160f))
+        assertEquals(2, proc.ownerWidgetId(1L))
+        assertEquals(255, proc.leftTrigger)
+        assertEquals(0.toShort(), proc.leftX)
+        assertTrue(proc.onPointerUp(1L))
+
+        assertTrue(proc.onPointerDown(2L, 560f, 700f))
+        assertEquals(3, proc.ownerWidgetId(2L))
+        assertTrue((proc.buttons and PadButtons.D_RIGHT) != 0)
+        assertEquals(0.toShort(), proc.leftX)
+        assertTrue(proc.onPointerUp(2L))
+    }
+
+    @Test
+    fun asymmetricDisplayCutoutClampsWidgetsAndHitShapesOnBothOrientations() {
+        val leftCutout = CanvasInsets.computeSafeBounds(
+            canvasWidth = 2400f,
+            canvasHeight = 1080f,
+            cutout = SafeInsets(left = 110f, top = 0f, right = 0f, bottom = 0f),
+        )
+        val rightCutout = CanvasInsets.computeSafeBounds(
+            canvasWidth = 2400f,
+            canvasHeight = 1080f,
+            cutout = SafeInsets(left = 0f, top = 0f, right = 110f, bottom = 0f),
+        )
+        val doc = io.github.adyan5786.phantompad.core.layout.LayoutPresets.SWITCH
+
+        for ((label, safe) in listOf("left" to leftCutout, "right" to rightCutout)) {
+            val built = ControllerWidgetLayout.fromDocument(doc, safe, hitPadPx = 0f)
+            for (i in built.visuals.indices) {
+                val visual = built.visuals[i]
+                when (val s = visual.shape) {
+                    is RectZone -> {
+                        assertTrue("$label ${visual.label} left >= safe.left", s.left >= safe.left - 0.01f)
+                        assertTrue("$label ${visual.label} right <= safe.right", s.right <= safe.right + 0.01f)
+                        assertTrue("$label ${visual.label} top >= safe.top", s.top >= safe.top - 0.01f)
+                        assertTrue("$label ${visual.label} bottom <= safe.bottom", s.bottom <= safe.bottom + 0.01f)
+                    }
+                    is CircleZone -> {
+                        assertTrue("$label ${visual.label} left >= safe.left", s.cx - s.radius >= safe.left - 0.01f)
+                        assertTrue("$label ${visual.label} right <= safe.right", s.cx + s.radius <= safe.right + 0.01f)
+                        assertTrue("$label ${visual.label} top >= safe.top", s.cy - s.radius >= safe.top - 0.01f)
+                        assertTrue("$label ${visual.label} bottom <= safe.bottom", s.cy + s.radius <= safe.bottom + 0.01f)
+                    }
+                }
+                when (val h = built.widgets[i].hitShape) {
+                    is RectZone -> {
+                        assertTrue("$label hit ${visual.label} left >= safe.left", h.left >= safe.left - 0.01f)
+                        assertTrue("$label hit ${visual.label} right <= safe.right", h.right <= safe.right + 0.01f)
+                        assertTrue("$label hit ${visual.label} top >= safe.top", h.top >= safe.top - 0.01f)
+                        assertTrue("$label hit ${visual.label} bottom <= safe.bottom", h.bottom <= safe.bottom + 0.01f)
+                    }
+                    is CircleZone -> {
+                        assertTrue("$label hit ${visual.label} left >= safe.left", h.cx - h.radius >= safe.left - 0.01f)
+                        assertTrue("$label hit ${visual.label} right <= safe.right", h.cx + h.radius <= safe.right + 0.01f)
+                        assertTrue("$label hit ${visual.label} top >= safe.top", h.cy - h.radius >= safe.top - 0.01f)
+                        assertTrue("$label hit ${visual.label} bottom <= safe.bottom", h.cy + h.radius <= safe.bottom + 0.01f)
+                    }
+                }
+            }
+        }
+    }
 }

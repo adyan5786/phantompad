@@ -1,5 +1,6 @@
 package io.github.adyan5786.phantompad.core.layout
 
+import io.github.adyan5786.phantompad.core.protocol.decodeStrictUtf8
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -51,7 +52,9 @@ class LayoutCodec(
                 "Layout file size ${bytes.size} bytes exceeds maximum of $MAX_FILE_BYTES bytes (256 KiB).",
             )
         }
-        return decode(bytes.decodeToString())
+        val text = decodeStrictUtf8(bytes, 0, bytes.size)
+            ?: return LayoutDecodeResult.Failure("Malformed layout JSON: invalid UTF-8 byte sequence.")
+        return decode(text)
     }
 
     fun decode(jsonText: String): LayoutDecodeResult {
@@ -75,6 +78,8 @@ class LayoutCodec(
             return LayoutDecodeResult.Failure("Malformed layout JSON: ${e.message ?: "parse error"}")
         } catch (e: IllegalArgumentException) {
             return LayoutDecodeResult.Failure("Malformed layout JSON: ${e.message ?: "invalid input"}")
+        } catch (e: IllegalStateException) {
+            return LayoutDecodeResult.Failure("Malformed layout JSON: ${e.message ?: "invalid state"}")
         } catch (e: NumberFormatException) {
             return LayoutDecodeResult.Failure("Malformed layout JSON: ${e.message ?: "invalid number"}")
         }
@@ -98,6 +103,8 @@ class LayoutCodec(
             return LayoutDecodeResult.Failure("Invalid layout structure: ${e.message ?: "decode error"}")
         } catch (e: IllegalArgumentException) {
             return LayoutDecodeResult.Failure("Invalid layout structure: ${e.message ?: "decode error"}")
+        } catch (e: IllegalStateException) {
+            return LayoutDecodeResult.Failure("Invalid layout structure: ${e.message ?: "invalid state"}")
         } catch (e: NumberFormatException) {
             return LayoutDecodeResult.Failure("Invalid layout structure: ${e.message ?: "invalid number"}")
         }

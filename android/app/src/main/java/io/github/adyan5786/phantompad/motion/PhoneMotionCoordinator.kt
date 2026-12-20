@@ -286,6 +286,10 @@ class PhoneMotionCoordinator(
         pipeline.setConfig(effective)
     }
 
+    fun removeLayoutOverride(layoutId: String) {
+        layoutMotionStore.removeOverride(layoutId)
+    }
+
     private fun updateConfig(next: MotionConfig) {
         motionConfig = next
         pipeline.setConfig(next)

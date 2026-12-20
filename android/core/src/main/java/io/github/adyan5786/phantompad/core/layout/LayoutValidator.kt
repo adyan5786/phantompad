@@ -39,6 +39,11 @@ object LayoutValidator {
         val trimmedName = doc.name.trim()
         if (trimmedName.isEmpty() || trimmedName.length > MAX_NAME_LENGTH) {
             errors += "Layout name must be 1..$MAX_NAME_LENGTH non-blank characters."
+        } else if (doc.name.any { ch ->
+                Character.isISOControl(ch) || Character.getType(ch) == Character.FORMAT.toInt()
+            }
+        ) {
+            errors += "Layout name must not contain control or invisible format characters."
         }
         if (doc.description.length > MAX_DESCRIPTION_LENGTH) {
             errors += "Layout description must be <= $MAX_DESCRIPTION_LENGTH characters."

@@ -52,6 +52,7 @@ fun LayoutsTab(
     var renamingLayout by remember { mutableStateOf<LayoutDocument?>(null) }
     var renameText by remember { mutableStateOf("") }
     var renameError by remember { mutableStateOf<String?>(null) }
+    var deletingLayout by remember { mutableStateOf<LayoutDocument?>(null) }
 
     Column(
         modifier = modifier
@@ -111,7 +112,7 @@ fun LayoutsTab(
                         renameText = layout.name
                         renameError = null
                     },
-                    onDelete = { onDeleteUserLayout(layout.id) },
+                    onDelete = { deletingLayout = layout },
                 )
             }
         }
@@ -187,6 +188,33 @@ fun LayoutsTab(
             },
             dismissButton = {
                 TextButton(onClick = { renamingLayout = null }) {
+                    Text("Cancel", color = DesignColors.TextSecondary)
+                }
+            },
+        )
+    }
+
+    val deleteTarget = deletingLayout
+    if (deleteTarget != null) {
+        AlertDialog(
+            onDismissRequest = { deletingLayout = null },
+            containerColor = DesignColors.Surface,
+            titleContentColor = DesignColors.TextPrimary,
+            textContentColor = DesignColors.TextSecondary,
+            title = { Text("Delete layout?") },
+            text = { Text("Delete \"${deleteTarget.name}\"? This cannot be undone.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        deletingLayout = null
+                        onDeleteUserLayout(deleteTarget.id)
+                    },
+                ) {
+                    Text("Delete", color = DesignColors.ErrorText)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingLayout = null }) {
                     Text("Cancel", color = DesignColors.TextSecondary)
                 }
             },

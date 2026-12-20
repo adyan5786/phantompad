@@ -2,6 +2,14 @@ package io.github.adyan5786.phantompad.ui
 
 import android.content.pm.ActivityInfo
 import android.view.Surface
+import io.github.adyan5786.phantompad.core.input.ButtonWidget
+import io.github.adyan5786.phantompad.core.input.CircleZone
+import io.github.adyan5786.phantompad.core.input.MultiTouchProcessor
+import io.github.adyan5786.phantompad.core.input.RectZone
+import io.github.adyan5786.phantompad.core.input.StickOriginMode
+import io.github.adyan5786.phantompad.core.input.StickSpec
+import io.github.adyan5786.phantompad.core.input.StickTarget
+import io.github.adyan5786.phantompad.core.input.StickWidget
 import io.github.adyan5786.phantompad.core.layout.BuiltinLayouts
 import io.github.adyan5786.phantompad.core.layout.LayoutDocument
 import io.github.adyan5786.phantompad.core.layout.LayoutMotionConfig
@@ -11,7 +19,10 @@ import io.github.adyan5786.phantompad.core.motion.LandscapeRotation
 import io.github.adyan5786.phantompad.core.motion.MotionConfig
 import io.github.adyan5786.phantompad.core.motion.MotionOutput
 import io.github.adyan5786.phantompad.core.motion.MotionPadPipeline
+import io.github.adyan5786.phantompad.core.motion.PadOutputSink
 import io.github.adyan5786.phantompad.core.motion.YawSpace
+import io.github.adyan5786.phantompad.core.pad.PadButtons
+import io.github.adyan5786.phantompad.hostLayoutPrefKeysMatching
 import io.github.adyan5786.phantompad.motion.LayoutMotionStore
 import io.github.adyan5786.phantompad.motion.MotionPrefStore
 import io.github.adyan5786.phantompad.motion.motionConfigForOutputChange
@@ -196,6 +207,118 @@ class MotionSettingsCardTests {
         assertEquals(GyroMode.HOLD, store.getEffective(BuiltinLayouts.SWITCH).gyroMode)
     }
 
+    @Test
+    fun releaseHeldInputsOnDispose_emitsNeutralSnapshotWithAndWithoutPipeline() {
+        val btn = ButtonWidget(id = 1, hitShape = CircleZone(500f, 500f, 50f), buttonMask = PadButtons.A)
+        val stick = StickWidget(
+            id = 2,
+            target = StickTarget.LEFT,
+            spec = StickSpec(baseCx = 200f, baseCy = 500f, baseRadius = 80f, originMode = StickOriginMode.FIXED),
+            hitShape = RectZone(88f, 388f, 312f, 612f),
+        )
+
+        // Pipeline path
+        val pipelineProcessor = MultiTouchProcessor(arrayOf(btn, stick))
+        val pipeline = MotionPadPipeline()
+        var lastButtons = -1
+        var lastLeftX: Short = -1
+        var lastLeftY: Short = -1
+        var lastRightX: Short = -1
+        var lastRightY: Short = -1
+        var lastLT = -1
+        var lastRT = -1
+        var emitCount = 0
+        pipeline.outputSink = PadOutputSink { b, lx, ly, rx, ry, lt, rt, _, _, _, _, _, _, _ ->
+            lastButtons = b
+            lastLeftX = lx
+            lastLeftY = ly
+            lastRightX = rx
+            lastRightY = ry
+            lastLT = lt
+            lastRT = rt
+            emitCount++
+        }
+        assertTrue(pipelineProcessor.onPointerDown(1L, 500f, 500f))
+        assertTrue(pipelineProcessor.onPointerDown(2L, 260f, 500f))
+        pipeline.withLock { pipeline.syncFromProcessorLocked(pipelineProcessor) }
+        pipeline.emitSnapshotIfChanged(true)
+        assertEquals(PadButtons.A, lastButtons)
+        assertTrue(lastLeftX > 0)
+
+        val beforeDispose = emitCount
+        releaseHeldInputsOnDispose(pipelineProcessor, pipeline) { _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> }
+        assertEquals(beforeDispose + 1, emitCount)
+        assertEquals(0, lastButtons)
+        assertEquals(0.toShort(), lastLeftX)
+        assertEquals(0.toShort(), lastLeftY)
+        assertEquals(0.toShort(), lastRightX)
+        assertEquals(0.toShort(), lastRightY)
+        assertEquals(0, lastLT)
+        assertEquals(0, lastRT)
+        assertEquals(0, pipelineProcessor.buttons)
+        assertEquals(0.toShort(), pipelineProcessor.leftX)
+
+        // No-pipeline path
+        val rawProcessor = MultiTouchProcessor(arrayOf(btn, stick))
+        assertTrue(rawProcessor.onPointerDown(1L, 500f, 500f))
+        assertTrue(rawProcessor.onPointerDown(2L, 260f, 500f))
+        assertEquals(PadButtons.A, rawProcessor.buttons)
+        assertTrue(rawProcessor.leftX > 0)
+        var rawCalled = false
+        releaseHeldInputsOnDispose(rawProcessor, null) { b, lx, ly, rx, ry, lt, rt, gx, gy, gz, ax, ay, az, mf ->
+            rawCalled = true
+            assertEquals(0, b)
+            assertEquals(0.toShort(), lx)
+            assertEquals(0.toShort(), ly)
+            assertEquals(0.toShort(), rx)
+            assertEquals(0.toShort(), ry)
+            assertEquals(0, lt)
+            assertEquals(0, rt)
+            assertEquals(0.toShort(), gx)
+            assertEquals(0.toShort(), gy)
+            assertEquals(0.toShort(), gz)
+            assertEquals(0.toShort(), ax)
+            assertEquals(0.toShort(), ay)
+            assertEquals(0.toShort(), az)
+            assertEquals(0, mf)
+        }
+        assertTrue(rawCalled)
+        assertEquals(0, rawProcessor.buttons)
+        assertEquals(0.toShort(), rawProcessor.leftX)
+    }
+
+    @Test
+    fun removeOverrideAndHostLayoutCleanup_clearsDeletedLayoutWithoutAffectingOthers() {
+        val mem = InMemoryMotionPrefStore()
+        val store = LayoutMotionStore(mem)
+        val importedDoc = LayoutDocument(
+            id = "custom_del",
+            name = "Custom Del",
+            motion = LayoutMotionConfig(gyroMode = GyroMode.ALWAYS, motionOutput = MotionOutput.DSU),
+        )
+        store.saveOverride(importedDoc.id, MotionConfig(gyroMode = GyroMode.HOLD, motionOutput = MotionOutput.STICK))
+        store.saveOverride("other_layout", MotionConfig(gyroMode = GyroMode.TOGGLE, motionOutput = MotionOutput.STICK))
+        assertEquals(GyroMode.HOLD, store.getEffective(importedDoc).gyroMode)
+
+        store.removeOverride(importedDoc.id)
+        // Re-importing same id now uses the file's motion block
+        val effAfterDelete = store.getEffective(importedDoc)
+        assertEquals(GyroMode.ALWAYS, effAfterDelete.gyroMode)
+        assertEquals(MotionOutput.DSU, effAfterDelete.motionOutput)
+        // Other layout override remains intact
+        assertEquals(GyroMode.TOGGLE, store.getOverride("other_layout")?.gyroMode)
+
+        val entries: Map<String, Any?> = mapOf(
+            "last_layout_host_h1" to "custom_del",
+            "last_layout_host_h2" to "custom_del",
+            "last_layout_host_h3" to "other_layout",
+            "last_layout_id" to "custom_del",
+            "motion_override_other" to "custom_del",
+        )
+        val toRemove = hostLayoutPrefKeysMatching(entries, "custom_del").toSet()
+        assertEquals(setOf("last_layout_host_h1", "last_layout_host_h2"), toRemove)
+    }
+
     private class InMemoryMotionPrefStore : MotionPrefStore {
         val strings = mutableMapOf<String, String>()
         val floats = mutableMapOf<String, Float>()
@@ -210,6 +333,11 @@ class MotionSettingsCardTests {
         }
         override fun putBoolean(key: String, value: Boolean) {
             booleans[key] = value
+        }
+        override fun remove(key: String) {
+            strings.remove(key)
+            floats.remove(key)
+            booleans.remove(key)
         }
     }
 }

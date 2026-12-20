@@ -15,6 +15,7 @@ interface MotionPrefStore {
     fun contains(key: String): Boolean
     fun putString(key: String, value: String)
     fun putBoolean(key: String, value: Boolean)
+    fun remove(key: String)
 }
 
 class SharedPrefsMotionPrefStore(
@@ -29,6 +30,9 @@ class SharedPrefsMotionPrefStore(
     }
     override fun putBoolean(key: String, value: Boolean) {
         prefs.edit().putBoolean(key, value).apply()
+    }
+    override fun remove(key: String) {
+        prefs.edit().remove(key).apply()
     }
 }
 
@@ -87,6 +91,10 @@ class LayoutMotionStore(
     fun saveOverride(layoutId: String, config: MotionConfig) {
         val encoded = LayoutMotionConfig.encodeJson(LayoutMotionConfig.fromMotionConfig(config))
         store.putString(overrideKey(layoutId), encoded)
+    }
+
+    fun removeOverride(id: String) {
+        store.remove(overrideKey(id))
     }
 
     companion object {

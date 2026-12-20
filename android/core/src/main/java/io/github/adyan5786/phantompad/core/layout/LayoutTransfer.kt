@@ -30,6 +30,7 @@ sealed class LayoutImportResult {
 object LayoutTransfer {
     const val LAYOUT_FILE_EXTENSION: String = ".phantomlayout"
     const val LAYOUT_MIME_TYPE: String = "application/json"
+    const val MAX_EXPORT_FILENAME_BASE_LENGTH: Int = 48
 
     fun exportBytes(
         document: LayoutDocument,
@@ -37,16 +38,30 @@ object LayoutTransfer {
     ): LayoutEncodeResult = codec.encode(document)
 
     fun suggestedExportFilename(document: LayoutDocument): String {
-        val base = buildString(document.id.length) {
-            for (c in document.id.lowercase()) {
-                when {
-                    c in 'a'..'z' || c in '0'..'9' || c == '-' || c == '_' -> append(c)
-                    c == '.' -> append('.')
-                    else -> append('_')
-                }
-            }
-        }.trim('.', '_').ifEmpty { "layout" }
+        val base = sanitizeFilenameBase(document.name)
+            .ifEmpty { sanitizeFilenameBase(document.id) }
+            .ifEmpty { "layout" }
         return "$base$LAYOUT_FILE_EXTENSION"
+    }
+
+    fun sanitizeFilenameBase(
+        raw: String,
+        maxLength: Int = MAX_EXPORT_FILENAME_BASE_LENGTH,
+    ): String {
+        if (maxLength <= 0 || raw.isEmpty()) return ""
+        val sb = StringBuilder(minOf(raw.length, maxLength))
+        var prevUnderscore = true
+        for (c in raw.lowercase(java.util.Locale.ROOT)) {
+            if (c in 'a'..'z' || c in '0'..'9') {
+                sb.append(c)
+                prevUnderscore = false
+            } else if (!prevUnderscore) {
+                sb.append('_')
+                prevUnderscore = true
+            }
+            if (sb.length >= maxLength) break
+        }
+        return sb.toString().trim('_')
     }
 
     /**

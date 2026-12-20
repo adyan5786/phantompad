@@ -700,7 +700,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun renameUserLayout(id: String, newName: String) {
-        when (val result = layoutStore.rename(id, newName)) {
+        val takenNamesLower = (BuiltinLayouts.ALL + userLayouts.filter { it.id != id })
+            .map { it.name.trim().lowercase() }
+            .toSet()
+        when (val result = layoutStore.rename(id, newName, takenNamesLower)) {
             is LayoutSaveResult.Failure -> {
                 layoutErrorMessage = result.message
                 layoutStatusMessage = null
@@ -719,6 +722,15 @@ class MainActivity : ComponentActivity() {
 
     private fun deleteUserLayout(id: String) {
         if (layoutStore.delete(id)) {
+            motionCoordinator.removeLayoutOverride(id)
+            val matchingKeys = hostLayoutPrefKeysMatching(prefs.all, id)
+            if (matchingKeys.isNotEmpty()) {
+                val editor = prefs.edit()
+                for (key in matchingKeys) {
+                    editor.remove(key)
+                }
+                editor.apply()
+            }
             refreshUserLayouts()
             if (selectedLayoutId == id) {
                 val primaryHostId = resolvePrimaryPc(pairedHosts, hostInput, discoveredHostId).hostId
@@ -820,3 +832,10 @@ class MainActivity : ComponentActivity() {
     private fun normalizeRumbleStrength(value: Int): Int =
         if (value <= 0) 0 else value.coerceIn(10, 100)
 }
+
+internal const val LAST_LAYOUT_HOST_PREFIX: String = "last_layout_host_"
+
+internal fun hostLayoutPrefKeysMatching(entries: Map<String, *>, deletedLayoutId: String): List<String> =
+    entries.entries
+        .filter { (key, value) -> key.startsWith(LAST_LAYOUT_HOST_PREFIX) && value == deletedLayoutId }
+        .map { it.key }

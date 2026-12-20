@@ -286,4 +286,112 @@ class LayoutStorageAndTransferTests {
         assertNotNull(loaded)
         assertEquals("Original", loaded!!.name)
     }
+
+    @Test
+    fun codecDepthBoundaryAndStrictUtf8AndReadBounded() {
+        val depth64 = "[".repeat(64) + "]".repeat(64)
+        val depth65 = "[".repeat(65) + "]".repeat(65)
+        assertTrue(LayoutCodec.checkJsonDepth(depth64, LayoutCodec.MAX_JSON_DEPTH))
+        assertTrue(!LayoutCodec.checkJsonDepth(depth65, LayoutCodec.MAX_JSON_DEPTH))
+        val d65Res = codec.decode(depth65)
+        assertTrue(d65Res is LayoutDecodeResult.Failure)
+        assertTrue((d65Res as LayoutDecodeResult.Failure).message.contains("depth", ignoreCase = true))
+
+        val invalidUtf8 = byteArrayOf('{'.code.toByte(), 0xC3.toByte(), 0x28.toByte(), '}'.code.toByte())
+        val utf8Res = codec.decode(invalidUtf8)
+        assertTrue(utf8Res is LayoutDecodeResult.Failure)
+        assertTrue((utf8Res as LayoutDecodeResult.Failure).message.contains("UTF-8", ignoreCase = true))
+
+        val exact = ByteArray(LayoutCodec.MAX_FILE_BYTES) { 'a'.code.toByte() }
+        val exactRead = LayoutTransfer.readBounded(ByteArrayInputStream(exact), LayoutCodec.MAX_FILE_BYTES)
+        assertNotNull(exactRead)
+        assertEquals(LayoutCodec.MAX_FILE_BYTES, exactRead!!.size)
+
+        val over = ByteArray(LayoutCodec.MAX_FILE_BYTES + 1) { 'a'.code.toByte() }
+        assertNull(LayoutTransfer.readBounded(ByteArrayInputStream(over), LayoutCodec.MAX_FILE_BYTES))
+
+        var bytesRead = 0L
+        val endlessStream = object : java.io.InputStream() {
+            override fun read(): Int {
+                bytesRead++
+                return 'x'.code
+            }
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                val n = minOf(len, 4096)
+                b.fill('x'.code.toByte(), off, off + n)
+                bytesRead += n
+                return n
+            }
+        }
+        assertNull(LayoutTransfer.readBounded(endlessStream, LayoutCodec.MAX_FILE_BYTES))
+        assertTrue(
+            "Expected bounded read from endless stream, read $bytesRead bytes",
+            bytesRead <= LayoutCodec.MAX_FILE_BYTES + 8192L,
+        )
+    }
+
+    @Test
+    fun renameEnforcesDuplicatesAndControlCharsAllowsSelfAndSweepsTmpOnInit() {
+        val dir = tempFolder.newFolder("layouts_hardening")
+        val staleTmp1 = File(dir, "a.phantomlayout.111.tmp").apply { writeText("partial") }
+        val staleTmp2 = File(dir, "b.tmp").apply { writeText("partial") }
+        val keepFile = File(dir, "keep.phantomlayout").apply { writeText("{}") }
+
+        val store = FileLayoutStore(dir, codec)
+        assertTrue(!staleTmp1.exists())
+        assertTrue(!staleTmp2.exists())
+        assertTrue(keepFile.exists())
+
+        val docA = sampleLayout(id = "layout_a", name = "Alpha")
+        val docB = sampleLayout(id = "layout_b", name = "Beta")
+        assertTrue(store.save(docA) is LayoutSaveResult.Success)
+        assertTrue(store.save(docB) is LayoutSaveResult.Success)
+
+        // Duplicate name rejected (case-insensitive) via takenNamesLower and sibling check
+        assertTrue(store.rename("layout_a", "SWITCH", setOf("switch")) is LayoutSaveResult.Failure)
+        assertTrue(store.rename("layout_a", "beta") is LayoutSaveResult.Failure)
+
+        // Control and invisible format chars rejected
+        assertTrue(store.rename("layout_a", "Switch\u200B") is LayoutSaveResult.Failure)
+        assertTrue(store.rename("layout_a", "Alpha\u0007") is LayoutSaveResult.Failure)
+        assertTrue(store.rename("layout_a", "Alpha\u202E") is LayoutSaveResult.Failure)
+
+        // Renaming to its own current name (same or different case) succeeds
+        val selfRename = store.rename("layout_a", "alpha", setOf("alpha", "switch"))
+        assertTrue(selfRename is LayoutSaveResult.Success)
+        assertEquals("alpha", (selfRename as LayoutSaveResult.Success).document.name)
+    }
+
+    @Test
+    fun suggestedExportFilenameSanitizesDisplayNameAndFallsBackToId() {
+        val renamed = sampleLayout(id = "fps", name = "My FPS")
+        assertEquals("my_fps.phantomlayout", LayoutTransfer.suggestedExportFilename(renamed))
+
+        val encoded = LayoutTransfer.exportBytes(renamed, codec) as LayoutEncodeResult.Success
+        val decoded = codec.decode(encoded.json) as LayoutDecodeResult.Success
+        assertEquals("fps", decoded.document.id)
+        assertEquals("My FPS", decoded.document.name)
+
+        val messy = sampleLayout(id = "pad_1", name = "  My: Cool/Layout! (v2)  ")
+        assertEquals("my_cool_layout_v2.phantomlayout", LayoutTransfer.suggestedExportFilename(messy))
+
+        val longName = "Very Long Layout Name " + "A".repeat(40)
+        val longBase = LayoutTransfer.suggestedExportFilename(sampleLayout(id = "long_id", name = longName))
+            .removeSuffix(LayoutTransfer.LAYOUT_FILE_EXTENSION)
+        assertTrue(longBase.length <= LayoutTransfer.MAX_EXPORT_FILENAME_BASE_LENGTH)
+        assertTrue(!longBase.startsWith('_') && !longBase.endsWith('_'))
+
+        assertEquals(
+            "fallback_id.phantomlayout",
+            LayoutTransfer.suggestedExportFilename(sampleLayout(id = "fallback_id", name = "日本語 🎮")),
+        )
+        assertEquals(
+            "fallback_id.phantomlayout",
+            LayoutTransfer.suggestedExportFilename(sampleLayout(id = "fallback_id", name = "   ")),
+        )
+        assertEquals(
+            "layout.phantomlayout",
+            LayoutTransfer.suggestedExportFilename(sampleLayout(id = "!!!", name = "")),
+        )
+    }
 }

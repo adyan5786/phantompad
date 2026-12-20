@@ -17,7 +17,7 @@ interface ILayoutStore {
     fun listUserLayouts(): List<LayoutDocument>
     fun load(id: String): LayoutDocument?
     fun save(document: LayoutDocument): LayoutSaveResult
-    fun rename(id: String, newName: String): LayoutSaveResult
+    fun rename(id: String, newName: String, takenNamesLower: Set<String> = emptySet()): LayoutSaveResult
     fun delete(id: String): Boolean
 }
 
@@ -80,6 +80,24 @@ class FileLayoutStore(
 
     private val lock = Any()
 
+    init {
+        sweepTempFiles()
+    }
+
+    private fun sweepTempFiles() {
+        if (!directory.isDirectory) return
+        val files = directory.listFiles() ?: return
+        for (file in files) {
+            if (file.isFile && file.name.endsWith(".tmp")) {
+                try {
+                    file.delete()
+                } catch (_: SecurityException) {
+                    // Ignore individual delete failures safely.
+                }
+            }
+        }
+    }
+
     override fun listUserLayouts(): List<LayoutDocument> = synchronized(lock) {
         if (!directory.isDirectory) return emptyList()
         val files = directory.listFiles() ?: return emptyList()
@@ -132,7 +150,11 @@ class FileLayoutStore(
         LayoutSaveResult.Success(document)
     }
 
-    override fun rename(id: String, newName: String): LayoutSaveResult = synchronized(lock) {
+    override fun rename(
+        id: String,
+        newName: String,
+        takenNamesLower: Set<String>,
+    ): LayoutSaveResult = synchronized(lock) {
         if (!isSafeLayoutId(id)) {
             return LayoutSaveResult.Failure("Invalid layout id '$id'.")
         }
@@ -146,6 +168,19 @@ class FileLayoutStore(
         val validation = LayoutValidator.validate(updated)
         if (!validation.isValid) {
             return LayoutSaveResult.Failure(validation.errors.first())
+        }
+        val currentLower = existing.name.trim().lowercase()
+        val candidateLower = trimmed.lowercase()
+        if (candidateLower != currentLower) {
+            if (candidateLower in takenNamesLower) {
+                return LayoutSaveResult.Failure("A layout named \"$trimmed\" already exists.")
+            }
+            val siblingConflict = listUserLayouts().any {
+                it.id != id && it.name.trim().lowercase() == candidateLower
+            }
+            if (siblingConflict) {
+                return LayoutSaveResult.Failure("A layout named \"$trimmed\" already exists.")
+            }
         }
         save(updated)
     }
