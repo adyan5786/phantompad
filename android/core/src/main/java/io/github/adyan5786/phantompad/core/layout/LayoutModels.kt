@@ -82,10 +82,14 @@ data class ButtonOptions(
 
 @Serializable
 data class DpadOptions(
-    val deadzoneRatio: Float = 0.20f,
+    val deadzoneRatio: Float = DEFAULT_DEADZONE_RATIO,
     val angularHysteresisDeg: Float = 6.0f,
     val radialHysteresisRatio: Float = 0.15f,
-)
+) {
+    companion object {
+        const val DEFAULT_DEADZONE_RATIO: Float = 0.20f
+    }
+}
 
 @Serializable
 data class LayoutWidget(

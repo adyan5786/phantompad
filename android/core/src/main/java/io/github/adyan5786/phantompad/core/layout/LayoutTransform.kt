@@ -263,7 +263,7 @@ object LayoutTransform {
                 WidgetType.DPAD -> {
                     val circle = inscribedCircle(rect, safeBounds)
                     val opts = lw.dpadOptions
-                    val dzRatio = opts?.deadzoneRatio ?: 0.22f
+                    val dzRatio = opts?.deadzoneRatio ?: DpadOptions.DEFAULT_DEADZONE_RATIO
                     val id = nextId++
                     widgets.add(
                         DpadWidget(

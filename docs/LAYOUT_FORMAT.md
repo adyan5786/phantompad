@@ -13,6 +13,7 @@ Implementation lives in `android/core/src/main/java/io/github/adyan5786/phantomp
   - `schemaVersion < 1` is invalid and rejected.
   - `schemaVersion > 1` is rejected with a clear message indicating the file was created for a newer version of PhantomPad.
   - Prior to decoding a `schemaVersion < CURRENT_SCHEMA_VERSION` document (when future versions exist), the migration pipeline transforms the raw `JsonObject` step-by-step from `schemaVersion` to `CURRENT_SCHEMA_VERSION`. For v1, the migration list is empty.
+- **Export filename convention**: `suggestedExportFilename` runs `sanitizeFilenameBase` on `name` (lowercased ASCII `[a-z0-9]`, contiguous non-alphanumeric chars collapsed to `_`, leading/trailing `_` trimmed, max `48` chars), falling back to sanitized `id` and then `"layout"`, and appends `.phantomlayout`. The JSON `id` and `name` fields inside the file are unchanged.
 
 ## 2. Top-Level Object (`LayoutDocument`)
 
@@ -20,7 +21,7 @@ Implementation lives in `android/core/src/main/java/io/github/adyan5786/phantomp
 | --- | --- | --- | --- | --- |
 | `schemaVersion` | integer | yes | `1` | Must equal `1` after migration (`>= 1`, `<= 1`). |
 | `id` | string | yes | — | `1..64` chars from `a-z`, `0-9`, `.`, `-`, `_`. |
-| `name` | string | yes | — | Non-blank, `1..64` chars after trimming. |
+| `name` | string | yes | — | Non-blank, `1..64` chars after trimming; rejects `Character.isISOControl` and `Character.FORMAT` (zero-width/bidi) characters. |
 | `description` | string | no | `""` | `0..200` chars. |
 | `author` | string | no | `""` | `0..64` chars. |
 | `orientation` | enum string | no | `"LANDSCAPE"` | Currently `"LANDSCAPE"`. |
@@ -50,7 +51,12 @@ Common fields on every widget:
 - `type`: `"STICK"` | `"TRIGGER"` | `"BUTTON"` | `"DPAD"`.
 - `x`, `y`, `w`, `h`: finite floats in normalized `[0.0, 1.0]` space.
 - `label`: string, optional (default `""`, max `32` chars).
-- `iconId`: string?, optional (max `64` chars if non-null). The app currently defines no icon IDs; unknown values render with the default (text label / no icon) and are never errors.
+- `iconId`: string?, optional (max `64` chars if non-null). Defined IDs in `ControllerIcons.kt`:
+  - Shapes: `"shape_cross"`, `"shape_circle"`, `"shape_square"`, `"shape_triangle"`.
+  - Arrows: `"arrow_up"`, `"arrow_down"`, `"arrow_left"`, `"arrow_right"`.
+  - Letters (rendered as text): `"letter_a"`, `"letter_b"`, `"letter_x"`, `"letter_y"`.
+  - Unknown values render with the default (text label / no icon) and are never errors.
+  - A `BUTTON` is rendered as circular (`isCircularButton`) when `iconId` is `"circle"` or `"round"`, starts with `"shape_"` or `"letter_"`, or `colorToken` starts with `"abxy_"`.
 - `opacity`: float, optional (default `1.0`, range `[0.0, 1.0]`).
 - `colorToken`: string?, optional (max `64` chars if non-null). Color tokens currently used by the app (`WidgetColorRole`): `"neutral"`, `"accent"`, `"abxy_a"`, `"abxy_b"`, `"abxy_x"`, `"abxy_y"`, `"magenta"`, `"indigo"`. Unknown values render with the default color and are never errors.
 - `hitPadding`: float, optional (default `0.0`, range `[0.0, 0.15]`).
@@ -66,7 +72,9 @@ Per-type option blocks (only the matching option block for `type` should be set)
 1. **`STICK` (`stickOptions`)**:
    - `target`: `"LEFT"` | `"RIGHT"` (required for `STICK`; at most one `STICK` widget may use each target).
    - `originMode`: `"FIXED"` (default) | `"RELATIVE"` | `"FLOATING"`.
-   - `touchZone`: optional `NormalizedRect { x, y, w, h }` independent of the visual base (`0 <= x, y`, `w, h >= 0.02`, `x + w <= 1.0`, `y + h <= 1.0`).
+   - `touchZone`: optional `NormalizedRect { x, y, w, h }` independent of the visual base (`0 <= x, y`, `w, h >= 0.02`, `x + w <= 1.0`, `y + h <= 1.0`). When `null`:
+     - `FIXED` uses `StickSpec.fixedHitZone` (centered square with half-side `baseRadius * FIXED_STICK_HIT_SCALE`, where `FIXED_STICK_HIT_SCALE = 1.40`, clamped to `safeBounds`).
+     - `RELATIVE` / `FLOATING` uses `StickSpec.defaultTouchZone` (`DEFAULT_ZONE_SCALE = 2.0`, i.e., `4 * baseRadius` square side, unclamped).
    - `travelRadius`: float, default `0.08`, range `(0.0, 0.5]`.
    - `deadzone`: float, default `0.10`, range `[0.0, 0.99)`.
    - `curve`: `ResponseCurveSpec { type: "LINEAR" | "EXPO", param: Float }`, default `LINEAR (1.0)`, `param` in `[0.05, 10.0]`.

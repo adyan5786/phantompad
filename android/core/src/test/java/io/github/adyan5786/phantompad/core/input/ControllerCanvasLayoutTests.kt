@@ -258,6 +258,11 @@ class ControllerCanvasLayoutTests {
             assertFalse(offLayout.visuals.any { it.isGyroControl })
             assertFalse(offLayout.visuals.any { it.isRecenterControl })
 
+            // DSU + gyro OFF + tilt enabled: motionActive is false (matches MotionConfig.needsMotion())
+            val dsuTiltOnly = MotionConfig(motionOutput = MotionOutput.DSU, gyroMode = GyroMode.OFF, tiltEnabled = true)
+            assertFalse(WidgetVisibilityCondition(motionActive = true).matches(dsuTiltOnly))
+            assertTrue(WidgetVisibilityCondition(motionActive = false).matches(dsuTiltOnly))
+
             // Stick + Always: RECENTER visible, GYRO hidden
             val alwaysStick = full.filterVisible(MotionConfig(motionOutput = MotionOutput.STICK, gyroMode = GyroMode.ALWAYS))
             assertFalse(alwaysStick.visuals.any { it.isGyroControl })

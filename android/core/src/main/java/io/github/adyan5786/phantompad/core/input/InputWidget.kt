@@ -14,7 +14,7 @@ data class WidgetVisibilityCondition(
     fun matches(config: MotionConfig): Boolean {
         if (motionOutput != null && config.motionOutput != motionOutput) return false
         if (gyroModes != null && config.gyroMode !in gyroModes) return false
-        val isActive = config.tiltEnabled || config.gyroMode != GyroMode.OFF
+        val isActive = config.needsMotion()
         if (requireTiltOrGyro && !isActive) return false
         if (motionActive != null && isActive != motionActive) return false
         return true

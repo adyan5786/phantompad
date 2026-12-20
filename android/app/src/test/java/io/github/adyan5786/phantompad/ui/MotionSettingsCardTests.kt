@@ -4,6 +4,7 @@ import android.content.pm.ActivityInfo
 import android.view.Surface
 import io.github.adyan5786.phantompad.core.input.ButtonWidget
 import io.github.adyan5786.phantompad.core.input.CircleZone
+import io.github.adyan5786.phantompad.core.input.EdgeGuard
 import io.github.adyan5786.phantompad.core.input.MultiTouchProcessor
 import io.github.adyan5786.phantompad.core.input.RectZone
 import io.github.adyan5786.phantompad.core.input.StickOriginMode
@@ -317,6 +318,104 @@ class MotionSettingsCardTests {
         )
         val toRemove = hostLayoutPrefKeysMatching(entries, "custom_del").toSet()
         assertEquals(setOf("last_layout_host_h1", "last_layout_host_h2"), toRemove)
+    }
+
+    @Test
+    fun applyPointerChange_releasesConsumedOrCancelledPointerAndIgnoresConsumedDown() {
+        val processor = MultiTouchProcessor(
+            arrayOf(ButtonWidget(id = 1, hitShape = CircleZone(100f, 100f, 40f), buttonMask = PadButtons.A)),
+        )
+        var haptics = 0
+
+        // Already-consumed down is ignored
+        assertFalse(
+            applyPointerChange(
+                processor = processor,
+                pointerId = 1L,
+                x = 100f,
+                y = 100f,
+                wasPressed = false,
+                isPressed = true,
+                isConsumed = true,
+                canvasWidth = 1000f,
+                canvasHeight = 500f,
+                edgeGuard = EdgeGuard.ZERO,
+                onPressHaptic = { haptics++ },
+            ),
+        )
+        assertEquals(PadButtons.NONE, processor.buttons)
+        assertEquals(0, haptics)
+
+        // Normal press latches A
+        assertTrue(
+            applyPointerChange(
+                processor = processor,
+                pointerId = 1L,
+                x = 100f,
+                y = 100f,
+                wasPressed = false,
+                isPressed = true,
+                isConsumed = false,
+                canvasWidth = 1000f,
+                canvasHeight = 500f,
+                edgeGuard = EdgeGuard.ZERO,
+                onPressHaptic = { haptics++ },
+            ),
+        )
+        assertEquals(PadButtons.A, processor.buttons)
+        assertEquals(1, haptics)
+
+        // Pointer consumed/stolen while still pressed releases it cleanly
+        assertTrue(
+            applyPointerChange(
+                processor = processor,
+                pointerId = 1L,
+                x = 100f,
+                y = 100f,
+                wasPressed = true,
+                isPressed = true,
+                isConsumed = true,
+                canvasWidth = 1000f,
+                canvasHeight = 500f,
+                edgeGuard = EdgeGuard.ZERO,
+                onPressHaptic = { haptics++ },
+            ),
+        )
+        assertEquals(PadButtons.NONE, processor.buttons)
+
+        // Press again and release via ACTION_CANCEL style event (wasPressed=true, isPressed=false)
+        assertTrue(
+            applyPointerChange(
+                processor = processor,
+                pointerId = 2L,
+                x = 100f,
+                y = 100f,
+                wasPressed = false,
+                isPressed = true,
+                isConsumed = false,
+                canvasWidth = 1000f,
+                canvasHeight = 500f,
+                edgeGuard = EdgeGuard.ZERO,
+                onPressHaptic = { haptics++ },
+            ),
+        )
+        assertEquals(PadButtons.A, processor.buttons)
+        assertTrue(
+            applyPointerChange(
+                processor = processor,
+                pointerId = 2L,
+                x = 100f,
+                y = 100f,
+                wasPressed = true,
+                isPressed = false,
+                isConsumed = false,
+                canvasWidth = 1000f,
+                canvasHeight = 500f,
+                edgeGuard = EdgeGuard.ZERO,
+                onPressHaptic = { haptics++ },
+            ),
+        )
+        assertEquals(PadButtons.NONE, processor.buttons)
     }
 
     private class InMemoryMotionPrefStore : MotionPrefStore {
