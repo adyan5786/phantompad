@@ -1,6 +1,7 @@
 package io.github.adyan5786.phantompad.core.layout
 
 import io.github.adyan5786.phantompad.core.input.ResponseCurve
+import io.github.adyan5786.phantompad.core.input.StickTarget
 
 data class ValidationResult(
     val errors: List<String>,
@@ -18,10 +19,12 @@ object LayoutValidator {
     const val MAX_MACRO_REPEAT_RATE_HZ: Float = 20.0f
     const val MAX_ID_LENGTH: Int = 64
     const val MAX_NAME_LENGTH: Int = 64
+    const val MAX_DESCRIPTION_LENGTH: Int = 200
     const val MAX_LABEL_LENGTH: Int = 32
     const val MIN_WIDGET_SIZE: Float = 0.02f
     const val MAX_HIT_PADDING: Float = 0.15f
     private const val BOUNDS_EPSILON: Float = 1e-5f
+    private val LAYOUT_ID_REGEX = Regex("^[a-z0-9._-]{1,64}$")
 
     fun validate(doc: LayoutDocument): ValidationResult {
         val errors = mutableListOf<String>()
@@ -30,9 +33,15 @@ object LayoutValidator {
         if (doc.schemaVersion != LayoutDocument.CURRENT_SCHEMA_VERSION) {
             errors += "Unsupported schemaVersion ${doc.schemaVersion}; expected ${LayoutDocument.CURRENT_SCHEMA_VERSION}."
         }
+        if (!LAYOUT_ID_REGEX.matches(doc.id)) {
+            errors += "Layout id must be 1..$MAX_ID_LENGTH characters from a-z, 0-9, '.', '-', or '_'."
+        }
         val trimmedName = doc.name.trim()
         if (trimmedName.isEmpty() || trimmedName.length > MAX_NAME_LENGTH) {
             errors += "Layout name must be 1..$MAX_NAME_LENGTH non-blank characters."
+        }
+        if (doc.description.length > MAX_DESCRIPTION_LENGTH) {
+            errors += "Layout description must be <= $MAX_DESCRIPTION_LENGTH characters."
         }
         if (doc.author.length > MAX_NAME_LENGTH) {
             errors += "Layout author must be <= $MAX_NAME_LENGTH characters."
@@ -96,6 +105,7 @@ object LayoutValidator {
         warnings: MutableList<String>,
     ) {
         val ids = HashSet<String>(widgets.size)
+        val stickTargets = HashSet<StickTarget>(2)
         for ((index, widget) in widgets.withIndex()) {
             val prefix = "widgets[$index]"
             if (widget.id.isBlank() || widget.id.length > MAX_ID_LENGTH) {
@@ -123,7 +133,20 @@ object LayoutValidator {
             if (vw?.gyroModes != null && vw.gyroModes.isEmpty()) {
                 errors += "$prefix.visibleWhen.gyroModes must not be empty when specified."
             }
-            validateWidgetTypeOptions(prefix, widget, errors)
+            validateWidgetTypeOptions(prefix, widget, stickTargets, errors)
+            when (widget.type) {
+                WidgetType.TRIGGER -> {
+                    if (widget.action !is LayoutAction.Trigger) {
+                        errors += "$prefix TRIGGER widget requires a Trigger action."
+                    }
+                }
+                WidgetType.BUTTON -> {
+                    if (widget.action == null) {
+                        warnings += "Widget '${widget.id}' is a BUTTON with no action."
+                    }
+                }
+                WidgetType.STICK, WidgetType.DPAD -> Unit
+            }
             widget.action?.let { validateAction(prefix, widget.id, it, macroIds, errors, warnings) }
         }
     }
@@ -151,11 +174,27 @@ object LayoutValidator {
         }
     }
 
-    private fun validateWidgetTypeOptions(prefix: String, w: LayoutWidget, errors: MutableList<String>) {
+    private fun validateWidgetTypeOptions(
+        prefix: String,
+        w: LayoutWidget,
+        stickTargets: MutableSet<StickTarget>,
+        errors: MutableList<String>,
+    ) {
         if (w.stickOptions != null && w.type != WidgetType.STICK) errors += "$prefix.stickOptions only valid for STICK."
         if (w.triggerOptions != null && w.type != WidgetType.TRIGGER) errors += "$prefix.triggerOptions only valid for TRIGGER."
         if (w.buttonOptions != null && w.type != WidgetType.BUTTON) errors += "$prefix.buttonOptions only valid for BUTTON."
         if (w.dpadOptions != null && w.type != WidgetType.DPAD) errors += "$prefix.dpadOptions only valid for DPAD."
+
+        if (w.type == WidgetType.STICK) {
+            val stickOptions = w.stickOptions
+            if (stickOptions == null) {
+                errors += "$prefix STICK widget requires stickOptions with a target."
+            } else if (stickOptions.target == null) {
+                errors += "$prefix.stickOptions.target is required for STICK widgets."
+            } else if (!stickTargets.add(stickOptions.target)) {
+                errors += "Duplicate stick target '${stickOptions.target}'; at most one STICK may use each target."
+            }
+        }
 
         w.stickOptions?.let { s ->
             s.touchZone?.let { tz -> validateRect("$prefix.stickOptions.touchZone", tz.x, tz.y, tz.w, tz.h, errors) }
@@ -209,6 +248,8 @@ object LayoutValidator {
                     errors += "$prefix.action references unknown macroId '${action.macroId}'."
                 }
             }
+            LayoutAction.MotionSwitch -> Unit
+            LayoutAction.Recenter -> Unit
             is LayoutAction.Key -> {
                 if (action.keyCode.isBlank()) errors += "$prefix.action.keyCode must be non-blank."
                 warnings += "Widget '$widgetId' uses reserved Key action; ignored at runtime in v1."

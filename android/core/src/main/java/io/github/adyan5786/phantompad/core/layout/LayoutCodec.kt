@@ -61,9 +61,10 @@ class LayoutCodec(
                 "Layout file size $byteLen bytes exceeds maximum of $MAX_FILE_BYTES bytes (256 KiB).",
             )
         }
+        val text = if (jsonText.startsWith('\uFEFF')) jsonText.substring(1) else jsonText
 
         val rootElement = try {
-            json.parseToJsonElement(jsonText)
+            json.parseToJsonElement(text)
         } catch (e: SerializationException) {
             return LayoutDecodeResult.Failure("Malformed layout JSON: ${e.message ?: "parse error"}")
         } catch (e: IllegalArgumentException) {

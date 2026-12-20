@@ -4,6 +4,7 @@ import io.github.adyan5786.phantompad.core.input.ResponseCurve
 import io.github.adyan5786.phantompad.core.input.ResponseCurveType
 import io.github.adyan5786.phantompad.core.input.SliderAxis
 import io.github.adyan5786.phantompad.core.input.StickOriginMode
+import io.github.adyan5786.phantompad.core.input.StickTarget
 import io.github.adyan5786.phantompad.core.input.TriggerMode
 import io.github.adyan5786.phantompad.core.motion.GyroMode
 import io.github.adyan5786.phantompad.core.motion.MotionOutput
@@ -53,11 +54,13 @@ data class ResponseCurveSpec(
 data class WidgetVisibilitySpec(
     val motionOutput: MotionOutput? = null,
     val gyroModes: List<GyroMode>? = null,
+    val motionActive: Boolean? = null,
 )
 
 @Serializable
 data class StickOptions(
-    val originMode: StickOriginMode = StickOriginMode.RELATIVE,
+    val target: StickTarget? = null,
+    val originMode: StickOriginMode = StickOriginMode.FIXED,
     val touchZone: NormalizedRect? = null,
     val travelRadius: Float = 0.08f,
     val deadzone: Float = 0.10f,
@@ -108,7 +111,9 @@ data class LayoutWidget(
 @Serializable
 data class LayoutDocument(
     val schemaVersion: Int = CURRENT_SCHEMA_VERSION,
+    val id: String,
     val name: String,
+    val description: String = "",
     val author: String = "",
     val orientation: LayoutOrientation = LayoutOrientation.LANDSCAPE,
     val widgets: List<LayoutWidget> = emptyList(),

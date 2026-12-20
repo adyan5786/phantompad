@@ -4,6 +4,7 @@ import io.github.adyan5786.phantompad.core.input.ResponseCurve
 import io.github.adyan5786.phantompad.core.input.ResponseCurveType
 import io.github.adyan5786.phantompad.core.input.SliderAxis
 import io.github.adyan5786.phantompad.core.input.StickOriginMode
+import io.github.adyan5786.phantompad.core.input.StickTarget
 import io.github.adyan5786.phantompad.core.input.TriggerMode
 import io.github.adyan5786.phantompad.core.input.TriggerTarget
 import io.github.adyan5786.phantompad.core.motion.GyroMode
@@ -23,7 +24,9 @@ class LayoutCodecAndValidationTests {
 
     private fun sampleDocument(): LayoutDocument = LayoutDocument(
         schemaVersion = 1,
+        id = "fps_pro.v1-default",
         name = "FPS Pro",
+        description = "Layout with gyro aim, trigger slider, and macro.",
         author = "PhantomPad",
         orientation = LayoutOrientation.LANDSCAPE,
         macros = listOf(
@@ -72,6 +75,7 @@ class LayoutCodecAndValidationTests {
                 colorToken = "surface_primary",
                 hitPadding = 0.02f,
                 stickOptions = StickOptions(
+                    target = StickTarget.LEFT,
                     originMode = StickOriginMode.FLOATING,
                     touchZone = NormalizedRect(0.02f, 0.25f, 0.35f, 0.65f),
                     travelRadius = 0.10f,
@@ -108,7 +112,30 @@ class LayoutCodecAndValidationTests {
                 visibleWhen = WidgetVisibilitySpec(
                     motionOutput = MotionOutput.DSU,
                     gyroModes = listOf(GyroMode.HOLD, GyroMode.TOGGLE),
+                    motionActive = true,
                 ),
+            ),
+            LayoutWidget(
+                id = "btn_gyro",
+                type = WidgetType.BUTTON,
+                x = 0.44f,
+                y = 0.28f,
+                w = 0.12f,
+                h = 0.10f,
+                label = "GYRO",
+                action = LayoutAction.MotionSwitch,
+                visibleWhen = WidgetVisibilitySpec(gyroModes = listOf(GyroMode.TOGGLE, GyroMode.HOLD)),
+            ),
+            LayoutWidget(
+                id = "btn_recenter",
+                type = WidgetType.BUTTON,
+                x = 0.45f,
+                y = 0.48f,
+                w = 0.10f,
+                h = 0.10f,
+                label = "RECENTER",
+                action = LayoutAction.Recenter,
+                visibleWhen = WidgetVisibilitySpec(motionOutput = MotionOutput.STICK, motionActive = true),
             ),
             LayoutWidget(
                 id = "dpad",
@@ -241,6 +268,7 @@ class LayoutCodecAndValidationTests {
         val raw = """
             {
               "schemaVersion": 1,
+              "id": "unknowns",
               "name": "Unknowns",
               "futureTopLevel": { "nested": [1, 2, 3] },
               "motion": { "gyroMode": "OFF", "futureMotionFlag": true },
@@ -263,6 +291,99 @@ class LayoutCodecAndValidationTests {
         val doc = (res as LayoutDecodeResult.Success).document
         assertEquals("Unknowns", doc.name)
         assertEquals(1, doc.widgets.size)
+    }
+
+    @Test
+    fun defaultStickOriginModeIsFixedAndBomIsAccepted() {
+        assertEquals(StickOriginMode.FIXED, StickOptions().originMode)
+        val raw = "\uFEFF" + """{"schemaVersion":1,"id":"bom_test","name":"BOM","widgets":[]}"""
+        val fromString = codec.decode(raw) as LayoutDecodeResult.Success
+        assertEquals("bom_test", fromString.document.id)
+
+        val bomBytes = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) +
+            """{"schemaVersion":1,"id":"bom_bytes","name":"BOM","widgets":[]}""".encodeToByteArray()
+        val fromBytes = codec.decode(bomBytes) as LayoutDecodeResult.Success
+        assertEquals("bom_bytes", fromBytes.document.id)
+    }
+
+    @Test
+    fun actionRequirementsAndStickTargetRules() {
+        val base = sampleDocument()
+
+        // Stick without stickOptions
+        assertInvalid(
+            base.copy(widgets = listOf(LayoutWidget("s_no_opts", WidgetType.STICK, 0.1f, 0.1f, 0.2f, 0.2f))),
+            "stickOptions",
+        )
+        // Stick without target
+        assertInvalid(
+            base.copy(
+                widgets = listOf(
+                    LayoutWidget("s_no_target", WidgetType.STICK, 0.1f, 0.1f, 0.2f, 0.2f, stickOptions = StickOptions()),
+                ),
+            ),
+            "target",
+        )
+        // Two sticks on the same target
+        assertInvalid(
+            base.copy(
+                widgets = listOf(
+                    LayoutWidget("s1", WidgetType.STICK, 0.1f, 0.1f, 0.2f, 0.2f, stickOptions = StickOptions(target = StickTarget.RIGHT)),
+                    LayoutWidget("s2", WidgetType.STICK, 0.5f, 0.1f, 0.2f, 0.2f, stickOptions = StickOptions(target = StickTarget.RIGHT)),
+                ),
+            ),
+            "Duplicate stick target",
+        )
+        // TRIGGER without Trigger action
+        assertInvalid(
+            base.copy(widgets = listOf(LayoutWidget("t_no_act", WidgetType.TRIGGER, 0.1f, 0.1f, 0.1f, 0.1f))),
+            "Trigger action",
+        )
+        // TRIGGER with wrong action
+        assertInvalid(
+            base.copy(
+                widgets = listOf(
+                    LayoutWidget(
+                        "t_bad_act",
+                        WidgetType.TRIGGER,
+                        0.1f,
+                        0.1f,
+                        0.1f,
+                        0.1f,
+                        action = LayoutAction.GamepadButton(GamepadButtonId.A),
+                    ),
+                ),
+            ),
+            "Trigger action",
+        )
+        // BUTTON with no action is a warning (valid)
+        val btnNoAct = LayoutValidator.validate(
+            base.copy(widgets = listOf(LayoutWidget("b_empty", WidgetType.BUTTON, 0.1f, 0.1f, 0.1f, 0.1f))),
+        )
+        assertTrue(btnNoAct.isValid)
+        assertTrue(btnNoAct.warnings.any { it.contains("no action") })
+
+        // DPAD needs no action (valid, no warnings)
+        val dpadNoAct = LayoutValidator.validate(
+            base.copy(widgets = listOf(LayoutWidget("d_empty", WidgetType.DPAD, 0.1f, 0.1f, 0.2f, 0.2f))),
+        )
+        assertTrue(dpadNoAct.isValid)
+        assertTrue(dpadNoAct.warnings.isEmpty())
+    }
+
+    @Test
+    fun rejectsInvalidLayoutIdAndLongDescription() {
+        val base = sampleDocument()
+        assertInvalid(base.copy(id = ""), "Layout id")
+        assertInvalid(base.copy(id = "BadUpper"), "Layout id")
+        assertInvalid(base.copy(id = "has space"), "Layout id")
+        assertInvalid(base.copy(id = "a".repeat(65)), "Layout id")
+        assertInvalid(base.copy(description = "d".repeat(201)), "description")
+
+        val validBoundary = LayoutValidator.validate(
+            base.copy(id = "a".repeat(64), description = "d".repeat(200)),
+        )
+        assertTrue(validBoundary.isValid)
     }
 
     @Test

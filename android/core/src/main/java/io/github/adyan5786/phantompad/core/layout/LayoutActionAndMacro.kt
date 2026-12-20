@@ -61,6 +61,14 @@ sealed interface LayoutAction {
     ) : LayoutAction
 
     @Serializable
+    @SerialName("MotionSwitch")
+    data object MotionSwitch : LayoutAction
+
+    @Serializable
+    @SerialName("Recenter")
+    data object Recenter : LayoutAction
+
+    @Serializable
     @SerialName("Key")
     data class Key(
         val keyCode: String,

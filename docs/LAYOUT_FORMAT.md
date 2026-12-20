@@ -5,7 +5,7 @@ Implementation lives in `android/core/src/main/java/io/github/adyan5786/phantomp
 
 ## 1. File Limits & Encoding
 
-- **Encoding**: UTF-8 JSON without BOM.
+- **Encoding**: UTF-8 JSON. An optional leading UTF-8 byte order mark (`0xEF 0xBB 0xBF` / `U+FEFF`) is accepted and stripped before parsing.
 - **Max file size**: `262144` bytes (256 KiB). Implementations MUST check the byte length before parsing and reject oversized inputs without allocating a full DOM.
 - **Unknown fields**: Unknown JSON keys MUST be ignored when decoding (`ignoreUnknownKeys = true`).
 - **Schema versioning**:
@@ -19,7 +19,9 @@ Implementation lives in `android/core/src/main/java/io/github/adyan5786/phantomp
 | Field | Type | Required | Default | Constraints |
 | --- | --- | --- | --- | --- |
 | `schemaVersion` | integer | yes | `1` | Must equal `1` after migration (`>= 1`, `<= 1`). |
+| `id` | string | yes | — | `1..64` chars from `a-z`, `0-9`, `.`, `-`, `_`. |
 | `name` | string | yes | — | Non-blank, `1..64` chars after trimming. |
+| `description` | string | no | `""` | `0..200` chars. |
 | `author` | string | no | `""` | `0..64` chars. |
 | `orientation` | enum string | no | `"LANDSCAPE"` | Currently `"LANDSCAPE"`. |
 | `widgets` | array | yes | `[]` | `0..80` items. |
@@ -32,12 +34,14 @@ All widget geometry is expressed in **normalized coordinates `[0.0, 1.0]`** rela
 - `(x, y)` is the top-left corner of the widget's visual bounding box (`0.0 <= x < 1.0`, `0.0 <= y < 1.0`).
 - `(w, h)` are width and height (`0.02 <= w <= 1.0`, `0.02 <= h <= 1.0`), and `x + w <= 1.0`, `y + h <= 1.0`.
 - `hitPadding` (optional float, default `0.0`): extra normalized hit-test padding around the widget (`0.0 <= hitPadding <= 0.15`).
+- **Circular widgets** (`STICK`, `DPAD`, and round `BUTTON`s): draw a circle with diameter equal to the smaller dimension (`min(w, h)`) centred within their bounding rectangle.
 
 ### `visibleWhen` (`WidgetVisibilitySpec`, optional)
 
 Controls conditional visibility based on the active `MotionConfig`:
 - `motionOutput`: optional `"STICK"` or `"DSU"`.
 - `gyroModes`: optional array of `"OFF"`, `"TOGGLE"`, `"HOLD"`, `"ALWAYS"` (must be non-empty if present).
+- `motionActive`: optional boolean; `true` matches when `gyroMode != "OFF"` or (`tiltEnabled == true` and `motionOutput == "STICK"`), the same rule as `MotionConfig.needsMotion()`. `false` matches the inverse.
 
 ## 4. Widgets (`widgets[]`)
 
@@ -46,17 +50,22 @@ Common fields on every widget:
 - `type`: `"STICK"` | `"TRIGGER"` | `"BUTTON"` | `"DPAD"`.
 - `x`, `y`, `w`, `h`: finite floats in normalized `[0.0, 1.0]` space.
 - `label`: string, optional (default `""`, max `32` chars).
-- `iconId`: string?, optional (max `64` chars if non-null).
+- `iconId`: string?, optional (max `64` chars if non-null). The app currently defines no icon IDs; unknown values render with the default (text label / no icon) and are never errors.
 - `opacity`: float, optional (default `1.0`, range `[0.0, 1.0]`).
-- `colorToken`: string?, optional (max `64` chars if non-null).
+- `colorToken`: string?, optional (max `64` chars if non-null). Color tokens currently used by the app (`WidgetColorRole`): `"neutral"`, `"accent"`, `"abxy_a"`, `"abxy_b"`, `"abxy_x"`, `"abxy_y"`. Unknown values render with the default color and are never errors.
 - `hitPadding`: float, optional (default `0.0`, range `[0.0, 0.15]`).
 - `visibleWhen`: `WidgetVisibilitySpec?`, optional.
-- `action`: `LayoutAction?`, optional (used by `BUTTON`, `TRIGGER`, or custom bindings).
+- `action`: `LayoutAction?`, optional. Required actions by widget type:
+  - `TRIGGER`: **must** have a `Trigger` action (validation error otherwise).
+  - `BUTTON`: missing action emits a validation warning.
+  - `STICK`: uses `stickOptions.target`; no `action` required.
+  - `DPAD`: no `action` required.
 
 Per-type option blocks (only the matching option block for `type` should be set):
 
 1. **`STICK` (`stickOptions`)**:
-   - `originMode`: `"RELATIVE"` (default) | `"FIXED"` | `"FLOATING"`.
+   - `target`: `"LEFT"` | `"RIGHT"` (required for `STICK`; at most one `STICK` widget may use each target).
+   - `originMode`: `"FIXED"` (default) | `"RELATIVE"` | `"FLOATING"`.
    - `touchZone`: optional `NormalizedRect { x, y, w, h }` independent of the visual base (`0 <= x, y`, `w, h >= 0.02`, `x + w <= 1.0`, `y + h <= 1.0`).
    - `travelRadius`: float, default `0.08`, range `(0.0, 0.5]`.
    - `deadzone`: float, default `0.10`, range `[0.0, 0.99)`.
@@ -85,6 +94,8 @@ Supported in v1:
 - `GamepadAxis`: `{ "kind": "GamepadAxis", "axis": "<LEFT_X|LEFT_Y|RIGHT_X|RIGHT_Y>", "value": -1.0..1.0 }`
 - `Trigger`: `{ "kind": "Trigger", "target": "<LEFT|RIGHT>" }`
 - `Macro`: `{ "kind": "Macro", "macroId": "<id>" }` (must reference an existing macro in `macros[]`).
+- `MotionSwitch`: `{ "kind": "MotionSwitch" }` (the `GYRO` or `MOTION` widget; its behaviour comes from `motion.gyroMode`).
+- `Recenter`: `{ "kind": "Recenter" }` (recenters gyro/tilt reference).
 
 Reserved for future phases (v1 **ignores** at runtime with a non-fatal decode warning and **preserves** verbatim on save):
 - `Key`: `{ "kind": "Key", "keyCode": <string>, "modifiers": [<string>] }`

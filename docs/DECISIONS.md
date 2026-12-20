@@ -42,3 +42,5 @@ D-040 No hand-written cryptographic primitives. The P8.4 cipher was removed (P8.
 D-041 Claude pool is for short read-only reviews only (about 5% of the five-hour window each); implementation prompts run on Gemini. Measured: a Tier B prompt on Sonnet 5.5 cost 54% of the five-hour and 28% of the weekly Claude pool.
 D-042 DSU motion is verified for landscape with the USB port on the right only; the controller screen is locked to that orientation in DSU mode. A mid-session flip cannot be supported with emulator sensor fusion.
 D-043 Axis, sign and frame bugs: reference-pose table and tests first; at most two gameplay-guess attempts before a read-only review.
+D-044 Helium replaces Hydrogen as the executor and the Tier A model (Medium thinking), after a two-prompt trial logged against Hydrogen; Hydrogen stays as a fallback while available.
+D-045 A layout's motion block is its default; Settings, Motion edits a per-layout override stored by layout id; presets are read-only; existing global motion settings migrate into the two current layouts' overrides.

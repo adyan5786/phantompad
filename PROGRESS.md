@@ -110,9 +110,10 @@ Phase F5 (promoted before Phase 10)
 - [x] P9.7a
 - [x] P9.7a-1
 - [x] P9.7b
+- [x] F5.3-14
 - [x] GATE F5 (tag v0.9.1-beta.1)
 Phase 10
-- [ ] P10.1
+- [x] P10.1
 - [ ] P10.2
 - [ ] P10.3
 - [ ] P10.4
