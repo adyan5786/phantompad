@@ -15,6 +15,8 @@
     { "id": "guide", "type": "BUTTON", "x": 0.4475, "y": 0.20, "w": 0.105, "h": 0.12, "label": "GUIDE", "action": { "kind": "GamepadButton", "button": "GUIDE" } },
     { "id": "start", "type": "BUTTON", "x": 0.575, "y": 0.20, "w": 0.105, "h": 0.12, "label": "START", "action": { "kind": "GamepadButton", "button": "START" } },
     { "id": "recenter", "type": "BUTTON", "x": 0.43, "y": 0.38, "w": 0.14, "h": 0.12, "label": "RECENTER", "action": { "kind": "Recenter" }, "visibleWhen": { "motionOutput": "STICK", "motionActive": true } },
+    { "id": "ls_click", "type": "BUTTON", "x": 0.315, "y": 0.41, "w": 0.09, "h": 0.11, "label": "LS", "hitPadding": 0.0, "action": { "kind": "GamepadButton", "button": "L_STICK" } },
+    { "id": "rs_click", "type": "BUTTON", "x": 0.595, "y": 0.41, "w": 0.09, "h": 0.11, "label": "RS", "hitPadding": 0.0, "action": { "kind": "GamepadButton", "button": "R_STICK" } },
     {
       "id": "left_stick",
       "type": "STICK",

@@ -232,4 +232,58 @@ class LayoutStorageAndTransferTests {
         // Nothing should have been persisted
         assertTrue(store.listUserLayouts().isEmpty())
     }
+
+    @Test
+    fun renameUpdatesNamePreservesFieldsAndPersistsAcrossReload() {
+        val dir = tempFolder.newFolder("layouts_rename")
+        val store = FileLayoutStore(dir, codec)
+        val original = sampleLayout(id = "my_custom", name = "Old Name").copy(
+            motion = LayoutMotionConfig(
+                gyroMode = io.github.adyan5786.phantompad.core.motion.GyroMode.HOLD,
+                sensitivityX = 1.75f,
+                sensitivityY = 1.25f,
+                tiltEnabled = true,
+            ),
+        )
+        assertTrue(store.save(original) is LayoutSaveResult.Success)
+
+        val result = store.rename("my_custom", "  New Name  ")
+        assertTrue(result is LayoutSaveResult.Success)
+        val renamed = (result as LayoutSaveResult.Success).document
+        assertEquals("my_custom", renamed.id)
+        assertEquals("New Name", renamed.name)
+        assertEquals(original.widgets, renamed.widgets)
+        assertEquals(original.motion, renamed.motion)
+        assertEquals(original.description, renamed.description)
+
+        val reloadedStore = FileLayoutStore(dir, codec)
+        val reloaded = reloadedStore.load("my_custom")
+        assertNotNull(reloaded)
+        assertEquals("New Name", reloaded!!.name)
+        assertEquals(original.id, reloaded.id)
+        assertEquals(original.widgets, reloaded.widgets)
+        assertEquals(original.motion, reloaded.motion)
+    }
+
+    @Test
+    fun renameRejectsInvalidNamesAndReadOnlyPresetsWithoutModifyingFile() {
+        val dir = tempFolder.newFolder("layouts_rename_guard")
+        val store = FileLayoutStore(dir, codec)
+        val original = sampleLayout(id = "guard_layout", name = "Original")
+        assertTrue(store.save(original) is LayoutSaveResult.Success)
+
+        assertTrue(store.rename("guard_layout", "") is LayoutSaveResult.Failure)
+        assertTrue(store.rename("guard_layout", "   ") is LayoutSaveResult.Failure)
+        assertTrue(
+            store.rename("guard_layout", "X".repeat(LayoutValidator.MAX_NAME_LENGTH + 1))
+                is LayoutSaveResult.Failure,
+        )
+        assertTrue(store.rename(BuiltinLayouts.SWITCH_ID, "Renamed Switch") is LayoutSaveResult.Failure)
+        assertTrue(store.rename("../escape", "Renamed Escape") is LayoutSaveResult.Failure)
+        assertTrue(store.rename("does_not_exist", "Nope") is LayoutSaveResult.Failure)
+
+        val loaded = store.load("guard_layout")
+        assertNotNull(loaded)
+        assertEquals("Original", loaded!!.name)
+    }
 }

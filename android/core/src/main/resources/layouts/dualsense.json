@@ -14,6 +14,8 @@
     { "id": "create", "type": "BUTTON", "x": 0.33, "y": 0.20, "w": 0.12, "h": 0.12, "label": "CREATE", "action": { "kind": "GamepadButton", "button": "BACK" } },
     { "id": "options", "type": "BUTTON", "x": 0.55, "y": 0.20, "w": 0.12, "h": 0.12, "label": "OPTIONS", "action": { "kind": "GamepadButton", "button": "START" } },
     { "id": "recenter", "type": "BUTTON", "x": 0.43, "y": 0.38, "w": 0.14, "h": 0.12, "label": "RECENTER", "action": { "kind": "Recenter" }, "visibleWhen": { "motionOutput": "STICK", "motionActive": true } },
+    { "id": "l3", "type": "BUTTON", "x": 0.315, "y": 0.41, "w": 0.09, "h": 0.11, "label": "L3", "hitPadding": 0.0, "action": { "kind": "GamepadButton", "button": "L_STICK" } },
+    { "id": "r3", "type": "BUTTON", "x": 0.595, "y": 0.41, "w": 0.09, "h": 0.11, "label": "R3", "hitPadding": 0.0, "action": { "kind": "GamepadButton", "button": "R_STICK" } },
     { "id": "guide", "type": "BUTTON", "x": 0.44, "y": 0.62, "w": 0.12, "h": 0.12, "label": "HOME", "action": { "kind": "GamepadButton", "button": "GUIDE" } },
     { "id": "dpad", "type": "DPAD", "x": 0.02, "y": 0.21, "w": 0.23, "h": 0.40 },
     {

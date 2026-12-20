@@ -162,8 +162,8 @@ class LayoutPresetsTests {
         val doc = LayoutPresets.SWITCH
         val byId = doc.widgets.associateBy { it.id }
 
-        // Mirrored top shoulder/trigger row
-        for ((leftId, rightId) in listOf("lt" to "rt", "lb" to "rb", "back" to "start")) {
+        // Mirrored top shoulder/trigger row, -/+, and LS/RS
+        for ((leftId, rightId) in listOf("lt" to "rt", "lb" to "rb", "back" to "start", "ls_click" to "rs_click")) {
             val l = byId[leftId]!!
             val r = byId[rightId]!!
             assertEquals("$leftId/$rightId y", l.y, r.y, 0.001f)
@@ -184,6 +184,16 @@ class LayoutPresetsTests {
         assertTrue(byId["back"]!!.x + byId["back"]!!.w < byId["start"]!!.x)
         assertEquals("-", byId["back"]!!.label)
         assertEquals("+", byId["start"]!!.label)
+
+        // LS strictly left of RS, and HOME (GUIDE) centered above Exit
+        assertEquals("LS", byId["ls_click"]!!.label)
+        assertEquals("RS", byId["rs_click"]!!.label)
+        assertEquals(LayoutAction.GamepadButton(GamepadButtonId.L_STICK), byId["ls_click"]!!.action)
+        assertEquals(LayoutAction.GamepadButton(GamepadButtonId.R_STICK), byId["rs_click"]!!.action)
+        assertTrue(byId["ls_click"]!!.x + byId["ls_click"]!!.w < byId["rs_click"]!!.x)
+        assertEquals("HOME", byId["guide"]!!.label)
+        assertEquals(LayoutAction.GamepadButton(GamepadButtonId.GUIDE), byId["guide"]!!.action)
+        assertEquals(0.5f, byId["guide"]!!.x + byId["guide"]!!.w * 0.5f, 0.001f)
 
         // Centered gyro & recenter
         assertEquals(0.5f, byId["gyro"]!!.x + byId["gyro"]!!.w * 0.5f, 0.001f)
@@ -228,6 +238,11 @@ class LayoutPresetsTests {
         assertEquals(LayoutAction.GamepadButton(GamepadButtonId.START), byId["start"]!!.action)
         assertTrue(byId["back"]!!.x + byId["back"]!!.w < byId["guide"]!!.x)
         assertTrue(byId["guide"]!!.x + byId["guide"]!!.w < byId["start"]!!.x)
+        assertEquals("LS", byId["ls_click"]!!.label)
+        assertEquals("RS", byId["rs_click"]!!.label)
+        assertEquals(LayoutAction.GamepadButton(GamepadButtonId.L_STICK), byId["ls_click"]!!.action)
+        assertEquals(LayoutAction.GamepadButton(GamepadButtonId.R_STICK), byId["rs_click"]!!.action)
+        assertTrue(byId["ls_click"]!!.x + byId["ls_click"]!!.w < byId["rs_click"]!!.x)
 
         // Side-by-side top shoulder row: LT < LB < GYRO < RB < RT
         assertEquals(byId["lt"]!!.y, byId["lb"]!!.y, 0.001f)
@@ -276,7 +291,14 @@ class LayoutPresetsTests {
         assertTrue(ds["options"]!!.y > ds["r2"]!!.y + ds["r2"]!!.h)
         assertEquals(LayoutAction.GamepadButton(GamepadButtonId.BACK), ds["create"]?.action)
         assertEquals(LayoutAction.GamepadButton(GamepadButtonId.START), ds["options"]?.action)
+        assertTrue(ds["create"]!!.x + ds["create"]!!.w < ds["options"]!!.x)
+        assertEquals("L3", ds["l3"]?.label)
+        assertEquals("R3", ds["r3"]?.label)
+        assertEquals(LayoutAction.GamepadButton(GamepadButtonId.L_STICK), ds["l3"]?.action)
+        assertEquals(LayoutAction.GamepadButton(GamepadButtonId.R_STICK), ds["r3"]?.action)
+        assertTrue(ds["l3"]!!.x + ds["l3"]!!.w < ds["r3"]!!.x)
         assertEquals(LayoutAction.GamepadButton(GamepadButtonId.GUIDE), ds["guide"]?.action)
+        assertEquals("HOME", ds["guide"]?.label)
         assertEquals(null, ds["guide"]?.iconId)
         assertEquals(listOf(GyroMode.TOGGLE, GyroMode.HOLD), ds["gyro"]?.visibleWhen?.gyroModes)
         val dsFaceIds = listOf("triangle", "square", "circle", "cross")
@@ -288,6 +310,10 @@ class LayoutPresetsTests {
         assertNotNull(gc["l"])
         assertNotNull(gc["r"])
         assertNotNull(gc["z"])
+        assertNotNull(gc["dpad"])
+        assertNotNull(gc["start"])
+        assertNotNull(gc["left_stick"])
+        assertNotNull(gc["c_stick"])
         assertEquals("indigo", gc["z"]?.colorToken)
         assertEquals(LayoutAction.GamepadButton(GamepadButtonId.RB), gc["z"]?.action)
         assertTrue("GameCube Z should be on top row", gc["z"]!!.y <= 0.05f)

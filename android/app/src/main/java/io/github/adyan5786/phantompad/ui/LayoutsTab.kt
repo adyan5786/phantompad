@@ -13,18 +13,26 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.adyan5786.phantompad.core.layout.BuiltinLayouts
 import io.github.adyan5786.phantompad.core.layout.LayoutDocument
+import io.github.adyan5786.phantompad.core.layout.LayoutValidator
 
 @Composable
 fun LayoutsTab(
@@ -35,11 +43,16 @@ fun LayoutsTab(
     userLayouts: List<LayoutDocument> = emptyList(),
     onImportRequested: () -> Unit = {},
     onExportRequested: (LayoutDocument) -> Unit = {},
+    onRenameUserLayout: (String, String) -> Unit = { _, _ -> },
     onDeleteUserLayout: (String) -> Unit = {},
     layoutStatusMessage: String? = null,
     layoutErrorMessage: String? = null,
     modifier: Modifier = Modifier,
 ) {
+    var renamingLayout by remember { mutableStateOf<LayoutDocument?>(null) }
+    var renameText by remember { mutableStateOf("") }
+    var renameError by remember { mutableStateOf<String?>(null) }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -93,6 +106,11 @@ fun LayoutsTab(
                     enabled = enabled,
                     onClick = { onLayoutSelected(layout.id) },
                     onExport = { onExportRequested(layout) },
+                    onRename = {
+                        renamingLayout = layout
+                        renameText = layout.name
+                        renameError = null
+                    },
                     onDelete = { onDeleteUserLayout(layout.id) },
                 )
             }
@@ -112,10 +130,91 @@ fun LayoutsTab(
                 enabled = enabled,
                 onClick = { onLayoutSelected(preset.id) },
                 onExport = { onExportRequested(preset) },
+                onRename = null,
                 onDelete = null,
             )
         }
     }
+
+    val target = renamingLayout
+    if (target != null) {
+        AlertDialog(
+            onDismissRequest = { renamingLayout = null },
+            containerColor = DesignColors.Surface,
+            titleContentColor = DesignColors.TextPrimary,
+            textContentColor = DesignColors.TextSecondary,
+            title = { Text("Rename layout") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = renameText,
+                        onValueChange = {
+                            renameText = it
+                            renameError = null
+                        },
+                        label = { Text("Layout name") },
+                        singleLine = true,
+                        isError = renameError != null,
+                        supportingText = renameError?.let { msg ->
+                            { Text(msg, color = DesignColors.ErrorText) }
+                        },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = DesignColors.Accent,
+                            unfocusedBorderColor = DesignColors.Outline,
+                            focusedTextColor = DesignColors.TextPrimary,
+                            unfocusedTextColor = DesignColors.TextPrimary,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val trimmed = renameText.trim()
+                        val error = validateRenameInput(target, trimmed, presets, userLayouts)
+                        if (error != null) {
+                            renameError = error
+                        } else {
+                            renamingLayout = null
+                            renameError = null
+                            onRenameUserLayout(target.id, trimmed)
+                        }
+                    },
+                ) {
+                    Text("Save", color = DesignColors.Accent)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { renamingLayout = null }) {
+                    Text("Cancel", color = DesignColors.TextSecondary)
+                }
+            },
+        )
+    }
+}
+
+private fun validateRenameInput(
+    target: LayoutDocument,
+    trimmed: String,
+    presets: List<LayoutDocument>,
+    userLayouts: List<LayoutDocument>,
+): String? {
+    if (trimmed.isEmpty()) {
+        return "Layout name cannot be blank."
+    }
+    if (trimmed.length > LayoutValidator.MAX_NAME_LENGTH) {
+        return "Layout name must be at most ${LayoutValidator.MAX_NAME_LENGTH} characters."
+    }
+    val candidateLower = trimmed.lowercase()
+    val conflict = (presets + userLayouts).any {
+        it.id != target.id && it.name.trim().lowercase() == candidateLower
+    }
+    if (conflict) {
+        return "A layout named \"$trimmed\" already exists."
+    }
+    val validation = LayoutValidator.validate(target.copy(name = trimmed))
+    return validation.errors.firstOrNull()
 }
 
 @Composable
@@ -127,6 +226,7 @@ private fun LayoutOptionCard(
     enabled: Boolean,
     onClick: () -> Unit,
     onExport: (() -> Unit)? = null,
+    onRename: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
 ) {
     Surface(
@@ -200,7 +300,7 @@ private fun LayoutOptionCard(
                     }
                 }
             }
-            if (onExport != null || onDelete != null) {
+            if (onExport != null || onRename != null || onDelete != null) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -211,6 +311,14 @@ private fun LayoutOptionCard(
                             enabled = enabled,
                         ) {
                             Text("Export", color = DesignColors.TextPrimary)
+                        }
+                    }
+                    if (onRename != null) {
+                        TextButton(
+                            onClick = onRename,
+                            enabled = enabled,
+                        ) {
+                            Text("Rename", color = DesignColors.TextPrimary)
                         }
                     }
                     if (onDelete != null) {

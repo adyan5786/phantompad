@@ -24,6 +24,7 @@ import io.github.adyan5786.phantompad.core.layout.LayoutCodec
 import io.github.adyan5786.phantompad.core.layout.LayoutDocument
 import io.github.adyan5786.phantompad.core.layout.LayoutEncodeResult
 import io.github.adyan5786.phantompad.core.layout.LayoutImportResult
+import io.github.adyan5786.phantompad.core.layout.LayoutSaveResult
 import io.github.adyan5786.phantompad.core.layout.LayoutTransfer
 import io.github.adyan5786.phantompad.core.pad.LayoutId
 import io.github.adyan5786.phantompad.core.session.PhoneSessionState
@@ -288,6 +289,9 @@ class MainActivity : ComponentActivity() {
                             layoutStatusMessage = null
                             pendingExportDocument = doc
                             exportLayoutLauncher.launch(LayoutTransfer.suggestedExportFilename(doc))
+                        },
+                        onRenameUserLayout = { id, newName ->
+                            renameUserLayout(id, newName)
                         },
                         onDeleteUserLayout = { id ->
                             deleteUserLayout(id)
@@ -692,6 +696,24 @@ class MainActivity : ComponentActivity() {
         } catch (e: Exception) {
             layoutErrorMessage = "Failed to export layout: ${e.message ?: "I/O error"}"
             layoutStatusMessage = null
+        }
+    }
+
+    private fun renameUserLayout(id: String, newName: String) {
+        when (val result = layoutStore.rename(id, newName)) {
+            is LayoutSaveResult.Failure -> {
+                layoutErrorMessage = result.message
+                layoutStatusMessage = null
+            }
+            is LayoutSaveResult.Success -> {
+                refreshUserLayouts()
+                if (selectedLayoutId == id) {
+                    motionCoordinator.selectActiveLayout(result.document)
+                    udpClient.setMotionConfig(motionCoordinator.motionConfig)
+                }
+                layoutErrorMessage = null
+                layoutStatusMessage = "Renamed to \"${result.document.name}\"."
+            }
         }
     }
 

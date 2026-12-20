@@ -17,6 +17,7 @@ interface ILayoutStore {
     fun listUserLayouts(): List<LayoutDocument>
     fun load(id: String): LayoutDocument?
     fun save(document: LayoutDocument): LayoutSaveResult
+    fun rename(id: String, newName: String): LayoutSaveResult
     fun delete(id: String): Boolean
 }
 
@@ -129,6 +130,24 @@ class FileLayoutStore(
             return LayoutSaveResult.Failure("Failed to save layout: ${e.message ?: "I/O error"}")
         }
         LayoutSaveResult.Success(document)
+    }
+
+    override fun rename(id: String, newName: String): LayoutSaveResult = synchronized(lock) {
+        if (!isSafeLayoutId(id)) {
+            return LayoutSaveResult.Failure("Invalid layout id '$id'.")
+        }
+        if (BuiltinLayouts.isPreset(id)) {
+            return LayoutSaveResult.Failure("Cannot rename built-in preset '$id'.")
+        }
+        val existing = load(id)
+            ?: return LayoutSaveResult.Failure("Layout '$id' not found.")
+        val trimmed = newName.trim()
+        val updated = existing.copy(name = trimmed)
+        val validation = LayoutValidator.validate(updated)
+        if (!validation.isValid) {
+            return LayoutSaveResult.Failure(validation.errors.first())
+        }
+        save(updated)
     }
 
     override fun delete(id: String): Boolean = synchronized(lock) {
