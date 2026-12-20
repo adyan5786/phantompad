@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "id": "minimal",
+  "name": "Minimal",
+  "description": "Essential sticks, D-pad, triggers, A/B, Back and Start",
+  "author": "PhantomPad",
+  "orientation": "LANDSCAPE",
+  "widgets": [
+    { "id": "lt", "type": "TRIGGER", "x": 0.04, "y": 0.05, "w": 0.15, "h": 0.13, "label": "LT", "action": { "kind": "Trigger", "target": "LEFT" } },
+    { "id": "rt", "type": "TRIGGER", "x": 0.81, "y": 0.05, "w": 0.15, "h": 0.13, "label": "RT", "action": { "kind": "Trigger", "target": "RIGHT" } },
+    { "id": "back", "type": "BUTTON", "x": 0.36, "y": 0.06, "w": 0.11, "h": 0.11, "label": "BACK", "action": { "kind": "GamepadButton", "button": "BACK" } },
+    { "id": "start", "type": "BUTTON", "x": 0.53, "y": 0.06, "w": 0.11, "h": 0.11, "label": "START", "action": { "kind": "GamepadButton", "button": "START" } },
+    {
+      "id": "left_stick",
+      "type": "STICK",
+      "x": 0.06,
+      "y": 0.42,
+      "w": 0.19,
+      "h": 0.36,
+      "label": "L",
+      "stickOptions": {
+        "target": "LEFT",
+        "originMode": "FIXED",
+        "travelRadius": 0.16
+      }
+    },
+    {
+      "id": "right_stick",
+      "type": "STICK",
+      "x": 0.57,
+      "y": 0.54,
+      "w": 0.19,
+      "h": 0.36,
+      "label": "R",
+      "stickOptions": {
+        "target": "RIGHT",
+        "originMode": "FIXED",
+        "travelRadius": 0.16
+      }
+    },
+    { "id": "dpad", "type": "DPAD", "x": 0.28, "y": 0.55, "w": 0.18, "h": 0.32 },
+    { "id": "a", "type": "BUTTON", "x": 0.80, "y": 0.62, "w": 0.10, "h": 0.17, "label": "A", "iconId": "letter_a", "colorToken": "abxy_a", "action": { "kind": "GamepadButton", "button": "A" } },
+    { "id": "b", "type": "BUTTON", "x": 0.86, "y": 0.40, "w": 0.10, "h": 0.17, "label": "B", "iconId": "letter_b", "colorToken": "abxy_b", "action": { "kind": "GamepadButton", "button": "B" } }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "fps",
+  "name": "FPS",
+  "description": "Gyro aim on a hold button, quick triggers, compact face buttons",
+  "author": "PhantomPad",
+  "orientation": "LANDSCAPE",
+  "motion": {
+    "gyroMode": "HOLD",
+    "sensitivityX": 1.35,
+    "sensitivityY": 1.15,
+    "deadzone": 0.02,
+    "smoothing": 0.20,
+    "yawSpace": "GRAVITY",
+    "tiltEnabled": false,
+    "motionOutput": "STICK"
+  },
+  "widgets": [
+    { "id": "ads", "type": "TRIGGER", "x": 0.03, "y": 0.04, "w": 0.18, "h": 0.16, "label": "ADS (LT)", "action": { "kind": "Trigger", "target": "LEFT" } },
+    { "id": "lb", "type": "BUTTON", "x": 0.03, "y": 0.23, "w": 0.15, "h": 0.12, "label": "LB", "action": { "kind": "GamepadButton", "button": "LB" } },
+    { "id": "fire", "type": "TRIGGER", "x": 0.79, "y": 0.04, "w": 0.18, "h": 0.16, "label": "FIRE (RT)", "action": { "kind": "Trigger", "target": "RIGHT" } },
+    { "id": "rb", "type": "BUTTON", "x": 0.82, "y": 0.23, "w": 0.15, "h": 0.12, "label": "RB", "action": { "kind": "GamepadButton", "button": "RB" } },
+    { "id": "gyro_hold", "type": "BUTTON", "x": 0.61, "y": 0.12, "w": 0.16, "h": 0.18, "label": "GYRO HOLD", "colorToken": "accent", "action": { "kind": "MotionSwitch" }, "buttonOptions": { "mode": "HOLD" } },
+    { "id": "recenter", "type": "BUTTON", "x": 0.44, "y": 0.44, "w": 0.12, "h": 0.11, "label": "RECENTER", "action": { "kind": "Recenter" }, "visibleWhen": { "motionOutput": "STICK", "motionActive": true } },
+    { "id": "back", "type": "BUTTON", "x": 0.34, "y": 0.06, "w": 0.10, "h": 0.10, "label": "MAP", "action": { "kind": "GamepadButton", "button": "BACK" } },
+    { "id": "start", "type": "BUTTON", "x": 0.46, "y": 0.06, "w": 0.10, "h": 0.10, "label": "MENU", "action": { "kind": "GamepadButton", "button": "START" } },
+    {
+      "id": "left_stick",
+      "type": "STICK",
+      "x": 0.04,
+      "y": 0.46,
+      "w": 0.22,
+      "h": 0.42,
+      "label": "MOVE",
+      "stickOptions": {
+        "target": "LEFT",
+        "originMode": "FIXED",
+        "touchZone": { "x": 0.02, "y": 0.40, "w": 0.28, "h": 0.56 },
+        "travelRadius": 0.16
+      }
+    },
+    {
+      "id": "right_stick",
+      "type": "STICK",
+      "x": 0.55,
+      "y": 0.55,
+      "w": 0.20,
+      "h": 0.36,
+      "label": "LOOK",
+      "stickOptions": {
+        "target": "RIGHT",
+        "originMode": "FIXED",
+        "touchZone": { "x": 0.48, "y": 0.48, "w": 0.30, "h": 0.48 },
+        "travelRadius": 0.16
+      }
+    },
+    { "id": "ls_click", "type": "BUTTON", "x": 0.29, "y": 0.68, "w": 0.09, "h": 0.14, "label": "SPRINT", "action": { "kind": "GamepadButton", "button": "L_STICK" } },
+    { "id": "rs_click", "type": "BUTTON", "x": 0.40, "y": 0.68, "w": 0.09, "h": 0.14, "label": "MELEE", "action": { "kind": "GamepadButton", "button": "R_STICK" } },
+    { "id": "y", "type": "BUTTON", "x": 0.83, "y": 0.39, "w": 0.08, "h": 0.14, "label": "Y", "iconId": "letter_y", "colorToken": "abxy_y", "action": { "kind": "GamepadButton", "button": "Y" } },
+    { "id": "x", "type": "BUTTON", "x": 0.76, "y": 0.53, "w": 0.08, "h": 0.14, "label": "X", "iconId": "letter_x", "colorToken": "abxy_x", "action": { "kind": "GamepadButton", "button": "X" } },
+    { "id": "b", "type": "BUTTON", "x": 0.90, "y": 0.53, "w": 0.08, "h": 0.14, "label": "B", "iconId": "letter_b", "colorToken": "abxy_b", "action": { "kind": "GamepadButton", "button": "B" } },
+    { "id": "a", "type": "BUTTON", "x": 0.83, "y": 0.67, "w": 0.08, "h": 0.14, "label": "A", "iconId": "letter_a", "colorToken": "abxy_a", "action": { "kind": "GamepadButton", "button": "A" } }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "id": "switch",
+  "name": "Switch",
+  "description": "Switch-style labels, ZL ZR L R, - and +",
+  "author": "PhantomPad",
+  "orientation": "LANDSCAPE",
+  "widgets": [
+    { "id": "lt", "type": "TRIGGER", "x": 0.0065, "y": 0.0065, "w": 0.169, "h": 0.145, "label": "ZL", "action": { "kind": "Trigger", "target": "LEFT" } },
+    { "id": "lb", "type": "BUTTON", "x": 0.179, "y": 0.0065, "w": 0.168, "h": 0.145, "label": "L", "action": { "kind": "GamepadButton", "button": "LB" } },
+    { "id": "gyro", "type": "BUTTON", "x": 0.4245, "y": 0.0275, "w": 0.149, "h": 0.149, "label": "GYRO", "action": { "kind": "MotionSwitch" }, "visibleWhen": { "gyroModes": ["TOGGLE", "HOLD"] } },
+    { "id": "rb", "type": "BUTTON", "x": 0.6545, "y": 0.0065, "w": 0.169, "h": 0.145, "label": "R", "action": { "kind": "GamepadButton", "button": "RB" } },
+    { "id": "rt", "type": "TRIGGER", "x": 0.827, "y": 0.0065, "w": 0.168, "h": 0.145, "label": "ZR", "action": { "kind": "Trigger", "target": "RIGHT" } },
+    { "id": "dpad_up", "type": "BUTTON", "x": 0.0935, "y": 0.168, "w": 0.079, "h": 0.16, "label": "▲", "iconId": "arrow_up", "action": { "kind": "GamepadButton", "button": "D_UP" } },
+    { "id": "dpad_left", "type": "BUTTON", "x": 0.0215, "y": 0.313, "w": 0.079, "h": 0.16, "label": "◀", "iconId": "arrow_left", "action": { "kind": "GamepadButton", "button": "D_LEFT" } },
+    { "id": "dpad_right", "type": "BUTTON", "x": 0.1655, "y": 0.303, "w": 0.079, "h": 0.16, "label": "▶", "iconId": "arrow_right", "action": { "kind": "GamepadButton", "button": "D_RIGHT" } },
+    { "id": "dpad_down", "type": "BUTTON", "x": 0.0935, "y": 0.451, "w": 0.079, "h": 0.16, "label": "▼", "iconId": "arrow_down", "action": { "kind": "GamepadButton", "button": "D_DOWN" } },
+    { "id": "back", "type": "BUTTON", "x": 0.3005, "y": 0.249, "w": 0.079, "h": 0.16, "label": "-", "action": { "kind": "GamepadButton", "button": "BACK" } },
+    { "id": "ls_click", "type": "BUTTON", "x": 0.3405, "y": 0.416, "w": 0.079, "h": 0.16, "label": "LS", "action": { "kind": "GamepadButton", "button": "L_STICK" } },
+    { "id": "start", "type": "BUTTON", "x": 0.6045, "y": 0.248, "w": 0.079, "h": 0.16, "label": "+", "action": { "kind": "GamepadButton", "button": "START" } },
+    { "id": "rs_click", "type": "BUTTON", "x": 0.5605, "y": 0.415, "w": 0.079, "h": 0.16, "label": "RS", "action": { "kind": "GamepadButton", "button": "R_STICK" } },
+    { "id": "recenter", "type": "BUTTON", "x": 0.44, "y": 0.545, "w": 0.11, "h": 0.11, "label": "RECENTER", "action": { "kind": "Recenter" }, "visibleWhen": { "motionOutput": "STICK", "motionActive": true } },
+    { "id": "y", "type": "BUTTON", "x": 0.8055, "y": 0.169, "w": 0.089, "h": 0.176, "label": "X", "iconId": "circle", "action": { "kind": "GamepadButton", "button": "Y" } },
+    { "id": "x", "type": "BUTTON", "x": 0.7215, "y": 0.335, "w": 0.089, "h": 0.176, "label": "Y", "iconId": "circle", "action": { "kind": "GamepadButton", "button": "X" } },
+    { "id": "b", "type": "BUTTON", "x": 0.8865, "y": 0.335, "w": 0.089, "h": 0.176, "label": "A", "iconId": "circle", "action": { "kind": "GamepadButton", "button": "B" } },
+    { "id": "a", "type": "BUTTON", "x": 0.8045, "y": 0.5, "w": 0.089, "h": 0.176, "label": "B", "iconId": "circle", "action": { "kind": "GamepadButton", "button": "A" } },
+    {
+      "id": "left_stick",
+      "type": "STICK",
+      "x": 0.2188125,
+      "y": 0.64,
+      "w": 0.156375,
+      "h": 0.278,
+      "label": "L",
+      "stickOptions": {
+        "target": "LEFT",
+        "originMode": "FIXED",
+        "travelRadius": 0.139
+      }
+    },
+    {
+      "id": "right_stick",
+      "type": "STICK",
+      "x": 0.6058125,
+      "y": 0.64,
+      "w": 0.156375,
+      "h": 0.278,
+      "label": "R",
+      "stickOptions": {
+        "target": "RIGHT",
+        "originMode": "FIXED",
+        "travelRadius": 0.139
+      }
+    }
+  ]
+}

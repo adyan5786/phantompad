@@ -8,6 +8,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +37,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -51,6 +53,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import io.github.adyan5786.phantompad.core.layout.BuiltinLayouts
 import io.github.adyan5786.phantompad.core.motion.GyroBias
 import io.github.adyan5786.phantompad.core.motion.GyroCalibrationResult
 import io.github.adyan5786.phantompad.core.motion.GyroDriftCheckResult
@@ -74,8 +77,8 @@ fun HomeScreen(
     onHostInputChange: (String) -> Unit,
     selectedHostId: String? = null,
     onSelectHost: (PairedHostRecord) -> Unit = {},
-    selectedLayout: LayoutId,
-    onLayoutSelected: (LayoutId) -> Unit,
+    selectedLayoutId: String = BuiltinLayouts.DEFAULT_ID,
+    onLayoutSelected: (String) -> Unit,
     pressHapticsStrength: Int = 50,
     onPressHapticsStrengthChange: (Int) -> Unit = {},
     rumbleStrength: Int = 70,
@@ -83,7 +86,7 @@ fun HomeScreen(
     refreshRateCapHz: Int = 60,
     onRefreshRateCapChange: (Int) -> Unit = {},
     motionConfig: MotionConfig = MotionConfig.OFF,
-    activeLayoutName: String = if (selectedLayout == LayoutId.WIDE) "Switch" else "Xbox",
+    activeLayoutName: String = BuiltinLayouts.byId(selectedLayoutId).name,
     savedBias: GyroBias? = null,
     calibrationResult: GyroCalibrationResult = GyroCalibrationResult.Idle,
     driftCheckResult: GyroDriftCheckResult = GyroDriftCheckResult.Idle,
@@ -217,7 +220,8 @@ fun HomeScreen(
                 hostInput = hostInput,
                 onHostInputChange = onHostInputChange,
                 selectedHostId = selectedHostId,
-                selectedLayout = selectedLayout,
+                selectedLayoutId = selectedLayoutId,
+                onLayoutSelected = onLayoutSelected,
                 onChangeLayout = { onTabSelected(PhoneTab.LAYOUTS) },
                 isConnecting = isConnecting,
                 isDiscovering = isDiscovering,
@@ -231,7 +235,7 @@ fun HomeScreen(
                 modifier = Modifier.padding(innerPadding),
             )
             PhoneTab.LAYOUTS -> LayoutsTab(
-                selectedLayout = selectedLayout,
+                selectedLayoutId = selectedLayoutId,
                 onLayoutSelected = onLayoutSelected,
                 enabled = !isConnecting,
                 modifier = Modifier.padding(innerPadding),
@@ -289,7 +293,8 @@ private fun ConnectTabContent(
     hostInput: String,
     onHostInputChange: (String) -> Unit,
     selectedHostId: String?,
-    selectedLayout: LayoutId,
+    selectedLayoutId: String,
+    onLayoutSelected: (String) -> Unit,
     onChangeLayout: () -> Unit,
     isConnecting: Boolean,
     isDiscovering: Boolean,
@@ -497,7 +502,7 @@ private fun ConnectTabContent(
                         color = DesignColors.TextSecondary,
                     )
                     Text(
-                        text = if (selectedLayout == LayoutId.WIDE) "Switch" else "Xbox",
+                        text = BuiltinLayouts.byId(selectedLayoutId).name,
                         style = MaterialTheme.typography.titleMedium,
                         color = DesignColors.TextPrimary,
                     )
@@ -506,7 +511,33 @@ private fun ConnectTabContent(
                     onClick = onChangeLayout,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                 ) {
-                    Text("Change", color = DesignColors.TextPrimary)
+                    Text("All presets", color = DesignColors.TextPrimary)
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                for (preset in BuiltinLayouts.ALL) {
+                    val active = preset.id == selectedLayoutId
+                    Surface(
+                        color = if (active) DesignColors.Accent else DesignColors.SurfaceRaised,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, if (active) DesignColors.Accent else DesignColors.Outline),
+                        modifier = Modifier.clickable(enabled = !isConnecting) {
+                            onLayoutSelected(preset.id)
+                        },
+                    ) {
+                        Text(
+                            text = preset.name,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (active) DesignColors.OnAccent else DesignColors.TextPrimary,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                    }
                 }
             }
         }

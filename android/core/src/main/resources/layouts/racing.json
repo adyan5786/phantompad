@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "id": "racing",
+  "name": "Racing",
+  "description": "Tilt steering with slider brake and throttle pedals",
+  "author": "PhantomPad",
+  "orientation": "LANDSCAPE",
+  "motion": {
+    "gyroMode": "OFF",
+    "tiltEnabled": true,
+    "tiltRangeDegrees": 35.0,
+    "tiltAxis": "ROLL",
+    "tiltTargetAxis": "LEFT_X",
+    "tiltCenterDegrees": 0.0,
+    "tiltDeadzone": 0.04,
+    "motionOutput": "STICK"
+  },
+  "widgets": [
+    {
+      "id": "brake_pedal",
+      "type": "TRIGGER",
+      "x": 0.04,
+      "y": 0.22,
+      "w": 0.17,
+      "h": 0.68,
+      "label": "BRAKE",
+      "action": { "kind": "Trigger", "target": "LEFT" },
+      "triggerOptions": { "mode": "SLIDER", "axis": "VERTICAL_DOWN", "deadzone": 0.02 }
+    },
+    {
+      "id": "gas_pedal",
+      "type": "TRIGGER",
+      "x": 0.79,
+      "y": 0.22,
+      "w": 0.17,
+      "h": 0.68,
+      "label": "GAS",
+      "action": { "kind": "Trigger", "target": "RIGHT" },
+      "triggerOptions": { "mode": "SLIDER", "axis": "VERTICAL_DOWN", "deadzone": 0.02 }
+    },
+    { "id": "shift_down", "type": "BUTTON", "x": 0.24, "y": 0.08, "w": 0.14, "h": 0.14, "label": "SHIFT -", "action": { "kind": "GamepadButton", "button": "LB" } },
+    { "id": "shift_up", "type": "BUTTON", "x": 0.62, "y": 0.08, "w": 0.14, "h": 0.14, "label": "SHIFT +", "action": { "kind": "GamepadButton", "button": "RB" } },
+    { "id": "back", "type": "BUTTON", "x": 0.40, "y": 0.08, "w": 0.09, "h": 0.11, "label": "CAM", "action": { "kind": "GamepadButton", "button": "BACK" } },
+    { "id": "start", "type": "BUTTON", "x": 0.51, "y": 0.08, "w": 0.09, "h": 0.11, "label": "PAUSE", "action": { "kind": "GamepadButton", "button": "START" } },
+    { "id": "recenter", "type": "BUTTON", "x": 0.43, "y": 0.28, "w": 0.14, "h": 0.12, "label": "RECENTER", "action": { "kind": "Recenter" }, "visibleWhen": { "motionOutput": "STICK", "motionActive": true } },
+    { "id": "handbrake", "type": "BUTTON", "x": 0.25, "y": 0.64, "w": 0.16, "h": 0.22, "label": "A", "iconId": "letter_a", "colorToken": "abxy_a", "action": { "kind": "GamepadButton", "button": "A" } },
+    { "id": "nitro", "type": "BUTTON", "x": 0.59, "y": 0.64, "w": 0.16, "h": 0.22, "label": "B", "iconId": "letter_b", "colorToken": "abxy_b", "action": { "kind": "GamepadButton", "button": "B" } }
+  ]
+}

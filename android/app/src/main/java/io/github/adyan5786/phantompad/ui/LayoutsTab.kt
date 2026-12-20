@@ -20,13 +20,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import io.github.adyan5786.phantompad.core.pad.LayoutId
+import io.github.adyan5786.phantompad.core.layout.BuiltinLayouts
+import io.github.adyan5786.phantompad.core.layout.LayoutDocument
 
 @Composable
 fun LayoutsTab(
-    selectedLayout: LayoutId,
-    onLayoutSelected: (LayoutId) -> Unit,
+    selectedLayoutId: String,
+    onLayoutSelected: (String) -> Unit,
     enabled: Boolean,
+    presets: List<LayoutDocument> = BuiltinLayouts.ALL,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -42,25 +44,21 @@ fun LayoutsTab(
             color = DesignColors.TextPrimary,
         )
         Text(
-            text = "Choose how controls are arranged on the controller screen.",
+            text = "Built-in presets are read-only. Copy to edit in a future update.",
             style = MaterialTheme.typography.bodyMedium,
             color = DesignColors.TextSecondary,
         )
         Spacer(modifier = Modifier.height(4.dp))
-        LayoutOptionCard(
-            title = "Switch",
-            description = "Switch-style labels, ZL ZR L R, - and +",
-            selected = selectedLayout == LayoutId.WIDE,
-            enabled = enabled,
-            onClick = { onLayoutSelected(LayoutId.WIDE) },
-        )
-        LayoutOptionCard(
-            title = "Xbox",
-            description = "Xbox labels, LT RT LB RB, Back and Start",
-            selected = selectedLayout == LayoutId.XBOX,
-            enabled = enabled,
-            onClick = { onLayoutSelected(LayoutId.XBOX) },
-        )
+        for (preset in presets) {
+            LayoutOptionCard(
+                title = preset.name,
+                description = preset.description,
+                readOnly = BuiltinLayouts.isPreset(preset.id),
+                selected = selectedLayoutId == preset.id,
+                enabled = enabled,
+                onClick = { onLayoutSelected(preset.id) },
+            )
+        }
     }
 }
 
@@ -68,6 +66,7 @@ fun LayoutsTab(
 private fun LayoutOptionCard(
     title: String,
     description: String,
+    readOnly: Boolean,
     selected: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
@@ -94,11 +93,30 @@ private fun LayoutOptionCard(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = DesignColors.TextPrimary,
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = DesignColors.TextPrimary,
+                    )
+                    if (readOnly) {
+                        Surface(
+                            color = DesignColors.SurfaceRaised,
+                            shape = RoundedCornerShape(6.dp),
+                            border = BorderStroke(1.dp, DesignColors.Outline),
+                        ) {
+                            Text(
+                                text = "Read-only",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = DesignColors.TextSecondary,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
                 Text(
                     text = description,
                     style = MaterialTheme.typography.bodyMedium,

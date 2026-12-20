@@ -29,9 +29,11 @@ android/core/src/main/java/io/github/adyan5786/phantompad/core/input/DpadAndTrig
 android/core/src/main/java/io/github/adyan5786/phantompad/core/input/InputWidget.kt | Widget specs, visibleWhen (+motionActive), isToggle, chord masks | InputWidget, ButtonWidget, StickWidget, WidgetVisibilityCondition | ControllerCanvasLayoutTests, LayoutTransformAndBindingTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/input/MultiTouchProcessor.kt | 0-alloc touch+gyro+tilt+recenter+toggle processor | MultiTouchProcessor | DpadAndMultiTouchTests, ControllerCanvasLayoutTests, LayoutTransformAndBindingTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/input/CanvasInsets.kt | Pure cutout/gesture-nav safe bounds and accidental edge-touch guard | SafeInsets, EdgeGuard, CanvasInsets | ControllerCanvasLayoutTests
-android/core/src/main/java/io/github/adyan5786/phantompad/core/input/ControllerWidgetLayout.kt | LayoutDocument builder (+opacity, fromDocument, filterVisible) | ControllerWidgetLayout, WidgetVisual | ControllerCanvasLayoutTests, LayoutTransformAndBindingTests
-android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutTransform.kt | Pure normalized->px transforms, rotation, clamp, action binding | LayoutTransform | LayoutTransformAndBindingTests
-android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/BuiltinLayouts.kt | Built-in Switch and Xbox LayoutDocuments | BuiltinLayouts | LayoutTransformAndBindingTests, ControllerCanvasLayoutTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/input/ControllerWidgetLayout.kt | LayoutDocument builder (+MAGENTA role, iconId, opacity, filterVisible) | ControllerWidgetLayout, WidgetVisual | ControllerCanvasLayoutTests, LayoutTransformAndBindingTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutTransform.kt | Pure normalized->px transforms, rotation, clamp, action/+magenta binding | LayoutTransform | LayoutTransformAndBindingTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutPresets.kt | Loader for 6 read-only built-in JSON layout presets | LayoutPresets | LayoutPresetsTests
+android/core/src/main/resources/layouts/*.json | 6 built-in presets (switch, xbox, dualsense, fps, racing, minimal) | - | LayoutPresetsTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/BuiltinLayouts.kt | Built-in preset facade backed by LayoutPresets (+byId, isPreset) | BuiltinLayouts | LayoutTransformAndBindingTests, ControllerCanvasLayoutTests, LayoutPresetsTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutModels.kt | Serializable v1 layout document (+id/desc), StickOptions.target/FIXED, motionActive | LayoutDocument, LayoutWidget, StickOptions | LayoutCodecAndValidationTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutActionAndMacro.kt | Polymorphic actions (+MotionSwitch/Recenter/reserved) and macros | LayoutAction, MacroDefinition, MacroStep | LayoutCodecAndValidationTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutMotionSpec.kt | 17-field MotionConfig serialization (+JSON encode/decode) | LayoutMotionConfig | LayoutCodecAndValidationTests, MotionSettingsCardTests
@@ -92,6 +94,7 @@ android/core/src/test/java/io/github/adyan5786/phantompad/core/input/DpadAndMult
 android/core/src/test/java/io/github/adyan5786/phantompad/core/input/ControllerCanvasLayoutTests.kt | Unit tests for CanvasInsets, bounds, visibleWhen, fallback, non-overlap | ControllerCanvasLayoutTests | ControllerCanvasLayoutTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/layout/LayoutCodecAndValidationTests.kt | Round-trip, id/desc, stick target, BOM, FIXED default, action rules | LayoutCodecAndValidationTests | LayoutCodecAndValidationTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/layout/LayoutMigrationTests.kt | Unit tests for v1 migration pass-through, chaining, and failure | LayoutMigrationTests | LayoutMigrationTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/layout/LayoutPresetsTests.kt | Loads/validates 6 presets, Switch/Xbox parity, DualSense/FPS/Racing | LayoutPresetsTests | LayoutPresetsTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/layout/LayoutTransformAndBindingTests.kt | Transform, rotation, clamp, circle, and action binding tests | LayoutTransformAndBindingTests | LayoutTransformAndBindingTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/session/PhoneSessionTests.kt | Table-driven 9x15 matrix, FakeClock timer, backoff, and auto-reconnect tests | PhoneSessionTests | PhoneSessionTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/session/SecureSessionTests.kt | XX/IK handshake, version nego, vector interop, tamper/replay/exhaustion tests | SecureSessionTests | SecureSessionTests
@@ -108,7 +111,7 @@ android/core/src/test/java/io/github/adyan5786/phantompad/core/discovery/Discove
 ## Android app (android/app)
 android/app/build.gradle.kts | Android app module build (SDK 36, min 31, JVM 17, BuildConfig, VERSION-derived code/name, :core) | - | -
 android/app/src/main/AndroidManifest.xml | App manifest with INTERNET, ACCESS_NETWORK_STATE, ACCESS_LOCAL_NETWORK, WAKE_LOCK, VIBRATE | - | -
-android/app/src/main/java/io/github/adyan5786/phantompad/MainActivity.kt | 3-tab/Pairing/Controller router, prefs (+last-connected), dev, motion | MainActivity | -
+android/app/src/main/java/io/github/adyan5786/phantompad/MainActivity.kt | 3-tab/Pairing/Controller router, per-host last layout, dev, motion | MainActivity | -
 android/app/src/main/java/io/github/adyan5786/phantompad/haptics/AndroidHaptics.kt | VibratorManager RumbleSink and short press haptic feedback | AndroidHaptics | -
 android/app/src/main/java/io/github/adyan5786/phantompad/motion/AndroidMotionSource.kt | SensorManager MotionSource (gyro/gameRot/gravity/optional accel) at 8 ms | AndroidMotionSource | -
 android/app/src/main/java/io/github/adyan5786/phantompad/motion/LayoutMotionStore.kt | Per-layout motion override store & first-run legacy migration | MotionPrefStore, SharedPrefsMotionPrefStore, LayoutMotionStore | MotionSettingsCardTests
@@ -122,8 +125,8 @@ android/app/src/main/java/io/github/adyan5786/phantompad/ui/theme/Type.kt | Geis
 android/app/src/main/res/font/geist*.ttf | Bundled Geist and Geist Mono Regular fonts (OFL, see THIRD_PARTY_NOTICES.md) | - | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/PhoneUiState.kt | Pure UI state: Connect tab states, last-connected, dev lock, HUD | PhoneTab, ConnectTabUiState, formatLastConnectedLine | PhoneUiStateTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/DesignComponents.kt | 24 dp 2 dp-stroke line icons, up/down chevron, FlatCard, StatusBanner | FlatCard, StatusBanner, ChevronLineIcon | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/HomeScreen.kt | 3-tab shell & Connect tab (status, last-connected, captions, Advanced) | HomeScreen | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutsTab.kt | Layouts tab for Switch (LayoutId.WIDE) / Xbox selection and descriptions | LayoutsTab | -
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/HomeScreen.kt | 3-tab shell & Connect tab (status, preset quick-picker, Advanced) | HomeScreen | -
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutsTab.kt | Layouts tab listing 6 read-only built-in presets with descriptions | LayoutsTab | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/SettingsTab.kt | Settings tab: haptics, rumble, refresh, Motion (+layout name), paired PCs, dev | SettingsTab | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/MotionSettingsCard.kt | Motion settings card (+activeLayoutName): 1x2 output, 2x2 streaming/gyro, cal, reset | MotionSettingsCard, formatCalibrationStatus | MotionSettingsCardTests
 android/app/src/test/java/io/github/adyan5786/phantompad/ui/MotionSettingsCardTests.kt | Unit tests for MotionSettingsCard, rotation cache, overrides/migration | MotionSettingsCardTests | MotionSettingsCardTests
@@ -133,7 +136,8 @@ android/app/src/test/java/io/github/adyan5786/phantompad/net/NetworkSelectorTest
 android/app/src/test/java/io/github/adyan5786/phantompad/net/UdpPadClientSocketTests.kt | RebindableUdpSocket close/rebind/default EF trafficClass & InputCoalescer tests | UdpPadClientSocketTests | UdpPadClientSocketTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/PairingScreen.kt | Auto-discovering one-tap PC picker, empty manual IP hint, 6-digit verify | PairingScreen, DiscoveredPairingHost | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerScreen.kt | LayoutDocument Canvas (#000), DisplayListener rotation cache, HUD | ControllerScreen, DisplayRotationCache, controllerOrientationFor | MotionSettingsCardTests
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerCanvasRenderer.kt | 0-alloc #000 flat renderer (+opacity), neutral/ABXY rings, D-pad, hitboxes | DesignColors, drawControllerWidgets | -
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerIcons.kt | 0-alloc minimal geometric vector icons (shapes, arrows, letters) | ControllerIcons | -
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerCanvasRenderer.kt | 0-alloc #000 flat renderer (+magenta, balanced trigger labels) | DesignColors, drawControllerWidgets | -
 android/app/src/main/java/io/github/adyan5786/phantompad/trust/KeyWrapper.kt | AndroidKeyStore AES-GCM key wrapper | KeyWrapper, AndroidKeystoreAesGcmWrapper | -
 android/app/src/main/java/io/github/adyan5786/phantompad/trust/KeyStoreBinaryCodec.kt | CRC32 v3 code-pinned & v1/v2-reading codec with record validation | KeyStoreBinaryCodec | AndroidKeyStoreTests
 android/app/src/main/java/io/github/adyan5786/phantompad/trust/AndroidKeyStore.kt | Atomic IKeyStore with single .corrupt backup & user warning | AndroidKeyStore | AndroidKeyStoreTests

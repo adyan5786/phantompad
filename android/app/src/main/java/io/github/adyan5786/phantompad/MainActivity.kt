@@ -75,7 +75,7 @@ class MainActivity : ComponentActivity() {
 
     private var hostInput by mutableStateOf("")
     private var pairingEndpoint by mutableStateOf("")
-    private var selectedLayout by mutableStateOf(LayoutId.WIDE)
+    private var selectedLayoutId by mutableStateOf(BuiltinLayouts.DEFAULT_ID)
     private var isConnecting by mutableStateOf(false)
     private var isDiscovering by mutableStateOf(false)
     private var isConnected by mutableStateOf(false)
@@ -115,11 +115,16 @@ class MainActivity : ComponentActivity() {
             runOnUiThread { errorMessage = warning.reason }
         }
         refreshPairedHosts()
-        if (savedInstanceState == null) {
-            pairedHosts.filter { !it.revoked }.singleOrNull()?.addressHints()?.firstOrNull()?.let {
-                hostInput = it
+        val initialHostId = if (savedInstanceState == null) {
+            pairedHosts.filter { !it.revoked }.singleOrNull()?.let { host ->
+                host.addressHints().firstOrNull()?.let { hostInput = it }
+                host.hostId
             }
+        } else {
+            null
         }
+        selectedLayoutId = loadRememberedLayoutId(initialHostId)
+        motionCoordinator.selectActiveLayout(BuiltinLayouts.byId(selectedLayoutId))
         if (intent?.getBooleanExtra("dev_link", false) == true) {
             if (BuildConfig.DEBUG) {
                 devLinkSelected = true
@@ -134,9 +139,10 @@ class MainActivity : ComponentActivity() {
                     val controllerActive = devLinkSelected ||
                         sessionState == PhoneSessionState.Active ||
                         sessionState == PhoneSessionState.Weak
+                    val activeDoc = BuiltinLayouts.byId(selectedLayoutId)
                     ControllerScreen(
-                        layoutId = selectedLayout,
-                        layoutDocument = BuiltinLayouts.forLayoutId(selectedLayout),
+                        layoutId = BuiltinLayouts.layoutIdFor(activeDoc),
+                        layoutDocument = activeDoc,
                         onPadStateChanged = { buttons, lx, ly, rx, ry, lt, rt, gx, gy, gz, ax, ay, az, mf ->
                             udpClient.submitInput(buttons, lx, ly, rx, ry, lt, rt, gx, gy, gz, ax, ay, az, mf)
                         },
@@ -230,14 +236,14 @@ class MainActivity : ComponentActivity() {
                         onSelectHost = { host ->
                             discoveredHostId = host.hostId
                             host.addressHints().firstOrNull()?.let { hostInput = it }
+                            applyLayoutId(loadRememberedLayoutId(host.hostId), persistHostId = null)
                             errorMessage = null
                             statusMessage = null
                         },
-                        selectedLayout = selectedLayout,
-                        onLayoutSelected = { newLayout ->
-                            selectedLayout = newLayout
-                            motionCoordinator.selectActiveLayout(BuiltinLayouts.forLayoutId(newLayout))
-                            udpClient.setMotionConfig(motionCoordinator.motionConfig)
+                        selectedLayoutId = selectedLayoutId,
+                        onLayoutSelected = { newLayoutId ->
+                            val primaryHostId = resolvePrimaryPc(pairedHosts, hostInput, discoveredHostId).hostId
+                            applyLayoutId(newLayoutId, persistHostId = primaryHostId)
                         },
                         pressHapticsStrength = pressHapticsStrength,
                         onPressHapticsStrengthChange = { strength ->
@@ -374,6 +380,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startConnect(pickedHostId: String? = null) {
+        if (pickedHostId != null) {
+            applyLayoutId(loadRememberedLayoutId(pickedHostId), persistHostId = null)
+        }
         motionCoordinator.cancelDiagnostics()
         udpClient.setMotionConfig(motionCoordinator.motionConfig)
         isConnecting = true
@@ -396,6 +405,10 @@ class MainActivity : ComponentActivity() {
                 isConnected = true
                 refreshPairedHosts()
                 recordLastConnected(pickedHostId)
+                val targetHostId = pickedHostId ?: resolvePrimaryPc(pairedHosts, hostInput, discoveredHostId).hostId
+                if (targetHostId != null) {
+                    prefs.edit().putString("last_layout_host_$targetHostId", selectedLayoutId).apply()
+                }
             },
             onError = { msg ->
                 isConnecting = false
@@ -623,6 +636,28 @@ class MainActivity : ComponentActivity() {
             .putLong("last_connected_at_$hostId", System.currentTimeMillis())
             .putString("last_connected_kind_$hostId", kind.name)
             .apply()
+    }
+
+    private fun loadRememberedLayoutId(hostId: String?): String {
+        val perHost = hostId?.let { prefs.getString("last_layout_host_$it", null) }
+        val candidate = perHost ?: prefs.getString("last_layout_id", null)
+        return if (candidate != null && BuiltinLayouts.isPreset(candidate)) {
+            candidate
+        } else {
+            BuiltinLayouts.DEFAULT_ID
+        }
+    }
+
+    private fun applyLayoutId(newLayoutId: String, persistHostId: String?) {
+        val resolved = if (BuiltinLayouts.isPreset(newLayoutId)) newLayoutId else BuiltinLayouts.DEFAULT_ID
+        selectedLayoutId = resolved
+        val editor = prefs.edit().putString("last_layout_id", resolved)
+        if (persistHostId != null) {
+            editor.putString("last_layout_host_$persistHostId", resolved)
+        }
+        editor.apply()
+        motionCoordinator.selectActiveLayout(BuiltinLayouts.byId(resolved))
+        udpClient.setMotionConfig(motionCoordinator.motionConfig)
     }
 
     private fun normalizeRumbleStrength(value: Int): Int =

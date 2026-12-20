@@ -129,6 +129,7 @@ object LayoutTransform {
         "abxy_b" -> WidgetColorRole.ABXY_B
         "abxy_x" -> WidgetColorRole.ABXY_X
         "abxy_y" -> WidgetColorRole.ABXY_Y
+        "magenta" -> WidgetColorRole.MAGENTA
         "accent" -> WidgetColorRole.ACCENT
         else -> WidgetColorRole.NEUTRAL
     }
@@ -136,6 +137,8 @@ object LayoutTransform {
     fun isCircularButton(widget: LayoutWidget): Boolean =
         widget.iconId == "circle" ||
             widget.iconId == "round" ||
+            widget.iconId?.startsWith("shape_") == true ||
+            widget.iconId?.startsWith("letter_") == true ||
             widget.colorToken?.startsWith("abxy_") == true
 
     fun toVisibilityCondition(spec: WidgetVisibilitySpec?): WidgetVisibilityCondition? {
@@ -337,6 +340,7 @@ object LayoutTransform {
                             kind = if (isRound) WidgetVisualKind.BUTTON_ROUND else WidgetVisualKind.BUTTON_RECT,
                             shape = shape,
                             label = lw.label,
+                            iconId = lw.iconId,
                             colorRole = colorRole,
                             buttonMask = buttonMask,
                             isGyroControl = isGyroControl,

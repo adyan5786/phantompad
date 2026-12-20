@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -43,11 +44,14 @@ object DesignColors {
     val AbxyB = Color(0xFFE53935)
     val AbxyX = Color(0xFF1E88E5)
     val AbxyY = Color(0xFFFDD835)
+    val Magenta = Color(0xFFEC407A)
 }
 
 class CanvasDrawResources(densityPx: Float) {
     val cornerRadiusPx: Float = 12f * densityPx
     val dpadArmCornerPx: Float = 6f * densityPx
+    val iconStrokeWidthPx: Float = (2.2f * densityPx).coerceAtLeast(2f)
+    val iconPath: Path = Path()
     val outlineStroke: Stroke = Stroke(width = (1f * densityPx).coerceAtLeast(1f))
     val activeOutlineStroke: Stroke = Stroke(width = (2f * densityPx).coerceAtLeast(2f))
     val deadzoneStroke: Stroke = Stroke(width = (1f * densityPx).coerceAtLeast(1f))
@@ -94,13 +98,18 @@ fun DrawScope.drawControllerWidgets(
                     (v.buttonMask != PadButtons.NONE && (buttons and v.buttonMask) != 0) ||
                         processor.isWidgetPressed(i)
                 }
-                drawFlatRectWidget(r, processor.widgetDisplayLabel(v), pressed, v.opacity, resources)
+                val maxLabelSizePx = if (v.kind == WidgetVisualKind.TRIGGER) {
+                    computeTriggerGroupTextSizePx(visuals, r, resources.labelPaint)
+                } else {
+                    0f
+                }
+                drawFlatRectWidget(r, processor.widgetDisplayLabel(v), v.iconId, pressed, v.opacity, resources, maxLabelSizePx)
             }
 
             WidgetVisualKind.BUTTON_ROUND -> {
                 val c = v.shape as? CircleZone ?: continue
                 val pressed = (buttons and v.buttonMask) != 0
-                drawFlatRoundButton(c, v.label, v.colorRole, pressed, v.opacity, resources)
+                drawFlatRoundButton(c, v.label, v.iconId, v.colorRole, pressed, v.opacity, resources)
             }
 
             WidgetVisualKind.STICK -> {
@@ -147,15 +156,52 @@ private fun abxyColor(role: WidgetColorRole): Color = when (role) {
     WidgetColorRole.ABXY_B -> DesignColors.AbxyB
     WidgetColorRole.ABXY_X -> DesignColors.AbxyX
     WidgetColorRole.ABXY_Y -> DesignColors.AbxyY
+    WidgetColorRole.MAGENTA -> DesignColors.Magenta
     else -> DesignColors.Accent
+}
+
+private fun fittedRectLabelSizePx(rect: RectZone, label: String, paint: Paint): Float {
+    val maxTextWidth = rect.width * 0.78f
+    val baseSize = rect.height * 0.38f
+    paint.textSize = baseSize
+    val measured = paint.measureText(label)
+    return if (measured > maxTextWidth && measured > 0f) {
+        baseSize * (maxTextWidth / measured)
+    } else {
+        baseSize
+    }
+}
+
+private fun computeTriggerGroupTextSizePx(
+    visuals: Array<WidgetVisual>,
+    targetRect: RectZone,
+    paint: Paint,
+): Float {
+    var minSize = Float.MAX_VALUE
+    var count = 0
+    for (i in visuals.indices) {
+        val other = visuals[i]
+        if (other.kind != WidgetVisualKind.TRIGGER || other.label.isEmpty()) continue
+        val or = other.shape as? RectZone ?: continue
+        if (kotlin.math.abs(or.width - targetRect.width) <= 1f &&
+            kotlin.math.abs(or.height - targetRect.height) <= 1f
+        ) {
+            val size = fittedRectLabelSizePx(or, other.label, paint)
+            if (size < minSize) minSize = size
+            count++
+        }
+    }
+    return if (count >= 2 && minSize < Float.MAX_VALUE) minSize else 0f
 }
 
 private fun DrawScope.drawFlatRectWidget(
     rect: RectZone,
     label: String,
+    iconId: String?,
     pressed: Boolean,
     opacity: Float,
     res: CanvasDrawResources,
+    maxTextSizePx: Float = 0f,
 ) {
     val alpha = opacity.coerceIn(0f, 1f)
     val w = rect.width
@@ -175,22 +221,28 @@ private fun DrawScope.drawFlatRectWidget(
         cornerRadius = cr,
         style = if (pressed) res.activeOutlineStroke else res.outlineStroke,
     )
-    if (label.isNotEmpty()) {
+    if (ControllerIcons.isVectorIcon(iconId)) {
+        val iconColor = (if (pressed) DesignColors.OnAccent else DesignColors.TextPrimary)
+            .let { if (alpha < 1f) it.copy(alpha = it.alpha * alpha) else it }
+        ControllerIcons.drawIcon(
+            scope = this,
+            iconId = iconId!!,
+            cx = (rect.left + rect.right) * 0.5f,
+            cy = (rect.top + rect.bottom) * 0.5f,
+            radiusPx = min(w, h) * 0.28f,
+            color = iconColor,
+            strokeWidthPx = res.iconStrokeWidthPx,
+            reusablePath = res.iconPath,
+        )
+    } else if (label.isNotEmpty()) {
         val paint = if (pressed) res.activeLabelPaint else res.labelPaint
-        val maxTextWidth = w * 0.78f
-        val baseSize = h * 0.38f
-        paint.textSize = baseSize
-        val measured = paint.measureText(label)
-        val fittedSize = if (measured > maxTextWidth && measured > 0f) {
-            baseSize * (maxTextWidth / measured)
-        } else {
-            baseSize
-        }
+        val fittedSize = fittedRectLabelSizePx(rect, label, paint)
+        val finalSize = if (maxTextSizePx > 0f && maxTextSizePx < fittedSize) maxTextSizePx else fittedSize
         drawCenteredLabel(
             text = label,
             cx = (rect.left + rect.right) * 0.5f,
             cy = (rect.top + rect.bottom) * 0.5f,
-            textSizePx = fittedSize,
+            textSizePx = finalSize,
             alpha = alpha,
             paint = paint,
         )
@@ -200,6 +252,7 @@ private fun DrawScope.drawFlatRectWidget(
 private fun DrawScope.drawFlatRoundButton(
     circle: CircleZone,
     label: String,
+    iconId: String?,
     role: WidgetColorRole,
     pressed: Boolean,
     opacity: Float,
@@ -224,7 +277,20 @@ private fun DrawScope.drawFlatRoundButton(
         center = center,
         style = if (pressed) res.activeOutlineStroke else res.outlineStroke,
     )
-    if (label.isNotEmpty()) {
+    if (ControllerIcons.isVectorIcon(iconId)) {
+        val iconColor = (if (pressed) DesignColors.OnAccent else DesignColors.TextPrimary)
+            .let { if (alpha < 1f) it.copy(alpha = it.alpha * alpha) else it }
+        ControllerIcons.drawIcon(
+            scope = this,
+            iconId = iconId!!,
+            cx = circle.cx,
+            cy = circle.cy,
+            radiusPx = circle.radius * 0.42f,
+            color = iconColor,
+            strokeWidthPx = res.iconStrokeWidthPx,
+            reusablePath = res.iconPath,
+        )
+    } else if (label.isNotEmpty()) {
         drawCenteredLabel(
             text = label,
             cx = circle.cx,

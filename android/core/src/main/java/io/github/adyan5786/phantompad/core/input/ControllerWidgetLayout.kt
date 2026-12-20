@@ -22,6 +22,7 @@ enum class WidgetColorRole {
     ABXY_B,
     ABXY_X,
     ABXY_Y,
+    MAGENTA,
 }
 
 enum class GyroVisualLook {
@@ -35,6 +36,7 @@ data class WidgetVisual(
     val kind: WidgetVisualKind,
     val shape: HitShape,
     val label: String,
+    val iconId: String? = null,
     val colorRole: WidgetColorRole = WidgetColorRole.NEUTRAL,
     val buttonMask: Int = PadButtons.NONE,
     val triggerTarget: TriggerTarget? = null,
