@@ -63,12 +63,20 @@ class LayoutCodec(
         }
         val text = if (jsonText.startsWith('\uFEFF')) jsonText.substring(1) else jsonText
 
+        if (!checkJsonDepth(text, MAX_JSON_DEPTH)) {
+            return LayoutDecodeResult.Failure(
+                "Malformed layout JSON: nesting depth exceeds maximum of $MAX_JSON_DEPTH.",
+            )
+        }
+
         val rootElement = try {
             json.parseToJsonElement(text)
         } catch (e: SerializationException) {
             return LayoutDecodeResult.Failure("Malformed layout JSON: ${e.message ?: "parse error"}")
         } catch (e: IllegalArgumentException) {
             return LayoutDecodeResult.Failure("Malformed layout JSON: ${e.message ?: "invalid input"}")
+        } catch (e: NumberFormatException) {
+            return LayoutDecodeResult.Failure("Malformed layout JSON: ${e.message ?: "invalid number"}")
         }
 
         val rootObject = rootElement as? JsonObject
@@ -90,6 +98,8 @@ class LayoutCodec(
             return LayoutDecodeResult.Failure("Invalid layout structure: ${e.message ?: "decode error"}")
         } catch (e: IllegalArgumentException) {
             return LayoutDecodeResult.Failure("Invalid layout structure: ${e.message ?: "decode error"}")
+        } catch (e: NumberFormatException) {
+            return LayoutDecodeResult.Failure("Invalid layout structure: ${e.message ?: "invalid number"}")
         }
 
         val validation = LayoutValidator.validate(document)
@@ -124,5 +134,41 @@ class LayoutCodec(
 
     companion object {
         const val MAX_FILE_BYTES: Int = 256 * 1024
+        const val MAX_JSON_DEPTH: Int = 64
+
+        /**
+         * Non-allocating pre-scan to reject deeply nested JSON before recursive parsing.
+         * Respects string literals and backslash escapes.
+         */
+        internal fun checkJsonDepth(text: String, maxDepth: Int = MAX_JSON_DEPTH): Boolean {
+            var depth = 0
+            var inString = false
+            var escaped = false
+            for (i in 0 until text.length) {
+                val c = text[i]
+                if (inString) {
+                    if (escaped) {
+                        escaped = false
+                    } else if (c == '\\') {
+                        escaped = true
+                    } else if (c == '"') {
+                        inString = false
+                    }
+                    continue
+                }
+                when (c) {
+                    '"' -> inString = true
+                    '{', '[' -> {
+                        depth++
+                        if (depth > maxDepth) return false
+                    }
+                    '}', ']' -> {
+                        depth--
+                        if (depth < 0) return false
+                    }
+                }
+            }
+            return true
+        }
     }
 }

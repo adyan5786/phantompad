@@ -1,10 +1,12 @@
 package io.github.adyan5786.phantompad
 
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
@@ -17,6 +19,12 @@ import androidx.compose.ui.Modifier
 import io.github.adyan5786.phantompad.core.discovery.DiscoveryResult
 import io.github.adyan5786.phantompad.core.discovery.HostIdHash
 import io.github.adyan5786.phantompad.core.layout.BuiltinLayouts
+import io.github.adyan5786.phantompad.core.layout.FileLayoutStore
+import io.github.adyan5786.phantompad.core.layout.LayoutCodec
+import io.github.adyan5786.phantompad.core.layout.LayoutDocument
+import io.github.adyan5786.phantompad.core.layout.LayoutEncodeResult
+import io.github.adyan5786.phantompad.core.layout.LayoutImportResult
+import io.github.adyan5786.phantompad.core.layout.LayoutTransfer
 import io.github.adyan5786.phantompad.core.pad.LayoutId
 import io.github.adyan5786.phantompad.core.session.PhoneSessionState
 import io.github.adyan5786.phantompad.core.session.SessionMessage
@@ -72,10 +80,33 @@ class MainActivity : ComponentActivity() {
     }
     private val discoveryScanner by lazy { LanDiscoveryScanner(networkLayer = networkLayer) }
     private val keyStore by lazy { AndroidKeyStore(File(filesDir, "trust")) }
+    private val layoutStore by lazy { FileLayoutStore(File(filesDir, "layouts")) }
+    private var pendingExportDocument: LayoutDocument? = null
+
+    private val importLayoutLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            handleImportLayoutUri(uri)
+        }
+    }
+
+    private val exportLayoutLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument(LayoutTransfer.LAYOUT_MIME_TYPE),
+    ) { uri ->
+        val doc = pendingExportDocument
+        pendingExportDocument = null
+        if (uri != null && doc != null) {
+            handleExportLayoutUri(uri, doc)
+        }
+    }
 
     private var hostInput by mutableStateOf("")
     private var pairingEndpoint by mutableStateOf("")
     private var selectedLayoutId by mutableStateOf(BuiltinLayouts.DEFAULT_ID)
+    private var userLayouts by mutableStateOf<List<LayoutDocument>>(emptyList())
+    private var layoutStatusMessage by mutableStateOf<String?>(null)
+    private var layoutErrorMessage by mutableStateOf<String?>(null)
     private var isConnecting by mutableStateOf(false)
     private var isDiscovering by mutableStateOf(false)
     private var isConnected by mutableStateOf(false)
@@ -115,6 +146,7 @@ class MainActivity : ComponentActivity() {
             runOnUiThread { errorMessage = warning.reason }
         }
         refreshPairedHosts()
+        refreshUserLayouts()
         val initialHostId = if (savedInstanceState == null) {
             pairedHosts.filter { !it.revoked }.singleOrNull()?.let { host ->
                 host.addressHints().firstOrNull()?.let { hostInput = it }
@@ -124,7 +156,7 @@ class MainActivity : ComponentActivity() {
             null
         }
         selectedLayoutId = loadRememberedLayoutId(initialHostId)
-        motionCoordinator.selectActiveLayout(BuiltinLayouts.byId(selectedLayoutId))
+        motionCoordinator.selectActiveLayout(resolveLayoutById(selectedLayoutId))
         if (intent?.getBooleanExtra("dev_link", false) == true) {
             if (BuildConfig.DEBUG) {
                 devLinkSelected = true
@@ -139,7 +171,7 @@ class MainActivity : ComponentActivity() {
                     val controllerActive = devLinkSelected ||
                         sessionState == PhoneSessionState.Active ||
                         sessionState == PhoneSessionState.Weak
-                    val activeDoc = BuiltinLayouts.byId(selectedLayoutId)
+                    val activeDoc = resolveLayoutById(selectedLayoutId)
                     ControllerScreen(
                         layoutId = BuiltinLayouts.layoutIdFor(activeDoc),
                         layoutDocument = activeDoc,
@@ -245,6 +277,23 @@ class MainActivity : ComponentActivity() {
                             val primaryHostId = resolvePrimaryPc(pairedHosts, hostInput, discoveredHostId).hostId
                             applyLayoutId(newLayoutId, persistHostId = primaryHostId)
                         },
+                        userLayouts = userLayouts,
+                        onImportLayoutRequested = {
+                            layoutErrorMessage = null
+                            layoutStatusMessage = null
+                            importLayoutLauncher.launch(arrayOf("*/*"))
+                        },
+                        onExportLayoutRequested = { doc ->
+                            layoutErrorMessage = null
+                            layoutStatusMessage = null
+                            pendingExportDocument = doc
+                            exportLayoutLauncher.launch(LayoutTransfer.suggestedExportFilename(doc))
+                        },
+                        onDeleteUserLayout = { id ->
+                            deleteUserLayout(id)
+                        },
+                        layoutStatusMessage = layoutStatusMessage,
+                        layoutErrorMessage = layoutErrorMessage,
                         pressHapticsStrength = pressHapticsStrength,
                         onPressHapticsStrengthChange = { strength ->
                             val clamped = strength.coerceIn(0, 100)
@@ -574,6 +623,92 @@ class MainActivity : ComponentActivity() {
         pairedHosts = keyStore.getPairedHosts()
     }
 
+    private fun refreshUserLayouts() {
+        userLayouts = layoutStore.listUserLayouts()
+    }
+
+    private fun resolveLayoutById(id: String): LayoutDocument =
+        userLayouts.firstOrNull { it.id == id } ?: BuiltinLayouts.byId(id)
+
+    private fun isKnownLayoutId(id: String): Boolean =
+        BuiltinLayouts.isPreset(id) || userLayouts.any { it.id == id }
+
+    private fun handleImportLayoutUri(uri: Uri) {
+        val bytes = try {
+            val stream = contentResolver.openInputStream(uri)
+            if (stream == null) {
+                layoutErrorMessage = "Could not open selected file."
+                return
+            }
+            stream.use { LayoutTransfer.readBounded(it, LayoutCodec.MAX_FILE_BYTES) }
+        } catch (e: Exception) {
+            layoutErrorMessage = "Failed to read layout file: ${e.message ?: "I/O error"}"
+            return
+        }
+        if (bytes == null) {
+            layoutErrorMessage = "Layout file exceeds maximum size of 256 KiB."
+            return
+        }
+        when (val result = LayoutTransfer.importBytes(bytes, layoutStore)) {
+            is LayoutImportResult.Failure -> {
+                layoutErrorMessage = result.message
+                layoutStatusMessage = null
+            }
+            is LayoutImportResult.Success -> {
+                refreshUserLayouts()
+                val primaryHostId = resolvePrimaryPc(pairedHosts, hostInput, discoveredHostId).hostId
+                applyLayoutId(result.document.id, persistHostId = primaryHostId)
+                layoutErrorMessage = null
+                layoutStatusMessage = if (result.renamedFromName != null) {
+                    "Imported as \"${result.document.name}\" (renamed to avoid conflict)."
+                } else {
+                    "Imported \"${result.document.name}\"."
+                }
+            }
+        }
+    }
+
+    private fun handleExportLayoutUri(uri: Uri, doc: LayoutDocument) {
+        val encoded = when (val result = LayoutTransfer.exportBytes(doc)) {
+            is LayoutEncodeResult.Failure -> {
+                layoutErrorMessage = result.message
+                layoutStatusMessage = null
+                return
+            }
+            is LayoutEncodeResult.Success -> result.json.encodeToByteArray()
+        }
+        try {
+            val stream = contentResolver.openOutputStream(uri, "wt")
+            if (stream == null) {
+                layoutErrorMessage = "Could not open destination file for writing."
+                return
+            }
+            stream.use { out ->
+                out.write(encoded)
+                out.flush()
+            }
+            layoutErrorMessage = null
+            layoutStatusMessage = "Exported \"${doc.name}\"."
+        } catch (e: Exception) {
+            layoutErrorMessage = "Failed to export layout: ${e.message ?: "I/O error"}"
+            layoutStatusMessage = null
+        }
+    }
+
+    private fun deleteUserLayout(id: String) {
+        if (layoutStore.delete(id)) {
+            refreshUserLayouts()
+            if (selectedLayoutId == id) {
+                val primaryHostId = resolvePrimaryPc(pairedHosts, hostInput, discoveredHostId).hostId
+                applyLayoutId(BuiltinLayouts.DEFAULT_ID, persistHostId = primaryHostId)
+            }
+            layoutErrorMessage = null
+            layoutStatusMessage = "Layout deleted."
+        } else {
+            layoutErrorMessage = "Could not delete layout."
+        }
+    }
+
     private fun forgetPairedHost(hostId: String) {
         if (keyStore.forgetHost(hostId)) {
             if (discoveredHostId == hostId) {
@@ -641,7 +776,7 @@ class MainActivity : ComponentActivity() {
     private fun loadRememberedLayoutId(hostId: String?): String {
         val perHost = hostId?.let { prefs.getString("last_layout_host_$it", null) }
         val candidate = perHost ?: prefs.getString("last_layout_id", null)
-        return if (candidate != null && BuiltinLayouts.isPreset(candidate)) {
+        return if (candidate != null && isKnownLayoutId(candidate)) {
             candidate
         } else {
             BuiltinLayouts.DEFAULT_ID
@@ -649,14 +784,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun applyLayoutId(newLayoutId: String, persistHostId: String?) {
-        val resolved = if (BuiltinLayouts.isPreset(newLayoutId)) newLayoutId else BuiltinLayouts.DEFAULT_ID
+        val resolved = if (isKnownLayoutId(newLayoutId)) newLayoutId else BuiltinLayouts.DEFAULT_ID
         selectedLayoutId = resolved
         val editor = prefs.edit().putString("last_layout_id", resolved)
         if (persistHostId != null) {
             editor.putString("last_layout_host_$persistHostId", resolved)
         }
         editor.apply()
-        motionCoordinator.selectActiveLayout(BuiltinLayouts.byId(resolved))
+        motionCoordinator.selectActiveLayout(resolveLayoutById(resolved))
         udpClient.setMotionConfig(motionCoordinator.motionConfig)
     }
 

@@ -54,6 +54,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import io.github.adyan5786.phantompad.core.layout.BuiltinLayouts
+import io.github.adyan5786.phantompad.core.layout.LayoutDocument
 import io.github.adyan5786.phantompad.core.motion.GyroBias
 import io.github.adyan5786.phantompad.core.motion.GyroCalibrationResult
 import io.github.adyan5786.phantompad.core.motion.GyroDriftCheckResult
@@ -79,6 +80,12 @@ fun HomeScreen(
     onSelectHost: (PairedHostRecord) -> Unit = {},
     selectedLayoutId: String = BuiltinLayouts.DEFAULT_ID,
     onLayoutSelected: (String) -> Unit,
+    userLayouts: List<LayoutDocument> = emptyList(),
+    onImportLayoutRequested: () -> Unit = {},
+    onExportLayoutRequested: (LayoutDocument) -> Unit = {},
+    onDeleteUserLayout: (String) -> Unit = {},
+    layoutStatusMessage: String? = null,
+    layoutErrorMessage: String? = null,
     pressHapticsStrength: Int = 50,
     onPressHapticsStrengthChange: (Int) -> Unit = {},
     rumbleStrength: Int = 70,
@@ -86,7 +93,7 @@ fun HomeScreen(
     refreshRateCapHz: Int = 60,
     onRefreshRateCapChange: (Int) -> Unit = {},
     motionConfig: MotionConfig = MotionConfig.OFF,
-    activeLayoutName: String = BuiltinLayouts.byId(selectedLayoutId).name,
+    activeLayoutName: String = (userLayouts.firstOrNull { it.id == selectedLayoutId } ?: BuiltinLayouts.byId(selectedLayoutId)).name,
     savedBias: GyroBias? = null,
     calibrationResult: GyroCalibrationResult = GyroCalibrationResult.Idle,
     driftCheckResult: GyroDriftCheckResult = GyroDriftCheckResult.Idle,
@@ -221,6 +228,7 @@ fun HomeScreen(
                 onHostInputChange = onHostInputChange,
                 selectedHostId = selectedHostId,
                 selectedLayoutId = selectedLayoutId,
+                allLayouts = userLayouts + BuiltinLayouts.ALL,
                 onLayoutSelected = onLayoutSelected,
                 onChangeLayout = { onTabSelected(PhoneTab.LAYOUTS) },
                 isConnecting = isConnecting,
@@ -238,6 +246,12 @@ fun HomeScreen(
                 selectedLayoutId = selectedLayoutId,
                 onLayoutSelected = onLayoutSelected,
                 enabled = !isConnecting,
+                userLayouts = userLayouts,
+                onImportRequested = onImportLayoutRequested,
+                onExportRequested = onExportLayoutRequested,
+                onDeleteUserLayout = onDeleteUserLayout,
+                layoutStatusMessage = layoutStatusMessage,
+                layoutErrorMessage = layoutErrorMessage,
                 modifier = Modifier.padding(innerPadding),
             )
             PhoneTab.SETTINGS -> SettingsTab(
@@ -294,6 +308,7 @@ private fun ConnectTabContent(
     onHostInputChange: (String) -> Unit,
     selectedHostId: String?,
     selectedLayoutId: String,
+    allLayouts: List<LayoutDocument>,
     onLayoutSelected: (String) -> Unit,
     onChangeLayout: () -> Unit,
     isConnecting: Boolean,
@@ -502,7 +517,7 @@ private fun ConnectTabContent(
                         color = DesignColors.TextSecondary,
                     )
                     Text(
-                        text = BuiltinLayouts.byId(selectedLayoutId).name,
+                        text = (allLayouts.firstOrNull { it.id == selectedLayoutId } ?: BuiltinLayouts.byId(selectedLayoutId)).name,
                         style = MaterialTheme.typography.titleMedium,
                         color = DesignColors.TextPrimary,
                     )
@@ -521,7 +536,7 @@ private fun ConnectTabContent(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                for (preset in BuiltinLayouts.ALL) {
+                for (preset in allLayouts) {
                     val active = preset.id == selectedLayoutId
                     Surface(
                         color = if (active) DesignColors.Accent else DesignColors.SurfaceRaised,

@@ -13,9 +13,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,6 +32,12 @@ fun LayoutsTab(
     onLayoutSelected: (String) -> Unit,
     enabled: Boolean,
     presets: List<LayoutDocument> = BuiltinLayouts.ALL,
+    userLayouts: List<LayoutDocument> = emptyList(),
+    onImportRequested: () -> Unit = {},
+    onExportRequested: (LayoutDocument) -> Unit = {},
+    onDeleteUserLayout: (String) -> Unit = {},
+    layoutStatusMessage: String? = null,
+    layoutErrorMessage: String? = null,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -38,17 +47,62 @@ fun LayoutsTab(
             .padding(horizontal = 16.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Layouts",
+                style = MaterialTheme.typography.headlineMedium,
+                color = DesignColors.TextPrimary,
+            )
+            OutlinedButton(
+                onClick = onImportRequested,
+                enabled = enabled,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, DesignColors.Outline),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = DesignColors.TextPrimary),
+            ) {
+                Text("Import")
+            }
+        }
         Text(
-            text = "Layouts",
-            style = MaterialTheme.typography.headlineMedium,
-            color = DesignColors.TextPrimary,
-        )
-        Text(
-            text = "Built-in presets are read-only. Copy to edit in a future update.",
+            text = "Import or export .phantomlayout JSON files. Built-in presets are read-only.",
             style = MaterialTheme.typography.bodyMedium,
             color = DesignColors.TextSecondary,
         )
+        if (layoutErrorMessage != null) {
+            StatusBanner(tone = BannerTone.ERROR, tag = "Error", message = layoutErrorMessage)
+        } else if (layoutStatusMessage != null) {
+            StatusBanner(tone = BannerTone.SUCCESS, tag = "Saved", message = layoutStatusMessage)
+        }
+        if (userLayouts.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "My layouts",
+                style = MaterialTheme.typography.titleMedium,
+                color = DesignColors.TextPrimary,
+            )
+            for (layout in userLayouts) {
+                LayoutOptionCard(
+                    title = layout.name,
+                    description = layout.description.ifBlank { "Custom layout" },
+                    readOnly = false,
+                    selected = selectedLayoutId == layout.id,
+                    enabled = enabled,
+                    onClick = { onLayoutSelected(layout.id) },
+                    onExport = { onExportRequested(layout) },
+                    onDelete = { onDeleteUserLayout(layout.id) },
+                )
+            }
+        }
         Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "Built-in presets",
+            style = MaterialTheme.typography.titleMedium,
+            color = DesignColors.TextPrimary,
+        )
         for (preset in presets) {
             LayoutOptionCard(
                 title = preset.name,
@@ -57,6 +111,8 @@ fun LayoutsTab(
                 selected = selectedLayoutId == preset.id,
                 enabled = enabled,
                 onClick = { onLayoutSelected(preset.id) },
+                onExport = { onExportRequested(preset) },
+                onDelete = null,
             )
         }
     }
@@ -70,6 +126,8 @@ private fun LayoutOptionCard(
     selected: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
+    onExport: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
 ) {
     Surface(
         color = if (selected) DesignColors.SurfaceRaised else DesignColors.Surface,
@@ -82,59 +140,87 @@ private fun LayoutOptionCard(
             .fillMaxWidth()
             .clickable(enabled = enabled, onClick = onClick),
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = DesignColors.TextPrimary,
+                        )
+                        if (readOnly) {
+                            Surface(
+                                color = DesignColors.SurfaceRaised,
+                                shape = RoundedCornerShape(6.dp),
+                                border = BorderStroke(1.dp, DesignColors.Outline),
+                            ) {
+                                Text(
+                                    text = "Read-only",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = DesignColors.TextSecondary,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = description,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = DesignColors.TextSecondary,
+                    )
+                }
+                if (selected) {
+                    Surface(
+                        color = DesignColors.Accent,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.padding(start = 12.dp),
+                    ) {
+                        Text(
+                            text = "Active",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = DesignColors.OnAccent,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+            }
+            if (onExport != null || onDelete != null) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = DesignColors.TextPrimary,
-                    )
-                    if (readOnly) {
-                        Surface(
-                            color = DesignColors.SurfaceRaised,
-                            shape = RoundedCornerShape(6.dp),
-                            border = BorderStroke(1.dp, DesignColors.Outline),
+                    if (onExport != null) {
+                        TextButton(
+                            onClick = onExport,
+                            enabled = enabled,
                         ) {
-                            Text(
-                                text = "Read-only",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = DesignColors.TextSecondary,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            )
+                            Text("Export", color = DesignColors.TextPrimary)
                         }
                     }
-                }
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = DesignColors.TextSecondary,
-                )
-            }
-            if (selected) {
-                Surface(
-                    color = DesignColors.Accent,
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.padding(start = 12.dp),
-                ) {
-                    Text(
-                        text = "Active",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = DesignColors.OnAccent,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
+                    if (onDelete != null) {
+                        TextButton(
+                            onClick = onDelete,
+                            enabled = enabled,
+                        ) {
+                            Text("Delete", color = DesignColors.ErrorText)
+                        }
+                    }
                 }
             }
         }
