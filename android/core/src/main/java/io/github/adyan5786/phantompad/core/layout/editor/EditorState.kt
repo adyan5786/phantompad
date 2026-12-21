@@ -1,0 +1,40 @@
+package io.github.adyan5786.phantompad.core.layout.editor
+
+import io.github.adyan5786.phantompad.core.layout.LayoutDocument
+import io.github.adyan5786.phantompad.core.layout.LayoutWidget
+import io.github.adyan5786.phantompad.core.layout.NormalizedRect
+
+/**
+ * Immutable editor state for pure JVM layout editing.
+ *
+ * [undoStack] and [redoStack] are ordered oldest-first so the most recent snapshot is `last()`.
+ * Selection changes never push onto [undoStack] or clear [redoStack].
+ */
+data class EditorState(
+    val document: LayoutDocument,
+    val savedDocument: LayoutDocument = document,
+    val selectedWidgetId: String? = null,
+    val undoStack: List<LayoutDocument> = emptyList(),
+    val redoStack: List<LayoutDocument> = emptyList(),
+) {
+    val isDirty: Boolean get() = document != savedDocument
+    val canUndo: Boolean get() = undoStack.isNotEmpty()
+    val canRedo: Boolean get() = redoStack.isNotEmpty()
+
+    companion object {
+        const val MAX_UNDO_DEPTH: Int = 100
+    }
+}
+
+sealed interface EditorResult {
+    data class Accepted(val state: EditorState) : EditorResult
+    data class Rejected(
+        val reason: String,
+        val validationErrors: List<String> = emptyList(),
+    ) : EditorResult
+}
+
+fun LayoutWidget.rect(): NormalizedRect = NormalizedRect(x = x, y = y, w = w, h = h)
+
+fun LayoutWidget.withRect(rect: NormalizedRect): LayoutWidget =
+    copy(x = rect.x, y = rect.y, w = rect.w, h = rect.h)
