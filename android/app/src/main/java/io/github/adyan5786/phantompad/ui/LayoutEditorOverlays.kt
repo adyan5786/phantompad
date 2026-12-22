@@ -9,6 +9,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import io.github.adyan5786.phantompad.core.input.ControllerWidgetLayout
 import io.github.adyan5786.phantompad.core.input.InputWidget
 import io.github.adyan5786.phantompad.core.input.RectZone
+import io.github.adyan5786.phantompad.core.input.StickOriginMode
+import io.github.adyan5786.phantompad.core.input.StickSpec
 import io.github.adyan5786.phantompad.core.input.WidgetVisual
 import io.github.adyan5786.phantompad.core.layout.BuiltinLayouts
 import io.github.adyan5786.phantompad.core.layout.LayoutDocument
@@ -21,12 +23,17 @@ import io.github.adyan5786.phantompad.core.layout.editor.EditorGeometry
 import io.github.adyan5786.phantompad.core.layout.editor.WidgetDefaults
 import io.github.adyan5786.phantompad.core.layout.editor.rect
 import io.github.adyan5786.phantompad.core.pad.LayoutId
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
 const val EDITOR_GRID_STEP: Float = 0.025f
 const val EDITOR_HANDLE_TOUCH_DP: Float = 48f
+const val EDITOR_MIN_EDGE_HANDLE_WIDTH_DP: Float = 100f
+const val EDITOR_MIN_EDGE_HANDLE_HEIGHT_DP: Float = 72f
+const val EDITOR_HANDLE_OUTSET_DP: Float = 6f
+private const val INNER_MOVE_FRACTION: Float = 0.56f
 
 enum class ResizeHandle {
     TOP_LEFT,
@@ -47,32 +54,78 @@ data class HandlePosition(
 
 class EditorOverlayResources(densityPx: Float) {
     val gridStrokeWidthPx: Float = (1f * densityPx).coerceAtLeast(1f)
+    val centerlineStrokeWidthPx: Float = (gridStrokeWidthPx * 1.75f).coerceAtLeast(1.75f)
+    val centerTickLenPx: Float = (8f * densityPx).coerceAtLeast(6f)
     val selectionStroke: Stroke = Stroke(
         width = (2f * densityPx).coerceAtLeast(2f),
         pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f * densityPx, 4f * densityPx), 0f),
     )
+    val touchZoneStroke: Stroke = Stroke(
+        width = (1.5f * densityPx).coerceAtLeast(1.5f),
+        pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f * densityPx, 4f * densityPx), 0f),
+    )
     val handleRadiusPx: Float = (5.5f * densityPx).coerceAtLeast(5f)
+    val touchZoneHandleHalfPx: Float = (5.5f * densityPx).coerceAtLeast(5f)
+    val handleOutsetPx: Float = EDITOR_HANDLE_OUTSET_DP * densityPx
+    val minEdgeHandleWidthPx: Float = EDITOR_MIN_EDGE_HANDLE_WIDTH_DP * densityPx
+    val minEdgeHandleHeightPx: Float = EDITOR_MIN_EDGE_HANDLE_HEIGHT_DP * densityPx
     val handleTouchRadiusPx: Float = (EDITOR_HANDLE_TOUCH_DP * 0.5f) * densityPx
     val handleOutlineStroke: Stroke = Stroke(width = (1.5f * densityPx).coerceAtLeast(1.5f))
     val gridColor: Color = Color(0x2EEDEBE6)
+    val centerlineColor: Color = Color(0x52EDEBE6)
     val selectionColor: Color = DesignColors.Accent
+    val touchZoneColor: Color = DesignColors.Warning
     val handleFillColor: Color = DesignColors.TextPrimary
     val handleBorderColor: Color = DesignColors.Accent
 }
 
-fun handlePositionsForRect(rect: RectZone): List<HandlePosition> {
+fun handlePositionsForRect(
+    rect: RectZone,
+    safeBounds: RectZone? = null,
+    outsetPx: Float = 0f,
+    minEdgeWidthPx: Float = 0f,
+    minEdgeHeightPx: Float = 0f,
+    handleRadiusPx: Float = 0f,
+): List<HandlePosition> {
+    val l = rect.left - outsetPx
+    val r = rect.right + outsetPx
+    val t = rect.top - outsetPx
+    val b = rect.bottom + outsetPx
     val cx = (rect.left + rect.right) * 0.5f
     val cy = (rect.top + rect.bottom) * 0.5f
-    return listOf(
-        HandlePosition(ResizeHandle.TOP_LEFT, rect.left, rect.top),
-        HandlePosition(ResizeHandle.TOP, cx, rect.top),
-        HandlePosition(ResizeHandle.TOP_RIGHT, rect.right, rect.top),
-        HandlePosition(ResizeHandle.RIGHT, rect.right, cy),
-        HandlePosition(ResizeHandle.BOTTOM_RIGHT, rect.right, rect.bottom),
-        HandlePosition(ResizeHandle.BOTTOM, cx, rect.bottom),
-        HandlePosition(ResizeHandle.BOTTOM_LEFT, rect.left, rect.bottom),
-        HandlePosition(ResizeHandle.LEFT, rect.left, cy),
-    )
+
+    fun clampX(x: Float): Float =
+        if (safeBounds != null && safeBounds.width > handleRadiusPx * 2f) {
+            x.coerceIn(safeBounds.left + handleRadiusPx, safeBounds.right - handleRadiusPx)
+        } else {
+            x
+        }
+
+    fun clampY(y: Float): Float =
+        if (safeBounds != null && safeBounds.height > handleRadiusPx * 2f) {
+            y.coerceIn(safeBounds.top + handleRadiusPx, safeBounds.bottom - handleRadiusPx)
+        } else {
+            y
+        }
+
+    val result = ArrayList<HandlePosition>(8)
+    result.add(HandlePosition(ResizeHandle.TOP_LEFT, clampX(l), clampY(t)))
+    if (rect.width >= minEdgeWidthPx) {
+        result.add(HandlePosition(ResizeHandle.TOP, clampX(cx), clampY(t)))
+    }
+    result.add(HandlePosition(ResizeHandle.TOP_RIGHT, clampX(r), clampY(t)))
+    if (rect.height >= minEdgeHeightPx) {
+        result.add(HandlePosition(ResizeHandle.RIGHT, clampX(r), clampY(cy)))
+    }
+    result.add(HandlePosition(ResizeHandle.BOTTOM_RIGHT, clampX(r), clampY(b)))
+    if (rect.width >= minEdgeWidthPx) {
+        result.add(HandlePosition(ResizeHandle.BOTTOM, clampX(cx), clampY(b)))
+    }
+    result.add(HandlePosition(ResizeHandle.BOTTOM_LEFT, clampX(l), clampY(b)))
+    if (rect.height >= minEdgeHeightPx) {
+        result.add(HandlePosition(ResizeHandle.LEFT, clampX(l), clampY(cy)))
+    }
+    return result
 }
 
 fun hitTestResizeHandle(
@@ -80,8 +133,102 @@ fun hitTestResizeHandle(
     py: Float,
     widgetRect: RectZone,
     touchRadiusPx: Float,
+    safeBounds: RectZone? = null,
+    outsetPx: Float = 0f,
+    minEdgeWidthPx: Float = 0f,
+    minEdgeHeightPx: Float = 0f,
+    handleRadiusPx: Float = 0f,
 ): ResizeHandle? {
-    val positions = handlePositionsForRect(widgetRect)
+    val cx = (widgetRect.left + widgetRect.right) * 0.5f
+    val cy = (widgetRect.top + widgetRect.bottom) * 0.5f
+    val halfInnerW = widgetRect.width * INNER_MOVE_FRACTION * 0.5f
+    val halfInnerH = widgetRect.height * INNER_MOVE_FRACTION * 0.5f
+    if (abs(px - cx) <= halfInnerW && abs(py - cy) <= halfInnerH) {
+        return null
+    }
+
+    val positions = handlePositionsForRect(
+        rect = widgetRect,
+        safeBounds = safeBounds,
+        outsetPx = outsetPx,
+        minEdgeWidthPx = minEdgeWidthPx,
+        minEdgeHeightPx = minEdgeHeightPx,
+        handleRadiusPx = handleRadiusPx,
+    )
+    var best: ResizeHandle? = null
+    var bestDist = touchRadiusPx
+    for (i in positions.indices) {
+        val hp = positions[i]
+        val d = hypot(px - hp.x, py - hp.y)
+        if (d <= bestDist) {
+            bestDist = d
+            best = hp.handle
+        }
+    }
+    if (best != null) {
+        val insideWidget = px >= widgetRect.left && px <= widgetRect.right &&
+            py >= widgetRect.top && py <= widgetRect.bottom
+        if (insideWidget && hypot(px - cx, py - cy) < bestDist) {
+            return null
+        }
+    }
+    return best
+}
+
+fun stickTouchZonePixels(
+    widget: LayoutWidget,
+    safeBounds: RectZone,
+): RectZone? {
+    if (widget.type != WidgetType.STICK) return null
+    if (safeBounds.width <= 0f || safeBounds.height <= 0f) return null
+    val opts = widget.stickOptions ?: return null
+    opts.touchZone?.let { tz ->
+        return LayoutTransform.normalizedRectToPixels(tz.x, tz.y, tz.w, tz.h, safeBounds)
+    }
+    val baseRect = LayoutTransform.normalizedRectToPixels(widget.x, widget.y, widget.w, widget.h, safeBounds)
+    val circle = LayoutTransform.inscribedCircle(baseRect, safeBounds)
+    val raw = if (opts.originMode == StickOriginMode.FIXED) {
+        StickSpec.fixedHitZone(circle.cx, circle.cy, circle.radius, safeBounds)
+    } else {
+        StickSpec.defaultTouchZone(circle.cx, circle.cy, circle.radius)
+    }
+    return RectZone(
+        left = raw.left.coerceIn(safeBounds.left, safeBounds.right),
+        top = raw.top.coerceIn(safeBounds.top, safeBounds.bottom),
+        right = raw.right.coerceIn(safeBounds.left, safeBounds.right),
+        bottom = raw.bottom.coerceIn(safeBounds.top, safeBounds.bottom),
+    )
+}
+
+fun pixelRectToNormalized(rect: RectZone, safeBounds: RectZone): NormalizedRect {
+    if (safeBounds.width <= 0f || safeBounds.height <= 0f) {
+        return NormalizedRect(0f, 0f, LayoutValidator.MIN_WIDGET_SIZE, LayoutValidator.MIN_WIDGET_SIZE)
+    }
+    val x = (rect.left - safeBounds.left) / safeBounds.width
+    val y = (rect.top - safeBounds.top) / safeBounds.height
+    val w = rect.width / safeBounds.width
+    val h = rect.height / safeBounds.height
+    return EditorGeometry.clampRectToCanvas(NormalizedRect(x, y, w, h))
+}
+
+fun hitTestStickTouchZoneHandle(
+    px: Float,
+    py: Float,
+    zoneRect: RectZone,
+    touchRadiusPx: Float,
+    safeBounds: RectZone? = null,
+    minEdgeWidthPx: Float = 0f,
+    minEdgeHeightPx: Float = 0f,
+    handleRadiusPx: Float = 0f,
+): ResizeHandle? {
+    val positions = handlePositionsForRect(
+        rect = zoneRect,
+        safeBounds = safeBounds,
+        outsetPx = 0f,
+        minEdgeWidthPx = minEdgeWidthPx,
+        minEdgeHeightPx = minEdgeHeightPx,
+        handleRadiusPx = handleRadiusPx,
+    )
     var best: ResizeHandle? = null
     var bestDist = touchRadiusPx
     for (i in positions.indices) {
@@ -255,7 +402,7 @@ fun findFreePlacementRect(
         val oy = ring * stepY
         for (ix in -ring..ring) {
             for (iy in -ring..ring) {
-                if (kotlin.math.abs(ix) != ring && kotlin.math.abs(iy) != ring) continue
+                if (abs(ix) != ring && abs(iy) != ring) continue
                 val rawX = centerX + ix * stepX
                 val rawY = centerY + iy * stepY
                 val candidate = NormalizedRect(
@@ -297,6 +444,7 @@ fun DrawScope.drawEditorOverlays(
     selectedWidgetId: String?,
     safeBounds: RectZone,
     showGrid: Boolean,
+    showHitboxes: Boolean,
     gridStep: Float,
     resources: EditorOverlayResources,
 ) {
@@ -305,30 +453,82 @@ fun DrawScope.drawEditorOverlays(
     if (showGrid && gridStep > 0f) {
         var gx = gridStep
         while (gx < 1f - 1e-4f) {
-            val px = safeBounds.left + gx * safeBounds.width
-            drawLine(
-                color = resources.gridColor,
-                start = Offset(px, safeBounds.top),
-                end = Offset(px, safeBounds.bottom),
-                strokeWidth = resources.gridStrokeWidthPx,
-            )
+            if (abs(gx - 0.5f) > 1e-4f) {
+                val px = safeBounds.left + gx * safeBounds.width
+                drawLine(
+                    color = resources.gridColor,
+                    start = Offset(px, safeBounds.top),
+                    end = Offset(px, safeBounds.bottom),
+                    strokeWidth = resources.gridStrokeWidthPx,
+                )
+            }
             gx += gridStep
         }
         var gy = gridStep
         while (gy < 1f - 1e-4f) {
-            val py = safeBounds.top + gy * safeBounds.height
-            drawLine(
-                color = resources.gridColor,
-                start = Offset(safeBounds.left, py),
-                end = Offset(safeBounds.right, py),
-                strokeWidth = resources.gridStrokeWidthPx,
-            )
+            if (abs(gy - 0.5f) > 1e-4f) {
+                val py = safeBounds.top + gy * safeBounds.height
+                drawLine(
+                    color = resources.gridColor,
+                    start = Offset(safeBounds.left, py),
+                    end = Offset(safeBounds.right, py),
+                    strokeWidth = resources.gridStrokeWidthPx,
+                )
+            }
             gy += gridStep
         }
+        val midX = safeBounds.left + safeBounds.width * 0.5f
+        val midY = safeBounds.top + safeBounds.height * 0.5f
+        val tick = resources.centerTickLenPx
+        drawLine(
+            color = resources.centerlineColor,
+            start = Offset(midX, safeBounds.top),
+            end = Offset(midX, safeBounds.bottom),
+            strokeWidth = resources.centerlineStrokeWidthPx,
+        )
+        drawLine(
+            color = resources.centerlineColor,
+            start = Offset(safeBounds.left, midY),
+            end = Offset(safeBounds.right, midY),
+            strokeWidth = resources.centerlineStrokeWidthPx,
+        )
+        drawLine(resources.centerlineColor, Offset(midX, safeBounds.top), Offset(midX, safeBounds.top + tick), resources.centerlineStrokeWidthPx)
+        drawLine(resources.centerlineColor, Offset(midX, safeBounds.bottom - tick), Offset(midX, safeBounds.bottom), resources.centerlineStrokeWidthPx)
+        drawLine(resources.centerlineColor, Offset(safeBounds.left, midY), Offset(safeBounds.left + tick, midY), resources.centerlineStrokeWidthPx)
+        drawLine(resources.centerlineColor, Offset(safeBounds.right - tick, midY), Offset(safeBounds.right, midY), resources.centerlineStrokeWidthPx)
     }
 
     val selected = doc.widgets.firstOrNull { it.id == selectedWidgetId } ?: return
     val rect = LayoutTransform.normalizedRectToPixels(selected.x, selected.y, selected.w, selected.h, safeBounds)
+
+    if (showHitboxes && selected.type == WidgetType.STICK) {
+        val zone = stickTouchZonePixels(selected, safeBounds)
+        if (zone != null) {
+            drawRect(
+                color = resources.touchZoneColor,
+                topLeft = Offset(zone.left, zone.top),
+                size = Size(zone.width, zone.height),
+                style = resources.touchZoneStroke,
+            )
+            val tzHandles = handlePositionsForRect(
+                rect = zone,
+                safeBounds = safeBounds,
+                outsetPx = 0f,
+                minEdgeWidthPx = resources.minEdgeHandleWidthPx,
+                minEdgeHeightPx = resources.minEdgeHandleHeightPx,
+                handleRadiusPx = resources.touchZoneHandleHalfPx,
+            )
+            val half = resources.touchZoneHandleHalfPx
+            val sqSize = Size(half * 2f, half * 2f)
+            for (i in tzHandles.indices) {
+                val hp = tzHandles[i]
+                val tl = Offset(hp.x - half, hp.y - half)
+                drawRect(color = resources.touchZoneColor, topLeft = tl, size = sqSize)
+                drawRect(color = DesignColors.ControllerBg, topLeft = tl, size = sqSize, style = resources.handleOutlineStroke)
+            }
+        }
+    }
+
     drawRect(
         color = resources.selectionColor,
         topLeft = Offset(rect.left, rect.top),
@@ -336,7 +536,14 @@ fun DrawScope.drawEditorOverlays(
         style = resources.selectionStroke,
     )
 
-    val handles = handlePositionsForRect(rect)
+    val handles = handlePositionsForRect(
+        rect = rect,
+        safeBounds = safeBounds,
+        outsetPx = resources.handleOutsetPx,
+        minEdgeWidthPx = resources.minEdgeHandleWidthPx,
+        minEdgeHeightPx = resources.minEdgeHandleHeightPx,
+        handleRadiusPx = resources.handleRadiusPx,
+    )
     for (i in handles.indices) {
         val hp = handles[i]
         val center = Offset(hp.x, hp.y)

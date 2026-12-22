@@ -133,7 +133,7 @@ Phase 11
 - [x] P11.1-1
 - [x] P11.2a
 - [x] P11.2a-1
-- [ ] P11.2b
+- [x] P11.2b
 - [ ] P11.3 (includes 100 user-layout cap)
 - [ ] P11.4
 - [ ] GATE 11 (tag v0.11.0-beta.1)

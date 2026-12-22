@@ -125,7 +125,7 @@ android/app/src/main/java/io/github/adyan5786/phantompad/MainActivity.kt | 3-tab
 android/app/src/main/java/io/github/adyan5786/phantompad/haptics/AndroidHaptics.kt | VibratorManager RumbleSink and short press haptic feedback | AndroidHaptics | -
 android/app/src/main/java/io/github/adyan5786/phantompad/motion/AndroidMotionSource.kt | SensorManager MotionSource (gyro/gameRot/gravity/optional accel) at 8 ms | AndroidMotionSource | -
 android/app/src/main/java/io/github/adyan5786/phantompad/motion/LayoutMotionStore.kt | Per-layout motion override store (+removeOverride, migration) | MotionPrefStore, SharedPrefsMotionPrefStore, LayoutMotionStore | MotionSettingsCardTests
-android/app/src/main/java/io/github/adyan5786/phantompad/motion/PhoneMotionCoordinator.kt | Per-layout motion prefs, cal/drift, pipeline | PhoneMotionCoordinator | MotionSettingsCardTests
+android/app/src/main/java/io/github/adyan5786/phantompad/motion/PhoneMotionCoordinator.kt | Per-layout motion prefs (+motionStore), cal/drift, pipeline | PhoneMotionCoordinator | MotionSettingsCardTests
 android/app/src/main/java/io/github/adyan5786/phantompad/net/NetworkSelector.kt | Private IPv4 subnet selector, LinkKind mapping, API 37+ diagnosis | NetworkSelector, NetworkInterfaceCandidate, SelectedInterface | NetworkSelectorTests
 android/app/src/main/java/io/github/adyan5786/phantompad/net/NetworkLayer.kt | ConnectivityManager, WifiLock, bind, Screen/Net | NetworkLayer | -
 android/app/src/main/java/io/github/adyan5786/phantompad/net/UdpPadClient.kt | UDP PhoneLinkSession, rebindable socket (DSCP EF 0xB8), InputCoalescer, rumble, motion, IK, Pairing | UdpPadClient, RebindableUdpSocket, InputCoalescer | UdpPadClientSocketTests
@@ -137,11 +137,14 @@ android/app/src/main/java/io/github/adyan5786/phantompad/ui/PhoneUiState.kt | Pu
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/DesignComponents.kt | 24 dp 2 dp-stroke line icons, up/down chevron, FlatCard, StatusBanner | FlatCard, StatusBanner, ChevronLineIcon | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/HomeScreen.kt | 3-tab shell & Connect tab (presets + user layouts, editor hook) | HomeScreen | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutsTab.kt | Layouts tab: Edit, Duplicate to edit, Import/Export/Rename/Delete | LayoutsTab | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorOverlays.kt | Editor grid, 8 resize handles, hit-test, no-push layout & add placement | ResizeHandle, buildEditorWidgetLayout | LayoutEditorViewModelTests
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorViewModel.kt | Editor state holder, palette choices, coalescing, save/discard/meta | LayoutEditorViewModel, ButtonPaletteChoice | LayoutEditorViewModelTests
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorIcons.kt | Extracted 2 dp-stroke line icons for editor top bar | - | -
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorOverlays.kt | Grid centerlines, small-widget handles, hitboxes & stick zone drag | ResizeHandle, stickTouchZonePixels | LayoutEditorViewModelTests, LayoutEditorPropertyTests
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorViewModel.kt | Editor VM: props, touch zone, D-045 override, test mode | LayoutEditorViewModel, ButtonPaletteChoice | LayoutEditorViewModelTests, LayoutEditorPropertyTests
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorPropertySheet.kt | Property bottom sheet (Control & Motion tabs, coalescing) | LayoutEditorPropertySheet, EDITOR_COLOR_TOKENS | LayoutEditorPropertyTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorDialogs.kt | 2x2 add palette (+Button/Trigger/Stick sub-views), exit/discard/details | AddWidgetPaletteDialog, LayoutDetailsDialog | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorScreen.kt | Landscape editor 3-zone 48 dp bar, fitted canvas & drag/resize | LayoutEditorScreen | -
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorScreen.kt | Landscape editor bar (+Props/Hitboxes/Test), local Test mode | LayoutEditorScreen | -
 android/app/src/test/java/io/github/adyan5786/phantompad/ui/LayoutEditorViewModelTests.kt | JVM unit tests for editor VM, overlap fidelity & palette adds | LayoutEditorViewModelTests | LayoutEditorViewModelTests
+android/app/src/test/java/io/github/adyan5786/phantompad/ui/LayoutEditorPropertyTests.kt | JVM tests for props, handles, visibleWhen, D-045 & test mode | LayoutEditorPropertyTests | LayoutEditorPropertyTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/SettingsTab.kt | Settings tab: haptics, rumble, refresh, Motion (+layout name), paired PCs, dev | SettingsTab | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/MotionSettingsCard.kt | Motion settings card: 1x2 output, 2x2 streaming/gyro, cal, stick-only recenter | MotionSettingsCard, formatCalibrationStatus | MotionSettingsCardTests
 android/app/src/test/java/io/github/adyan5786/phantompad/ui/MotionSettingsCardTests.kt | MotionSettingsCard, rotation cache, overrides, cancel-pointer tests | MotionSettingsCardTests | MotionSettingsCardTests

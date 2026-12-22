@@ -743,6 +743,7 @@ class MainActivity : ComponentActivity() {
             initialDocument = doc,
             store = layoutStore,
             presets = BuiltinLayouts.ALL,
+            motionStore = motionCoordinator.motionStore,
             onSaved = { saved ->
                 refreshUserLayouts()
                 if (selectedLayoutId == saved.id) {

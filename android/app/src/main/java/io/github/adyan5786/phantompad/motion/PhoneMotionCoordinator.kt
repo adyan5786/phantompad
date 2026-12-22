@@ -39,6 +39,7 @@ class PhoneMotionCoordinator(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val biasStore = FileGyroBiasStore(File(context.filesDir, "motion/gyro_bias.dat"))
     private val layoutMotionStore = LayoutMotionStore(SharedPrefsMotionPrefStore(prefs))
+    val motionStore: LayoutMotionStore get() = layoutMotionStore
     private val deviceId: String = "${Build.MANUFACTURER}_${Build.MODEL}_${Build.HARDWARE}"
 
     private val calibrator = GyroBiasCalibrator()

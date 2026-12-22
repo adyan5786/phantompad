@@ -9,10 +9,12 @@ import io.github.adyan5786.phantompad.core.input.TriggerTarget
 import io.github.adyan5786.phantompad.core.layout.BuiltinLayouts
 import io.github.adyan5786.phantompad.core.layout.ButtonInputMode
 import io.github.adyan5786.phantompad.core.layout.ButtonOptions
+import io.github.adyan5786.phantompad.core.layout.DpadOptions
 import io.github.adyan5786.phantompad.core.layout.GamepadButtonId
 import io.github.adyan5786.phantompad.core.layout.ILayoutStore
 import io.github.adyan5786.phantompad.core.layout.LayoutAction
 import io.github.adyan5786.phantompad.core.layout.LayoutDocument
+import io.github.adyan5786.phantompad.core.layout.LayoutMotionConfig
 import io.github.adyan5786.phantompad.core.layout.LayoutSaveResult
 import io.github.adyan5786.phantompad.core.layout.LayoutValidator
 import io.github.adyan5786.phantompad.core.layout.LayoutWidget
@@ -20,12 +22,14 @@ import io.github.adyan5786.phantompad.core.layout.NormalizedRect
 import io.github.adyan5786.phantompad.core.layout.StickOptions
 import io.github.adyan5786.phantompad.core.layout.TriggerOptions
 import io.github.adyan5786.phantompad.core.layout.WidgetType
+import io.github.adyan5786.phantompad.core.layout.WidgetVisibilitySpec
 import io.github.adyan5786.phantompad.core.layout.editor.EditorCommand
 import io.github.adyan5786.phantompad.core.layout.editor.EditorResult
 import io.github.adyan5786.phantompad.core.layout.editor.EditorState
 import io.github.adyan5786.phantompad.core.layout.editor.LayoutEditor
 import io.github.adyan5786.phantompad.core.layout.editor.WidgetDefaults
 import io.github.adyan5786.phantompad.core.layout.editor.rect
+import io.github.adyan5786.phantompad.motion.LayoutMotionStore
 
 enum class ButtonPaletteChoice(
     val displayLabel: String,
@@ -53,6 +57,7 @@ class LayoutEditorViewModel(
     initialDocument: LayoutDocument,
     private val store: ILayoutStore,
     private val presets: List<LayoutDocument> = BuiltinLayouts.ALL,
+    private val motionStore: LayoutMotionStore? = null,
     private val onSaved: (LayoutDocument) -> Unit = {},
     private val onExit: () -> Unit = {},
 ) {
@@ -60,6 +65,18 @@ class LayoutEditorViewModel(
         private set
 
     var showGrid by mutableStateOf(false)
+        private set
+
+    var showHitboxes by mutableStateOf(false)
+        private set
+
+    var showPropertySheet by mutableStateOf(false)
+        private set
+
+    var isTestMode by mutableStateOf(false)
+        private set
+
+    var propertyErrorMessage by mutableStateOf<String?>(null)
         private set
 
     var snackbarMessage by mutableStateOf<String?>(null)
@@ -139,6 +156,46 @@ class LayoutEditorViewModel(
 
     fun toggleGrid() {
         showGrid = !showGrid
+    }
+
+    fun toggleHitboxes() {
+        showHitboxes = !showHitboxes
+    }
+
+    fun openPropertySheet() {
+        if (isTestMode) return
+        propertyErrorMessage = null
+        showPropertySheet = true
+    }
+
+    fun closePropertySheet() {
+        propertyErrorMessage = null
+        showPropertySheet = false
+    }
+
+    fun clearPropertyError() {
+        propertyErrorMessage = null
+    }
+
+    fun toggleTestMode() {
+        if (isTestMode) {
+            exitTestMode()
+        } else {
+            endGesture()
+            showAddPalette = false
+            showPropertySheet = false
+            propertyErrorMessage = null
+            isTestMode = true
+        }
+    }
+
+    fun exitTestMode() {
+        isTestMode = false
+    }
+
+    fun nextSliderCoalesceKey(tag: String): String {
+        gestureSeq++
+        return "slider:$tag:$gestureSeq"
     }
 
     fun clearSnackbar() {
@@ -280,6 +337,73 @@ class LayoutEditorViewModel(
         activeHandle = null
         activeStartRect = null
     }
+
+    fun beginTouchZoneResizeGesture(widgetId: String, handle: ResizeHandle, startZone: NormalizedRect) {
+        val widget = state.document.widgets.firstOrNull { it.id == widgetId && it.type == WidgetType.STICK } ?: return
+        state = LayoutEditor.selectWidget(state, widget.id)
+        gestureSeq++
+        activeWidgetId = widget.id
+        activeHandle = handle
+        activeStartRect = startZone
+        activeCoalesceKey = "touchZone:${widget.id}:${handle.name}:$gestureSeq"
+    }
+
+    fun resizeActiveTouchZone(dxNorm: Float, dyNorm: Float): Boolean {
+        val id = activeWidgetId ?: return false
+        val handle = activeHandle ?: return false
+        val start = activeStartRect ?: return false
+        val key = activeCoalesceKey ?: return false
+        val resized = computeResizedRect(
+            startRect = start,
+            handle = handle,
+            dxNorm = dxNorm,
+            dyNorm = dyNorm,
+            gridStep = gridStepOrNull,
+        )
+        return applyCommand(
+            command = EditorCommand.SetProperty.TouchZone(widgetId = id, touchZone = resized),
+            coalesceKey = key,
+        )
+    }
+
+    fun setLabel(widgetId: String, label: String, coalesceKey: String? = null): Boolean =
+        applyCommand(EditorCommand.SetProperty.Label(widgetId, label), coalesceKey)
+
+    fun setOpacity(widgetId: String, opacity: Float, coalesceKey: String? = null): Boolean =
+        applyCommand(EditorCommand.SetProperty.Opacity(widgetId, opacity), coalesceKey)
+
+    fun setHitPadding(widgetId: String, hitPadding: Float, coalesceKey: String? = null): Boolean =
+        applyCommand(EditorCommand.SetProperty.HitPadding(widgetId, hitPadding), coalesceKey)
+
+    fun setColorToken(widgetId: String, colorToken: String?): Boolean =
+        applyCommand(EditorCommand.SetProperty.ColorToken(widgetId, colorToken))
+
+    fun setIconId(widgetId: String, iconId: String?): Boolean =
+        applyCommand(EditorCommand.SetProperty.IconId(widgetId, iconId))
+
+    fun setAction(widgetId: String, action: LayoutAction?): Boolean =
+        applyCommand(EditorCommand.SetAction(widgetId, action))
+
+    fun setStickOptions(widgetId: String, options: StickOptions, coalesceKey: String? = null): Boolean =
+        applyCommand(EditorCommand.SetStickOptions(widgetId, options), coalesceKey)
+
+    fun resetStickTouchZone(widgetId: String): Boolean =
+        applyCommand(EditorCommand.SetProperty.TouchZone(widgetId, touchZone = null))
+
+    fun setTriggerOptions(widgetId: String, options: TriggerOptions, coalesceKey: String? = null): Boolean =
+        applyCommand(EditorCommand.SetTriggerOptions(widgetId, options), coalesceKey)
+
+    fun setButtonOptions(widgetId: String, options: ButtonOptions): Boolean =
+        applyCommand(EditorCommand.SetButtonOptions(widgetId, options))
+
+    fun setDpadOptions(widgetId: String, options: DpadOptions, coalesceKey: String? = null): Boolean =
+        applyCommand(EditorCommand.SetDpadOptions(widgetId, options), coalesceKey)
+
+    fun setVisibleWhen(widgetId: String, visibleWhen: WidgetVisibilitySpec?): Boolean =
+        applyCommand(EditorCommand.SetVisibleWhen(widgetId, visibleWhen))
+
+    fun setMotionConfig(motion: LayoutMotionConfig, coalesceKey: String? = null): Boolean =
+        applyCommand(EditorCommand.SetMotionConfig(motion), coalesceKey)
 
     fun addWidget(type: WidgetType): Boolean {
         showAddPalette = false
@@ -435,6 +559,10 @@ class LayoutEditorViewModel(
         }
         return when (val result = store.save(docToSave)) {
             is LayoutSaveResult.Success -> {
+                val motionChanged = state.document.motion != state.savedDocument.motion
+                if (motionChanged) {
+                    motionStore?.removeOverride(docToSave.id)
+                }
                 state = LayoutEditor.markSaved(state)
                 detailsErrorMessage = null
                 onSaved(result.document)
@@ -461,10 +589,14 @@ class LayoutEditorViewModel(
         return when (val result = LayoutEditor.apply(state, command, coalesceKey)) {
             is EditorResult.Accepted -> {
                 state = result.state
+                propertyErrorMessage = null
                 true
             }
             is EditorResult.Rejected -> {
                 snackbarMessage = result.message
+                if (showPropertySheet) {
+                    propertyErrorMessage = result.message
+                }
                 false
             }
         }
