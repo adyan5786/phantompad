@@ -58,6 +58,7 @@ import io.github.adyan5786.phantompad.core.layout.DpadOptions
 import io.github.adyan5786.phantompad.core.layout.GamepadButtonId
 import io.github.adyan5786.phantompad.core.layout.LayoutAction
 import io.github.adyan5786.phantompad.core.layout.LayoutMotionConfig
+import io.github.adyan5786.phantompad.core.layout.LayoutTransform
 import io.github.adyan5786.phantompad.core.layout.LayoutValidator
 import io.github.adyan5786.phantompad.core.layout.LayoutWidget
 import io.github.adyan5786.phantompad.core.layout.ResponseCurveSpec
@@ -227,6 +228,17 @@ private fun ControlPropertiesSection(
 ) {
     var labelDraft by remember(widget.id, widget.label) { mutableStateOf(widget.label) }
     val labelKey = remember(widget.id) { viewModel.nextSliderCoalesceKey("label_${widget.id}") }
+    val overlapsAnother = remember(viewModel.document.widgets, widget.id) {
+        LayoutTransform.isHeavilyOverlapped(widget, viewModel.document.widgets)
+    }
+
+    if (overlapsAnother) {
+        Text(
+            text = "Overlaps another widget",
+            style = MaterialTheme.typography.bodySmall,
+            color = DesignColors.Warning,
+        )
+    }
 
     SectionHeader("Appearance")
     OutlinedTextField(

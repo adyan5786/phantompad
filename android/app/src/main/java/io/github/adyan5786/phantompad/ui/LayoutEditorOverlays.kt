@@ -7,12 +7,9 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import io.github.adyan5786.phantompad.core.input.ControllerWidgetLayout
-import io.github.adyan5786.phantompad.core.input.InputWidget
 import io.github.adyan5786.phantompad.core.input.RectZone
 import io.github.adyan5786.phantompad.core.input.StickOriginMode
 import io.github.adyan5786.phantompad.core.input.StickSpec
-import io.github.adyan5786.phantompad.core.input.WidgetVisual
-import io.github.adyan5786.phantompad.core.layout.BuiltinLayouts
 import io.github.adyan5786.phantompad.core.layout.LayoutDocument
 import io.github.adyan5786.phantompad.core.layout.LayoutTransform
 import io.github.adyan5786.phantompad.core.layout.LayoutValidator
@@ -22,7 +19,6 @@ import io.github.adyan5786.phantompad.core.layout.WidgetType
 import io.github.adyan5786.phantompad.core.layout.editor.EditorGeometry
 import io.github.adyan5786.phantompad.core.layout.editor.WidgetDefaults
 import io.github.adyan5786.phantompad.core.layout.editor.rect
-import io.github.adyan5786.phantompad.core.pad.LayoutId
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
@@ -64,6 +60,7 @@ class EditorOverlayResources(densityPx: Float) {
         width = (1.5f * densityPx).coerceAtLeast(1.5f),
         pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f * densityPx, 4f * densityPx), 0f),
     )
+    val warningStroke: Stroke = Stroke(width = (1.5f * densityPx).coerceAtLeast(1.5f))
     val handleRadiusPx: Float = (5.5f * densityPx).coerceAtLeast(5f)
     val touchZoneHandleHalfPx: Float = (5.5f * densityPx).coerceAtLeast(5f)
     val handleOutsetPx: Float = EDITOR_HANDLE_OUTSET_DP * densityPx
@@ -75,6 +72,7 @@ class EditorOverlayResources(densityPx: Float) {
     val centerlineColor: Color = Color(0x52EDEBE6)
     val selectionColor: Color = DesignColors.Accent
     val touchZoneColor: Color = DesignColors.Warning
+    val warningColor: Color = DesignColors.Warning.copy(alpha = 0.75f)
     val handleFillColor: Color = DesignColors.TextPrimary
     val handleBorderColor: Color = DesignColors.Accent
 }
@@ -259,42 +257,14 @@ fun hitTestWidget(
 }
 
 /**
- * Builds an editor-only [ControllerWidgetLayout] without `:core`'s `clampSevereOverlap`
- * push-away pass, so drawn widget rects always match raw `LayoutTransform.normalizedRectToPixels`
- * (the exact same coordinate space used by hit-testing, the selection outline, and resize handles).
+ * Builds an editor [ControllerWidgetLayout] using the exact same [LayoutTransform.buildFromDocument]
+ * placement path as Play and Test mode.
  */
 fun buildEditorWidgetLayout(
     doc: LayoutDocument,
     safeBounds: RectZone,
-): ControllerWidgetLayout {
-    val layoutId = if (doc.id == BuiltinLayouts.XBOX_ID) LayoutId.XBOX else LayoutId.WIDE
-    if (safeBounds.width <= 0f || safeBounds.height <= 0f || doc.widgets.isEmpty()) {
-        return ControllerWidgetLayout(
-            layoutId = layoutId,
-            safeBounds = safeBounds,
-            hitPadPx = 0f,
-            widgets = emptyArray(),
-            visuals = emptyArray(),
-        )
-    }
-    val widgets = ArrayList<InputWidget>(doc.widgets.size)
-    val visuals = ArrayList<WidgetVisual>(doc.widgets.size)
-    for (i in doc.widgets.indices) {
-        val singleDoc = doc.copy(widgets = listOf(doc.widgets[i]))
-        val built = LayoutTransform.buildFromDocument(singleDoc, safeBounds, defaultHitPadPx = 0f)
-        if (built.widgets.isNotEmpty() && built.visuals.isNotEmpty()) {
-            widgets.add(built.widgets[0])
-            visuals.add(built.visuals[0])
-        }
-    }
-    return ControllerWidgetLayout(
-        layoutId = layoutId,
-        safeBounds = safeBounds,
-        hitPadPx = 0f,
-        widgets = widgets.toTypedArray(),
-        visuals = visuals.toTypedArray(),
-    )
-}
+): ControllerWidgetLayout =
+    LayoutTransform.buildFromDocument(doc, safeBounds, defaultHitPadPx = 0f)
 
 fun computeResizedRect(
     startRect: NormalizedRect,
@@ -496,6 +466,22 @@ fun DrawScope.drawEditorOverlays(
         drawLine(resources.centerlineColor, Offset(midX, safeBounds.bottom - tick), Offset(midX, safeBounds.bottom), resources.centerlineStrokeWidthPx)
         drawLine(resources.centerlineColor, Offset(safeBounds.left, midY), Offset(safeBounds.left + tick, midY), resources.centerlineStrokeWidthPx)
         drawLine(resources.centerlineColor, Offset(safeBounds.right - tick, midY), Offset(safeBounds.right, midY), resources.centerlineStrokeWidthPx)
+    }
+
+    val overlappingIds = LayoutTransform.heavilyOverlappingWidgetIds(doc.widgets)
+    if (overlappingIds.isNotEmpty()) {
+        for (i in doc.widgets.indices) {
+            val w = doc.widgets[i]
+            if (w.id in overlappingIds) {
+                val r = LayoutTransform.normalizedRectToPixels(w.x, w.y, w.w, w.h, safeBounds)
+                drawRect(
+                    color = resources.warningColor,
+                    topLeft = Offset(r.left, r.top),
+                    size = Size(r.width, r.height),
+                    style = resources.warningStroke,
+                )
+            }
+        }
     }
 
     val selected = doc.widgets.firstOrNull { it.id == selectedWidgetId } ?: return

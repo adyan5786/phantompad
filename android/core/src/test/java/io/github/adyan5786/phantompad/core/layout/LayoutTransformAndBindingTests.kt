@@ -86,7 +86,7 @@ class LayoutTransformAndBindingTests {
     }
 
     @Test
-    fun severeOverlapClampsWithoutCrashingAndStaysInBounds() {
+    fun heavyOverlapKeepsExactRawRectsAndOutOfScreenStillClamps() {
         val bounds = RectZone(0f, 0f, 1000f, 500f)
         val doc = LayoutDocument(
             id = "overlap_test",
@@ -94,16 +94,49 @@ class LayoutTransformAndBindingTests {
             widgets = listOf(
                 LayoutWidget("b1", WidgetType.BUTTON, 0.1f, 0.1f, 0.2f, 0.2f, label = "A", action = LayoutAction.GamepadButton(GamepadButtonId.A)),
                 LayoutWidget("b2", WidgetType.BUTTON, 0.1f, 0.1f, 0.2f, 0.2f, label = "B", action = LayoutAction.GamepadButton(GamepadButtonId.B)),
+                LayoutWidget("b3", WidgetType.BUTTON, 0.95f, 0.95f, 0.2f, 0.2f, label = "X", action = LayoutAction.GamepadButton(GamepadButtonId.X)),
             ),
         )
         val built = ControllerWidgetLayout.fromDocument(doc, bounds)
-        assertEquals(2, built.visuals.size)
+        assertEquals(3, built.visuals.size)
+
+        val expectedOverlap = LayoutTransform.normalizedRectToPixels(0.1f, 0.1f, 0.2f, 0.2f, bounds)
         val r1 = built.visuals[0].shape as RectZone
         val r2 = built.visuals[1].shape as RectZone
-        assertTrue(r2.left >= bounds.left && r2.right <= bounds.right)
-        assertTrue(r2.top >= bounds.top && r2.bottom <= bounds.bottom)
-        val overlapsBadly = r1.left < r2.right && r1.right > r2.left && r1.top < r2.bottom && r1.bottom > r2.top
-        assertFalse("Identical overlapping widget should be shifted out", overlapsBadly)
+        assertEquals(expectedOverlap, r1)
+        assertEquals(expectedOverlap, r2)
+
+        val r3 = built.visuals[2].shape as RectZone
+        assertTrue(r3.left >= bounds.left && r3.right <= bounds.right)
+        assertTrue(r3.top >= bounds.top && r3.bottom <= bounds.bottom)
+        assertEquals(bounds.right, r3.right, 0.001f)
+        assertEquals(bounds.bottom, r3.bottom, 0.001f)
+    }
+
+    @Test
+    fun heavyOverlapHintChecksSingleOtherThresholdAndGuardsZeroArea() {
+        val target = LayoutWidget("t", WidgetType.BUTTON, 0.2f, 0.2f, 0.2f, 0.2f, label = "A", action = LayoutAction.GamepadButton(GamepadButtonId.A))
+        // Just under 85% overlap (width overlap = 0.168 / 0.2 = 0.84)
+        val under85 = LayoutWidget("u", WidgetType.BUTTON, 0.232f, 0.2f, 0.2f, 0.2f, label = "B", action = LayoutAction.GamepadButton(GamepadButtonId.B))
+        assertFalse(LayoutTransform.isHeavilyOverlapped(target, listOf(target, under85)))
+        assertTrue(LayoutTransform.heavilyOverlappingWidgetIds(listOf(target, under85)).isEmpty())
+
+        // Over 85% overlap by one widget (width overlap = 0.18 / 0.2 = 0.90)
+        val over85 = LayoutWidget("o", WidgetType.BUTTON, 0.22f, 0.2f, 0.2f, 0.2f, label = "B", action = LayoutAction.GamepadButton(GamepadButtonId.B))
+        assertTrue(LayoutTransform.isHeavilyOverlapped(target, listOf(target, over85)))
+        assertEquals(setOf("t", "o"), LayoutTransform.heavilyOverlappingWidgetIds(listOf(target, over85)))
+
+        // Split across two widgets each covering 50% (total 100%, each < 85%) -> no hint
+        val leftHalf = LayoutWidget("l", WidgetType.BUTTON, 0.2f, 0.2f, 0.1f, 0.2f, label = "L", action = LayoutAction.GamepadButton(GamepadButtonId.LB))
+        val rightHalf = LayoutWidget("r", WidgetType.BUTTON, 0.3f, 0.2f, 0.1f, 0.2f, label = "R", action = LayoutAction.GamepadButton(GamepadButtonId.RB))
+        assertFalse(LayoutTransform.isHeavilyOverlapped(target, listOf(target, leftHalf, rightHalf)))
+        // Note: leftHalf and rightHalf themselves are 100% covered by target, so target triggers hint for them.
+        assertTrue(LayoutTransform.isHeavilyOverlapped(leftHalf, listOf(target, leftHalf, rightHalf)))
+
+        // Zero-area guard -> never triggers hint or throws
+        val zeroArea = LayoutWidget("z", WidgetType.BUTTON, 0.2f, 0.2f, 0f, 0.2f, label = "Z", action = LayoutAction.GamepadButton(GamepadButtonId.Y))
+        assertFalse(LayoutTransform.isHeavilyOverlapped(zeroArea, listOf(zeroArea, target)))
+        assertFalse(LayoutTransform.isHeavilyOverlapped(target, listOf(target, zeroArea)))
     }
 
     @Test

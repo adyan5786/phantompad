@@ -16,6 +16,7 @@ import io.github.adyan5786.phantompad.core.layout.LayoutAction
 import io.github.adyan5786.phantompad.core.layout.LayoutDocument
 import io.github.adyan5786.phantompad.core.layout.LayoutMotionConfig
 import io.github.adyan5786.phantompad.core.layout.LayoutSaveResult
+import io.github.adyan5786.phantompad.core.layout.LayoutTransform
 import io.github.adyan5786.phantompad.core.layout.LayoutWidget
 import io.github.adyan5786.phantompad.core.layout.NormalizedRect
 import io.github.adyan5786.phantompad.core.layout.ResponseCurveSpec
@@ -310,5 +311,32 @@ class LayoutEditorPropertyTests {
 
         vm.exitTestMode()
         assertFalse(vm.isTestMode)
+    }
+
+    @Test
+    fun editorPlayAndTestModeShareExactRectanglesForHeavilyOverlappingWidgets() {
+        val bounds = RectZone(0f, 0f, 1200f, 600f)
+        val doc = LayoutDocument(
+            id = "overlap_parity",
+            name = "Overlap Parity",
+            widgets = listOf(
+                LayoutWidget("b1", WidgetType.BUTTON, 0.25f, 0.30f, 0.16f, 0.20f, label = "A", action = LayoutAction.GamepadButton(GamepadButtonId.A)),
+                LayoutWidget("b2", WidgetType.BUTTON, 0.26f, 0.30f, 0.16f, 0.20f, label = "B", action = LayoutAction.GamepadButton(GamepadButtonId.B)),
+            ),
+        )
+        val editorLayout = buildEditorWidgetLayout(doc, bounds)
+        val playLayout = LayoutTransform.buildFromDocument(doc, bounds, defaultHitPadPx = 0f)
+        val testLayout = LayoutTransform.buildFromDocument(doc, bounds, defaultHitPadPx = 0f)
+            .filterVisible(doc.motion.toMotionConfig())
+
+        assertEquals(2, editorLayout.visuals.size)
+        assertEquals(editorLayout.visuals.size, playLayout.visuals.size)
+        assertEquals(editorLayout.visuals.size, testLayout.visuals.size)
+        for (i in editorLayout.visuals.indices) {
+            assertEquals(editorLayout.visuals[i].shape, playLayout.visuals[i].shape)
+            assertEquals(editorLayout.visuals[i].shape, testLayout.visuals[i].shape)
+        }
+        assertTrue(LayoutTransform.isHeavilyOverlapped(doc.widgets[0], doc.widgets))
+        assertTrue(LayoutTransform.isHeavilyOverlapped(doc.widgets[1], doc.widgets))
     }
 }

@@ -32,7 +32,7 @@ import kotlin.math.min
  */
 object LayoutTransform {
     private const val MIN_CLAMPED_SIZE_PX: Float = 1f
-    private const val MAX_SEVERE_OVERLAP_RATIO: Float = 0.85f
+    const val HEAVY_OVERLAP_THRESHOLD: Float = 0.85f
 
     /**
      * Computes safe canvas bounds for either landscape rotation, taking per-side max of
@@ -171,13 +171,11 @@ object LayoutTransform {
         val minDim = min(safeBounds.width, safeBounds.height)
         val widgets = ArrayList<InputWidget>(doc.widgets.size)
         val visuals = ArrayList<WidgetVisual>(doc.widgets.size)
-        val placedRects = ArrayList<RectZone>(doc.widgets.size)
         var nextId = 1
 
         for (i in doc.widgets.indices) {
             val lw = doc.widgets[i]
-            val baseRect = normalizedRectToPixels(lw.x, lw.y, lw.w, lw.h, safeBounds)
-            val rect = clampSevereOverlap(baseRect, placedRects, safeBounds)
+            val rect = normalizedRectToPixels(lw.x, lw.y, lw.w, lw.h, safeBounds)
             val hitPad = if (lw.hitPadding.isFinite() && lw.hitPadding > 0f) {
                 lw.hitPadding * minDim
             } else {
@@ -231,7 +229,6 @@ object LayoutTransform {
                             opacity = opacity,
                         ),
                     )
-                    placedRects.add(rect)
                 }
 
                 WidgetType.TRIGGER -> {
@@ -257,7 +254,6 @@ object LayoutTransform {
                             opacity = opacity,
                         ),
                     )
-                    placedRects.add(rect)
                 }
 
                 WidgetType.DPAD -> {
@@ -288,7 +284,6 @@ object LayoutTransform {
                             opacity = opacity,
                         ),
                     )
-                    placedRects.add(rect)
                 }
 
                 WidgetType.BUTTON -> {
@@ -355,7 +350,6 @@ object LayoutTransform {
                             opacity = opacity,
                         ),
                     )
-                    placedRects.add(rect)
                 }
             }
         }
@@ -369,49 +363,60 @@ object LayoutTransform {
         )
     }
 
+    fun isHeavilyOverlapped(widget: LayoutWidget, widgets: List<LayoutWidget>): Boolean {
+        val wArea = rectArea(widget.x, widget.y, widget.w, widget.h)
+        if (wArea <= 0f) return false
+        for (i in widgets.indices) {
+            val other = widgets[i]
+            if (other.id == widget.id) continue
+            val inter = intersectionArea(
+                widget.x, widget.y, widget.w, widget.h,
+                other.x, other.y, other.w, other.h,
+            )
+            if (inter / wArea > HEAVY_OVERLAP_THRESHOLD) {
+                return true
+            }
+        }
+        return false
+    }
+
+    fun heavilyOverlappingWidgetIds(widgets: List<LayoutWidget>): Set<String> {
+        if (widgets.size < 2) return emptySet()
+        val result = HashSet<String>()
+        for (i in widgets.indices) {
+            val w = widgets[i]
+            if (isHeavilyOverlapped(w, widgets)) {
+                result.add(w.id)
+            }
+        }
+        return result
+    }
+
     private fun padRect(r: RectZone, pad: Float): RectZone =
         RectZone(r.left - pad, r.top - pad, r.right + pad, r.bottom + pad)
 
     private fun padCircle(c: CircleZone, pad: Float): CircleZone =
         CircleZone(c.cx, c.cy, c.radius + pad)
 
-    private fun overlapArea(a: RectZone, b: RectZone): Float {
-        val ix = min(a.right, b.right) - max(a.left, b.left)
-        val iy = min(a.bottom, b.bottom) - max(a.top, b.top)
-        return if (ix > 0f && iy > 0f) ix * iy else 0f
+    private fun rectArea(x: Float, y: Float, w: Float, h: Float): Float {
+        if (!x.isFinite() || !y.isFinite() || !w.isFinite() || !h.isFinite()) return 0f
+        if (w <= 0f || h <= 0f) return 0f
+        return w * h
     }
 
-    private fun clampSevereOverlap(
-        candidate: RectZone,
-        placed: List<RectZone>,
-        bounds: RectZone,
-    ): RectZone {
-        val cArea = candidate.width * candidate.height
-        if (cArea <= 0f) return candidate
-        for (existing in placed) {
-            val eArea = existing.width * existing.height
-            val minArea = min(cArea, eArea)
-            if (minArea > 0f && overlapArea(candidate, existing) / minArea > MAX_SEVERE_OVERLAP_RATIO) {
-                val shiftY = existing.bottom - candidate.top
-                val shiftedTop = candidate.top + shiftY
-                val shiftedBottom = shiftedTop + candidate.height
-                if (shiftedBottom <= bounds.bottom) {
-                    return RectZone(candidate.left, shiftedTop, candidate.right, shiftedBottom)
-                }
-                val shiftX = existing.right - candidate.left
-                val shiftedLeft = candidate.left + shiftX
-                val shiftedRight = shiftedLeft + candidate.width
-                if (shiftedRight <= bounds.right) {
-                    return RectZone(shiftedLeft, candidate.top, shiftedRight, candidate.bottom)
-                }
-                return RectZone(
-                    candidate.left.coerceIn(bounds.left, bounds.right - candidate.width),
-                    candidate.top.coerceIn(bounds.top, bounds.bottom - candidate.height),
-                    (candidate.left + candidate.width).coerceAtMost(bounds.right),
-                    (candidate.top + candidate.height).coerceAtMost(bounds.bottom),
-                )
-            }
-        }
-        return candidate
+    private fun intersectionArea(
+        ax: Float,
+        ay: Float,
+        aw: Float,
+        ah: Float,
+        bx: Float,
+        by: Float,
+        bw: Float,
+        bh: Float,
+    ): Float {
+        if (rectArea(ax, ay, aw, ah) <= 0f || rectArea(bx, by, bw, bh) <= 0f) return 0f
+        val ix = min(ax + aw, bx + bw) - max(ax, bx)
+        val iy = min(ay + ah, by + bh) - max(ay, by)
+        return if (ix > 0f && iy > 0f) ix * iy else 0f
     }
 }

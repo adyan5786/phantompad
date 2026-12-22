@@ -48,3 +48,5 @@ D-046 The Switch preset is an asymmetric Switch Pro layout; the earlier personal
 D-047 Portrait layouts (upright Wii remote) are deferred: they need a verified portrait axis transform for DSU. A conditional TILT button for stick mode and a per-layout control-scale slider are optional Phase 11 additions.
 D-048 Reviews on the Claude pool are scoped to named files and run at Medium (5 to 15% of its weekly pool); never a whole-phase review at High.
 D-049 Presets are never edited in place: Duplicate to edit creates a copy in My layouts. Align and distribute stay in the core for now; the editor screen exposes no multi-select in v1.
+D-050 Protocol v1 keeps the phone send time as the motion timestamp; a later protocol version may add a sensor timestamp, negotiated through the existing version range.
+D-051 Play, Test mode and the editor use the same widget rectangles; heavy overlap is a hint in the editor, not a silent move.
