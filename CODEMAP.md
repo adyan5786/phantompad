@@ -42,11 +42,11 @@ android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutVali
 android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutCodec.kt | Non-throwing 256 KiB-bounded strict-UTF8 JSON codec (+depth<=64, BOM) | LayoutCodec, LayoutDecodeResult, LayoutEncodeResult | LayoutCodecAndValidationTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutStore.kt | Atomic .phantomlayout store (+tmp sweep, dup-safe rename, fsync) | ILayoutStore, FileLayoutStore, AtomicFileWriter | LayoutStorageAndTransferTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutTransfer.kt | Validated .phantomlayout export/import, sanitized display-name filename, collision handling | LayoutTransfer, ImportConflictStrategy, LayoutImportResult | LayoutStorageAndTransferTests
-android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/editor/EditorState.kt | Editor state & result | EditorState, EditorResult | EditorTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/editor/EditorState.kt | Editor state (lastCoalesceKey) & result (message) | EditorState, EditorResult | EditorTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/editor/EditorCommand.kt | Pure v1 layout editor commands | EditorCommand | EditorTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/editor/WidgetDefaults.kt | Unique IDs & widget defaults | WidgetDefaults | EditorTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/editor/EditorGeometry.kt | Grid snap, bounds, align | EditorGeometry | EditorTests
-android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/editor/LayoutEditor.kt | Validated command reducer & undo/redo | LayoutEditor | EditorTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/editor/LayoutEditor.kt | Validated reducer, coalesceKey, action compat | LayoutEditor | EditorTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/time/IClock.kt | Injectable monotonic clock and timer scheduling interface | IClock, ScheduledTask | FakeClock
 android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/ProtocolConstants.kt | Wire v1 constants, enums, ProtocolVersionRange | ProtocolConstants, MessageType, HsPattern, ProtocolVersionRange, ProtocolErrorCode | ProtocolVectorTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/ProtocolMessages.kt | Immutable and mutable v1 header and payload types (incl. HsMsgPayload) | FrameHeader, MutableStatePayload, StatePayload, HsMsgPayload | ProtocolVectorTests
@@ -104,8 +104,8 @@ android/core/src/test/java/io/github/adyan5786/phantompad/core/layout/LayoutStor
 android/core/src/test/java/io/github/adyan5786/phantompad/core/layout/LayoutMigrationTests.kt | Unit tests for v1 migration pass-through, chaining, and failure | LayoutMigrationTests | LayoutMigrationTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/layout/LayoutPresetsTests.kt | 7 presets, button parity, margins, all-pair gaps (4 ARs) | LayoutPresetsTests | LayoutPresetsTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/layout/LayoutTransformAndBindingTests.kt | Transform, rotation, clamp, circle, and action binding tests | LayoutTransformAndBindingTests | LayoutTransformAndBindingTests
-android/core/src/test/java/io/github/adyan5786/phantompad/core/layout/editor/EditorTests.kt | Command, defaults, snap, align tests | EditorTests | EditorTests
-android/core/src/test/java/io/github/adyan5786/phantompad/core/layout/editor/EditorFuzzTests.kt | Undo/redo cap, batch, coalesce, PRNG tests | EditorFuzzTests | -
+android/core/src/test/java/io/github/adyan5786/phantompad/core/layout/editor/EditorTests.kt | Command, action compat, plain messages, align tests | EditorTests | EditorTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/layout/editor/EditorFuzzTests.kt | Undo/redo cap, batch, coalesceKey, PRNG tests | EditorFuzzTests | -
 android/core/src/test/java/io/github/adyan5786/phantompad/core/session/PhoneSessionTests.kt | Table-driven 9x15 matrix, FakeClock timer, backoff, and auto-reconnect tests | PhoneSessionTests | PhoneSessionTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/session/SecureSessionTests.kt | XX/IK handshake, version nego, vector interop, tamper/replay/exhaustion tests | SecureSessionTests | SecureSessionTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/session/SecureSessionFuzzTests.kt | Seeded time/alloc-bounded fuzz tests for handshake parsing and TryDecrypt | SecureSessionFuzzTests | SecureSessionFuzzTests

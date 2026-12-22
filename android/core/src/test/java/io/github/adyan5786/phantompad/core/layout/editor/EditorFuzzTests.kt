@@ -17,8 +17,8 @@ class EditorFuzzTests {
 
     private fun emptyDoc(): LayoutDocument = LayoutDocument(id = "fuzz_test", name = "Fuzz Test")
 
-    private fun accept(state: EditorState, cmd: EditorCommand, coalesce: Boolean = false): EditorState {
-        val result = LayoutEditor.apply(state, cmd, coalesce)
+    private fun accept(state: EditorState, cmd: EditorCommand, coalesceKey: String? = null): EditorState {
+        val result = LayoutEditor.apply(state, cmd, coalesceKey)
         assertTrue("Expected Accepted for $cmd but got $result", result is EditorResult.Accepted)
         val next = (result as EditorResult.Accepted).state
         assertTrue(LayoutValidator.validate(next.document).isValid)
@@ -112,16 +112,76 @@ class EditorFuzzTests {
         )
         assertTrue(badBatch is EditorResult.Rejected)
 
-        // Coalesce folds continuous drags into 1 undo step.
+        // Gesture-keyed coalescing folds continuous drags with the same key into 1 undo step.
         s = accept(s, EditorCommand.AddWidget(WidgetType.BUTTON, rect = NormalizedRect(0.1f, 0.1f, 0.1f, 0.1f)))
         val btnId = s.document.widgets.last().id
         val undoBeforeDrag = s.undoStack.size
-        s = accept(s, EditorCommand.MoveWidget(btnId, 0.2f, 0.2f), coalesce = false)
+        s = accept(s, EditorCommand.MoveWidget(btnId, 0.2f, 0.2f), coalesceKey = "drag-1")
         assertEquals(undoBeforeDrag + 1, s.undoStack.size)
-        s = accept(s, EditorCommand.MoveWidget(btnId, 0.3f, 0.3f), coalesce = true)
-        s = accept(s, EditorCommand.MoveWidget(btnId, 0.4f, 0.4f), coalesce = true)
+        assertEquals("drag-1", s.lastCoalesceKey)
+        // No-op move (same snapped coordinates) preserves lastCoalesceKey.
+        s = accept(s, EditorCommand.MoveWidget(btnId, 0.2f, 0.2f), coalesceKey = "drag-1")
+        assertEquals("drag-1", s.lastCoalesceKey)
+        // Rejected move leaves full state including lastCoalesceKey untouched.
+        val rejectedMove = LayoutEditor.apply(s, EditorCommand.MoveWidget(btnId, -0.5f, 0.2f), coalesceKey = "drag-other")
+        assertTrue(rejectedMove is EditorResult.Rejected)
+        assertEquals("drag-1", s.lastCoalesceKey)
+        // Next move with same key still folds.
+        s = accept(s, EditorCommand.MoveWidget(btnId, 0.3f, 0.3f), coalesceKey = "drag-1")
+        s = accept(s, EditorCommand.MoveWidget(btnId, 0.4f, 0.4f), coalesceKey = "drag-1")
         assertEquals(undoBeforeDrag + 1, s.undoStack.size)
         assertEquals(0.1f, undo(s).document.widgets.last().x, 1e-6f)
+
+        // Changing key pushes a new undo step.
+        s = accept(s, EditorCommand.MoveWidget(btnId, 0.5f, 0.4f), coalesceKey = "drag-2")
+        assertEquals(undoBeforeDrag + 2, s.undoStack.size)
+        assertEquals("drag-2", s.lastCoalesceKey)
+
+        // Null key pushes a new undo step and clears lastCoalesceKey.
+        s = accept(s, EditorCommand.MoveWidget(btnId, 0.6f, 0.4f), coalesceKey = null)
+        assertEquals(undoBeforeDrag + 3, s.undoStack.size)
+        assertNull(s.lastCoalesceKey)
+
+        // markSaved clears lastCoalesceKey so a subsequent move with the same key does not fold.
+        s = accept(s, EditorCommand.MoveWidget(btnId, 0.62f, 0.4f), coalesceKey = "drag-3")
+        val undoAfterDrag3 = s.undoStack.size
+        s = markSaved(s)
+        assertNull(s.lastCoalesceKey)
+        s = accept(s, EditorCommand.MoveWidget(btnId, 0.65f, 0.4f), coalesceKey = "drag-3")
+        assertEquals(undoAfterDrag3 + 1, s.undoStack.size)
+
+        // undo and redo clear lastCoalesceKey.
+        s = undo(s)
+        assertNull(s.lastCoalesceKey)
+        s = redo(s)
+        assertNull(s.lastCoalesceKey)
+        s = accept(s, EditorCommand.MoveWidget(btnId, 0.68f, 0.4f), coalesceKey = "drag-3")
+        assertEquals(undoAfterDrag3 + 2, s.undoStack.size)
+
+        // Batch folds atomically using only the outer coalesceKey.
+        val batchStart = s.undoStack.size
+        s = accept(
+            s,
+            EditorCommand.Batch(
+                listOf(
+                    EditorCommand.MoveWidget(btnId, 0.70f, 0.4f),
+                    EditorCommand.SetProperty.Label(btnId, "B1"),
+                ),
+            ),
+            coalesceKey = "batch-1",
+        )
+        assertEquals(batchStart + 1, s.undoStack.size)
+        s = accept(
+            s,
+            EditorCommand.Batch(
+                listOf(
+                    EditorCommand.MoveWidget(btnId, 0.72f, 0.4f),
+                    EditorCommand.SetProperty.Label(btnId, "B2"),
+                ),
+            ),
+            coalesceKey = "batch-1",
+        )
+        assertEquals(batchStart + 1, s.undoStack.size)
     }
 
     @Test
@@ -199,7 +259,8 @@ class EditorFuzzTests {
                 else -> {
                     val before = state
                     val cmd = randomCommand(state.document)
-                    when (val res = LayoutEditor.apply(state, cmd, coalesce = rng.nextInt(4) == 0)) {
+                    val key = if (rng.nextInt(4) == 0) "drag" else null
+                    when (val res = LayoutEditor.apply(state, cmd, coalesceKey = key)) {
                         is EditorResult.Accepted -> {
                             val next = res.state
                             assertTrue(LayoutValidator.validate(next.document).isValid)

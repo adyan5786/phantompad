@@ -14,12 +14,16 @@ import io.github.adyan5786.phantompad.core.layout.LayoutDocument
 import io.github.adyan5786.phantompad.core.layout.LayoutMotionConfig
 import io.github.adyan5786.phantompad.core.layout.LayoutValidator
 import io.github.adyan5786.phantompad.core.layout.LayoutWidget
+import io.github.adyan5786.phantompad.core.layout.MacroDefinition
+import io.github.adyan5786.phantompad.core.layout.MacroStep
+import io.github.adyan5786.phantompad.core.layout.MacroStepType
 import io.github.adyan5786.phantompad.core.layout.NormalizedRect
 import io.github.adyan5786.phantompad.core.layout.StickOptions
 import io.github.adyan5786.phantompad.core.layout.TriggerOptions
 import io.github.adyan5786.phantompad.core.layout.WidgetType
 import io.github.adyan5786.phantompad.core.layout.WidgetVisibilitySpec
 import io.github.adyan5786.phantompad.core.motion.GyroMode
+import io.github.adyan5786.phantompad.core.motion.TiltOutputAxis
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -35,8 +39,8 @@ class EditorTests {
         widgets = widgets,
     )
 
-    private fun accept(state: EditorState, cmd: EditorCommand, coalesce: Boolean = false): EditorState {
-        val result = LayoutEditor.apply(state, cmd, coalesce)
+    private fun accept(state: EditorState, cmd: EditorCommand, coalesceKey: String? = null): EditorState {
+        val result = LayoutEditor.apply(state, cmd, coalesceKey)
         assertTrue("Expected Accepted for $cmd but got $result", result is EditorResult.Accepted)
         val next = (result as EditorResult.Accepted).state
         val errors = LayoutValidator.validate(next.document).errors
@@ -44,8 +48,8 @@ class EditorTests {
         return next
     }
 
-    private fun reject(state: EditorState, cmd: EditorCommand, coalesce: Boolean = false): EditorResult.Rejected {
-        val result = LayoutEditor.apply(state, cmd, coalesce)
+    private fun reject(state: EditorState, cmd: EditorCommand, coalesceKey: String? = null): EditorResult.Rejected {
+        val result = LayoutEditor.apply(state, cmd, coalesceKey)
         assertTrue("Expected Rejected for $cmd but got $result", result is EditorResult.Rejected)
         return result as EditorResult.Rejected
     }
@@ -274,5 +278,154 @@ class EditorTests {
         assertEquals(xs[1] - xs[0], xs[2] - xs[1], 1e-5f)
         s = accept(s, EditorGeometry.distributeVertical(s.document, ids))
         assertTrue(LayoutValidator.validate(s.document).isValid)
+    }
+
+    @Test
+    fun actionCompatibilityRulesForAllWidgetTypes() {
+        val macro = MacroDefinition(
+            id = "m1",
+            name = "Turbo",
+            steps = listOf(MacroStep(MacroStepType.PRESS, button = GamepadButtonId.A)),
+        )
+        var s = createInitialState(baseDoc().copy(macros = listOf(macro)))
+        s = accept(s, EditorCommand.AddWidget(WidgetType.BUTTON))
+        s = accept(s, EditorCommand.AddWidget(WidgetType.TRIGGER))
+        s = accept(s, EditorCommand.AddWidget(WidgetType.STICK))
+        s = accept(s, EditorCommand.AddWidget(WidgetType.DPAD))
+        val (btnId, trigId, stickId, dpadId) = s.document.widgets.map { it.id }
+
+        // BUTTON accepts GamepadButton, Macro, MotionSwitch, Recenter, reserved kinds, and null.
+        val allowedOnButton = listOf(
+            LayoutAction.GamepadButton(GamepadButtonId.B),
+            LayoutAction.Macro("m1"),
+            LayoutAction.MotionSwitch,
+            LayoutAction.Recenter,
+            LayoutAction.Key("Space"),
+            LayoutAction.MouseButton("Left"),
+            LayoutAction.MouseMove(1f, 2f),
+            null,
+        )
+        for (action in allowedOnButton) {
+            s = accept(s, EditorCommand.SetAction(btnId, action))
+        }
+        // BUTTON rejects Trigger and GamepadAxis.
+        reject(s, EditorCommand.SetAction(btnId, LayoutAction.Trigger(TriggerTarget.LEFT)))
+        reject(s, EditorCommand.SetAction(btnId, LayoutAction.GamepadAxis(TiltOutputAxis.LEFT_X)))
+
+        // TRIGGER accepts only Trigger.
+        s = accept(s, EditorCommand.SetAction(trigId, LayoutAction.Trigger(TriggerTarget.RIGHT)))
+        reject(s, EditorCommand.SetAction(trigId, LayoutAction.GamepadButton(GamepadButtonId.A)))
+        reject(s, EditorCommand.SetAction(trigId, LayoutAction.Macro("m1")))
+        reject(s, EditorCommand.SetAction(trigId, null))
+
+        // STICK and DPAD accept null only.
+        s = accept(s, EditorCommand.SetAction(stickId, null))
+        s = accept(s, EditorCommand.SetAction(dpadId, null))
+        reject(s, EditorCommand.SetAction(stickId, LayoutAction.GamepadButton(GamepadButtonId.A)))
+        reject(s, EditorCommand.SetAction(dpadId, LayoutAction.GamepadButton(GamepadButtonId.A)))
+        reject(s, EditorCommand.SetAction(stickId, LayoutAction.Trigger(TriggerTarget.LEFT)))
+        reject(s, EditorCommand.SetAction(dpadId, LayoutAction.MotionSwitch))
+
+        // AddWidget rejects incompatible actions on STICK/DPAD/BUTTON.
+        val badStick = LayoutWidget(
+            id = "bad_stick",
+            type = WidgetType.STICK,
+            x = 0.2f,
+            y = 0.2f,
+            w = 0.15f,
+            h = 0.15f,
+            action = LayoutAction.GamepadButton(GamepadButtonId.A),
+            stickOptions = StickOptions(target = StickTarget.RIGHT),
+        )
+        val badDpad = LayoutWidget(
+            id = "bad_dpad",
+            type = WidgetType.DPAD,
+            x = 0.2f,
+            y = 0.2f,
+            w = 0.15f,
+            h = 0.15f,
+            action = LayoutAction.GamepadButton(GamepadButtonId.A),
+            dpadOptions = DpadOptions(),
+        )
+        assertEquals(
+            "That action can't be used on this control.",
+            reject(s, EditorCommand.AddWidget(badStick)).message,
+        )
+        assertEquals(
+            "That action can't be used on this control.",
+            reject(s, EditorCommand.AddWidget(badDpad)).message,
+        )
+
+        // DuplicateWidget also rejects if a pre-existing widget carries an incompatible action.
+        val legacyDoc = baseDoc(listOf(badDpad))
+        val legacyState = createInitialState(legacyDoc)
+        assertEquals(
+            "That action can't be used on this control.",
+            reject(legacyState, EditorCommand.DuplicateWidget("bad_dpad")).message,
+        )
+    }
+
+    @Test
+    fun plainLanguageRejectionMessages() {
+        var s = createInitialState(baseDoc())
+        s = accept(s, EditorCommand.AddWidget(WidgetType.STICK))
+        s = accept(s, EditorCommand.AddWidget(WidgetType.STICK))
+        s = accept(s, EditorCommand.AddWidget(WidgetType.BUTTON, rect = NormalizedRect(0.2f, 0.2f, 0.1f, 0.1f)))
+        s = accept(s, EditorCommand.AddWidget(WidgetType.TRIGGER))
+        val rightStickId = s.document.widgets[1].id
+        val btnId = s.document.widgets[2].id
+        val trigId = s.document.widgets[3].id
+
+        assertEquals(
+            "Only one stick can be assigned to each side.",
+            reject(s, EditorCommand.SetStickOptions(rightStickId, StickOptions(target = StickTarget.LEFT))).message,
+        )
+        assertEquals(
+            "Triggers need a trigger action.",
+            reject(s, EditorCommand.SetAction(trigId, null)).message,
+        )
+        assertEquals(
+            "That control would go outside the screen.",
+            reject(s, EditorCommand.MoveWidget(btnId, -0.1f, 0.2f)).message,
+        )
+        assertEquals(
+            "That control would go outside the screen.",
+            reject(s, EditorCommand.MoveWidget(btnId, 0.95f, 0.2f)).message,
+        )
+        assertEquals(
+            "That control is too small.",
+            reject(s, EditorCommand.ResizeWidget(btnId, w = 0.01f, h = 0.1f)).message,
+        )
+        assertEquals(
+            "Another control already uses that ID.",
+            reject(s, EditorCommand.DuplicateWidget(btnId, newId = btnId)).message,
+        )
+        assertEquals(
+            "Please enter a valid layout name and description.",
+            reject(s, EditorCommand.SetMeta("   ", "desc")).message,
+        )
+        assertEquals(
+            "Please enter a valid layout name and description.",
+            reject(s, EditorCommand.SetMeta("Valid", "d".repeat(201))).message,
+        )
+        assertEquals(
+            "That action can't be used on this control.",
+            reject(s, EditorCommand.SetAction(rightStickId, LayoutAction.GamepadButton(GamepadButtonId.A))).message,
+        )
+        // Fallback for other validation errors.
+        assertEquals(
+            "That change couldn't be applied.",
+            reject(s, EditorCommand.SetMotionConfig(LayoutMotionConfig(smoothing = 2.0f))).message,
+        )
+
+        // Too many widgets.
+        var full = createInitialState(baseDoc())
+        repeat(LayoutValidator.MAX_WIDGETS) {
+            full = accept(full, EditorCommand.AddWidget(WidgetType.BUTTON))
+        }
+        assertEquals(
+            "This layout already has the maximum number of controls.",
+            reject(full, EditorCommand.AddWidget(WidgetType.BUTTON)).message,
+        )
     }
 }

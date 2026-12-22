@@ -47,3 +47,4 @@ D-045 A layout's motion block is its default; Settings, Motion edits a per-layou
 D-046 The Switch preset is an asymmetric Switch Pro layout; the earlier personal wide layout lives under My layouts (Switch (2)). Exit stays bottom-centre.
 D-047 Portrait layouts (upright Wii remote) are deferred: they need a verified portrait axis transform for DSU. A conditional TILT button for stick mode and a per-layout control-scale slider are optional Phase 11 additions.
 D-048 Reviews on the Claude pool are scoped to named files and run at Medium (5 to 15% of its weekly pool); never a whole-phase review at High.
+D-049 Presets are never edited in place: Duplicate to edit creates a copy in My layouts. Align and distribute stay in the core for now; the editor screen exposes no multi-select in v1.

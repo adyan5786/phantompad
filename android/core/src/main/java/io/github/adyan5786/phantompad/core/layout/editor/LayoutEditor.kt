@@ -1,5 +1,6 @@
 package io.github.adyan5786.phantompad.core.layout.editor
 
+import io.github.adyan5786.phantompad.core.layout.LayoutAction
 import io.github.adyan5786.phantompad.core.layout.LayoutDocument
 import io.github.adyan5786.phantompad.core.layout.LayoutValidator
 import io.github.adyan5786.phantompad.core.layout.LayoutWidget
@@ -29,10 +30,13 @@ object LayoutEditor {
     }
 
     fun markSaved(state: EditorState): EditorState =
-        if (state.savedDocument == state.document) state else state.copy(savedDocument = state.document)
+        if (state.savedDocument == state.document && state.lastCoalesceKey == null) state
+        else state.copy(savedDocument = state.document, lastCoalesceKey = null)
 
     fun undo(state: EditorState): EditorState {
-        if (!state.canUndo) return state
+        if (!state.canUndo) {
+            return if (state.lastCoalesceKey == null) state else state.copy(lastCoalesceKey = null)
+        }
         val previous = state.undoStack.last()
         val nextUndo = state.undoStack.dropLast(1)
         val nextRedo = (state.redoStack + state.document).takeLast(EditorState.MAX_UNDO_DEPTH)
@@ -42,11 +46,14 @@ object LayoutEditor {
             selectedWidgetId = nextSelected,
             undoStack = nextUndo,
             redoStack = nextRedo,
+            lastCoalesceKey = null,
         )
     }
 
     fun redo(state: EditorState): EditorState {
-        if (!state.canRedo) return state
+        if (!state.canRedo) {
+            return if (state.lastCoalesceKey == null) state else state.copy(lastCoalesceKey = null)
+        }
         val next = state.redoStack.last()
         val nextRedo = state.redoStack.dropLast(1)
         val nextUndo = (state.undoStack + state.document).takeLast(EditorState.MAX_UNDO_DEPTH)
@@ -56,13 +63,14 @@ object LayoutEditor {
             selectedWidgetId = nextSelected,
             undoStack = nextUndo,
             redoStack = nextRedo,
+            lastCoalesceKey = null,
         )
     }
 
     fun apply(
         state: EditorState,
         command: EditorCommand,
-        coalesce: Boolean = false,
+        coalesceKey: String? = null,
     ): EditorResult {
         val candidateResult = applyToDocument(state.document, command, depth = 0)
         val candidate = when (candidateResult) {
@@ -82,7 +90,10 @@ object LayoutEditor {
             return EditorResult.Accepted(state)
         }
 
-        val shouldFold = coalesce && state.undoStack.isNotEmpty() && state.redoStack.isEmpty()
+        val shouldFold = coalesceKey != null &&
+            coalesceKey == state.lastCoalesceKey &&
+            state.undoStack.isNotEmpty() &&
+            state.redoStack.isEmpty()
         val nextUndo = if (shouldFold) {
             state.undoStack
         } else {
@@ -96,6 +107,7 @@ object LayoutEditor {
                 selectedWidgetId = nextSelected,
                 undoStack = nextUndo,
                 redoStack = emptyList(),
+                lastCoalesceKey = coalesceKey,
             ),
         )
     }
@@ -118,7 +130,12 @@ object LayoutEditor {
         is EditorCommand.MoveWidget -> applyMove(doc, command)
         is EditorCommand.ResizeWidget -> applyResize(doc, command)
         is EditorCommand.SetProperty -> applySetProperty(doc, command)
-        is EditorCommand.SetAction -> replaceWidget(doc, command.widgetId) { it.copy(action = command.action) }
+        is EditorCommand.SetAction -> replaceWidget(doc, command.widgetId) { w ->
+            if (!isActionCompatible(w.type, command.action)) {
+                return DocResult.Failure(incompatibleActionReason(w.type, command.action))
+            }
+            w.copy(action = command.action)
+        }
         is EditorCommand.SetStickOptions -> replaceTypedWidget(doc, command.widgetId, WidgetType.STICK) {
             it.copy(stickOptions = command.options)
         }
@@ -174,6 +191,9 @@ object LayoutEditor {
             type = cmd.type!!,
             rect = cmd.rect,
         ) ?: return DocResult.Failure("No valid default configuration available for widget type ${cmd.type}.")
+        if (!isActionCompatible(toAdd.type, toAdd.action)) {
+            return DocResult.Failure(incompatibleActionReason(toAdd.type, toAdd.action))
+        }
         return DocResult.Success(doc.copy(widgets = doc.widgets + toAdd))
     }
 
@@ -197,9 +217,30 @@ object LayoutEditor {
                 opts.copy(touchZone = clampRectToCanvas(NormalizedRect(tz.x + cmd.dx, tz.y + cmd.dy, tz.w, tz.h)))
             } ?: opts
         }
+        if (!isActionCompatible(src.type, src.action)) {
+            return DocResult.Failure(incompatibleActionReason(src.type, src.action))
+        }
         val copy = src.withRect(newRect).copy(id = newId, stickOptions = newStickOpts)
         return DocResult.Success(doc.copy(widgets = doc.widgets + copy))
     }
+
+    private fun isActionCompatible(type: WidgetType, action: LayoutAction?): Boolean = when (type) {
+        WidgetType.BUTTON -> action == null ||
+            action is LayoutAction.GamepadButton ||
+            action is LayoutAction.Macro ||
+            action is LayoutAction.MotionSwitch ||
+            action is LayoutAction.Recenter ||
+            action.isReserved
+        WidgetType.TRIGGER -> action is LayoutAction.Trigger
+        WidgetType.STICK, WidgetType.DPAD -> action == null
+    }
+
+    private fun incompatibleActionReason(type: WidgetType, action: LayoutAction?): String =
+        if (type == WidgetType.TRIGGER && action !is LayoutAction.Trigger) {
+            "TRIGGER widget requires a Trigger action."
+        } else {
+            "Action not allowed for $type: ${action?.let { it::class.simpleName } ?: "null"}."
+        }
 
     private fun applyReorder(doc: LayoutDocument, cmd: EditorCommand.ReorderWidget): DocResult {
         val fromIndex = doc.widgets.indexOfFirst { it.id == cmd.widgetId }
