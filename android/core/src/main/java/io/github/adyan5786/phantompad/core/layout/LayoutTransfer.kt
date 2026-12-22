@@ -19,7 +19,10 @@ sealed class LayoutImportResult {
         val warnings: List<String> = emptyList(),
     ) : LayoutImportResult()
 
-    data class Failure(val message: String) : LayoutImportResult()
+    data class Failure(
+        val message: String,
+        val userMessage: String = LayoutErrorMessages.toPlainLanguage(message),
+    ) : LayoutImportResult()
 }
 
 /**

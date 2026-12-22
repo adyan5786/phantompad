@@ -1,6 +1,7 @@
 package io.github.adyan5786.phantompad.core.layout.editor
 
 import io.github.adyan5786.phantompad.core.layout.LayoutDocument
+import io.github.adyan5786.phantompad.core.layout.LayoutErrorMessages
 import io.github.adyan5786.phantompad.core.layout.LayoutWidget
 import io.github.adyan5786.phantompad.core.layout.NormalizedRect
 
@@ -37,27 +38,11 @@ sealed interface EditorResult {
 }
 
 internal fun plainRejectionMessage(reason: String): String = when {
-    reason.contains("Duplicate stick target", ignoreCase = true) ->
-        "Only one stick can be assigned to each side."
-    reason.contains("TRIGGER widget requires a Trigger action", ignoreCase = true) ->
-        "Triggers need a trigger action."
-    reason.contains("Action not allowed for", ignoreCase = true) ->
-        "That action can't be used on this control."
-    reason.contains("bounds exceed normalized", ignoreCase = true) ||
-        reason.contains("(x, y) must be in [0, 1]", ignoreCase = true) ->
-        "That control would go outside the screen."
-    reason.contains("(w, h) must be in", ignoreCase = true) ||
-        reason.contains("width and height must be positive", ignoreCase = true) ->
-        "That control is too small."
     reason.contains("Too many widgets", ignoreCase = true) ->
         "This layout already has the maximum number of controls."
-    reason.contains("Duplicate widget id", ignoreCase = true) ||
-        reason.contains("Duplicate macro id", ignoreCase = true) ->
-        "Another control already uses that ID."
-    reason.contains("Layout name must", ignoreCase = true) ||
-        reason.contains("Layout description must", ignoreCase = true) ->
-        "Please enter a valid layout name and description."
-    else -> "That change couldn't be applied."
+    reason.contains("motion.", ignoreCase = true) ->
+        "That change couldn't be applied."
+    else -> LayoutErrorMessages.toPlainLanguage(reason)
 }
 
 fun LayoutWidget.rect(): NormalizedRect = NormalizedRect(x = x, y = y, w = w, h = h)

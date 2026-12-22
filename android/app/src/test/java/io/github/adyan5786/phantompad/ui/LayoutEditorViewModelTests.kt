@@ -5,8 +5,12 @@ import io.github.adyan5786.phantompad.core.input.StickOriginMode
 import io.github.adyan5786.phantompad.core.input.StickTarget
 import io.github.adyan5786.phantompad.core.input.TriggerTarget
 import io.github.adyan5786.phantompad.core.layout.BuiltinLayouts
+import io.github.adyan5786.phantompad.core.layout.DraftAutosaver
 import io.github.adyan5786.phantompad.core.layout.GamepadButtonId
+import io.github.adyan5786.phantompad.core.layout.ILayoutDraftStore
 import io.github.adyan5786.phantompad.core.layout.ILayoutStore
+import io.github.adyan5786.phantompad.core.time.IClock
+import io.github.adyan5786.phantompad.core.time.ScheduledTask
 import io.github.adyan5786.phantompad.core.layout.LayoutAction
 import io.github.adyan5786.phantompad.core.layout.LayoutDocument
 import io.github.adyan5786.phantompad.core.layout.LayoutSaveResult
@@ -426,5 +430,177 @@ class LayoutEditorViewModelTests {
         val leftStick = vm.document.widgets.first { it.id == vm.selectedWidgetId }
         assertEquals(StickTarget.LEFT, leftStick.stickOptions?.target)
         assertEquals("L", leftStick.label)
+    }
+
+    private class FakeDraftStore : ILayoutDraftStore {
+        val drafts = LinkedHashMap<String, LayoutDocument>()
+        var saveCount = 0
+        var clearCount = 0
+
+        override fun saveDraft(layoutId: String, document: LayoutDocument): Boolean {
+            saveCount++
+            drafts[layoutId] = document
+            return true
+        }
+
+        override fun loadDraft(layoutId: String): LayoutDocument? = drafts[layoutId]
+        override fun clearDraft(layoutId: String): Boolean {
+            clearCount++
+            return drafts.remove(layoutId) != null
+        }
+
+        override fun listDraftIds(): List<String> = drafts.keys.toList()
+    }
+
+    private class FakeEditorClock : IClock {
+        private var nowNs = 0L
+        private val tasks = mutableListOf<Entry>()
+
+        private class Entry(val runAtNs: Long, val callback: Runnable, var cancelled: Boolean = false)
+
+        override fun nowNs(): Long = nowNs
+
+        override fun schedule(delayNs: Long, callback: Runnable): ScheduledTask {
+            val entry = Entry(nowNs + delayNs.coerceAtLeast(0L), callback)
+            tasks += entry
+            return ScheduledTask { entry.cancelled = true }
+        }
+
+        fun advanceMs(ms: Long) {
+            val target = nowNs + ms * 1_000_000L
+            while (true) {
+                val next = tasks
+                    .filter { !it.cancelled && it.runAtNs <= target }
+                    .minByOrNull { it.runAtNs }
+                    ?: break
+                next.cancelled = true
+                nowNs = next.runAtNs
+                next.callback.run()
+            }
+            nowNs = target
+        }
+    }
+
+    @Test
+    fun autosavesDraftDebouncedAndClearsOnUndoToCleanOrSave() {
+        val doc = baseDoc()
+        val store = FakeLayoutStore(listOf(doc))
+        val draftStore = FakeDraftStore()
+        val clock = FakeEditorClock()
+        val autosaver = DraftAutosaver(doc.id, draftStore, clock, debounceMs = 500L)
+        val vm = LayoutEditorViewModel(doc, store, draftAutosaver = autosaver)
+
+        assertTrue(vm.setLabel("btn_a", "Jump"))
+        clock.advanceMs(250L)
+        assertEquals(0, draftStore.saveCount)
+
+        assertTrue(vm.setLabel("btn_a", "Confirm"))
+        clock.advanceMs(499L)
+        assertEquals(0, draftStore.saveCount)
+
+        clock.advanceMs(1L)
+        assertEquals(1, draftStore.saveCount)
+        assertEquals("Confirm", draftStore.loadDraft(doc.id)?.widgets?.first { it.id == "btn_a" }?.label)
+
+        // Undo back to original clean doc clears draft immediately.
+        vm.undo()
+        vm.undo()
+        assertFalse(vm.isDirty)
+        assertNull(draftStore.loadDraft(doc.id))
+
+        // Dirty edit followed by explicit save clears draft.
+        assertTrue(vm.setLabel("btn_a", "Fire"))
+        clock.advanceMs(500L)
+        assertNotNull(draftStore.loadDraft(doc.id))
+        assertTrue(vm.save())
+        assertNull(draftStore.loadDraft(doc.id))
+    }
+
+    @Test
+    fun recoveryDraftAcceptAndDiscardFlowsWork() {
+        val saved = baseDoc()
+        val crashedDraft = saved.copy(name = "Recovered Pad")
+        val draftStore = FakeDraftStore().apply { drafts[saved.id] = crashedDraft }
+        val clock = FakeEditorClock()
+        val autosaver = DraftAutosaver(saved.id, draftStore, clock)
+
+        val vmAccept = LayoutEditorViewModel(
+            initialDocument = saved,
+            store = FakeLayoutStore(listOf(saved)),
+            draftAutosaver = autosaver,
+            recoveredDraft = crashedDraft,
+        )
+        assertEquals(crashedDraft, vmAccept.pendingRecoveryDraft)
+        vmAccept.acceptRecoveredDraft()
+        assertNull(vmAccept.pendingRecoveryDraft)
+        assertEquals("Recovered Pad", vmAccept.document.name)
+        assertTrue(vmAccept.isDirty)
+        assertTrue(vmAccept.canUndo)
+
+        val vmDiscard = LayoutEditorViewModel(
+            initialDocument = saved,
+            store = FakeLayoutStore(listOf(saved)),
+            draftAutosaver = autosaver,
+            recoveredDraft = crashedDraft,
+        )
+        vmDiscard.discardRecoveredDraft()
+        assertNull(vmDiscard.pendingRecoveryDraft)
+        assertEquals(saved.name, vmDiscard.document.name)
+        assertFalse(vmDiscard.isDirty)
+        assertNull(draftStore.loadDraft(saved.id))
+    }
+
+    @Test
+    fun discardConfirmAndDirtyExitDialogsClearDraftAndRespectCancel() {
+        val doc = baseDoc()
+        val draftStore = FakeDraftStore()
+        val clock = FakeEditorClock()
+        val autosaver = DraftAutosaver(doc.id, draftStore, clock)
+        var exited = false
+        val vm = LayoutEditorViewModel(
+            initialDocument = doc,
+            store = FakeLayoutStore(listOf(doc)),
+            draftAutosaver = autosaver,
+            onExit = { exited = true },
+        )
+
+        assertTrue(vm.setLabel("btn_a", "Boost"))
+        clock.advanceMs(500L)
+        assertNotNull(draftStore.loadDraft(doc.id))
+
+        vm.requestDiscard()
+        assertTrue(vm.showDiscardConfirmDialog)
+        vm.cancelDiscardDialog()
+        assertFalse(vm.showDiscardConfirmDialog)
+        assertTrue(vm.isDirty)
+
+        vm.requestDiscard()
+        vm.discardChanges()
+        assertFalse(vm.isDirty)
+        assertNull(draftStore.loadDraft(doc.id))
+
+        assertTrue(vm.setLabel("btn_a", "Dash"))
+        clock.advanceMs(500L)
+        vm.requestExit()
+        assertTrue(vm.showDirtyExitDialog)
+        assertFalse(exited)
+        vm.discardAndExit()
+        assertTrue(exited)
+        assertNull(draftStore.loadDraft(doc.id))
+    }
+
+    @Test
+    fun saveAndCommandErrorsSurfaceInPlainLanguage() {
+        val doc = baseDoc()
+        val store = FakeLayoutStore(listOf(doc))
+        val vm = LayoutEditorViewModel(doc, store)
+
+        store.nextSaveFailure = "Failed to save layout: ENOSPC"
+        assertTrue(vm.setLabel("btn_a", "Jump"))
+        assertFalse(vm.save())
+        assertTrue(vm.snackbarMessage.orEmpty().contains("Couldn't save the layout"))
+
+        assertFalse(vm.addStick(StickTarget.LEFT))
+        assertEquals("Only one stick can be assigned to each side.", vm.snackbarMessage)
     }
 }

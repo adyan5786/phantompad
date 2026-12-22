@@ -191,6 +191,14 @@ fun LayoutEditorScreen(
         )
     }
 
+    if (viewModel.pendingRecoveryDraft != null) {
+        RecoverDraftDialog(
+            layoutName = viewModel.document.name,
+            onRecover = { viewModel.acceptRecoveredDraft() },
+            onDiscard = { viewModel.discardRecoveredDraft() },
+        )
+    }
+
     if (viewModel.showDiscardConfirmDialog) {
         DiscardConfirmDialog(
             onDiscard = { viewModel.discardChanges() },

@@ -391,6 +391,32 @@ fun DiscardConfirmDialog(
 }
 
 @Composable
+fun RecoverDraftDialog(
+    layoutName: String,
+    onRecover: () -> Unit,
+    onDiscard: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDiscard,
+        containerColor = DesignColors.Surface,
+        titleContentColor = DesignColors.TextPrimary,
+        textContentColor = DesignColors.TextSecondary,
+        title = { Text("Unsaved draft found") },
+        text = { Text("Recover unsaved changes for \"$layoutName\"?") },
+        confirmButton = {
+            TextButton(onClick = onRecover) {
+                Text("Recover", color = DesignColors.Accent)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDiscard) {
+                Text("Discard", color = DesignColors.ErrorText)
+            }
+        },
+    )
+}
+
+@Composable
 fun LayoutDetailsDialog(
     initialName: String,
     initialDescription: String,

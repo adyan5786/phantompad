@@ -19,14 +19,19 @@ import androidx.compose.ui.Modifier
 import io.github.adyan5786.phantompad.core.discovery.DiscoveryResult
 import io.github.adyan5786.phantompad.core.discovery.HostIdHash
 import io.github.adyan5786.phantompad.core.layout.BuiltinLayouts
+import io.github.adyan5786.phantompad.core.layout.DraftAutosaver
+import io.github.adyan5786.phantompad.core.layout.FileLayoutDraftStore
 import io.github.adyan5786.phantompad.core.layout.FileLayoutStore
 import io.github.adyan5786.phantompad.core.layout.LayoutCodec
 import io.github.adyan5786.phantompad.core.layout.LayoutCreationHelper
 import io.github.adyan5786.phantompad.core.layout.LayoutDocument
 import io.github.adyan5786.phantompad.core.layout.LayoutEncodeResult
+import io.github.adyan5786.phantompad.core.layout.LayoutErrorMessages
 import io.github.adyan5786.phantompad.core.layout.LayoutImportResult
 import io.github.adyan5786.phantompad.core.layout.LayoutSaveResult
 import io.github.adyan5786.phantompad.core.layout.LayoutTransfer
+import io.github.adyan5786.phantompad.core.time.IClock
+import io.github.adyan5786.phantompad.core.time.ScheduledTask
 import io.github.adyan5786.phantompad.ui.buildLastUsedHostsByLayoutId
 import io.github.adyan5786.phantompad.core.pad.LayoutId
 import io.github.adyan5786.phantompad.core.session.PhoneSessionState
@@ -55,6 +60,8 @@ import io.github.adyan5786.phantompad.ui.resolvePrimaryPc
 import io.github.adyan5786.phantompad.ui.withActiveEndpoint
 import io.github.adyan5786.phantompad.ui.theme.PhantomPadTheme
 import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class MainActivity : ComponentActivity() {
 
@@ -86,6 +93,21 @@ class MainActivity : ComponentActivity() {
     private val discoveryScanner by lazy { LanDiscoveryScanner(networkLayer = networkLayer) }
     private val keyStore by lazy { AndroidKeyStore(File(filesDir, "trust")) }
     private val layoutStore by lazy { FileLayoutStore(File(filesDir, "layouts")) }
+    private val layoutDraftStore by lazy { FileLayoutDraftStore(File(filesDir, "layout_drafts")) }
+    private val draftExecutor by lazy {
+        Executors.newSingleThreadScheduledExecutor { runnable ->
+            Thread(runnable, "phantompad-draft-autosave").apply { isDaemon = true }
+        }
+    }
+    private val draftClock: IClock by lazy {
+        object : IClock {
+            override fun nowNs(): Long = System.nanoTime()
+            override fun schedule(delayNs: Long, callback: Runnable): ScheduledTask {
+                val future = draftExecutor.schedule(callback, delayNs.coerceAtLeast(0L), TimeUnit.NANOSECONDS)
+                return ScheduledTask { future.cancel(false) }
+            }
+        }
+    }
     private var pendingExportDocument: LayoutDocument? = null
 
     private val importLayoutLauncher = registerForActivityResult(
@@ -154,6 +176,7 @@ class MainActivity : ComponentActivity() {
         }
         refreshPairedHosts()
         refreshUserLayouts()
+        checkForRecoverableDraft()
         val initialHostId = if (savedInstanceState == null) {
             pairedHosts.filter { !it.revoked }.singleOrNull()?.let { host ->
                 host.addressHints().firstOrNull()?.let { hostInput = it }
@@ -450,6 +473,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        editingViewModel?.flushDraftNow()
         if (!isChangingConfigurations) {
             haptics.cancel()
             motionCoordinator.cancelDiagnostics()
@@ -459,6 +483,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        editingViewModel?.flushDraftNow()
+        draftExecutor.shutdownNow()
         haptics.cancel()
         discoveryScanner.close()
         udpClient.close()
@@ -692,7 +718,7 @@ class MainActivity : ComponentActivity() {
         }
         when (val result = LayoutTransfer.importBytes(bytes, layoutStore)) {
             is LayoutImportResult.Failure -> {
-                layoutErrorMessage = result.message
+                layoutErrorMessage = result.userMessage
                 layoutStatusMessage = null
             }
             is LayoutImportResult.Success -> {
@@ -742,7 +768,7 @@ class MainActivity : ComponentActivity() {
             .toSet()
         when (val result = layoutStore.rename(id, newName, takenNamesLower)) {
             is LayoutSaveResult.Failure -> {
-                layoutErrorMessage = result.message
+                layoutErrorMessage = LayoutErrorMessages.toPlainLanguage(result.message)
                 layoutStatusMessage = null
             }
             is LayoutSaveResult.Success -> {
@@ -757,14 +783,36 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun openLayoutEditor(doc: LayoutDocument) {
+    private fun checkForRecoverableDraft() {
+        val draftIds = layoutDraftStore.listDraftIds()
+        for (draftId in draftIds) {
+            val saved = userLayouts.firstOrNull { it.id == draftId }
+            if (saved == null) {
+                layoutDraftStore.clearDraft(draftId)
+                continue
+            }
+            val draft = layoutDraftStore.loadDraft(draftId)
+            if (draft == null || draft == saved) {
+                layoutDraftStore.clearDraft(draftId)
+                continue
+            }
+            openLayoutEditor(saved, recoveredDraft = draft)
+            break
+        }
+    }
+
+    private fun openLayoutEditor(doc: LayoutDocument, recoveredDraft: LayoutDocument? = null) {
         layoutErrorMessage = null
         layoutStatusMessage = null
+        val pendingDraft = recoveredDraft ?: layoutDraftStore.loadDraft(doc.id)?.takeIf { it != doc }
+        val autosaver = DraftAutosaver(doc.id, layoutDraftStore, draftClock)
         editingViewModel = LayoutEditorViewModel(
             initialDocument = doc,
             store = layoutStore,
             presets = BuiltinLayouts.ALL,
             motionStore = motionCoordinator.motionStore,
+            draftAutosaver = autosaver,
+            recoveredDraft = pendingDraft,
             onSaved = { saved ->
                 refreshUserLayouts()
                 if (selectedLayoutId == saved.id) {
@@ -818,6 +866,7 @@ class MainActivity : ComponentActivity() {
 
     private fun deleteUserLayout(id: String) {
         if (layoutStore.delete(id)) {
+            layoutDraftStore.clearDraft(id)
             motionCoordinator.removeLayoutOverride(id)
             val matchingKeys = hostLayoutPrefKeysMatching(prefs.all, id)
             if (matchingKeys.isNotEmpty()) {

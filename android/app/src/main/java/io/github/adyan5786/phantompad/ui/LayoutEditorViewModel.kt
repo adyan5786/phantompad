@@ -10,10 +10,12 @@ import io.github.adyan5786.phantompad.core.layout.BuiltinLayouts
 import io.github.adyan5786.phantompad.core.layout.ButtonInputMode
 import io.github.adyan5786.phantompad.core.layout.ButtonOptions
 import io.github.adyan5786.phantompad.core.layout.DpadOptions
+import io.github.adyan5786.phantompad.core.layout.DraftAutosaver
 import io.github.adyan5786.phantompad.core.layout.GamepadButtonId
 import io.github.adyan5786.phantompad.core.layout.ILayoutStore
 import io.github.adyan5786.phantompad.core.layout.LayoutAction
 import io.github.adyan5786.phantompad.core.layout.LayoutDocument
+import io.github.adyan5786.phantompad.core.layout.LayoutErrorMessages
 import io.github.adyan5786.phantompad.core.layout.LayoutMotionConfig
 import io.github.adyan5786.phantompad.core.layout.LayoutSaveResult
 import io.github.adyan5786.phantompad.core.layout.LayoutValidator
@@ -58,6 +60,8 @@ class LayoutEditorViewModel(
     private val store: ILayoutStore,
     private val presets: List<LayoutDocument> = BuiltinLayouts.ALL,
     private val motionStore: LayoutMotionStore? = null,
+    private val draftAutosaver: DraftAutosaver? = null,
+    recoveredDraft: LayoutDocument? = null,
     private val onSaved: (LayoutDocument) -> Unit = {},
     private val onExit: () -> Unit = {},
 ) {
@@ -95,6 +99,11 @@ class LayoutEditorViewModel(
         private set
 
     var detailsErrorMessage by mutableStateOf<String?>(null)
+        private set
+
+    var pendingRecoveryDraft by mutableStateOf<LayoutDocument?>(
+        recoveredDraft?.takeIf { it != initialDocument },
+    )
         private set
 
     private var gestureSeq: Long = 0L
@@ -230,11 +239,44 @@ class LayoutEditorViewModel(
         showDiscardConfirmDialog = false
     }
 
+    fun acceptRecoveredDraft() {
+        val draft = pendingRecoveryDraft ?: return
+        pendingRecoveryDraft = null
+        endGesture()
+        state = LayoutEditor.createInitialState(state.savedDocument).copy(
+            document = draft,
+            undoStack = listOf(state.savedDocument),
+        )
+        snackbarMessage = "Recovered unsaved draft."
+    }
+
+    fun discardRecoveredDraft() {
+        if (pendingRecoveryDraft == null) return
+        pendingRecoveryDraft = null
+        draftAutosaver?.cancelAndClear()
+    }
+
+    fun flushDraftNow() {
+        if (state.isDirty) {
+            draftAutosaver?.flushNow()
+        }
+    }
+
+    private fun syncDraft() {
+        if (pendingRecoveryDraft != null) return
+        if (state.isDirty) {
+            draftAutosaver?.schedule(state.document)
+        } else {
+            draftAutosaver?.cancelAndClear()
+        }
+    }
+
     fun discardChanges() {
         showDiscardConfirmDialog = false
         showDirtyExitDialog = false
         endGesture()
         state = LayoutEditor.createInitialState(state.savedDocument)
+        draftAutosaver?.cancelAndClear()
     }
 
     fun requestExit() {
@@ -252,6 +294,7 @@ class LayoutEditorViewModel(
     fun discardAndExit() {
         showDirtyExitDialog = false
         endGesture()
+        draftAutosaver?.cancelAndClear()
         onExit()
     }
 
@@ -265,11 +308,13 @@ class LayoutEditorViewModel(
     fun undo() {
         endGesture()
         state = LayoutEditor.undo(state)
+        syncDraft()
     }
 
     fun redo() {
         endGesture()
         state = LayoutEditor.redo(state)
+        syncDraft()
     }
 
     fun beginMoveGesture(widgetId: String) {
@@ -528,10 +573,11 @@ class LayoutEditorViewModel(
                 state = result.state
                 detailsErrorMessage = null
                 showDetailsDialog = false
+                syncDraft()
                 true
             }
             is EditorResult.Rejected -> {
-                detailsErrorMessage = result.message
+                detailsErrorMessage = LayoutErrorMessages.toPlainLanguage(result.reason)
                 false
             }
         }
@@ -548,8 +594,9 @@ class LayoutEditorViewModel(
         }
         val validation = LayoutValidator.validate(docToSave)
         if (!validation.isValid) {
-            val msg = validation.errors.firstOrNull() ?: "Layout could not be saved."
-            if (msg.contains("name", ignoreCase = true) || msg.contains("description", ignoreCase = true)) {
+            val rawFirst = validation.errors.firstOrNull().orEmpty()
+            val msg = LayoutErrorMessages.summarizeValidationErrors(validation.errors)
+            if (rawFirst.contains("name", ignoreCase = true) || rawFirst.contains("description", ignoreCase = true)) {
                 detailsErrorMessage = msg
                 showDetailsDialog = true
             } else {
@@ -564,21 +611,23 @@ class LayoutEditorViewModel(
                     motionStore?.removeOverride(docToSave.id)
                 }
                 state = LayoutEditor.markSaved(state)
+                draftAutosaver?.cancelAndClear()
                 detailsErrorMessage = null
                 onSaved(result.document)
                 snackbarMessage = "Layout saved."
                 true
             }
             is LayoutSaveResult.Failure -> {
+                val plain = LayoutErrorMessages.toPlainLanguage(result.message)
                 if (result.message.contains("name", ignoreCase = true) ||
                     result.message.contains("exists", ignoreCase = true) ||
                     result.message.contains("control", ignoreCase = true) ||
                     result.message.contains("format", ignoreCase = true)
                 ) {
-                    detailsErrorMessage = result.message
+                    detailsErrorMessage = plain
                     showDetailsDialog = true
                 } else {
-                    snackbarMessage = result.message
+                    snackbarMessage = plain
                 }
                 false
             }
@@ -590,12 +639,14 @@ class LayoutEditorViewModel(
             is EditorResult.Accepted -> {
                 state = result.state
                 propertyErrorMessage = null
+                syncDraft()
                 true
             }
             is EditorResult.Rejected -> {
-                snackbarMessage = result.message
+                val plain = LayoutErrorMessages.toPlainLanguage(result.reason)
+                snackbarMessage = plain
                 if (showPropertySheet) {
-                    propertyErrorMessage = result.message
+                    propertyErrorMessage = plain
                 }
                 false
             }
