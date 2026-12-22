@@ -394,4 +394,131 @@ class LayoutStorageAndTransferTests {
             LayoutTransfer.suggestedExportFilename(sampleLayout(id = "!!!", name = "")),
         )
     }
+
+    @Test
+    fun duplicateUserLayoutAndPresetCreateUniqueIdAndCollisionSafeName() {
+        val dir = tempFolder.newFolder("layouts_dup")
+        val store = FileLayoutStore(dir, codec)
+        val user = sampleLayout(id = "my_pad", name = "My Pad")
+        assertTrue(store.save(user) is LayoutSaveResult.Success)
+
+        val dup1 = LayoutCreationHelper.duplicateAndSave(user, store)
+        assertTrue(dup1 is LayoutSaveResult.Success)
+        val doc1 = (dup1 as LayoutSaveResult.Success).document
+        assertNotEquals(user.id, doc1.id)
+        assertEquals("My Pad (2)", doc1.name)
+        assertEquals(user.widgets, doc1.widgets)
+        assertTrue(LayoutValidator.validate(doc1).isValid)
+        // Source untouched
+        assertEquals(user, store.load(user.id))
+
+        val preset = BuiltinLayouts.SWITCH
+        val presetDup = LayoutCreationHelper.duplicateAndSave(preset, store)
+        assertTrue(presetDup is LayoutSaveResult.Success)
+        val pDoc = (presetDup as LayoutSaveResult.Success).document
+        assertTrue(!BuiltinLayouts.isPreset(pDoc.id))
+        assertEquals("${preset.name} (2)", pDoc.name)
+        assertEquals(preset.widgets, pDoc.widgets)
+        assertTrue(LayoutValidator.validate(pDoc).isValid)
+    }
+
+    @Test
+    fun createBlankAndStarterTemplatesPassValidationAndHandleCollisions() {
+        val dir = tempFolder.newFolder("layouts_new")
+        val store = FileLayoutStore(dir, codec)
+
+        val b1 = LayoutCreationHelper.createAndSaveBlank(store)
+        assertTrue(b1 is LayoutSaveResult.Success)
+        val doc1 = (b1 as LayoutSaveResult.Success).document
+        assertEquals("New layout", doc1.name)
+        assertTrue(doc1.widgets.isEmpty())
+        assertTrue(LayoutValidator.validate(doc1).isValid)
+
+        val b2 = LayoutCreationHelper.createAndSaveBlank(store)
+        assertTrue(b2 is LayoutSaveResult.Success)
+        val doc2 = (b2 as LayoutSaveResult.Success).document
+        assertNotEquals(doc1.id, doc2.id)
+        assertEquals("New layout (2)", doc2.name)
+        assertTrue(LayoutValidator.validate(doc2).isValid)
+
+        val templateIds = listOf(
+            BuiltinLayouts.MINIMAL_ID,
+            BuiltinLayouts.SWITCH_ID,
+            BuiltinLayouts.XBOX_ID,
+            BuiltinLayouts.RACING_ID,
+        )
+        for (tid in templateIds) {
+            val tpl = BuiltinLayouts.byId(tid)
+            val created = LayoutCreationHelper.duplicateAndSave(tpl, store)
+            assertTrue("Expected template $tid to succeed", created is LayoutSaveResult.Success)
+            val cDoc = (created as LayoutSaveResult.Success).document
+            assertNotEquals(tpl.id, cDoc.id)
+            assertEquals("${tpl.name} (2)", cDoc.name)
+            assertTrue(LayoutValidator.validate(cDoc).isValid)
+        }
+    }
+
+    @Test
+    fun userLayoutCapEnforcedAcrossNewDuplicatePresetAndImportAndDeletingFreesSlot() {
+        val dir = tempFolder.newFolder("layouts_cap")
+        val store = FileLayoutStore(dir, codec)
+
+        // Built-in presets do not count toward the 100-layout limit.
+        assertTrue(BuiltinLayouts.ALL.isNotEmpty())
+        for (i in 1..FileLayoutStore.MAX_USER_LAYOUTS) {
+            val doc = sampleLayout(id = "cap_$i", name = "Cap $i")
+            val saved = store.save(doc)
+            assertTrue("Expected layout #$i to succeed", saved is LayoutSaveResult.Success)
+        }
+        assertEquals(FileLayoutStore.MAX_USER_LAYOUTS, store.listUserLayouts().size)
+
+        // Updating an existing layout at the cap still succeeds.
+        val updateExisting = store.save(sampleLayout(id = "cap_1", name = "Cap 1 Updated"))
+        assertTrue(updateExisting is LayoutSaveResult.Success)
+
+        // 101st via New (blank) rejected
+        val overNew = LayoutCreationHelper.createAndSaveBlank(store)
+        assertTrue(overNew is LayoutSaveResult.Failure)
+        assertEquals(
+            FileLayoutStore.MAX_USER_LAYOUTS_MESSAGE,
+            (overNew as LayoutSaveResult.Failure).message,
+        )
+
+        // 101st via Duplicate (user layout) rejected
+        val overDup = LayoutCreationHelper.duplicateAndSave(sampleLayout(id = "cap_1", name = "Cap 1 Updated"), store)
+        assertTrue(overDup is LayoutSaveResult.Failure)
+        assertEquals(
+            FileLayoutStore.MAX_USER_LAYOUTS_MESSAGE,
+            (overDup as LayoutSaveResult.Failure).message,
+        )
+
+        // 101st via Duplicate to edit (preset) rejected
+        val overPreset = LayoutCreationHelper.duplicateAndSave(BuiltinLayouts.MINIMAL, store)
+        assertTrue(overPreset is LayoutSaveResult.Failure)
+        assertEquals(
+            FileLayoutStore.MAX_USER_LAYOUTS_MESSAGE,
+            (overPreset as LayoutSaveResult.Failure).message,
+        )
+
+        // 101st via Import rejected
+        val importDoc = sampleLayout(id = "over_import", name = "Over Import")
+        val importBytes = (LayoutTransfer.exportBytes(importDoc, codec) as LayoutEncodeResult.Success)
+            .json.encodeToByteArray()
+        val overImport = LayoutTransfer.importBytes(importBytes, store, ImportConflictStrategy.RENAME)
+        assertTrue(overImport is LayoutImportResult.Failure)
+        assertEquals(
+            FileLayoutStore.MAX_USER_LAYOUTS_MESSAGE,
+            (overImport as LayoutImportResult.Failure).message,
+        )
+
+        // Still exactly 100 saved
+        assertEquals(FileLayoutStore.MAX_USER_LAYOUTS, store.listUserLayouts().size)
+
+        // Deleting 1 frees a slot
+        assertTrue(store.delete("cap_100"))
+        assertEquals(FileLayoutStore.MAX_USER_LAYOUTS - 1, store.listUserLayouts().size)
+        val afterDelete = LayoutCreationHelper.createAndSaveBlank(store)
+        assertTrue(afterDelete is LayoutSaveResult.Success)
+        assertEquals(FileLayoutStore.MAX_USER_LAYOUTS, store.listUserLayouts().size)
+    }
 }

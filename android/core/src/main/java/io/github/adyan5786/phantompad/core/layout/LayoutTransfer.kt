@@ -134,6 +134,9 @@ object LayoutTransfer {
                 if (nameConflicts) {
                     return LayoutImportResult.Failure("A layout named '${resolvedName}' already exists.")
                 }
+                if (existingUser.size >= FileLayoutStore.MAX_USER_LAYOUTS) {
+                    return LayoutImportResult.Failure(FileLayoutStore.MAX_USER_LAYOUTS_MESSAGE)
+                }
             }
             ImportConflictStrategy.REPLACE -> {
                 if (idConflictsPreset) {
@@ -144,18 +147,26 @@ object LayoutTransfer {
                     val otherNamesLower = (presets + existingUser.filter { it.id != incoming.id })
                         .mapTo(HashSet()) { it.name.trim().lowercase() }
                     if (resolvedName.lowercase() in otherNamesLower) {
-                        resolvedName = uniqueName(resolvedName, otherNamesLower)
+                        resolvedName = LayoutCreationHelper.nextUniqueName(resolvedName, otherNamesLower)
                     }
-                } else if (nameConflicts) {
-                    resolvedName = uniqueName(resolvedName, existingNamesLower)
+                } else {
+                    if (existingUser.size >= FileLayoutStore.MAX_USER_LAYOUTS) {
+                        return LayoutImportResult.Failure(FileLayoutStore.MAX_USER_LAYOUTS_MESSAGE)
+                    }
+                    if (nameConflicts) {
+                        resolvedName = LayoutCreationHelper.nextUniqueName(resolvedName, existingNamesLower)
+                    }
                 }
             }
             ImportConflictStrategy.RENAME -> {
+                if (existingUser.size >= FileLayoutStore.MAX_USER_LAYOUTS) {
+                    return LayoutImportResult.Failure(FileLayoutStore.MAX_USER_LAYOUTS_MESSAGE)
+                }
                 if (idConflictsPreset || idConflictsUser) {
-                    resolvedId = uniqueId(incoming.id, presetIds + existingUserIds)
+                    resolvedId = LayoutCreationHelper.nextUniqueId(incoming.id, presetIds + existingUserIds)
                 }
                 if (nameConflicts) {
-                    resolvedName = uniqueName(resolvedName, existingNamesLower)
+                    resolvedName = LayoutCreationHelper.nextUniqueName(resolvedName, existingNamesLower)
                 }
             }
         }
@@ -171,29 +182,5 @@ object LayoutTransfer {
                 warnings = decoded.warnings,
             )
         }
-    }
-
-    private fun uniqueId(baseId: String, existingIds: Set<String>): String {
-        for (n in 2..9999) {
-            val suffix = "_$n"
-            val maxBase = (LayoutValidator.MAX_ID_LENGTH - suffix.length).coerceAtLeast(1)
-            val candidate = "${baseId.take(maxBase)}$suffix"
-            if (candidate !in existingIds && FileLayoutStore.isSafeLayoutId(candidate)) {
-                return candidate
-            }
-        }
-        return "${baseId.take(LayoutValidator.MAX_ID_LENGTH - 5)}_copy"
-    }
-
-    private fun uniqueName(baseName: String, existingNamesLower: Set<String>): String {
-        for (n in 2..9999) {
-            val suffix = " ($n)"
-            val maxBase = (LayoutValidator.MAX_NAME_LENGTH - suffix.length).coerceAtLeast(1)
-            val candidate = "${baseName.take(maxBase).trimEnd()}$suffix"
-            if (candidate.lowercase() !in existingNamesLower) {
-                return candidate
-            }
-        }
-        return "${baseName.take(LayoutValidator.MAX_NAME_LENGTH - 7).trimEnd()} (copy)"
     }
 }

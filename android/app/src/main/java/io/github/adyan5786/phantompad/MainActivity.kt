@@ -21,12 +21,13 @@ import io.github.adyan5786.phantompad.core.discovery.HostIdHash
 import io.github.adyan5786.phantompad.core.layout.BuiltinLayouts
 import io.github.adyan5786.phantompad.core.layout.FileLayoutStore
 import io.github.adyan5786.phantompad.core.layout.LayoutCodec
+import io.github.adyan5786.phantompad.core.layout.LayoutCreationHelper
 import io.github.adyan5786.phantompad.core.layout.LayoutDocument
 import io.github.adyan5786.phantompad.core.layout.LayoutEncodeResult
 import io.github.adyan5786.phantompad.core.layout.LayoutImportResult
 import io.github.adyan5786.phantompad.core.layout.LayoutSaveResult
 import io.github.adyan5786.phantompad.core.layout.LayoutTransfer
-import io.github.adyan5786.phantompad.core.layout.LayoutValidator
+import io.github.adyan5786.phantompad.ui.buildLastUsedHostsByLayoutId
 import io.github.adyan5786.phantompad.core.pad.LayoutId
 import io.github.adyan5786.phantompad.core.session.PhoneSessionState
 import io.github.adyan5786.phantompad.core.session.SessionMessage
@@ -112,6 +113,7 @@ class MainActivity : ComponentActivity() {
     private var editingViewModel by mutableStateOf<LayoutEditorViewModel?>(null)
     private var layoutStatusMessage by mutableStateOf<String?>(null)
     private var layoutErrorMessage by mutableStateOf<String?>(null)
+    private var layoutPrefsVersion by mutableIntStateOf(0)
     private var isConnecting by mutableStateOf(false)
     private var isDiscovering by mutableStateOf(false)
     private var isConnected by mutableStateOf(false)
@@ -264,6 +266,17 @@ class MainActivity : ComponentActivity() {
                             LinkKind.entries.firstOrNull { it.name == name }
                         }
                     }
+                    val knownLayoutIds = remember(userLayouts) {
+                        (BuiltinLayouts.ALL + userLayouts).mapTo(HashSet()) { it.id }
+                    }
+                    val lastUsedHostsByLayoutId = remember(pairedHosts, userLayouts, layoutPrefsVersion) {
+                        buildLastUsedHostsByLayoutId(
+                            pairedHosts = pairedHosts,
+                            prefEntries = prefs.all,
+                            knownLayoutIds = knownLayoutIds,
+                            prefKeyPrefix = LAST_LAYOUT_HOST_PREFIX,
+                        )
+                    }
                     HomeScreen(
                         selectedTab = selectedTab,
                         onTabSelected = { selectedTab = it },
@@ -289,6 +302,7 @@ class MainActivity : ComponentActivity() {
                             applyLayoutId(newLayoutId, persistHostId = primaryHostId)
                         },
                         userLayouts = userLayouts,
+                        lastUsedHostsByLayoutId = lastUsedHostsByLayoutId,
                         onImportLayoutRequested = {
                             layoutErrorMessage = null
                             layoutStatusMessage = null
@@ -300,11 +314,17 @@ class MainActivity : ComponentActivity() {
                             pendingExportDocument = doc
                             exportLayoutLauncher.launch(LayoutTransfer.suggestedExportFilename(doc))
                         },
+                        onCreateNewLayout = { template, requestedName ->
+                            createNewLayoutAndOpenEditor(template, requestedName)
+                        },
                         onEditUserLayout = { doc ->
                             openLayoutEditor(doc)
                         },
+                        onDuplicateLayout = { doc ->
+                            duplicateLayout(doc, openInEditor = false)
+                        },
                         onDuplicatePresetToEdit = { preset ->
-                            duplicatePresetAndOpenEditor(preset)
+                            duplicateLayout(preset, openInEditor = true)
                         },
                         onRenameUserLayout = { id, newName ->
                             renameUserLayout(id, newName)
@@ -476,7 +496,8 @@ class MainActivity : ComponentActivity() {
                 recordLastConnected(pickedHostId)
                 val targetHostId = pickedHostId ?: resolvePrimaryPc(pairedHosts, hostInput, discoveredHostId).hostId
                 if (targetHostId != null) {
-                    prefs.edit().putString("last_layout_host_$targetHostId", selectedLayoutId).apply()
+                    prefs.edit().putString("$LAST_LAYOUT_HOST_PREFIX$targetHostId", selectedLayoutId).apply()
+                    layoutPrefsVersion++
                 }
             },
             onError = { msg ->
@@ -759,47 +780,40 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private fun duplicatePresetAndOpenEditor(preset: LayoutDocument) {
-        val existingIds = (BuiltinLayouts.ALL + userLayouts).mapTo(HashSet()) { it.id }
-        val existingNamesLower = (BuiltinLayouts.ALL + userLayouts).mapTo(HashSet()) { it.name.trim().lowercase() }
-        val newId = nextUniqueCopyId(preset.id, existingIds)
-        val newName = nextUniqueCopyName(preset.name, existingNamesLower)
-        val copy = preset.copy(id = newId, name = newName)
-        when (val saved = layoutStore.save(copy)) {
+    private fun createNewLayoutAndOpenEditor(template: LayoutDocument?, requestedName: String?) {
+        val result = if (template == null) {
+            LayoutCreationHelper.createAndSaveBlank(layoutStore, requestedName, BuiltinLayouts.ALL)
+        } else {
+            LayoutCreationHelper.duplicateAndSave(template, layoutStore, requestedName, BuiltinLayouts.ALL)
+        }
+        when (result) {
+            is LayoutSaveResult.Failure -> {
+                layoutErrorMessage = result.message
+                layoutStatusMessage = null
+            }
+            is LayoutSaveResult.Success -> {
+                refreshUserLayouts()
+                openLayoutEditor(result.document)
+            }
+        }
+    }
+
+    private fun duplicateLayout(source: LayoutDocument, openInEditor: Boolean) {
+        when (val saved = LayoutCreationHelper.duplicateAndSave(source, layoutStore, null, BuiltinLayouts.ALL)) {
             is LayoutSaveResult.Failure -> {
                 layoutErrorMessage = saved.message
                 layoutStatusMessage = null
             }
             is LayoutSaveResult.Success -> {
                 refreshUserLayouts()
-                openLayoutEditor(saved.document)
+                if (openInEditor) {
+                    openLayoutEditor(saved.document)
+                } else {
+                    layoutErrorMessage = null
+                    layoutStatusMessage = "Duplicated as \"${saved.document.name}\"."
+                }
             }
         }
-    }
-
-    private fun nextUniqueCopyId(baseId: String, existingIds: Set<String>): String {
-        for (n in 2..9999) {
-            val suffix = "_$n"
-            val maxBase = (LayoutValidator.MAX_ID_LENGTH - suffix.length).coerceAtLeast(1)
-            val candidate = "${baseId.take(maxBase)}$suffix"
-            if (candidate !in existingIds && FileLayoutStore.isSafeLayoutId(candidate)) {
-                return candidate
-            }
-        }
-        return "${baseId.take(LayoutValidator.MAX_ID_LENGTH - 5)}_copy"
-    }
-
-    private fun nextUniqueCopyName(baseName: String, existingNamesLower: Set<String>): String {
-        val trimmed = baseName.trim()
-        for (n in 2..9999) {
-            val suffix = " ($n)"
-            val maxBase = (LayoutValidator.MAX_NAME_LENGTH - suffix.length).coerceAtLeast(1)
-            val candidate = "${trimmed.take(maxBase).trimEnd()}$suffix"
-            if (candidate.lowercase() !in existingNamesLower) {
-                return candidate
-            }
-        }
-        return "${trimmed.take(LayoutValidator.MAX_NAME_LENGTH - 7).trimEnd()} (copy)"
     }
 
     private fun deleteUserLayout(id: String) {
@@ -812,6 +826,7 @@ class MainActivity : ComponentActivity() {
                     editor.remove(key)
                 }
                 editor.apply()
+                layoutPrefsVersion++
             }
             refreshUserLayouts()
             if (selectedLayoutId == id) {
@@ -904,7 +919,8 @@ class MainActivity : ComponentActivity() {
         selectedLayoutId = resolved
         val editor = prefs.edit().putString("last_layout_id", resolved)
         if (persistHostId != null) {
-            editor.putString("last_layout_host_$persistHostId", resolved)
+            editor.putString("$LAST_LAYOUT_HOST_PREFIX$persistHostId", resolved)
+            layoutPrefsVersion++
         }
         editor.apply()
         motionCoordinator.selectActiveLayout(resolveLayoutById(resolved))

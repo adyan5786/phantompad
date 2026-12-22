@@ -132,6 +132,9 @@ class FileLayoutStore(
         if (BuiltinLayouts.isPreset(document.id)) {
             return LayoutSaveResult.Failure("Cannot overwrite built-in preset '${document.id}'.")
         }
+        if (load(document.id) == null && listUserLayouts().size >= MAX_USER_LAYOUTS) {
+            return LayoutSaveResult.Failure(MAX_USER_LAYOUTS_MESSAGE)
+        }
         val encoded = when (val result = codec.encode(document)) {
             is LayoutEncodeResult.Failure -> return LayoutSaveResult.Failure(result.message)
             is LayoutEncodeResult.Success -> result.json.encodeToByteArray()
@@ -206,6 +209,10 @@ class FileLayoutStore(
     }
 
     companion object {
+        const val MAX_USER_LAYOUTS: Int = 100
+        const val MAX_USER_LAYOUTS_MESSAGE: String =
+            "You can save up to $MAX_USER_LAYOUTS custom layouts. Delete one before creating, duplicating, or importing another."
+
         private val SAFE_ID_REGEX = Regex("^[a-z0-9._-]{1,64}$")
 
         fun isSafeLayoutId(id: String): Boolean =
@@ -215,5 +222,134 @@ class FileLayoutStore(
                 !id.contains('\\')
 
         fun fileNameFor(id: String): String = "$id${LayoutTransfer.LAYOUT_FILE_EXTENSION}"
+    }
+}
+
+/**
+ * Shared pure/store creation and duplication helpers used by New, Duplicate,
+ * Duplicate to edit, and Import so ID generation, collision-safe display naming,
+ * and the [FileLayoutStore.MAX_USER_LAYOUTS] cap behave identically everywhere.
+ */
+object LayoutCreationHelper {
+    const val DEFAULT_BLANK_NAME: String = "New layout"
+    const val DEFAULT_BLANK_ID_BASE: String = "new_layout"
+
+    fun nextUniqueId(baseId: String, existingIds: Set<String>): String {
+        val sanitizedBase = LayoutTransfer.sanitizeFilenameBase(baseId, LayoutValidator.MAX_ID_LENGTH)
+            .ifEmpty { DEFAULT_BLANK_ID_BASE }
+        if (sanitizedBase !in existingIds &&
+            !BuiltinLayouts.isPreset(sanitizedBase) &&
+            FileLayoutStore.isSafeLayoutId(sanitizedBase)
+        ) {
+            return sanitizedBase
+        }
+        for (n in 2..9999) {
+            val suffix = "_$n"
+            val maxBase = (LayoutValidator.MAX_ID_LENGTH - suffix.length).coerceAtLeast(1)
+            val candidate = "${sanitizedBase.take(maxBase).trimEnd('_', '.', '-')}$suffix"
+            if (candidate !in existingIds &&
+                !BuiltinLayouts.isPreset(candidate) &&
+                FileLayoutStore.isSafeLayoutId(candidate)
+            ) {
+                return candidate
+            }
+        }
+        return "${sanitizedBase.take(LayoutValidator.MAX_ID_LENGTH - 5)}_copy"
+    }
+
+    fun nextUniqueName(baseName: String, existingNamesLower: Set<String>): String {
+        val trimmed = baseName.trim().ifEmpty { DEFAULT_BLANK_NAME }
+        if (trimmed.lowercase() !in existingNamesLower) {
+            return trimmed.take(LayoutValidator.MAX_NAME_LENGTH).trimEnd()
+        }
+        for (n in 2..9999) {
+            val suffix = " ($n)"
+            val maxBase = (LayoutValidator.MAX_NAME_LENGTH - suffix.length).coerceAtLeast(1)
+            val candidate = "${trimmed.take(maxBase).trimEnd()}$suffix"
+            if (candidate.lowercase() !in existingNamesLower) {
+                return candidate
+            }
+        }
+        return "${trimmed.take(LayoutValidator.MAX_NAME_LENGTH - 7).trimEnd()} (copy)"
+    }
+
+    fun createAndSaveBlank(
+        store: ILayoutStore,
+        requestedName: String? = null,
+        presets: List<LayoutDocument> = BuiltinLayouts.ALL,
+    ): LayoutSaveResult {
+        val existingUser = store.listUserLayouts()
+        if (existingUser.size >= FileLayoutStore.MAX_USER_LAYOUTS) {
+            return LayoutSaveResult.Failure(FileLayoutStore.MAX_USER_LAYOUTS_MESSAGE)
+        }
+        val existingIds = (presets + existingUser).mapTo(HashSet()) { it.id }
+        val existingNamesLower = (presets + existingUser).mapTo(HashSet()) { it.name.trim().lowercase() }
+        val resolvedName = resolveRequestedName(requestedName, DEFAULT_BLANK_NAME, existingNamesLower)
+            ?: return LayoutSaveResult.Failure(validateCustomName(requestedName.orEmpty(), existingNamesLower)!!)
+        val newId = nextUniqueId(DEFAULT_BLANK_ID_BASE, existingIds)
+        val doc = LayoutDocument(
+            schemaVersion = LayoutDocument.CURRENT_SCHEMA_VERSION,
+            id = newId,
+            name = resolvedName,
+            description = "Blank custom layout",
+            widgets = emptyList(),
+        )
+        return store.save(doc)
+    }
+
+    fun duplicateAndSave(
+        source: LayoutDocument,
+        store: ILayoutStore,
+        requestedName: String? = null,
+        presets: List<LayoutDocument> = BuiltinLayouts.ALL,
+    ): LayoutSaveResult {
+        val existingUser = store.listUserLayouts()
+        if (existingUser.size >= FileLayoutStore.MAX_USER_LAYOUTS) {
+            return LayoutSaveResult.Failure(FileLayoutStore.MAX_USER_LAYOUTS_MESSAGE)
+        }
+        val existingIds = (presets + existingUser).mapTo(HashSet()) { it.id }
+        val existingNamesLower = (presets + existingUser).mapTo(HashSet()) { it.name.trim().lowercase() }
+        val resolvedName = resolveRequestedName(requestedName, source.name, existingNamesLower)
+            ?: return LayoutSaveResult.Failure(validateCustomName(requestedName.orEmpty(), existingNamesLower)!!)
+        val newId = nextUniqueId(source.id, existingIds)
+        val copy = source.copy(id = newId, name = resolvedName)
+        return store.save(copy)
+    }
+
+    fun validateCustomName(
+        rawName: String,
+        existingNamesLower: Set<String>,
+        allowCurrentLower: String? = null,
+    ): String? {
+        val trimmed = rawName.trim()
+        if (trimmed.isEmpty()) {
+            return "Layout name cannot be blank."
+        }
+        if (trimmed.length > LayoutValidator.MAX_NAME_LENGTH) {
+            return "Layout name must be at most ${LayoutValidator.MAX_NAME_LENGTH} characters."
+        }
+        if (rawName.any { ch ->
+                Character.isISOControl(ch) || Character.getType(ch) == Character.FORMAT.toInt()
+            }
+        ) {
+            return "Layout name must not contain control or invisible format characters."
+        }
+        val lower = trimmed.lowercase()
+        if (lower != allowCurrentLower && lower in existingNamesLower) {
+            return "A layout named \"$trimmed\" already exists."
+        }
+        return null
+    }
+
+    private fun resolveRequestedName(
+        requestedName: String?,
+        defaultBaseName: String,
+        existingNamesLower: Set<String>,
+    ): String? {
+        val trimmed = requestedName?.trim().orEmpty()
+        if (trimmed.isEmpty()) {
+            return nextUniqueName(defaultBaseName, existingNamesLower)
+        }
+        return if (validateCustomName(requestedName!!, existingNamesLower) == null) trimmed else null
     }
 }

@@ -315,3 +315,30 @@ fun computeTelemetryHudPlacement(
         maxWidthPx = (safe.width * 0.52f).coerceAtLeast(0f),
     )
 }
+
+/**
+ * Maps each known layout id to the friendly names of non-revoked paired hosts
+ * that last used it. Deleted/unknown layouts and revoked hosts are skipped.
+ */
+fun buildLastUsedHostsByLayoutId(
+    pairedHosts: List<PairedHostRecord>,
+    prefEntries: Map<String, *>,
+    knownLayoutIds: Set<String>,
+    prefKeyPrefix: String = "last_layout_host_",
+): Map<String, List<String>> {
+    val activeHosts = pairedHosts.filter { !it.revoked }
+    if (activeHosts.isEmpty()) return emptyMap()
+    val result = LinkedHashMap<String, MutableList<String>>()
+    for (host in activeHosts) {
+        val layoutId = prefEntries["$prefKeyPrefix${host.hostId}"] as? String ?: continue
+        if (layoutId !in knownLayoutIds) continue
+        val friendlyName = host.name.trim().ifEmpty { "PC" }
+        result.getOrPut(layoutId) { mutableListOf() }.add(friendlyName)
+    }
+    return result
+}
+
+fun formatLastUsedOnHosts(hostNames: List<String>): String? {
+    if (hostNames.isEmpty()) return null
+    return "Last used on ${hostNames.joinToString(", ")}"
+}
