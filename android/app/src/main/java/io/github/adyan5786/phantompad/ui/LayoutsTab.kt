@@ -43,6 +43,8 @@ fun LayoutsTab(
     userLayouts: List<LayoutDocument> = emptyList(),
     onImportRequested: () -> Unit = {},
     onExportRequested: (LayoutDocument) -> Unit = {},
+    onEditUserLayout: (LayoutDocument) -> Unit = {},
+    onDuplicatePresetToEdit: (LayoutDocument) -> Unit = {},
     onRenameUserLayout: (String, String) -> Unit = { _, _ -> },
     onDeleteUserLayout: (String) -> Unit = {},
     layoutStatusMessage: String? = null,
@@ -106,6 +108,7 @@ fun LayoutsTab(
                     selected = selectedLayoutId == layout.id,
                     enabled = enabled,
                     onClick = { onLayoutSelected(layout.id) },
+                    onEdit = { onEditUserLayout(layout) },
                     onExport = { onExportRequested(layout) },
                     onRename = {
                         renamingLayout = layout
@@ -130,6 +133,7 @@ fun LayoutsTab(
                 selected = selectedLayoutId == preset.id,
                 enabled = enabled,
                 onClick = { onLayoutSelected(preset.id) },
+                onDuplicateToEdit = { onDuplicatePresetToEdit(preset) },
                 onExport = { onExportRequested(preset) },
                 onRename = null,
                 onDelete = null,
@@ -253,6 +257,8 @@ private fun LayoutOptionCard(
     selected: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
+    onEdit: (() -> Unit)? = null,
+    onDuplicateToEdit: (() -> Unit)? = null,
     onExport: (() -> Unit)? = null,
     onRename: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
@@ -328,11 +334,27 @@ private fun LayoutOptionCard(
                     }
                 }
             }
-            if (onExport != null || onRename != null || onDelete != null) {
+            if (onEdit != null || onDuplicateToEdit != null || onExport != null || onRename != null || onDelete != null) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    if (onEdit != null) {
+                        TextButton(
+                            onClick = onEdit,
+                            enabled = enabled,
+                        ) {
+                            Text("Edit", color = DesignColors.Accent)
+                        }
+                    }
+                    if (onDuplicateToEdit != null) {
+                        TextButton(
+                            onClick = onDuplicateToEdit,
+                            enabled = enabled,
+                        ) {
+                            Text("Duplicate to edit", color = DesignColors.Accent)
+                        }
+                    }
                     if (onExport != null) {
                         TextButton(
                             onClick = onExport,

@@ -1,0 +1,498 @@
+package io.github.adyan5786.phantompad.ui
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import io.github.adyan5786.phantompad.core.input.StickOriginMode
+import io.github.adyan5786.phantompad.core.input.StickTarget
+import io.github.adyan5786.phantompad.core.input.TriggerTarget
+import io.github.adyan5786.phantompad.core.layout.BuiltinLayouts
+import io.github.adyan5786.phantompad.core.layout.ButtonInputMode
+import io.github.adyan5786.phantompad.core.layout.ButtonOptions
+import io.github.adyan5786.phantompad.core.layout.GamepadButtonId
+import io.github.adyan5786.phantompad.core.layout.ILayoutStore
+import io.github.adyan5786.phantompad.core.layout.LayoutAction
+import io.github.adyan5786.phantompad.core.layout.LayoutDocument
+import io.github.adyan5786.phantompad.core.layout.LayoutSaveResult
+import io.github.adyan5786.phantompad.core.layout.LayoutValidator
+import io.github.adyan5786.phantompad.core.layout.LayoutWidget
+import io.github.adyan5786.phantompad.core.layout.NormalizedRect
+import io.github.adyan5786.phantompad.core.layout.StickOptions
+import io.github.adyan5786.phantompad.core.layout.TriggerOptions
+import io.github.adyan5786.phantompad.core.layout.WidgetType
+import io.github.adyan5786.phantompad.core.layout.editor.EditorCommand
+import io.github.adyan5786.phantompad.core.layout.editor.EditorResult
+import io.github.adyan5786.phantompad.core.layout.editor.EditorState
+import io.github.adyan5786.phantompad.core.layout.editor.LayoutEditor
+import io.github.adyan5786.phantompad.core.layout.editor.WidgetDefaults
+import io.github.adyan5786.phantompad.core.layout.editor.rect
+
+enum class ButtonPaletteChoice(
+    val displayLabel: String,
+    val idPrefix: String,
+    val action: LayoutAction,
+    val colorToken: String? = null,
+    val buttonOptions: ButtonOptions = ButtonOptions(mode = ButtonInputMode.HOLD),
+) {
+    A("A", "btn_a", LayoutAction.GamepadButton(GamepadButtonId.A), colorToken = "abxy_a"),
+    B("B", "btn_b", LayoutAction.GamepadButton(GamepadButtonId.B), colorToken = "abxy_b"),
+    X("X", "btn_x", LayoutAction.GamepadButton(GamepadButtonId.X), colorToken = "abxy_x"),
+    Y("Y", "btn_y", LayoutAction.GamepadButton(GamepadButtonId.Y), colorToken = "abxy_y"),
+    LB("LB", "btn_lb", LayoutAction.GamepadButton(GamepadButtonId.LB)),
+    RB("RB", "btn_rb", LayoutAction.GamepadButton(GamepadButtonId.RB)),
+    LS("LS", "btn_ls", LayoutAction.GamepadButton(GamepadButtonId.L_STICK)),
+    RS("RS", "btn_rs", LayoutAction.GamepadButton(GamepadButtonId.R_STICK)),
+    START("Start", "btn_start", LayoutAction.GamepadButton(GamepadButtonId.START)),
+    BACK("Back", "btn_back", LayoutAction.GamepadButton(GamepadButtonId.BACK)),
+    HOME("Home", "btn_home", LayoutAction.GamepadButton(GamepadButtonId.GUIDE)),
+    GYRO("Gyro", "btn_gyro", LayoutAction.MotionSwitch, buttonOptions = ButtonOptions(mode = ButtonInputMode.TOGGLE)),
+    RECENTER("Recenter", "btn_recenter", LayoutAction.Recenter),
+}
+
+class LayoutEditorViewModel(
+    initialDocument: LayoutDocument,
+    private val store: ILayoutStore,
+    private val presets: List<LayoutDocument> = BuiltinLayouts.ALL,
+    private val onSaved: (LayoutDocument) -> Unit = {},
+    private val onExit: () -> Unit = {},
+) {
+    var state by mutableStateOf(LayoutEditor.createInitialState(initialDocument))
+        private set
+
+    var showGrid by mutableStateOf(false)
+        private set
+
+    var snackbarMessage by mutableStateOf<String?>(null)
+        private set
+
+    var showDirtyExitDialog by mutableStateOf(false)
+        private set
+
+    var showAddPalette by mutableStateOf(false)
+        private set
+
+    var showDiscardConfirmDialog by mutableStateOf(false)
+        private set
+
+    var showDetailsDialog by mutableStateOf(false)
+        private set
+
+    var detailsErrorMessage by mutableStateOf<String?>(null)
+        private set
+
+    private var gestureSeq: Long = 0L
+    private var activeCoalesceKey: String? = null
+    private var activeWidgetId: String? = null
+    private var activeHandle: ResizeHandle? = null
+    private var activeStartRect: NormalizedRect? = null
+
+    val document: LayoutDocument get() = state.document
+    val selectedWidgetId: String? get() = state.selectedWidgetId
+    val isDirty: Boolean get() = state.isDirty
+    val canUndo: Boolean get() = state.canUndo
+    val canRedo: Boolean get() = state.canRedo
+    val gridStepOrNull: Float? get() = if (showGrid) EDITOR_GRID_STEP else null
+
+    val availableStickTargets: List<StickTarget>
+        get() {
+            val used = HashSet<StickTarget>(2)
+            for (w in state.document.widgets) {
+                if (w.type == WidgetType.STICK) {
+                    w.stickOptions?.target?.let { used.add(it) }
+                }
+            }
+            val result = ArrayList<StickTarget>(2)
+            if (StickTarget.LEFT !in used) result.add(StickTarget.LEFT)
+            if (StickTarget.RIGHT !in used) result.add(StickTarget.RIGHT)
+            return result
+        }
+
+    val usedButtonChoices: Set<ButtonPaletteChoice>
+        get() {
+            val used = HashSet<ButtonPaletteChoice>()
+            for (w in state.document.widgets) {
+                if (w.type != WidgetType.BUTTON) continue
+                val match = ButtonPaletteChoice.entries.firstOrNull { it.action == w.action }
+                if (match != null) used.add(match)
+            }
+            return used
+        }
+
+    val usedTriggerTargets: Set<TriggerTarget>
+        get() {
+            val used = HashSet<TriggerTarget>(2)
+            for (w in state.document.widgets) {
+                if (w.type == WidgetType.TRIGGER) {
+                    val action = w.action as? LayoutAction.Trigger
+                    if (action != null) used.add(action.target)
+                }
+            }
+            return used
+        }
+
+    val canAddStick: Boolean get() = availableStickTargets.isNotEmpty()
+    val stickDisabledReason: String get() = "Both sticks already placed"
+
+    fun selectWidget(widgetId: String?) {
+        state = LayoutEditor.selectWidget(state, widgetId)
+    }
+
+    fun toggleGrid() {
+        showGrid = !showGrid
+    }
+
+    fun clearSnackbar() {
+        snackbarMessage = null
+    }
+
+    fun openAddPalette() {
+        showAddPalette = true
+    }
+
+    fun closeAddPalette() {
+        showAddPalette = false
+    }
+
+    fun openDetailsDialog() {
+        detailsErrorMessage = null
+        showDetailsDialog = true
+    }
+
+    fun closeDetailsDialog() {
+        detailsErrorMessage = null
+        showDetailsDialog = false
+    }
+
+    fun requestDiscard() {
+        if (state.isDirty) {
+            showDiscardConfirmDialog = true
+        }
+    }
+
+    fun cancelDiscardDialog() {
+        showDiscardConfirmDialog = false
+    }
+
+    fun discardChanges() {
+        showDiscardConfirmDialog = false
+        showDirtyExitDialog = false
+        endGesture()
+        state = LayoutEditor.createInitialState(state.savedDocument)
+    }
+
+    fun requestExit() {
+        if (state.isDirty) {
+            showDirtyExitDialog = true
+        } else {
+            onExit()
+        }
+    }
+
+    fun dismissDirtyExitDialog() {
+        showDirtyExitDialog = false
+    }
+
+    fun discardAndExit() {
+        showDirtyExitDialog = false
+        endGesture()
+        onExit()
+    }
+
+    fun saveAndExit() {
+        showDirtyExitDialog = false
+        if (save()) {
+            onExit()
+        }
+    }
+
+    fun undo() {
+        endGesture()
+        state = LayoutEditor.undo(state)
+    }
+
+    fun redo() {
+        endGesture()
+        state = LayoutEditor.redo(state)
+    }
+
+    fun beginMoveGesture(widgetId: String) {
+        val widget = state.document.widgets.firstOrNull { it.id == widgetId } ?: return
+        state = LayoutEditor.selectWidget(state, widgetId)
+        gestureSeq++
+        activeWidgetId = widgetId
+        activeHandle = null
+        activeStartRect = widget.rect()
+        activeCoalesceKey = "move:$widgetId:$gestureSeq"
+    }
+
+    fun moveActiveWidget(dxNorm: Float, dyNorm: Float): Boolean {
+        val id = activeWidgetId ?: return false
+        val start = activeStartRect ?: return false
+        val key = activeCoalesceKey ?: return false
+        return applyCommand(
+            command = EditorCommand.MoveWidget(
+                widgetId = id,
+                x = start.x + dxNorm,
+                y = start.y + dyNorm,
+                gridStep = gridStepOrNull,
+                clampToBounds = true,
+            ),
+            coalesceKey = key,
+        )
+    }
+
+    fun beginResizeGesture(widgetId: String, handle: ResizeHandle) {
+        val widget = state.document.widgets.firstOrNull { it.id == widgetId } ?: return
+        state = LayoutEditor.selectWidget(state, widgetId)
+        gestureSeq++
+        activeWidgetId = widgetId
+        activeHandle = handle
+        activeStartRect = widget.rect()
+        activeCoalesceKey = "resize:$widgetId:${handle.name}:$gestureSeq"
+    }
+
+    fun resizeActiveWidget(dxNorm: Float, dyNorm: Float): Boolean {
+        val id = activeWidgetId ?: return false
+        val handle = activeHandle ?: return false
+        val start = activeStartRect ?: return false
+        val key = activeCoalesceKey ?: return false
+        val resized = computeResizedRect(
+            startRect = start,
+            handle = handle,
+            dxNorm = dxNorm,
+            dyNorm = dyNorm,
+            gridStep = gridStepOrNull,
+        )
+        return applyCommand(
+            command = EditorCommand.ResizeWidget(
+                widgetId = id,
+                rect = resized,
+                gridStep = null,
+                clampToBounds = true,
+            ),
+            coalesceKey = key,
+        )
+    }
+
+    fun endGesture() {
+        activeCoalesceKey = null
+        activeWidgetId = null
+        activeHandle = null
+        activeStartRect = null
+    }
+
+    fun addWidget(type: WidgetType): Boolean {
+        showAddPalette = false
+        endGesture()
+        val rect = findFreePlacementRect(state.document, type, gridStepOrNull)
+        val beforeIds = state.document.widgets.mapTo(HashSet()) { it.id }
+        val accepted = applyCommand(EditorCommand.AddWidget(type = type, rect = rect))
+        if (accepted) {
+            val created = state.document.widgets.firstOrNull { it.id !in beforeIds }
+            if (created != null) {
+                state = LayoutEditor.selectWidget(state, created.id)
+            }
+        }
+        return accepted
+    }
+
+    fun addButton(choice: ButtonPaletteChoice): Boolean {
+        showAddPalette = false
+        endGesture()
+        val rect = findFreePlacementRect(state.document, WidgetType.BUTTON, gridStepOrNull)
+        val id = WidgetDefaults.generateUniqueWidgetId(state.document, choice.idPrefix)
+        val widget = LayoutWidget(
+            id = id,
+            type = WidgetType.BUTTON,
+            x = rect.x,
+            y = rect.y,
+            w = rect.w,
+            h = rect.h,
+            label = choice.displayLabel,
+            colorToken = choice.colorToken,
+            action = choice.action,
+            buttonOptions = choice.buttonOptions,
+        )
+        return addExplicitWidget(widget)
+    }
+
+    fun addTrigger(target: TriggerTarget): Boolean {
+        showAddPalette = false
+        endGesture()
+        val rect = findFreePlacementRect(state.document, WidgetType.TRIGGER, gridStepOrNull)
+        val prefix = if (target == TriggerTarget.LEFT) "trigger_lt" else "trigger_rt"
+        val id = WidgetDefaults.generateUniqueWidgetId(state.document, prefix)
+        val widget = LayoutWidget(
+            id = id,
+            type = WidgetType.TRIGGER,
+            x = rect.x,
+            y = rect.y,
+            w = rect.w,
+            h = rect.h,
+            label = if (target == TriggerTarget.LEFT) "LT" else "RT",
+            action = LayoutAction.Trigger(target),
+            triggerOptions = TriggerOptions(),
+        )
+        return addExplicitWidget(widget)
+    }
+
+    fun addStick(target: StickTarget): Boolean {
+        showAddPalette = false
+        endGesture()
+        val rect = findFreePlacementRect(state.document, WidgetType.STICK, gridStepOrNull)
+        val prefix = if (target == StickTarget.LEFT) "left_stick" else "right_stick"
+        val id = WidgetDefaults.generateUniqueWidgetId(state.document, prefix)
+        val widget = LayoutWidget(
+            id = id,
+            type = WidgetType.STICK,
+            x = rect.x,
+            y = rect.y,
+            w = rect.w,
+            h = rect.h,
+            label = if (target == StickTarget.LEFT) "L" else "R",
+            stickOptions = StickOptions(
+                target = target,
+                originMode = StickOriginMode.FIXED,
+            ),
+        )
+        return addExplicitWidget(widget)
+    }
+
+    private fun addExplicitWidget(widget: LayoutWidget): Boolean {
+        val beforeIds = state.document.widgets.mapTo(HashSet()) { it.id }
+        val accepted = applyCommand(EditorCommand.AddWidget(widget = widget))
+        if (accepted) {
+            val created = state.document.widgets.firstOrNull { it.id !in beforeIds }
+            if (created != null) {
+                state = LayoutEditor.selectWidget(state, created.id)
+            }
+        }
+        return accepted
+    }
+
+    fun deleteSelected(): Boolean {
+        val id = state.selectedWidgetId ?: return false
+        endGesture()
+        return applyCommand(EditorCommand.DeleteWidget(widgetId = id))
+    }
+
+    fun duplicateSelected(): Boolean {
+        val id = state.selectedWidgetId ?: return false
+        endGesture()
+        val beforeIds = state.document.widgets.mapTo(HashSet()) { it.id }
+        val accepted = applyCommand(EditorCommand.DuplicateWidget(sourceId = id))
+        if (accepted) {
+            val created = state.document.widgets.firstOrNull { it.id !in beforeIds }
+            if (created != null) {
+                state = LayoutEditor.selectWidget(state, created.id)
+            }
+        }
+        return accepted
+    }
+
+    fun updateMeta(name: String, description: String): Boolean {
+        endGesture()
+        val trimmedName = name.trim()
+        val nameError = validateMetaName(state.document, trimmedName, presets, store.listUserLayouts())
+        if (nameError != null) {
+            detailsErrorMessage = nameError
+            return false
+        }
+        val cmd = EditorCommand.SetMeta(name = trimmedName, description = description)
+        return when (val result = LayoutEditor.apply(state, cmd)) {
+            is EditorResult.Accepted -> {
+                state = result.state
+                detailsErrorMessage = null
+                showDetailsDialog = false
+                true
+            }
+            is EditorResult.Rejected -> {
+                detailsErrorMessage = result.message
+                false
+            }
+        }
+    }
+
+    fun save(): Boolean {
+        endGesture()
+        val docToSave = state.document.copy(id = state.savedDocument.id)
+        val nameError = validateMetaName(docToSave, docToSave.name.trim(), presets, store.listUserLayouts())
+        if (nameError != null) {
+            detailsErrorMessage = nameError
+            showDetailsDialog = true
+            return false
+        }
+        val validation = LayoutValidator.validate(docToSave)
+        if (!validation.isValid) {
+            val msg = validation.errors.firstOrNull() ?: "Layout could not be saved."
+            if (msg.contains("name", ignoreCase = true) || msg.contains("description", ignoreCase = true)) {
+                detailsErrorMessage = msg
+                showDetailsDialog = true
+            } else {
+                snackbarMessage = msg
+            }
+            return false
+        }
+        return when (val result = store.save(docToSave)) {
+            is LayoutSaveResult.Success -> {
+                state = LayoutEditor.markSaved(state)
+                detailsErrorMessage = null
+                onSaved(result.document)
+                snackbarMessage = "Layout saved."
+                true
+            }
+            is LayoutSaveResult.Failure -> {
+                if (result.message.contains("name", ignoreCase = true) ||
+                    result.message.contains("exists", ignoreCase = true) ||
+                    result.message.contains("control", ignoreCase = true) ||
+                    result.message.contains("format", ignoreCase = true)
+                ) {
+                    detailsErrorMessage = result.message
+                    showDetailsDialog = true
+                } else {
+                    snackbarMessage = result.message
+                }
+                false
+            }
+        }
+    }
+
+    fun applyCommand(command: EditorCommand, coalesceKey: String? = null): Boolean {
+        return when (val result = LayoutEditor.apply(state, command, coalesceKey)) {
+            is EditorResult.Accepted -> {
+                state = result.state
+                true
+            }
+            is EditorResult.Rejected -> {
+                snackbarMessage = result.message
+                false
+            }
+        }
+    }
+}
+
+internal fun validateMetaName(
+    target: LayoutDocument,
+    trimmed: String,
+    presets: List<LayoutDocument>,
+    userLayouts: List<LayoutDocument>,
+): String? {
+    if (trimmed.isEmpty()) {
+        return "Layout name cannot be blank."
+    }
+    if (trimmed.length > LayoutValidator.MAX_NAME_LENGTH) {
+        return "Layout name must be at most ${LayoutValidator.MAX_NAME_LENGTH} characters."
+    }
+    if (trimmed.any { ch -> Character.isISOControl(ch) || Character.getType(ch) == Character.FORMAT.toInt() }) {
+        return "Layout name must not contain control or invisible format characters."
+    }
+    val candidateLower = trimmed.lowercase()
+    val conflict = (presets + userLayouts).any {
+        it.id != target.id && it.name.trim().lowercase() == candidateLower
+    }
+    if (conflict) {
+        return "A layout named \"$trimmed\" already exists."
+    }
+    val validation = LayoutValidator.validate(target.copy(name = trimmed))
+    return validation.errors.firstOrNull { it.contains("name", ignoreCase = true) }
+}

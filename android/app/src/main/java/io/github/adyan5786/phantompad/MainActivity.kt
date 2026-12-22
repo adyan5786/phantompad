@@ -26,6 +26,7 @@ import io.github.adyan5786.phantompad.core.layout.LayoutEncodeResult
 import io.github.adyan5786.phantompad.core.layout.LayoutImportResult
 import io.github.adyan5786.phantompad.core.layout.LayoutSaveResult
 import io.github.adyan5786.phantompad.core.layout.LayoutTransfer
+import io.github.adyan5786.phantompad.core.layout.LayoutValidator
 import io.github.adyan5786.phantompad.core.pad.LayoutId
 import io.github.adyan5786.phantompad.core.session.PhoneSessionState
 import io.github.adyan5786.phantompad.core.session.SessionMessage
@@ -44,6 +45,8 @@ import io.github.adyan5786.phantompad.ui.ControllerScreen
 import io.github.adyan5786.phantompad.ui.DiscoveredPairingHost
 import io.github.adyan5786.phantompad.ui.HomeScreen
 import io.github.adyan5786.phantompad.ui.HostPickerDialog
+import io.github.adyan5786.phantompad.ui.LayoutEditorScreen
+import io.github.adyan5786.phantompad.ui.LayoutEditorViewModel
 import io.github.adyan5786.phantompad.ui.PairingScreen
 import io.github.adyan5786.phantompad.ui.PhoneTab
 import io.github.adyan5786.phantompad.ui.formatLinkKindLabel
@@ -106,6 +109,7 @@ class MainActivity : ComponentActivity() {
     private var pairingEndpoint by mutableStateOf("")
     private var selectedLayoutId by mutableStateOf(BuiltinLayouts.DEFAULT_ID)
     private var userLayouts by mutableStateOf<List<LayoutDocument>>(emptyList())
+    private var editingViewModel by mutableStateOf<LayoutEditorViewModel?>(null)
     private var layoutStatusMessage by mutableStateOf<String?>(null)
     private var layoutErrorMessage by mutableStateOf<String?>(null)
     private var isConnecting by mutableStateOf(false)
@@ -168,7 +172,13 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             PhantomPadTheme {
-                if (isConnected) {
+                val activeEditor = editingViewModel
+                if (activeEditor != null) {
+                    LayoutEditorScreen(
+                        viewModel = activeEditor,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else if (isConnected) {
                     val controllerActive = devLinkSelected ||
                         sessionState == PhoneSessionState.Active ||
                         sessionState == PhoneSessionState.Weak
@@ -289,6 +299,12 @@ class MainActivity : ComponentActivity() {
                             layoutStatusMessage = null
                             pendingExportDocument = doc
                             exportLayoutLauncher.launch(LayoutTransfer.suggestedExportFilename(doc))
+                        },
+                        onEditUserLayout = { doc ->
+                            openLayoutEditor(doc)
+                        },
+                        onDuplicatePresetToEdit = { preset ->
+                            duplicatePresetAndOpenEditor(preset)
                         },
                         onRenameUserLayout = { id, newName ->
                             renameUserLayout(id, newName)
@@ -718,6 +734,71 @@ class MainActivity : ComponentActivity() {
                 layoutStatusMessage = "Renamed to \"${result.document.name}\"."
             }
         }
+    }
+
+    private fun openLayoutEditor(doc: LayoutDocument) {
+        layoutErrorMessage = null
+        layoutStatusMessage = null
+        editingViewModel = LayoutEditorViewModel(
+            initialDocument = doc,
+            store = layoutStore,
+            presets = BuiltinLayouts.ALL,
+            onSaved = { saved ->
+                refreshUserLayouts()
+                if (selectedLayoutId == saved.id) {
+                    motionCoordinator.selectActiveLayout(saved)
+                    udpClient.setMotionConfig(motionCoordinator.motionConfig)
+                }
+                layoutErrorMessage = null
+                layoutStatusMessage = "Saved \"${saved.name}\"."
+            },
+            onExit = {
+                editingViewModel = null
+            },
+        )
+    }
+
+    private fun duplicatePresetAndOpenEditor(preset: LayoutDocument) {
+        val existingIds = (BuiltinLayouts.ALL + userLayouts).mapTo(HashSet()) { it.id }
+        val existingNamesLower = (BuiltinLayouts.ALL + userLayouts).mapTo(HashSet()) { it.name.trim().lowercase() }
+        val newId = nextUniqueCopyId(preset.id, existingIds)
+        val newName = nextUniqueCopyName(preset.name, existingNamesLower)
+        val copy = preset.copy(id = newId, name = newName)
+        when (val saved = layoutStore.save(copy)) {
+            is LayoutSaveResult.Failure -> {
+                layoutErrorMessage = saved.message
+                layoutStatusMessage = null
+            }
+            is LayoutSaveResult.Success -> {
+                refreshUserLayouts()
+                openLayoutEditor(saved.document)
+            }
+        }
+    }
+
+    private fun nextUniqueCopyId(baseId: String, existingIds: Set<String>): String {
+        for (n in 2..9999) {
+            val suffix = "_$n"
+            val maxBase = (LayoutValidator.MAX_ID_LENGTH - suffix.length).coerceAtLeast(1)
+            val candidate = "${baseId.take(maxBase)}$suffix"
+            if (candidate !in existingIds && FileLayoutStore.isSafeLayoutId(candidate)) {
+                return candidate
+            }
+        }
+        return "${baseId.take(LayoutValidator.MAX_ID_LENGTH - 5)}_copy"
+    }
+
+    private fun nextUniqueCopyName(baseName: String, existingNamesLower: Set<String>): String {
+        val trimmed = baseName.trim()
+        for (n in 2..9999) {
+            val suffix = " ($n)"
+            val maxBase = (LayoutValidator.MAX_NAME_LENGTH - suffix.length).coerceAtLeast(1)
+            val candidate = "${trimmed.take(maxBase).trimEnd()}$suffix"
+            if (candidate.lowercase() !in existingNamesLower) {
+                return candidate
+            }
+        }
+        return "${trimmed.take(LayoutValidator.MAX_NAME_LENGTH - 7).trimEnd()} (copy)"
     }
 
     private fun deleteUserLayout(id: String) {

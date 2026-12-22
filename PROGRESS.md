@@ -129,8 +129,11 @@ Phase 10
 - [x] REVIEW-10.4 / P10-rev
 - [x] GATE 10 (tag v0.10.0-beta.1)
 Phase 11
-- [ ] P11.1
-- [ ] P11.2
+- [x] P11.1
+- [x] P11.1-1
+- [x] P11.2a
+- [x] P11.2a-1
+- [ ] P11.2b
 - [ ] P11.3 (includes 100 user-layout cap)
 - [ ] P11.4
 - [ ] GATE 11 (tag v0.11.0-beta.1)

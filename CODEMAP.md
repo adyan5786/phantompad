@@ -121,7 +121,7 @@ android/core/src/test/java/io/github/adyan5786/phantompad/core/discovery/Discove
 ## Android app (android/app)
 android/app/build.gradle.kts | Android app module build (SDK 36, min 31, JVM 17, BuildConfig, VERSION-derived code/name, :core) | - | -
 android/app/src/main/AndroidManifest.xml | App manifest with INTERNET, ACCESS_NETWORK_STATE, ACCESS_LOCAL_NETWORK, WAKE_LOCK, VIBRATE | - | -
-android/app/src/main/java/io/github/adyan5786/phantompad/MainActivity.kt | 3-tab/Pairing/Controller router, user layouts, SAF import/export | MainActivity | -
+android/app/src/main/java/io/github/adyan5786/phantompad/MainActivity.kt | 3-tab/Pairing/Controller/Editor router, user layouts, SAF | MainActivity | -
 android/app/src/main/java/io/github/adyan5786/phantompad/haptics/AndroidHaptics.kt | VibratorManager RumbleSink and short press haptic feedback | AndroidHaptics | -
 android/app/src/main/java/io/github/adyan5786/phantompad/motion/AndroidMotionSource.kt | SensorManager MotionSource (gyro/gameRot/gravity/optional accel) at 8 ms | AndroidMotionSource | -
 android/app/src/main/java/io/github/adyan5786/phantompad/motion/LayoutMotionStore.kt | Per-layout motion override store (+removeOverride, migration) | MotionPrefStore, SharedPrefsMotionPrefStore, LayoutMotionStore | MotionSettingsCardTests
@@ -135,8 +135,13 @@ android/app/src/main/java/io/github/adyan5786/phantompad/ui/theme/Type.kt | Geis
 android/app/src/main/res/font/geist*.ttf | Bundled Geist and Geist Mono Regular fonts (OFL, see THIRD_PARTY_NOTICES.md) | - | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/PhoneUiState.kt | Pure UI state: Connect tab states, last-connected, dev lock, HUD | PhoneTab, ConnectTabUiState, formatLastConnectedLine | PhoneUiStateTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/DesignComponents.kt | 24 dp 2 dp-stroke line icons, up/down chevron, FlatCard, StatusBanner | FlatCard, StatusBanner, ChevronLineIcon | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/HomeScreen.kt | 3-tab shell & Connect tab (presets + user layouts, Advanced) | HomeScreen | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutsTab.kt | Layouts tab: user + preset cards, Import/Export/Rename/Delete confirm | LayoutsTab | -
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/HomeScreen.kt | 3-tab shell & Connect tab (presets + user layouts, editor hook) | HomeScreen | -
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutsTab.kt | Layouts tab: Edit, Duplicate to edit, Import/Export/Rename/Delete | LayoutsTab | -
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorOverlays.kt | Editor grid, 8 resize handles, hit-test, no-push layout & add placement | ResizeHandle, buildEditorWidgetLayout | LayoutEditorViewModelTests
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorViewModel.kt | Editor state holder, palette choices, coalescing, save/discard/meta | LayoutEditorViewModel, ButtonPaletteChoice | LayoutEditorViewModelTests
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorDialogs.kt | 2x2 add palette (+Button/Trigger/Stick sub-views), exit/discard/details | AddWidgetPaletteDialog, LayoutDetailsDialog | -
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorScreen.kt | Landscape editor 3-zone 48 dp bar, fitted canvas & drag/resize | LayoutEditorScreen | -
+android/app/src/test/java/io/github/adyan5786/phantompad/ui/LayoutEditorViewModelTests.kt | JVM unit tests for editor VM, overlap fidelity & palette adds | LayoutEditorViewModelTests | LayoutEditorViewModelTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/SettingsTab.kt | Settings tab: haptics, rumble, refresh, Motion (+layout name), paired PCs, dev | SettingsTab | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/MotionSettingsCard.kt | Motion settings card: 1x2 output, 2x2 streaming/gyro, cal, stick-only recenter | MotionSettingsCard, formatCalibrationStatus | MotionSettingsCardTests
 android/app/src/test/java/io/github/adyan5786/phantompad/ui/MotionSettingsCardTests.kt | MotionSettingsCard, rotation cache, overrides, cancel-pointer tests | MotionSettingsCardTests | MotionSettingsCardTests
