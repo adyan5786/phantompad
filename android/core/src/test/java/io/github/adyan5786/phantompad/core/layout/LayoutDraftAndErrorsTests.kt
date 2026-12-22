@@ -91,7 +91,7 @@ class LayoutDraftAndErrorsTests {
     }
 
     @Test
-    fun draftAutosaverDebouncesAndFlushesLatestDocument() {
+    fun draftAutosaverBatchesWithoutChurningAndFlushesLatestDocument() {
         val dir = tempFolder.newFolder("drafts_debounce")
         val store = FileLayoutDraftStore(dir)
         val clock = FakeClock()
@@ -103,10 +103,10 @@ class LayoutDraftAndErrorsTests {
         assertNull("Should not write before debounce elapses", store.loadDraft(doc.id))
 
         autosaver.schedule(doc.copy(name = "Edit 2"))
-        clock.advanceMs(400L)
-        assertNull("Debounce should reset on new edit", store.loadDraft(doc.id))
+        clock.advanceMs(299L)
+        assertNull("Should not write before original scheduled window elapses", store.loadDraft(doc.id))
 
-        clock.advanceMs(100L)
+        clock.advanceMs(1L)
         val recovered = store.loadDraft(doc.id)
         assertNotNull(recovered)
         assertEquals("Edit 2", recovered!!.name)
@@ -119,6 +119,29 @@ class LayoutDraftAndErrorsTests {
         assertTrue(autosaver.cancelAndClear())
         clock.advanceMs(1_000L)
         assertNull(store.loadDraft(doc.id))
+    }
+
+    @Test
+    fun draftAutosaverStaleGenerationWriteDoesNotRecreateDraftAfterCancelAndClear() {
+        val dir = tempFolder.newFolder("drafts_race")
+        val store = FileLayoutDraftStore(dir)
+        val clock = FakeClock()
+        val doc = sampleDoc()
+        val autosaver = DraftAutosaver(doc.id, store, clock, debounceMs = 500L)
+
+        val staleGen = autosaver.currentGeneration()
+        autosaver.schedule(doc.copy(name = "Stale Edit"))
+        autosaver.cancelAndClear()
+
+        // A stale write captured before cancelAndClear must be ignored.
+        assertFalse(autosaver.writeIfCurrent(doc.copy(name = "Stale Edit"), staleGen))
+        assertNull(store.loadDraft(doc.id))
+
+        // A fresh edit after cancelAndClear uses the new generation and succeeds.
+        val freshGen = autosaver.currentGeneration()
+        assertTrue(freshGen > staleGen)
+        assertTrue(autosaver.writeIfCurrent(doc.copy(name = "Fresh Edit"), freshGen))
+        assertEquals("Fresh Edit", store.loadDraft(doc.id)?.name)
     }
 
     @Test
@@ -155,5 +178,24 @@ class LayoutDraftAndErrorsTests {
         )
         assertTrue(summary.contains("outside the screen"))
         assertTrue(summary.contains("2 more issues"))
+
+        // Unmapped developer/validator strings must return the safe generic sentence.
+        val unmapped = listOf(
+            "widgets[2] has unexpected state fooBarBaz",
+            "Target index 5 out of range for list",
+            "AddWidget internal invariant violated",
+        )
+        for (raw in unmapped) {
+            val plain = LayoutErrorMessages.toPlainLanguage(raw)
+            assertEquals("That change couldn't be applied.", plain)
+        }
+
+        // "already exists" must never leak the raw layout id.
+        val idConflict = LayoutErrorMessages.toPlainLanguage("A layout with id 'secret_raw_id_123' already exists.")
+        assertFalse(idConflict.contains("secret_raw_id_123"))
+        assertEquals("A layout with that ID already exists.", idConflict)
+
+        val nameConflict = LayoutErrorMessages.toPlainLanguage("A layout named 'My Pad' already exists.")
+        assertEquals("A layout named \"My Pad\" already exists.", nameConflict)
     }
 }

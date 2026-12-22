@@ -72,8 +72,19 @@ object LayoutErrorMessages {
                 "This layout has too many macros (max ${LayoutValidator.MAX_MACROS})."
             lower.contains("duplicate widget id") || lower.contains("duplicate macro id") ->
                 "Another control already uses that ID."
-            lower.contains("already exists") ->
-                msg
+            lower.contains("already exists") -> {
+                if (lower.contains("with id")) {
+                    "A layout with that ID already exists."
+                } else {
+                    val namedMatch = Regex("""named\s+["']([^"']+)["']""", RegexOption.IGNORE_CASE).find(msg)
+                    val friendlyName = namedMatch?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
+                    if (friendlyName != null) {
+                        "A layout named \"$friendlyName\" already exists."
+                    } else {
+                        "A layout with that name already exists."
+                    }
+                }
+            }
             lower.contains("layout id must be") || lower.contains("invalid layout id") ->
                 "This layout has an invalid internal ID."
             lower.contains("control or invisible format characters") ->
@@ -129,8 +140,7 @@ object LayoutErrorMessages {
                 "That layout could not be found."
             lower.contains("param must be in") ->
                 "A response curve setting is out of range."
-            else -> msg.take(160).takeIf { !it.contains("kotlinx.") && !it.contains("SerializationException") }
-                ?: "That change couldn't be applied."
+            else -> "That change couldn't be applied."
         }
     }
 }

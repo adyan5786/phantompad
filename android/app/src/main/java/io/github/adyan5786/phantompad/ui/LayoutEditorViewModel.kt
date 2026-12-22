@@ -11,6 +11,7 @@ import io.github.adyan5786.phantompad.core.layout.ButtonInputMode
 import io.github.adyan5786.phantompad.core.layout.ButtonOptions
 import io.github.adyan5786.phantompad.core.layout.DpadOptions
 import io.github.adyan5786.phantompad.core.layout.DraftAutosaver
+import io.github.adyan5786.phantompad.core.layout.FileLayoutStore
 import io.github.adyan5786.phantompad.core.layout.GamepadButtonId
 import io.github.adyan5786.phantompad.core.layout.ILayoutStore
 import io.github.adyan5786.phantompad.core.layout.LayoutAction
@@ -62,10 +63,31 @@ class LayoutEditorViewModel(
     private val motionStore: LayoutMotionStore? = null,
     private val draftAutosaver: DraftAutosaver? = null,
     recoveredDraft: LayoutDocument? = null,
+    private val isRecoveredNewLayout: Boolean = false,
     private val onSaved: (LayoutDocument) -> Unit = {},
     private val onExit: () -> Unit = {},
 ) {
-    var state by mutableStateOf(LayoutEditor.createInitialState(initialDocument))
+    private val initialSavedDocument: LayoutDocument =
+        if (isRecoveredNewLayout && recoveredDraft != null) {
+            LayoutDocument(
+                id = recoveredDraft.id,
+                name = "",
+                description = "",
+                widgets = emptyList(),
+            )
+        } else {
+            initialDocument
+        }
+
+    var state by mutableStateOf(
+        LayoutEditor.createInitialState(initialSavedDocument).let { base ->
+            if (isRecoveredNewLayout && recoveredDraft != null) {
+                base.copy(document = recoveredDraft)
+            } else {
+                base
+            }
+        },
+    )
         private set
 
     var showGrid by mutableStateOf(false)
@@ -102,12 +124,13 @@ class LayoutEditorViewModel(
         private set
 
     var pendingRecoveryDraft by mutableStateOf<LayoutDocument?>(
-        recoveredDraft?.takeIf { it != initialDocument },
+        recoveredDraft?.takeIf { isRecoveredNewLayout || it != initialDocument },
     )
         private set
 
     private var gestureSeq: Long = 0L
     private var activeCoalesceKey: String? = null
+    private var lastRejectedCoalesceKey: String? = null
     private var activeWidgetId: String? = null
     private var activeHandle: ResizeHandle? = null
     private var activeStartRect: NormalizedRect? = null
@@ -243,10 +266,14 @@ class LayoutEditorViewModel(
         val draft = pendingRecoveryDraft ?: return
         pendingRecoveryDraft = null
         endGesture()
-        state = LayoutEditor.createInitialState(state.savedDocument).copy(
-            document = draft,
-            undoStack = listOf(state.savedDocument),
-        )
+        state = if (isRecoveredNewLayout) {
+            LayoutEditor.createInitialState(state.savedDocument).copy(document = draft)
+        } else {
+            LayoutEditor.createInitialState(state.savedDocument).copy(
+                document = draft,
+                undoStack = listOf(state.savedDocument),
+            )
+        }
         snackbarMessage = "Recovered unsaved draft."
     }
 
@@ -254,10 +281,13 @@ class LayoutEditorViewModel(
         if (pendingRecoveryDraft == null) return
         pendingRecoveryDraft = null
         draftAutosaver?.cancelAndClear()
+        if (isRecoveredNewLayout) {
+            onExit()
+        }
     }
 
     fun flushDraftNow() {
-        if (state.isDirty) {
+        if (pendingRecoveryDraft == null && state.isDirty) {
             draftAutosaver?.flushNow()
         }
     }
@@ -274,6 +304,7 @@ class LayoutEditorViewModel(
     fun discardChanges() {
         showDiscardConfirmDialog = false
         showDirtyExitDialog = false
+        pendingRecoveryDraft = null
         endGesture()
         state = LayoutEditor.createInitialState(state.savedDocument)
         draftAutosaver?.cancelAndClear()
@@ -293,6 +324,7 @@ class LayoutEditorViewModel(
 
     fun discardAndExit() {
         showDirtyExitDialog = false
+        pendingRecoveryDraft = null
         endGesture()
         draftAutosaver?.cancelAndClear()
         onExit()
@@ -306,18 +338,21 @@ class LayoutEditorViewModel(
     }
 
     fun undo() {
+        if (pendingRecoveryDraft != null) return
         endGesture()
         state = LayoutEditor.undo(state)
         syncDraft()
     }
 
     fun redo() {
+        if (pendingRecoveryDraft != null) return
         endGesture()
         state = LayoutEditor.redo(state)
         syncDraft()
     }
 
     fun beginMoveGesture(widgetId: String) {
+        if (pendingRecoveryDraft != null) return
         val widget = state.document.widgets.firstOrNull { it.id == widgetId } ?: return
         state = LayoutEditor.selectWidget(state, widgetId)
         gestureSeq++
@@ -344,6 +379,7 @@ class LayoutEditorViewModel(
     }
 
     fun beginResizeGesture(widgetId: String, handle: ResizeHandle) {
+        if (pendingRecoveryDraft != null) return
         val widget = state.document.widgets.firstOrNull { it.id == widgetId } ?: return
         state = LayoutEditor.selectWidget(state, widgetId)
         gestureSeq++
@@ -378,12 +414,14 @@ class LayoutEditorViewModel(
 
     fun endGesture() {
         activeCoalesceKey = null
+        lastRejectedCoalesceKey = null
         activeWidgetId = null
         activeHandle = null
         activeStartRect = null
     }
 
     fun beginTouchZoneResizeGesture(widgetId: String, handle: ResizeHandle, startZone: NormalizedRect) {
+        if (pendingRecoveryDraft != null) return
         val widget = state.document.widgets.firstOrNull { it.id == widgetId && it.type == WidgetType.STICK } ?: return
         state = LayoutEditor.selectWidget(state, widget.id)
         gestureSeq++
@@ -560,6 +598,7 @@ class LayoutEditorViewModel(
     }
 
     fun updateMeta(name: String, description: String): Boolean {
+        if (pendingRecoveryDraft != null) return false
         endGesture()
         val trimmedName = name.trim()
         val nameError = validateMetaName(state.document, trimmedName, presets, store.listUserLayouts())
@@ -586,6 +625,13 @@ class LayoutEditorViewModel(
     fun save(): Boolean {
         endGesture()
         val docToSave = state.document.copy(id = state.savedDocument.id)
+        if (isRecoveredNewLayout &&
+            store.load(docToSave.id) == null &&
+            store.listUserLayouts().size >= FileLayoutStore.MAX_USER_LAYOUTS
+        ) {
+            snackbarMessage = FileLayoutStore.MAX_USER_LAYOUTS_MESSAGE
+            return false
+        }
         val nameError = validateMetaName(docToSave, docToSave.name.trim(), presets, store.listUserLayouts())
         if (nameError != null) {
             detailsErrorMessage = nameError
@@ -610,6 +656,7 @@ class LayoutEditorViewModel(
                 if (motionChanged) {
                     motionStore?.removeOverride(docToSave.id)
                 }
+                pendingRecoveryDraft = null
                 state = LayoutEditor.markSaved(state)
                 draftAutosaver?.cancelAndClear()
                 detailsErrorMessage = null
@@ -635,16 +682,26 @@ class LayoutEditorViewModel(
     }
 
     fun applyCommand(command: EditorCommand, coalesceKey: String? = null): Boolean {
+        if (pendingRecoveryDraft != null) return false
         return when (val result = LayoutEditor.apply(state, command, coalesceKey)) {
             is EditorResult.Accepted -> {
                 state = result.state
                 propertyErrorMessage = null
+                if (coalesceKey == null || coalesceKey == lastRejectedCoalesceKey) {
+                    lastRejectedCoalesceKey = null
+                }
                 syncDraft()
                 true
             }
             is EditorResult.Rejected -> {
                 val plain = LayoutErrorMessages.toPlainLanguage(result.reason)
-                snackbarMessage = plain
+                val suppressSnackbar = coalesceKey != null && coalesceKey == lastRejectedCoalesceKey
+                if (coalesceKey != null) {
+                    lastRejectedCoalesceKey = coalesceKey
+                }
+                if (!suppressSnackbar) {
+                    snackbarMessage = plain
+                }
                 if (showPropertySheet) {
                     propertyErrorMessage = plain
                 }

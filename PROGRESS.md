@@ -136,8 +136,8 @@ Phase 11
 - [x] P11.2b
 - [x] P11.3
 - [x] P11.3-1
-- [ ] P11.4
-- [ ] GATE 11 (tag v0.11.0-beta.1)
+- [x] P11.4
+- [x] GATE 11 (tag v0.11.0-beta.1)
 Phase 12
 - [ ] P12.0
 - [ ] P12.1

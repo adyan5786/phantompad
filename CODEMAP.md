@@ -42,8 +42,8 @@ android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutVali
 android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutCodec.kt | Non-throwing 256 KiB-bounded strict-UTF8 JSON codec (+depth<=64, BOM) | LayoutCodec, LayoutDecodeResult, LayoutEncodeResult | LayoutCodecAndValidationTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutStore.kt | Atomic .phantomlayout store (+100 cap, LayoutCreationHelper) | ILayoutStore, FileLayoutStore, LayoutCreationHelper | LayoutStorageAndTransferTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutTransfer.kt | Export/import (+userMessage, 100 cap) | LayoutTransfer, ImportConflictStrategy, LayoutImportResult | LayoutStorageAndTransferTests, LayoutImportFuzzTests
-android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutErrorMessages.kt | Plain-language codec/validator/store/editor errors | LayoutErrorMessages | LayoutDraftAndErrorsTests
-android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutDraftStore.kt | Atomic draft store & IClock debounced autosaver | ILayoutDraftStore, FileLayoutDraftStore, DraftAutosaver | LayoutDraftAndErrorsTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutErrorMessages.kt | Plain-language errors (no raw fallback/id leak) | LayoutErrorMessages | LayoutDraftAndErrorsTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutDraftStore.kt | Atomic draft store & gen-guarded autosaver (single task) | ILayoutDraftStore, FileLayoutDraftStore, DraftAutosaver | LayoutDraftAndErrorsTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/editor/EditorState.kt | Editor state (lastCoalesceKey) & plain result message | EditorState, EditorResult | EditorTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/editor/EditorCommand.kt | Pure v1 layout editor commands | EditorCommand | EditorTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/editor/WidgetDefaults.kt | Unique IDs & widget defaults | WidgetDefaults | EditorTests
@@ -106,7 +106,7 @@ android/core/src/test/java/io/github/adyan5786/phantompad/core/layout/LayoutStor
 android/core/src/test/java/io/github/adyan5786/phantompad/core/layout/LayoutMigrationTests.kt | Unit tests for v1 migration pass-through, chaining, and failure | LayoutMigrationTests | LayoutMigrationTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/layout/LayoutPresetsTests.kt | 7 presets, button parity, margins, all-pair gaps (4 ARs) | LayoutPresetsTests | LayoutPresetsTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/layout/LayoutTransformAndBindingTests.kt | Transform, rotation, clamp, circle, and action binding tests | LayoutTransformAndBindingTests | LayoutTransformAndBindingTests
-android/core/src/test/java/io/github/adyan5786/phantompad/core/layout/LayoutDraftAndErrorsTests.kt | Atomic draft store, debounce, recovery, plain error tests | LayoutDraftAndErrorsTests | LayoutDraftAndErrorsTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/layout/LayoutDraftAndErrorsTests.kt | Draft store, gen-guard race, batching, plain errors | LayoutDraftAndErrorsTests | LayoutDraftAndErrorsTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/layout/LayoutImportFuzzTests.kt | Seeded mutated preset & adversarial import fuzz tests | LayoutImportFuzzTests | LayoutImportFuzzTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/layout/editor/EditorTests.kt | Command, action compat, plain messages, align tests | EditorTests | EditorTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/layout/editor/EditorFuzzTests.kt | Undo/redo cap, batch, coalesceKey, PRNG tests | EditorFuzzTests | -
@@ -125,7 +125,7 @@ android/core/src/test/java/io/github/adyan5786/phantompad/core/discovery/Discove
 ## Android app (android/app)
 android/app/build.gradle.kts | Android app module build (SDK 36, min 31, JVM 17, BuildConfig, VERSION-derived code/name, :core) | - | -
 android/app/src/main/AndroidManifest.xml | App manifest with INTERNET, ACCESS_NETWORK_STATE, ACCESS_LOCAL_NETWORK, WAKE_LOCK, VIBRATE | - | -
-android/app/src/main/java/io/github/adyan5786/phantompad/MainActivity.kt | Router, layouts, draft recovery/autosave flush | MainActivity | -
+android/app/src/main/java/io/github/adyan5786/phantompad/MainActivity.kt | Router, guarded import/export, orphan draft recovery, replace cleanup | MainActivity | -
 android/app/src/main/java/io/github/adyan5786/phantompad/haptics/AndroidHaptics.kt | VibratorManager RumbleSink and short press haptic feedback | AndroidHaptics | -
 android/app/src/main/java/io/github/adyan5786/phantompad/motion/AndroidMotionSource.kt | SensorManager MotionSource (gyro/gameRot/gravity/optional accel) at 8 ms | AndroidMotionSource | -
 android/app/src/main/java/io/github/adyan5786/phantompad/motion/LayoutMotionStore.kt | Per-layout motion override store (+removeOverride, migration) | MotionPrefStore, SharedPrefsMotionPrefStore, LayoutMotionStore | MotionSettingsCardTests
@@ -144,11 +144,11 @@ android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutsTab.kt | Layo
 android/app/src/test/java/io/github/adyan5786/phantompad/ui/LayoutManagementUiTests.kt | JVM tests for rename validation & last-used host tags | LayoutManagementUiTests | LayoutManagementUiTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorIcons.kt | Extracted 2 dp-stroke line icons for editor top bar | - | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorOverlays.kt | Grid centerlines, small-widget handles, hitboxes & stick zone drag | ResizeHandle, stickTouchZonePixels | LayoutEditorViewModelTests, LayoutEditorPropertyTests
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorViewModel.kt | Editor VM: props, drafts, recovery, plain errors | LayoutEditorViewModel, ButtonPaletteChoice | LayoutEditorViewModelTests, LayoutEditorPropertyTests
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorViewModel.kt | Editor VM: recovery gate, orphan cap, snackbar dedupe | LayoutEditorViewModel, ButtonPaletteChoice | LayoutEditorViewModelTests, LayoutEditorPropertyTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorPropertySheet.kt | Property bottom sheet (Control & Motion tabs, coalescing) | LayoutEditorPropertySheet, EDITOR_COLOR_TOKENS | LayoutEditorPropertyTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorDialogs.kt | Add palette, exit/discard/recover/details dialogs | AddWidgetPaletteDialog, RecoverDraftDialog, LayoutDetailsDialog | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorScreen.kt | Landscape editor bar (+Test, recover dialog) | LayoutEditorScreen | -
-android/app/src/test/java/io/github/adyan5786/phantompad/ui/LayoutEditorViewModelTests.kt | Editor VM, draft debounce, recovery & plain error tests | LayoutEditorViewModelTests | LayoutEditorViewModelTests
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorScreen.kt | Landscape editor bar (+Test pause/stop reset, recover) | LayoutEditorScreen | -
+android/app/src/test/java/io/github/adyan5786/phantompad/ui/LayoutEditorViewModelTests.kt | Editor VM, recovery clear/orphan, dedupe & task reuse tests | LayoutEditorViewModelTests | LayoutEditorViewModelTests
 android/app/src/test/java/io/github/adyan5786/phantompad/ui/LayoutEditorPropertyTests.kt | JVM tests for props, handles, visibleWhen, D-045 & test mode | LayoutEditorPropertyTests | LayoutEditorPropertyTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/SettingsTab.kt | Settings tab: haptics, rumble, refresh, Motion (+layout name), paired PCs, dev | SettingsTab | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/MotionSettingsCard.kt | Motion settings card: 1x2 output, 2x2 streaming/gyro, cal, stick-only recenter | MotionSettingsCard, formatCalibrationStatus | MotionSettingsCardTests

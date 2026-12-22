@@ -120,8 +120,11 @@ class FileLayoutDraftStore(
 
 /**
  * Debounced draft writer using an injectable [IClock].
- * Repeated edits within [debounceMs] collapse into a single atomic draft write.
- * Locks are never held while performing file I/O.
+ * Repeated edits within [debounceMs] collapse into a single atomic draft write
+ * without cancelling and reallocating the scheduled task on every frame.
+ * Draft writes and clears are serialized under [ioLock] and guarded by a
+ * monotonic [generation] counter so a stale write can never recreate a draft
+ * after [cancelAndClear].
  */
 class DraftAutosaver(
     val layoutId: String,
@@ -129,48 +132,63 @@ class DraftAutosaver(
     private val clock: IClock,
     private val debounceMs: Long = DEFAULT_DEBOUNCE_MS,
 ) {
-    private val lock = Any()
+    private val stateLock = Any()
+    private val ioLock = Any()
+    private var generation: Long = 0L
     private var pendingDocument: LayoutDocument? = null
+    private var pendingGeneration: Long = 0L
     private var scheduledTask: ScheduledTask? = null
 
     fun schedule(document: LayoutDocument) {
-        val toCancel: ScheduledTask?
-        synchronized(lock) {
+        synchronized(stateLock) {
             pendingDocument = document
-            toCancel = scheduledTask
-            scheduledTask = clock.schedule(debounceMs * NANOS_PER_MS) {
-                flushNow()
+            pendingGeneration = generation
+            if (scheduledTask == null) {
+                scheduledTask = clock.schedule(debounceMs * NANOS_PER_MS) {
+                    flushNow()
+                }
             }
         }
-        toCancel?.cancel()
     }
 
     fun flushNow(): Boolean {
         val doc: LayoutDocument?
+        val capturedGen: Long
         val toCancel: ScheduledTask?
-        synchronized(lock) {
+        synchronized(stateLock) {
             doc = pendingDocument
+            capturedGen = pendingGeneration
             pendingDocument = null
             toCancel = scheduledTask
             scheduledTask = null
         }
         toCancel?.cancel()
-        return if (doc != null) {
-            store.saveDraft(layoutId, doc)
-        } else {
-            false
+        if (doc == null) return false
+        return writeIfCurrent(doc, capturedGen)
+    }
+
+    internal fun writeIfCurrent(document: LayoutDocument, capturedGeneration: Long): Boolean {
+        synchronized(ioLock) {
+            val currentGen = synchronized(stateLock) { generation }
+            if (capturedGeneration < currentGen) return false
+            return store.saveDraft(layoutId, document)
         }
     }
 
+    internal fun currentGeneration(): Long = synchronized(stateLock) { generation }
+
     fun cancelAndClear(): Boolean {
         val toCancel: ScheduledTask?
-        synchronized(lock) {
+        synchronized(stateLock) {
+            generation++
             pendingDocument = null
             toCancel = scheduledTask
             scheduledTask = null
         }
         toCancel?.cancel()
-        return store.clearDraft(layoutId)
+        synchronized(ioLock) {
+            return store.clearDraft(layoutId)
+        }
     }
 
     companion object {

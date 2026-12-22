@@ -705,31 +705,47 @@ class MainActivity : ComponentActivity() {
             val stream = contentResolver.openInputStream(uri)
             if (stream == null) {
                 layoutErrorMessage = "Could not open selected file."
+                layoutStatusMessage = null
                 return
             }
             stream.use { LayoutTransfer.readBounded(it, LayoutCodec.MAX_FILE_BYTES) }
         } catch (e: Exception) {
-            layoutErrorMessage = "Failed to read layout file: ${e.message ?: "I/O error"}"
+            android.util.Log.w("PhantomPad", "Failed to read layout file", e)
+            layoutErrorMessage = "Couldn't read that layout file. Please try again."
+            layoutStatusMessage = null
             return
         }
         if (bytes == null) {
-            layoutErrorMessage = "Layout file exceeds maximum size of 256 KiB."
+            layoutErrorMessage = "That layout file is too large (max 256 KB)."
+            layoutStatusMessage = null
             return
         }
-        when (val result = LayoutTransfer.importBytes(bytes, layoutStore)) {
+        val importResult = try {
+            LayoutTransfer.importBytes(bytes, layoutStore)
+        } catch (e: Exception) {
+            android.util.Log.w("PhantomPad", "Unexpected error importing layout", e)
+            layoutErrorMessage = LayoutErrorMessages.toPlainLanguage("Malformed layout JSON.")
+            layoutStatusMessage = null
+            return
+        }
+        when (importResult) {
             is LayoutImportResult.Failure -> {
-                layoutErrorMessage = result.userMessage
+                layoutErrorMessage = importResult.userMessage
                 layoutStatusMessage = null
             }
             is LayoutImportResult.Success -> {
+                if (importResult.replacedExisting) {
+                    motionCoordinator.removeLayoutOverride(importResult.document.id)
+                    layoutDraftStore.clearDraft(importResult.document.id)
+                }
                 refreshUserLayouts()
                 val primaryHostId = resolvePrimaryPc(pairedHosts, hostInput, discoveredHostId).hostId
-                applyLayoutId(result.document.id, persistHostId = primaryHostId)
+                applyLayoutId(importResult.document.id, persistHostId = primaryHostId)
                 layoutErrorMessage = null
-                layoutStatusMessage = if (result.renamedFromName != null) {
-                    "Imported as \"${result.document.name}\" (renamed to avoid conflict)."
+                layoutStatusMessage = if (importResult.renamedFromName != null) {
+                    "Imported as \"${importResult.document.name}\" (renamed to avoid conflict)."
                 } else {
-                    "Imported \"${result.document.name}\"."
+                    "Imported \"${importResult.document.name}\"."
                 }
             }
         }
@@ -738,7 +754,7 @@ class MainActivity : ComponentActivity() {
     private fun handleExportLayoutUri(uri: Uri, doc: LayoutDocument) {
         val encoded = when (val result = LayoutTransfer.exportBytes(doc)) {
             is LayoutEncodeResult.Failure -> {
-                layoutErrorMessage = result.message
+                layoutErrorMessage = LayoutErrorMessages.toPlainLanguage(result.message)
                 layoutStatusMessage = null
                 return
             }
@@ -748,6 +764,7 @@ class MainActivity : ComponentActivity() {
             val stream = contentResolver.openOutputStream(uri, "wt")
             if (stream == null) {
                 layoutErrorMessage = "Could not open destination file for writing."
+                layoutStatusMessage = null
                 return
             }
             stream.use { out ->
@@ -757,7 +774,8 @@ class MainActivity : ComponentActivity() {
             layoutErrorMessage = null
             layoutStatusMessage = "Exported \"${doc.name}\"."
         } catch (e: Exception) {
-            layoutErrorMessage = "Failed to export layout: ${e.message ?: "I/O error"}"
+            android.util.Log.w("PhantomPad", "Failed to export layout", e)
+            layoutErrorMessage = "Couldn't export this layout. Check available storage and try again."
             layoutStatusMessage = null
         }
     }
@@ -787,12 +805,16 @@ class MainActivity : ComponentActivity() {
         val draftIds = layoutDraftStore.listDraftIds()
         for (draftId in draftIds) {
             val saved = userLayouts.firstOrNull { it.id == draftId }
-            if (saved == null) {
+            val draft = layoutDraftStore.loadDraft(draftId)
+            if (draft == null) {
                 layoutDraftStore.clearDraft(draftId)
                 continue
             }
-            val draft = layoutDraftStore.loadDraft(draftId)
-            if (draft == null || draft == saved) {
+            if (saved == null) {
+                openLayoutEditor(draft, recoveredDraft = draft, isRecoveredNewLayout = true)
+                break
+            }
+            if (draft == saved) {
                 layoutDraftStore.clearDraft(draftId)
                 continue
             }
@@ -801,7 +823,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun openLayoutEditor(doc: LayoutDocument, recoveredDraft: LayoutDocument? = null) {
+    private fun openLayoutEditor(
+        doc: LayoutDocument,
+        recoveredDraft: LayoutDocument? = null,
+        isRecoveredNewLayout: Boolean = false,
+    ) {
         layoutErrorMessage = null
         layoutStatusMessage = null
         val pendingDraft = recoveredDraft ?: layoutDraftStore.loadDraft(doc.id)?.takeIf { it != doc }
@@ -813,6 +839,7 @@ class MainActivity : ComponentActivity() {
             motionStore = motionCoordinator.motionStore,
             draftAutosaver = autosaver,
             recoveredDraft = pendingDraft,
+            isRecoveredNewLayout = isRecoveredNewLayout,
             onSaved = { saved ->
                 refreshUserLayouts()
                 if (selectedLayoutId == saved.id) {
@@ -836,7 +863,7 @@ class MainActivity : ComponentActivity() {
         }
         when (result) {
             is LayoutSaveResult.Failure -> {
-                layoutErrorMessage = result.message
+                layoutErrorMessage = LayoutErrorMessages.toPlainLanguage(result.message)
                 layoutStatusMessage = null
             }
             is LayoutSaveResult.Success -> {
@@ -849,7 +876,7 @@ class MainActivity : ComponentActivity() {
     private fun duplicateLayout(source: LayoutDocument, openInEditor: Boolean) {
         when (val saved = LayoutCreationHelper.duplicateAndSave(source, layoutStore, null, BuiltinLayouts.ALL)) {
             is LayoutSaveResult.Failure -> {
-                layoutErrorMessage = saved.message
+                layoutErrorMessage = LayoutErrorMessages.toPlainLanguage(saved.message)
                 layoutStatusMessage = null
             }
             is LayoutSaveResult.Success -> {

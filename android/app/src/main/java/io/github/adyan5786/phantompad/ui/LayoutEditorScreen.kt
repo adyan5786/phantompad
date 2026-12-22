@@ -561,10 +561,21 @@ private fun EditorViewportCanvas(
         testWidgetLayout?.let { MultiTouchProcessor(widgets = it.widgets) }
     }
 
-    DisposableEffect(testProcessor, isTestMode) {
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(testProcessor, isTestMode, lifecycleOwner) {
         testProcessor?.resetAll()
         testRenderTick++
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE ||
+                event == androidx.lifecycle.Lifecycle.Event.ON_STOP
+            ) {
+                testProcessor?.resetAll()
+                testRenderTick++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
             testProcessor?.resetAll()
         }
     }

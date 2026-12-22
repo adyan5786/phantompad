@@ -6,6 +6,7 @@ import io.github.adyan5786.phantompad.core.input.StickTarget
 import io.github.adyan5786.phantompad.core.input.TriggerTarget
 import io.github.adyan5786.phantompad.core.layout.BuiltinLayouts
 import io.github.adyan5786.phantompad.core.layout.DraftAutosaver
+import io.github.adyan5786.phantompad.core.layout.FileLayoutStore
 import io.github.adyan5786.phantompad.core.layout.GamepadButtonId
 import io.github.adyan5786.phantompad.core.layout.ILayoutDraftStore
 import io.github.adyan5786.phantompad.core.layout.ILayoutStore
@@ -454,6 +455,8 @@ class LayoutEditorViewModelTests {
 
     private class FakeEditorClock : IClock {
         private var nowNs = 0L
+        var scheduleCount = 0
+        var cancelCount = 0
         private val tasks = mutableListOf<Entry>()
 
         private class Entry(val runAtNs: Long, val callback: Runnable, var cancelled: Boolean = false)
@@ -461,9 +464,15 @@ class LayoutEditorViewModelTests {
         override fun nowNs(): Long = nowNs
 
         override fun schedule(delayNs: Long, callback: Runnable): ScheduledTask {
+            scheduleCount++
             val entry = Entry(nowNs + delayNs.coerceAtLeast(0L), callback)
             tasks += entry
-            return ScheduledTask { entry.cancelled = true }
+            return ScheduledTask {
+                if (!entry.cancelled) {
+                    cancelCount++
+                    entry.cancelled = true
+                }
+            }
         }
 
         fun advanceMs(ms: Long) {
@@ -495,11 +504,12 @@ class LayoutEditorViewModelTests {
         assertEquals(0, draftStore.saveCount)
 
         assertTrue(vm.setLabel("btn_a", "Confirm"))
-        clock.advanceMs(499L)
+        clock.advanceMs(249L)
         assertEquals(0, draftStore.saveCount)
 
         clock.advanceMs(1L)
         assertEquals(1, draftStore.saveCount)
+        assertEquals(1, clock.scheduleCount)
         assertEquals("Confirm", draftStore.loadDraft(doc.id)?.widgets?.first { it.id == "btn_a" }?.label)
 
         // Undo back to original clean doc clears draft immediately.
@@ -602,5 +612,125 @@ class LayoutEditorViewModelTests {
 
         assertFalse(vm.addStick(StickTarget.LEFT))
         assertEquals("Only one stick can be assigned to each side.", vm.snackbarMessage)
+    }
+
+    @Test
+    fun pendingRecoveryDraftIsClearedOnSaveDiscardAndDiscardAndExit() {
+        val saved = baseDoc()
+        val draft = saved.copy(name = "Crashed Draft")
+        val draftStore = FakeDraftStore()
+        val clock = FakeEditorClock()
+        val autosaver = DraftAutosaver(saved.id, draftStore, clock)
+
+        // Save clears pendingRecoveryDraft so a late accept is a no-op.
+        val vmSave = LayoutEditorViewModel(
+            initialDocument = saved,
+            store = FakeLayoutStore(listOf(saved)),
+            draftAutosaver = autosaver,
+            recoveredDraft = draft,
+        )
+        assertNotNull(vmSave.pendingRecoveryDraft)
+        assertFalse("Edits must be blocked while recovery draft is pending", vmSave.setLabel("btn_a", "Blocked"))
+        assertTrue(vmSave.save())
+        assertNull(vmSave.pendingRecoveryDraft)
+        vmSave.acceptRecoveredDraft()
+        assertEquals(saved.name, vmSave.document.name)
+
+        // discardChanges clears pendingRecoveryDraft.
+        val vmDiscard = LayoutEditorViewModel(
+            initialDocument = saved,
+            store = FakeLayoutStore(listOf(saved)),
+            draftAutosaver = autosaver,
+            recoveredDraft = draft,
+        )
+        assertNotNull(vmDiscard.pendingRecoveryDraft)
+        vmDiscard.discardChanges()
+        assertNull(vmDiscard.pendingRecoveryDraft)
+        vmDiscard.acceptRecoveredDraft()
+        assertEquals(saved.name, vmDiscard.document.name)
+
+        // discardAndExit clears pendingRecoveryDraft.
+        var exited = false
+        val vmExit = LayoutEditorViewModel(
+            initialDocument = saved,
+            store = FakeLayoutStore(listOf(saved)),
+            draftAutosaver = autosaver,
+            recoveredDraft = draft,
+            onExit = { exited = true },
+        )
+        assertNotNull(vmExit.pendingRecoveryDraft)
+        vmExit.discardAndExit()
+        assertTrue(exited)
+        assertNull(vmExit.pendingRecoveryDraft)
+    }
+
+    @Test
+    fun deletedBaseDraftRecoversAsNewUnsavedLayoutAndEnforcesMaxUserLayouts() {
+        val orphanDraft = baseDoc(id = "orphan_layout", name = "Orphan Pad")
+        val draftStore = FakeDraftStore().apply { drafts[orphanDraft.id] = orphanDraft }
+        val clock = FakeEditorClock()
+        val autosaver = DraftAutosaver(orphanDraft.id, draftStore, clock)
+
+        val fullLayouts = (1..FileLayoutStore.MAX_USER_LAYOUTS).map { idx ->
+            baseDoc(id = "existing_$idx", name = "Existing $idx")
+        }
+        val fullStore = FakeLayoutStore(fullLayouts)
+        val vmFull = LayoutEditorViewModel(
+            initialDocument = orphanDraft,
+            store = fullStore,
+            draftAutosaver = autosaver,
+            recoveredDraft = orphanDraft,
+            isRecoveredNewLayout = true,
+        )
+        assertEquals(orphanDraft, vmFull.pendingRecoveryDraft)
+        assertTrue(vmFull.isDirty)
+        vmFull.acceptRecoveredDraft()
+        assertNull(vmFull.pendingRecoveryDraft)
+        assertTrue(vmFull.isDirty)
+        assertFalse(vmFull.save())
+        assertEquals(FileLayoutStore.MAX_USER_LAYOUTS_MESSAGE, vmFull.snackbarMessage)
+
+        // With capacity available, Save persists the recovered orphan layout.
+        val openStore = FakeLayoutStore()
+        val vmOpen = LayoutEditorViewModel(
+            initialDocument = orphanDraft,
+            store = openStore,
+            draftAutosaver = autosaver,
+            recoveredDraft = orphanDraft,
+            isRecoveredNewLayout = true,
+        )
+        vmOpen.acceptRecoveredDraft()
+        assertTrue(vmOpen.save())
+        assertNotNull(openStore.load(orphanDraft.id))
+        assertNull(draftStore.loadDraft(orphanDraft.id))
+    }
+
+    @Test
+    fun coalescedDragRejectionEmitsSingleSnackbarPerKeyAndReusesAutosaveTask() {
+        val doc = baseDoc()
+        val draftStore = FakeDraftStore()
+        val clock = FakeEditorClock()
+        val autosaver = DraftAutosaver(doc.id, draftStore, clock, debounceMs = 500L)
+        val vm = LayoutEditorViewModel(doc, FakeLayoutStore(listOf(doc)), draftAutosaver = autosaver)
+
+        val badRect = NormalizedRect(x = 0.95f, y = 0.95f, w = 0.20f, h = 0.20f)
+        val key = "drag:btn_a:1"
+        assertFalse(vm.applyCommand(EditorCommand.SetProperty.Rect("btn_a", badRect), coalesceKey = key))
+        assertEquals("That control would go outside the screen.", vm.snackbarMessage)
+
+        vm.clearSnackbar()
+        assertFalse(vm.applyCommand(EditorCommand.SetProperty.Rect("btn_a", badRect), coalesceKey = key))
+        assertNull("Repeated rejection with same coalesceKey should suppress snackbar", vm.snackbarMessage)
+
+        // Rapid drag updates reuse a single pending autosave task instead of churning futures.
+        vm.beginMoveGesture("btn_a")
+        for (step in 1..10) {
+            assertTrue(vm.moveActiveWidget(step * 0.005f, step * 0.002f))
+        }
+        vm.endGesture()
+        assertEquals(1, clock.scheduleCount)
+        assertEquals(0, clock.cancelCount)
+        clock.advanceMs(500L)
+        assertEquals(1, draftStore.saveCount)
     }
 }
