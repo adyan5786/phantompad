@@ -8,22 +8,23 @@ PhantomPad can send your phone's gyroscope and accelerometer data to PC emulator
 2. Turn on **Motion for emulators (DSU)** and check the **DSU port** (default `26760`).
 3. Open your emulator's **motion / DSU / CemuhookUDP** settings.
 4. Add a motion server with IP address `127.0.0.1` and the same port (`26760` by default).
-5. `HostSettings.DsuEnabled` defaults to `false` (no `DSU:` line appears on PhantomPad's **Connect** page while disabled). Once enabled and your phone is connected, **Connect** shows one of three active messages: `DSU: waiting for an emulator`, `DSU: streaming`, or `DSU: the phone is not sending motion. On your phone open Settings, Motion and choose Emulators (DSU).`.
+
+DSU is off by default (no `DSU:` line appears on PhantomPad's **Connect** page while disabled). Once enabled and your phone is connected, **Connect** shows one of three active messages: `DSU: waiting for an emulator`, `DSU: streaming`, or `DSU: the phone is not sending motion. On your phone open Settings, Motion and choose Emulators (DSU).`
 
 > **Note:** On your phone, set motion output to **Emulators (DSU)** in **Settings → Motion** so gyro/accelerometer samples are sent to the PC. The built-in `Switch` preset defaults to `Emulators (DSU)` + `Always`.
 
 ## Protocol Specification (v1001)
 
-## Source & Version
+### Source & Version
 - **Protocol**: Cemuhook UDP Motion Provider (DSU / DualShock UDP)
 - **Protocol version**: `1001` (`0x03E9`, uint16 little-endian)
 - **Reference specification**: `v1993/cemuhook-protocol` (`https://v1993.github.io/cemuhook-protocol/`)
 - **DS4 coordinate convention**: SDL2 `SDL_SensorType` / DualShock 4 right-handed sensor frame (`+X` right, `+Y` up out of controller face, `+Z` toward player)
 - **Transport**: UDP on IPv4 loopback (`127.0.0.1`) only, default port `26760` (configurable, disabled by default).
 
-## Wire Format (Little-Endian)
+### Wire Format (Little-Endian)
 
-### 16-Byte Common Header
+#### 16-Byte Common Header
 | Offset | Size | Type | Field | Notes |
 | --- | --- | --- | --- | --- |
 | `0` | 4 | ASCII | Magic | `"DSUC"` (client -> server) or `"DSUS"` (server -> client) |
@@ -34,13 +35,13 @@ PhantomPad can send your phone's gyroscope and accelerometer data to PC emulator
 
 A 4-byte `uint32` **Message Type** follows at offset `16`.
 
-## Message Types
+### Message Types
 
-### `0x100000` — Protocol Version Information
+#### `0x100000` — Protocol Version Information
 - **Request (`20` bytes, `Length = 4`)**: header + message type (`0x100000`).
 - **Response (`22` bytes, `Length = 6`)**: header + message type + `uint16` max supported version (`1001`).
 
-### `0x100001` — Information About Connected Controllers
+#### `0x100001` — Information About Connected Controllers
 - **Request (`25..28` bytes, `Length = 8 + count`)**:
   - `[20..23]` `int32` port count (`1..4`).
   - `[24..]` `count` bytes of slot numbers (`0..3` each).
@@ -54,7 +55,7 @@ A 4-byte `uint32` **Message Type** follows at offset `16`.
   - `[31]` `0x00`
   - PhantomPad exposes a single slot (`0`) connected whenever a phone session is active; slots `1..3` always report disconnected.
 
-### `0x100002` — Actual Controllers Data
+#### `0x100002` — Actual Controllers Data
 - **Request (`28` bytes, `Length = 12`)**:
   - `[20]` subscription flags (`0` = all controllers, bit `0` (`1`) = slot-based, bit `1` (`2`) = MAC-based; bits `2..7` must be `0`)
   - `[21]` slot (`0..3` when bit `0` is set)
@@ -93,6 +94,6 @@ Android sensors use `+X_p` right (portrait), `+Y_p` top (portrait), `+Z_p` out o
 | Pose | Phone `Accel` `(X, Y, Z)` in `g` | DSU `Accel` `(X, Y, Z)` in `g` |
 | --- | --- | --- |
 | Flat face up (screen up) | `(0, 0, +1)` | `(0, -1, 0)` |
-| Upright facing the player | `(-1, 0, 0)` | `(0, 0, -1)` |
+| Upright facing the player | `(+1, 0, 0)` | `(0, 0, +1)` |
 | Tilted right (USB port down) | `(0, +1, 0)` | `(+1, 0, 0)` |
-| Tilted forward (screen away from player) | `(+1, 0, 0)` | `(0, 0, +1)` |
+| Tilted forward (screen away from player) | `(-1, 0, 0)` | `(0, 0, -1)` |

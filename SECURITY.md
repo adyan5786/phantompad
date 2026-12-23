@@ -30,7 +30,7 @@ PhantomPad's security model is documented in full in [docs/THREAT_MODEL.md](docs
 - **Key storage at rest**: Host identity and trusted device records are sealed with **Windows DPAPI** (`CurrentUser`). Phone identity keys are wrapped with **Android Keystore AES-GCM**. Private keys, pairing codes, and full packets are never logged.
 - **Network & privilege boundaries**:
   - Single multiplexed UDP port **`45821`** with a scoped Windows Firewall rule (`Private` profile, `LocalSubnet` remote IP, `PhantomPad.App.exe` only).
-  - Per-packet interface policy check on the host (`Private`, USB tether allowed, `Public` blocked unless explicitly opted in).
+  - Per-packet interface policy check on the host (`Private`, USB tethering allowed, `Public` blocked unless explicitly opted in).
   - The host app runs **non-elevated**; elevated CLI helper tasks are restricted to the fixed `ElevatedTask` whitelist (`SetPrivate`, `AddFirewall`, `RemoveFirewall`).
   - Optional DSU motion server binds exclusively to **`127.0.0.1`** (default port `26760`, off by default).
 - **Rate limiting & parser safety**:
