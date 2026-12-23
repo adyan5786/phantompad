@@ -283,7 +283,7 @@ host/tests/PhantomPad.Windows.Tests/Pad/ViGemPadDeviceTests.cs | ViGemPad XInput
 host/tests/PhantomPad.Windows.Tests/Pad/FakePhoneFaultProxyDeviceTests.cs | FakePhone/FaultProxy->ViGemPad XInput test | FakePhoneFaultProxyDeviceTests | -
 
 ## Host app & cli (host/src/PhantomPad.App, host/src/PhantomPad.Cli)
-host/src/PhantomPad.App/PhantomPad.App.csproj | WPF + WinForms (tray only) host app + ApplicationIcon (net10.0-windows) | - | -
+host/src/PhantomPad.App/PhantomPad.App.csproj | WPF + WinForms (tray only) host app + embedded ico/fonts (net10.0-windows) | - | -
 host/src/PhantomPad.App/Assets/phantompad.ico | P12.0 multi-size app icon (16/20/24/32/48/64/256 px, #101112/#DC2626) | - | TrayShellTests
 host/src/PhantomPad.App/Program.cs | Single-instance WPF Application entry (explicit shutdown, PHANTOMPAD_HIDDEN_START=1 skips window) with dark mode and elevated task CLI | Program | TrayShellTests
 host/src/PhantomPad.App/DesignTokens.cs | DESIGN.md graphite/red tokens, 8px spacing, 6px radius, helpers | DesignTokens | TrayShellTests, DesignColorAuditTests
@@ -304,7 +304,7 @@ host/src/PhantomPad.App/Pages/NetworkPage.xaml(.cs) | Network page: adapters (+2
 host/src/PhantomPad.App/Pages/SettingsPage.xaml(.cs) | Settings page: Start with Windows, Motion for emulators (DSU), Advanced | SettingsPage | SettingsViewModelTests
 host/src/PhantomPad.App/Pages/AboutPage.xaml(.cs) | About page: version, protocol version, GPL-3.0-or-later licence, project link, third-party notices | AboutPage | -
 host/src/PhantomPad.App/TrayApplicationContext.MainWindow.cs | Open/close MainWindow, tray left-click, Pair->Connect, reset PairVM on phone remove | TrayApplicationContext | TrayShellTests
-THIRD_PARTY_NOTICES.md | Geist and Geist Mono SIL OFL 1.1 licence (PC and Android apps) | - | -
+THIRD_PARTY_NOTICES.md | Geist/Geist Mono SIL OFL 1.1 and ViGEmBus 1.22.0 BSD-3-Clause notices | - | -
 host/src/PhantomPad.App/ViewModels/StatusViewModel.cs | Pure VM for status tone, device, transport, 5s median delay, loss, pad state, DSU (+motion-valid) | StatusTone, StatusViewModel | ViewModelTests
 host/src/PhantomPad.App/ViewModels/PairViewModel.cs | Pure view-model for 120s pairing window, PairFlowState, countdown, 6-digit request, and Reset | PairViewModel, PairFlowState | ViewModelTests
 host/src/PhantomPad.App/ViewModels/ConnectViewModel.cs | Connect page VM: status/tone (5s median delay, 4 DSU states), pairing, adapters, driver, guide | ConnectViewModel, NetworkAdapterRow | ViewModelTests
@@ -333,6 +333,9 @@ protocol/scenarios/*.json | 7 deterministic StateReceiver fault and timing scena
 VERSION | Single source of truth for app version (0.8.0-beta.1) read by Android Gradle and host MSBuild | - | -
 .github/workflows/ci.yml | GitHub Actions CI for host (.NET 10 Release build + tests) and android (JDK 17 / Gradle) | - | -
 scripts/dev.ps1 | PowerShell dev helpers: Install-Debug, Open-App, Show-Log, Pull-Stats, Run-Host, Pair-Host, Network-Check | - | -
+scripts/publish-windows.ps1 | Self-contained win-x64 publish, ViGEmBus SHA-256 fetch/verify, Inno Setup 6 build | - | -
+installer/phantompad.iss | Inno Setup 6 script: app, HKCU Run, UDP 45821 firewall, conditional ViGEmBus 1.22.0 | - | -
+installer/README.md | Installer build instructions, AppId, ViGEmBus SHA-256, and install/uninstall summary | - | -
 tools/PadSmoke/PadSmoke.csproj | Standalone Xbox 360 virtual pad smoke tool (not in CI) | - | -
 tools/PadSmoke/Program.cs | Plugs ViGemPad, holds A 2s, sweeps left stick 3s, unplugs | - | -
 tools/FakePhone/FakePhone.csproj | Console scripted phone STATE sender referencing Core (DEV_INSECURE_LINK in Debug) | - | FakePhoneFaultProxyDeviceTests

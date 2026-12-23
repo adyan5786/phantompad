@@ -11,6 +11,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="Assets\phantompad.ico" />
+    <Resource Include="Fonts\*.ttf" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="PhantomPad.Windows.Tests" />

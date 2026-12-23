@@ -511,3 +511,7 @@ lint/reports/
 local-logs/
 stats-phone-*.csv
 *-run.csv
+
+# Installer build outputs and cached third-party installers
+installer/deps/
+installer/out/
