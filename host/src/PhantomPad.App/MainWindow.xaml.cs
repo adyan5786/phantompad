@@ -22,6 +22,7 @@ public partial class MainWindow : Window
     private readonly Action _startPairing;
     private readonly Action _confirmPairing;
     private readonly Action _cancelPairing;
+    private readonly Action? _toggleListening;
     private readonly Func<TimeSpan> _getRemainingPairingTime;
     private readonly Action _saveSettings;
     private readonly Action _copyDiagnostics;
@@ -40,7 +41,8 @@ public partial class MainWindow : Window
         Func<TimeSpan> getRemainingPairingTime,
         Action saveSettings,
         Action copyDiagnostics,
-        Action refreshSettings)
+        Action refreshSettings,
+        Action? toggleListening = null)
     {
         _status = status;
         _getState = getState;
@@ -51,6 +53,7 @@ public partial class MainWindow : Window
         _startPairing = startPairing;
         _confirmPairing = confirmPairing;
         _cancelPairing = cancelPairing;
+        _toggleListening = toggleListening;
         _getRemainingPairingTime = getRemainingPairingTime;
         _saveSettings = saveSettings;
         _copyDiagnostics = copyDiagnostics;
@@ -109,7 +112,7 @@ public partial class MainWindow : Window
         "Network" => new NetworkPage(_network),
         "Settings" => new SettingsPage(_settings, _saveSettings, _copyDiagnostics, _refreshSettings),
         "About" => new AboutPage(),
-        _ => new ConnectPage(_connect, _startPairing, _confirmPairing, _cancelPairing, _getRemainingPairingTime),
+        _ => new ConnectPage(_connect, _startPairing, _confirmPairing, _cancelPairing, _getRemainingPairingTime, _toggleListening),
     };
 
     private void RefreshStatus()

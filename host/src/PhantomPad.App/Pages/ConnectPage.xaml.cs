@@ -13,6 +13,7 @@ public partial class ConnectPage : System.Windows.Controls.UserControl
     private readonly Action? _startPairing;
     private readonly Action? _confirmPairing;
     private readonly Action? _cancelPairing;
+    private readonly Action? _toggleListening;
     private readonly Func<TimeSpan>? _getRemainingTime;
     private DispatcherTimer? _countdownTimer;
 
@@ -23,13 +24,15 @@ public partial class ConnectPage : System.Windows.Controls.UserControl
         Action startPairing,
         Action confirmPairing,
         Action cancelPairing,
-        Func<TimeSpan> getRemainingTime)
+        Func<TimeSpan> getRemainingTime,
+        Action? toggleListening = null)
     {
         _vm = vm ?? throw new ArgumentNullException(nameof(vm));
         _startPairing = startPairing ?? throw new ArgumentNullException(nameof(startPairing));
         _confirmPairing = confirmPairing ?? throw new ArgumentNullException(nameof(confirmPairing));
         _cancelPairing = cancelPairing ?? throw new ArgumentNullException(nameof(cancelPairing));
         _getRemainingTime = getRemainingTime ?? throw new ArgumentNullException(nameof(getRemainingTime));
+        _toggleListening = toggleListening;
 
         InitializeComponent();
         Loaded += OnLoaded;
@@ -61,6 +64,8 @@ public partial class ConnectPage : System.Windows.Controls.UserControl
 
         StatusLineText.Text = _vm.StatusLineText;
         StatusDot.Fill = (Brush)FindResource(StatusViewModel.GetBrushKey(_vm.StatusTone));
+        ToggleListeningButton.Content = _vm.ToggleListeningButtonText;
+        ToggleListeningButton.Visibility = _toggleListening is not null ? Visibility.Visible : Visibility.Collapsed;
         DsuStatusText.Text = _vm.DsuStatusText;
         DsuStatusText.Visibility = _vm.ShowDsuStatus ? Visibility.Visible : Visibility.Collapsed;
 
@@ -72,7 +77,7 @@ public partial class ConnectPage : System.Windows.Controls.UserControl
 
         if (_vm.IsPairingOpen)
         {
-            PairingFeedbackText.Visibility = Visibility.Collapsed;
+            PairingFeedbackBox.Visibility = Visibility.Collapsed;
             PairingPanel.Visibility = Visibility.Visible;
             PairingPhoneNameText.Text = _vm.HasPendingPairRequest
                 ? _vm.PairingDeviceName
@@ -90,11 +95,21 @@ public partial class ConnectPage : System.Windows.Controls.UserControl
             if (_vm.ShowPairingFeedback)
             {
                 PairingFeedbackText.Text = _vm.PairingStatusMessage;
-                PairingFeedbackText.Visibility = Visibility.Visible;
+                var (bgKey, borderKey, fgKey) = _vm.PairFlowState switch
+                {
+                    PairFlowState.Succeeded => ("SuccessTintBrush", "SuccessBorderBrush", "SuccessBrush"),
+                    PairFlowState.TimedOut or PairFlowState.Declined => ("WarningTintBrush", "WarningBorderBrush", "WarningBrush"),
+                    PairFlowState.Failed => ("ErrorTintBrush", "ErrorBorderBrush", "ErrorTextBrush"),
+                    _ => ("SurfaceRaisedBrush", "LineBrush", "TextSecondaryBrush"),
+                };
+                PairingFeedbackBox.Background = (Brush)FindResource(bgKey);
+                PairingFeedbackBox.BorderBrush = (Brush)FindResource(borderKey);
+                PairingFeedbackText.Foreground = (Brush)FindResource(fgKey);
+                PairingFeedbackBox.Visibility = Visibility.Visible;
             }
             else
             {
-                PairingFeedbackText.Visibility = Visibility.Collapsed;
+                PairingFeedbackBox.Visibility = Visibility.Collapsed;
             }
         }
 
@@ -138,6 +153,8 @@ public partial class ConnectPage : System.Windows.Controls.UserControl
     }
 
     private void OnStartPairingClick(object sender, RoutedEventArgs e) => _startPairing?.Invoke();
+
+    private void OnToggleListeningClick(object sender, RoutedEventArgs e) => _toggleListening?.Invoke();
 
     private void OnOpenDriverDownloadClick(object sender, RoutedEventArgs e)
     {

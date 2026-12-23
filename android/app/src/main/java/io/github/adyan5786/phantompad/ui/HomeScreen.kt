@@ -363,16 +363,17 @@ private fun ConnectTabContent(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(DesignColors.Bg)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .background(DesignColors.Bg),
     ) {
-        Text(
-            text = "PhantomPad",
-            style = MaterialTheme.typography.headlineMedium,
-            color = DesignColors.TextPrimary,
-        )
+        TabTopHeader(title = "PhantomPad")
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
 
         if (connectState.showFirstRunGuide) {
             FlatCard {
@@ -409,11 +410,12 @@ private fun ConnectTabContent(
             }
         }
 
-        val statusColor = when (connectState.statusTone) {
-            ConnectStatusTone.ERROR -> DesignColors.ErrorText
-            ConnectStatusTone.SUCCESS -> DesignColors.Success
-            ConnectStatusTone.INFO -> DesignColors.TextPrimary
-            ConnectStatusTone.NEUTRAL -> DesignColors.TextSecondary
+        val alertTone = when (connectState.statusTone) {
+            ConnectStatusTone.ERROR -> BannerTone.ERROR
+            ConnectStatusTone.WARNING -> BannerTone.WARNING
+            ConnectStatusTone.SUCCESS -> BannerTone.SUCCESS
+            ConnectStatusTone.INFO -> BannerTone.INFO
+            ConnectStatusTone.NEUTRAL -> null
         }
 
         FlatCard {
@@ -430,12 +432,20 @@ private fun ConnectTabContent(
                     color = DesignColors.TextSecondary,
                 )
             }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = connectState.statusLine,
-                style = MaterialTheme.typography.bodySmall,
-                color = statusColor,
-            )
+            if (alertTone != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                InlineAlertBox(
+                    tone = alertTone,
+                    message = connectState.statusLine,
+                )
+            } else {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = connectState.statusLine,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DesignColors.TextSecondary,
+                )
+            }
             Spacer(modifier = Modifier.height(16.dp))
             Button(
                 onClick = if (connectState.primaryActionOpensPairing) onPairRequested else onConnectRequested,
@@ -612,6 +622,7 @@ private fun ConnectTabContent(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
+        }
         }
     }
 }

@@ -108,6 +108,7 @@ enum class ConnectStatusTone {
     NEUTRAL,
     INFO,
     SUCCESS,
+    WARNING,
     ERROR,
 }
 
@@ -191,7 +192,14 @@ fun resolveConnectTabState(
         ConnectConnectionState.CONNECTING -> "Connecting..." to ConnectStatusTone.INFO
         ConnectConnectionState.PAIRED_IDLE -> {
             if (trimmedStatus != null) {
-                trimmedStatus to ConnectStatusTone.INFO
+                val tone = when {
+                    trimmedStatus.startsWith("Paired", ignoreCase = true) ||
+                        trimmedStatus.startsWith("Found", ignoreCase = true) -> ConnectStatusTone.SUCCESS
+                    trimmedStatus.startsWith("Disconnected", ignoreCase = true) ||
+                        trimmedStatus.startsWith("Paused", ignoreCase = true) -> ConnectStatusTone.WARNING
+                    else -> ConnectStatusTone.INFO
+                }
+                trimmedStatus to tone
             } else {
                 "Ready to connect" to ConnectStatusTone.NEUTRAL
             }

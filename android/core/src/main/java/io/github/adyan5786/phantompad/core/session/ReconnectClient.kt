@@ -442,7 +442,7 @@ class ReconnectClient(
         }
 
         if (timedOut) {
-            notifyFailed(FailReason.HANDSHAKE_TIMEOUT, "Connection timed out waiting for host.")
+            notifyFailed(FailReason.HANDSHAKE_TIMEOUT, HANDSHAKE_TIMEOUT_MESSAGE)
         } else if (toSend != null) {
             onTransmit(toSend!!, toSend!!.size)
             probeToSend?.let { onTransmit(it, it.size) }
@@ -499,6 +499,8 @@ class ReconnectClient(
     }
 
     companion object {
+        const val HANDSHAKE_TIMEOUT_MESSAGE =
+            "Couldn't connect. Make sure PhantomPad is open on your PC on the same network. If you removed this phone on your PC, tap Pair a new PC."
         private const val MS_TO_NS = 1_000_000L
         private const val DEFAULT_RETRY_INTERVAL_MS = 350L
         private const val DEFAULT_MAX_HANDSHAKE_RETRIES = 14

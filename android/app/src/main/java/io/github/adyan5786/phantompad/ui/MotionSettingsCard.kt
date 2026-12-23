@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
@@ -20,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -82,11 +84,30 @@ fun MotionSettingsCard(
     var showResetConfirm by remember { mutableStateOf(false) }
 
     FlatCard {
-        Text(
-            text = if (activeLayoutName.isNotBlank()) "Motion ($activeLayoutName)" else "Motion",
-            style = MaterialTheme.typography.titleMedium,
-            color = DesignColors.TextPrimary,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = "Motion",
+                style = MaterialTheme.typography.titleMedium,
+                color = DesignColors.TextPrimary,
+            )
+            if (activeLayoutName.isNotBlank()) {
+                Surface(
+                    color = DesignColors.SurfaceRaised,
+                    shape = RoundedCornerShape(6.dp),
+                    border = BorderStroke(1.dp, DesignColors.Outline),
+                ) {
+                    Text(
+                        text = activeLayoutName,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = DesignColors.TextSecondary,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
+        }
         Spacer(modifier = Modifier.height(12.dp))
 
         Text(
@@ -140,13 +161,7 @@ fun MotionSettingsCard(
         }
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = "Controller sticks: the phone's motion moves the right stick. Works in every game.",
-            style = MaterialTheme.typography.bodySmall,
-            color = DesignColors.TextSecondary,
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = "Emulators (DSU): real motion for emulators such as Eden or Dolphin. Also turn on Motion for emulators (DSU) in PhantomPad on your PC.",
+            text = motionOutputDescription(motionConfig.motionOutput),
             style = MaterialTheme.typography.bodySmall,
             color = DesignColors.TextSecondary,
         )
@@ -206,28 +221,30 @@ fun MotionSettingsCard(
         }
 
         if (showStickMotionControls(motionConfig.motionOutput)) {
-            Spacer(modifier = Modifier.height(12.dp))
-            val sensPct = (motionConfig.sensitivityX * 100f).roundToInt()
-            Text(
-                text = "Gyro sensitivity: $sensPct%",
-                style = MaterialTheme.typography.titleMedium,
-                color = DesignColors.TextPrimary,
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Slider(
-                value = motionConfig.sensitivityX.coerceIn(
-                    PhoneMotionCoordinator.MIN_SENSITIVITY,
-                    PhoneMotionCoordinator.MAX_SENSITIVITY,
-                ),
-                onValueChange = { raw ->
-                    val snapped = (raw * 20f).roundToInt() / 20f
-                    onSensitivityChange(snapped)
-                },
-                valueRange = PhoneMotionCoordinator.MIN_SENSITIVITY..PhoneMotionCoordinator.MAX_SENSITIVITY,
-                enabled = enabled && hasGyroSensor,
-                colors = sliderColors,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            if (showGyroSensitivitySlider(motionConfig)) {
+                Spacer(modifier = Modifier.height(12.dp))
+                val sensPct = (motionConfig.sensitivityX * 100f).roundToInt()
+                Text(
+                    text = "Gyro sensitivity: $sensPct%",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = DesignColors.TextPrimary,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Slider(
+                    value = motionConfig.sensitivityX.coerceIn(
+                        PhoneMotionCoordinator.MIN_SENSITIVITY,
+                        PhoneMotionCoordinator.MAX_SENSITIVITY,
+                    ),
+                    onValueChange = { raw ->
+                        val snapped = (raw * 20f).roundToInt() / 20f
+                        onSensitivityChange(snapped)
+                    },
+                    valueRange = PhoneMotionCoordinator.MIN_SENSITIVITY..PhoneMotionCoordinator.MAX_SENSITIVITY,
+                    enabled = enabled && hasGyroSensor,
+                    colors = sliderColors,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
 
             Spacer(modifier = Modifier.height(12.dp))
             Row(
@@ -494,6 +511,14 @@ internal fun formatRawGyroBias(savedBias: GyroBias?): String =
 
 internal fun showStickMotionControls(motionOutput: MotionOutput): Boolean =
     motionOutput == MotionOutput.STICK
+
+internal fun showGyroSensitivitySlider(motionConfig: MotionConfig): Boolean =
+    showStickMotionControls(motionConfig.motionOutput) && motionConfig.gyroMode != GyroMode.OFF
+
+internal fun motionOutputDescription(motionOutput: MotionOutput): String = when (motionOutput) {
+    MotionOutput.STICK -> "The phone's motion moves the right stick. Works in every game."
+    MotionOutput.DSU -> "Sends real motion to emulators that support DSU. Also turn on Motion for emulators (DSU) in PC Settings."
+}
 
 internal fun gyroSectionTitle(motionOutput: MotionOutput): String = when (motionOutput) {
     MotionOutput.STICK -> "Gyro aim"

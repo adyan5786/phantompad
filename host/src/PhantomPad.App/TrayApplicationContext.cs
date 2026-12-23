@@ -189,11 +189,13 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
             });
 
             pairing.Window.Open();
+            UpdateTrayAndWindow();
         }
         catch (Exception ex)
         {
             _pairingMessage = $"Unable to start pairing: {ex.Message}";
             _pairViewModel.OnError(ex.Message);
+            UpdateTrayAndWindow();
         }
     }
 
@@ -483,20 +485,23 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
             return;
 
         HostRuntimeState state = _runtime.State;
+        bool isPairing = _activePairing is not null;
         NotifyIcon? notifyIcon = _notifyIcon;
         if (notifyIcon is not null && !_disposed && _icons.TryGetValue(state, out Icon? icon))
         {
             try
             {
                 notifyIcon.Icon = icon;
-                notifyIcon.Text = state switch
-                {
-                    HostRuntimeState.Idle => "PhantomPad (Idle)",
-                    HostRuntimeState.Listening => "PhantomPad (Listening)",
-                    HostRuntimeState.Connected => TruncateTooltip($"PhantomPad ({_runtime.ConnectedDeviceName ?? "Connected"})"),
-                    HostRuntimeState.Error => "PhantomPad (Error)",
-                    _ => "PhantomPad",
-                };
+                notifyIcon.Text = isPairing
+                    ? "PhantomPad (Pairing)"
+                    : state switch
+                    {
+                        HostRuntimeState.Idle => "PhantomPad (Idle)",
+                        HostRuntimeState.Listening => "PhantomPad (Listening)",
+                        HostRuntimeState.Connected => TruncateTooltip($"PhantomPad ({_runtime.ConnectedDeviceName ?? "Connected"})"),
+                        HostRuntimeState.Error => "PhantomPad (Error)",
+                        _ => "PhantomPad",
+                    };
             }
             catch (ObjectDisposedException)
             {
@@ -510,6 +515,7 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
                 : "Resume listening";
         }
 
+        _statusViewModel.SetPairing(isPairing);
         _statusViewModel.UpdateRuntime(
             state,
             _runtime.LocalEndPoint?.ToString(),

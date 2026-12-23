@@ -5,6 +5,10 @@
   "description": "Switch Pro asymmetric layout, ZL L R ZR, - and +",
   "author": "PhantomPad",
   "orientation": "LANDSCAPE",
+  "motion": {
+    "gyroMode": "ALWAYS",
+    "motionOutput": "DSU"
+  },
   "widgets": [
     { "id": "lt", "type": "TRIGGER", "x": 0.02, "y": 0.02, "w": 0.165, "h": 0.14, "label": "ZL", "action": { "kind": "Trigger", "target": "LEFT" } },
     { "id": "lb", "type": "BUTTON", "x": 0.205, "y": 0.02, "w": 0.165, "h": 0.14, "label": "L", "action": { "kind": "GamepadButton", "button": "LB" } },

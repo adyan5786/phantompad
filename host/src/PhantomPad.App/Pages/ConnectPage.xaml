@@ -30,7 +30,7 @@
                 <StackPanel>
                     <TextBlock Style="{StaticResource SubheadingText}" Text="Get started in 3 steps" />
                     <TextBlock Style="{StaticResource SecondaryText}" Margin="0,8,0,0" TextWrapping="Wrap"
-                               Text="1. Open PhantomPad on your phone and connect via USB tether or a shared Wi-Fi hotspot." />
+                               Text="1. Open PhantomPad on your phone and connect via shared Wi-Fi, a phone hotspot, or USB tether." />
                     <TextBlock Style="{StaticResource SecondaryText}" Margin="0,4,0,0" TextWrapping="Wrap"
                                Text="2. Click Start pairing below, tap Pair a new PC on your phone, and select this PC." />
                     <TextBlock Style="{StaticResource SecondaryText}" Margin="0,4,0,0" TextWrapping="Wrap"
@@ -42,14 +42,18 @@
             <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}"
                     BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}"
                     Padding="{StaticResource Pad2}" Margin="0,16,0,0">
-                <StackPanel>
-                    <StackPanel Orientation="Horizontal">
-                        <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
-                        <TextBlock x:Name="StatusLineText" Style="{StaticResource SubheadingText}" Margin="10,0,0,0" Text="Waiting for a phone" />
+                <DockPanel LastChildFill="True">
+                    <Button x:Name="ToggleListeningButton" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}"
+                            Content="Pause listening" Click="OnToggleListeningClick" VerticalAlignment="Center" Margin="16,0,0,0" />
+                    <StackPanel VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
+                            <TextBlock x:Name="StatusLineText" Style="{StaticResource SubheadingText}" Margin="10,0,0,0" Text="Waiting for a phone" />
+                        </StackPanel>
+                        <TextBlock x:Name="DsuStatusText" Style="{StaticResource SecondaryText}" Margin="18,4,0,0"
+                                   TextWrapping="Wrap" Text="DSU: off" Visibility="Collapsed" />
                     </StackPanel>
-                    <TextBlock x:Name="DsuStatusText" Style="{StaticResource SecondaryText}" Margin="18,4,0,0"
-                               TextWrapping="Wrap" Text="DSU: off" />
-                </StackPanel>
+                </DockPanel>
             </Border>
 
             <!-- Pair a new phone + inline pairing flow -->
@@ -67,8 +71,12 @@
                         </StackPanel>
                     </DockPanel>
 
-                    <TextBlock x:Name="PairingFeedbackText" Style="{StaticResource SecondaryText}"
-                               Margin="0,12,0,0" Visibility="Collapsed" TextWrapping="Wrap" />
+                    <Border x:Name="PairingFeedbackBox" Background="{StaticResource SurfaceRaisedBrush}"
+                            BorderBrush="{StaticResource LineBrush}" BorderThickness="{StaticResource Outline}"
+                            CornerRadius="{StaticResource Radius}" Padding="12,8"
+                            Margin="0,12,0,0" Visibility="Collapsed">
+                        <TextBlock x:Name="PairingFeedbackText" Style="{StaticResource SmallText}" TextWrapping="Wrap" />
+                    </Border>
 
                     <!-- Inline pairing panel -->
                     <Border x:Name="PairingPanel" Background="{StaticResource SurfaceRaisedBrush}"
@@ -83,8 +91,10 @@
                                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                             </DockPanel>
 
-                            <TextBlock x:Name="PairingCodeText" Style="{StaticResource MonoText}"
-                                       FontSize="28" Margin="0,12,0,4" Text="------" />
+                            <Viewbox StretchDirection="DownOnly" MaxHeight="36" HorizontalAlignment="Center" Margin="0,12,0,4">
+                                <TextBlock x:Name="PairingCodeText" Style="{StaticResource MonoText}"
+                                           FontSize="28" TextAlignment="Center" Text="------" />
+                            </Viewbox>
 
                             <TextBlock x:Name="PairingPromptText" Style="{StaticResource SecondaryText}"
                                        TextWrapping="Wrap" />

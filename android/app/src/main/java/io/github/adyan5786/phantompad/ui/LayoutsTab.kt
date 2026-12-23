@@ -45,8 +45,8 @@ import io.github.adyan5786.phantompad.core.layout.LayoutValidator
 
 private val STARTER_TEMPLATE_IDS = listOf(
     BuiltinLayouts.MINIMAL_ID,
-    BuiltinLayouts.SWITCH_ID,
     BuiltinLayouts.XBOX_ID,
+    BuiltinLayouts.SWITCH_ID,
     BuiltinLayouts.RACING_ID,
 )
 
@@ -84,33 +84,31 @@ fun LayoutsTab(
     }
 
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier.fillMaxSize(),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+        TabTopHeader(
+            title = "Layouts",
+            action = {
+                OutlinedButton(
+                    onClick = onImportRequested,
+                    enabled = enabled,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, DesignColors.Outline),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = DesignColors.TextPrimary),
+                    modifier = Modifier.defaultMinSize(minHeight = 40.dp),
+                ) {
+                    Text("Import")
+                }
+            },
+        )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = "Layouts",
-                style = MaterialTheme.typography.headlineMedium,
-                color = DesignColors.TextPrimary,
-            )
-            OutlinedButton(
-                onClick = onImportRequested,
-                enabled = enabled,
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, DesignColors.Outline),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = DesignColors.TextPrimary),
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-            ) {
-                Text("Import")
-            }
-        }
         Text(
             text = "Tap a layout to select it. Import or export .phantomlayout files; built-in presets are read-only.",
             style = MaterialTheme.typography.bodyMedium,
@@ -201,6 +199,7 @@ fun LayoutsTab(
                 onDuplicateToEdit = { onDuplicatePresetToEdit(preset) },
                 onExport = { onExportRequested(preset) },
             )
+        }
         }
     }
 

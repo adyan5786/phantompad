@@ -60,7 +60,11 @@ internal sealed class ConnectViewModel : IDisposable
     public string StatusLineText => FormatStatusLine();
     public StatusTone StatusTone => ResolveStatusTone();
     public bool IsConnected => _status.State == HostRuntimeState.Connected;
-    public bool ShowDsuStatus => true;
+    public bool IsListeningOrConnected => _status.State is HostRuntimeState.Listening or HostRuntimeState.Connected;
+    public string ToggleListeningButtonText => IsListeningOrConnected ? "Pause listening" : "Resume listening";
+    public bool ShowDsuStatus =>
+        _status.DsuEnabled &&
+        (_status.IsDsuStreaming || (_status.State == HostRuntimeState.Connected && _status.IsDsuMotionValid == true));
     public string DsuStatusText => FormatDsuStatus();
 
     public bool IsPairingOpen => _pair.IsWindowOpen;
@@ -146,6 +150,9 @@ internal sealed class ConnectViewModel : IDisposable
         if (_status.State == HostRuntimeState.Connected)
             return StatusTone.Success;
 
+        if (_pair.IsWindowOpen || _status.IsPairing)
+            return StatusTone.Success;
+
         if (_status.State == HostRuntimeState.Error)
         {
             return _isDriverMissing || StatusViewModel.IsNeedsAttentionError(_status.LastError)
@@ -161,6 +168,9 @@ internal sealed class ConnectViewModel : IDisposable
 
     private string FormatStatusLine()
     {
+        if (_pair.IsWindowOpen || _status.IsPairing)
+            return _pair.HasPendingRequest ? "Pairing..." : "Pairing — waiting for phone";
+
         return _status.State switch
         {
             HostRuntimeState.Connected => FormatConnectedStatus(),

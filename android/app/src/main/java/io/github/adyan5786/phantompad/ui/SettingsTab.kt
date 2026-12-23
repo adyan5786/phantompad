@@ -101,17 +101,17 @@ fun SettingsTab(
     }
 
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier.fillMaxSize(),
     ) {
-        Text(
-            text = "Settings",
-            style = MaterialTheme.typography.headlineMedium,
-            color = DesignColors.TextPrimary,
-        )
+        TabTopHeader(title = "Settings")
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
 
         FlatCard {
             Row(
@@ -180,34 +180,6 @@ fun SettingsTab(
                 ),
                 modifier = Modifier.fillMaxWidth(),
             )
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "Refresh rate",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = DesignColors.TextPrimary,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = refreshRateCapHz == 60,
-                        onClick = { onRefreshRateCapChange(60) },
-                        enabled = enabled,
-                        colors = chipColors(),
-                        label = { Text("60 Hz") },
-                    )
-                    FilterChip(
-                        selected = refreshRateCapHz == 0,
-                        onClick = { onRefreshRateCapChange(0) },
-                        enabled = enabled,
-                        colors = chipColors(),
-                        label = { Text("Native") },
-                    )
-                }
-            }
         }
 
         MotionSettingsCard(
@@ -308,6 +280,48 @@ fun SettingsTab(
             }
         }
 
+        FlatCard {
+            Text(
+                text = "Display",
+                style = MaterialTheme.typography.titleMedium,
+                color = DesignColors.TextPrimary,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Refresh rate",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = DesignColors.TextPrimary,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = refreshRateCapHz == 60,
+                        onClick = { onRefreshRateCapChange(60) },
+                        enabled = enabled,
+                        colors = chipColors(),
+                        label = { Text("60 Hz") },
+                    )
+                    FilterChip(
+                        selected = refreshRateCapHz == 0,
+                        onClick = { onRefreshRateCapChange(0) },
+                        enabled = enabled,
+                        colors = chipColors(),
+                        label = { Text("Native") },
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "60 Hz saves battery and heat. Native uses your screen's full refresh rate (e.g. 90/120 Hz) for smoother visuals.",
+                style = MaterialTheme.typography.bodySmall,
+                color = DesignColors.TextMuted,
+            )
+        }
+
         if (unlockState.unlocked) {
             FlatCard {
                 Row(
@@ -399,6 +413,7 @@ fun SettingsTab(
                     color = DesignColors.TextSecondary,
                 )
             }
+        }
         }
     }
 

@@ -30,6 +30,14 @@ class LayoutPresetsTests {
     fun loadsAndValidatesEveryBuiltInPreset() {
         assertEquals(7, LayoutPresets.PRESET_IDS.size)
         assertEquals(LayoutPresets.SWITCH_ID, LayoutPresets.DEFAULT_ID)
+        assertEquals(
+            listOf(LayoutPresets.XBOX_ID, LayoutPresets.SWITCH_ID, LayoutPresets.DUALSENSE_ID),
+            LayoutPresets.PRESET_IDS.take(3),
+        )
+        assertEquals(
+            listOf(LayoutPresets.XBOX_ID, LayoutPresets.SWITCH_ID, LayoutPresets.DUALSENSE_ID),
+            BuiltinLayouts.ALL.take(3).map { it.id },
+        )
         assertEquals(7, BuiltinLayouts.ALL.size)
         assertTrue(LayoutPresets.isReadOnly(LayoutPresets.GAMECUBE_ID))
 
@@ -161,6 +169,9 @@ class LayoutPresetsTests {
     fun switchPresetIsAsymmetricSwitchProWithProportionalDpad() {
         val doc = LayoutPresets.SWITCH
         val byId = doc.widgets.associateBy { it.id }
+
+        assertEquals(MotionOutput.DSU, doc.motion.motionOutput)
+        assertEquals(GyroMode.ALWAYS, doc.motion.gyroMode)
 
         // Mirrored top shoulder/trigger row, -/+, and LS/RS
         for ((leftId, rightId) in listOf("lt" to "rt", "lb" to "rb", "back" to "start", "ls_click" to "rs_click")) {

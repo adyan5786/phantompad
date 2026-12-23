@@ -25,10 +25,12 @@ internal sealed class StatusViewModel
     private bool _dsuEnabled;
     private bool _dsuStreaming;
     private bool? _dsuMotionValid;
+    private bool _isPairing;
 
     public event Action? Changed;
 
     public HostRuntimeState State => _state;
+    public bool IsPairing => _isPairing;
     public string? ConnectedEndPoint => _connectedEndpoint;
     public string? LastError => _lastError;
     public double? DelayMs => ComputeMedianDelay();
@@ -39,6 +41,9 @@ internal sealed class StatusViewModel
     public StatusTone GetStatusTone(bool isDriverMissing = false)
     {
         if (_state == HostRuntimeState.Connected)
+            return StatusTone.Success;
+
+        if (_isPairing)
             return StatusTone.Success;
 
         if (_state == HostRuntimeState.Error)
@@ -76,14 +81,16 @@ internal sealed class StatusViewModel
             || error.Contains("in use", StringComparison.OrdinalIgnoreCase);
     }
 
-    public string StateText => _state switch
-    {
-        HostRuntimeState.Idle => "Paused (Idle)",
-        HostRuntimeState.Listening => "Listening",
-        HostRuntimeState.Connected => "Connected",
-        HostRuntimeState.Error => $"Error: {_lastError ?? "Unknown error"}",
-        _ => _state.ToString(),
-    };
+    public string StateText => _isPairing
+        ? "Pairing..."
+        : _state switch
+        {
+            HostRuntimeState.Idle => "Paused (Idle)",
+            HostRuntimeState.Listening => "Listening",
+            HostRuntimeState.Connected => "Connected",
+            HostRuntimeState.Error => $"Error: {_lastError ?? "Unknown error"}",
+            _ => _state.ToString(),
+        };
 
     public string ConnectedDeviceText =>
         string.IsNullOrWhiteSpace(_connectedDevice) ? "None" : _connectedDevice;
@@ -132,6 +139,15 @@ internal sealed class StatusViewModel
             _dsuMotionValid = null;
         }
 
+        Changed?.Invoke();
+    }
+
+    public void SetPairing(bool isPairing)
+    {
+        if (_isPairing == isPairing)
+            return;
+
+        _isPairing = isPairing;
         Changed?.Invoke();
     }
 

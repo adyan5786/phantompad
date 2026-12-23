@@ -322,11 +322,11 @@ public sealed class ViewModelTests
         int changes = 0;
         vm.Changed += () => changes++;
 
-        Assert.True(vm.ShowDsuStatus);
+        Assert.False(vm.ShowDsuStatus);
         Assert.Equal("DSU: off", vm.DsuStatusText);
 
         status.UpdateDsu(enabled: true, streaming: false);
-        Assert.True(vm.ShowDsuStatus);
+        Assert.False(vm.ShowDsuStatus);
         Assert.Equal("DSU: waiting for an emulator", vm.DsuStatusText);
         Assert.Equal(1, changes);
 
@@ -337,17 +337,52 @@ public sealed class ViewModelTests
 
         status.UpdateRuntime(HostRuntimeState.Connected, "0.0.0.0:26760", "Pixel 8", null, "192.168.1.42:54321");
         status.UpdateDsu(enabled: true, streaming: false, motionValid: false);
-        Assert.True(vm.ShowDsuStatus);
+        Assert.False(vm.ShowDsuStatus);
         Assert.Equal(
             "DSU: the phone is not sending motion. On your phone open Settings, Motion and choose Emulators (DSU).",
             vm.DsuStatusText);
 
+        status.UpdateDsu(enabled: true, streaming: false, motionValid: true);
+        Assert.True(vm.ShowDsuStatus);
+
         status.UpdateDsu(enabled: true, streaming: true, motionValid: true);
+        Assert.True(vm.ShowDsuStatus);
         Assert.Equal("DSU: streaming", vm.DsuStatusText);
 
         status.UpdateDsu(enabled: false, streaming: true);
-        Assert.True(vm.ShowDsuStatus);
+        Assert.False(vm.ShowDsuStatus);
         Assert.Equal("DSU: off", vm.DsuStatusText);
+    }
+
+    [Fact]
+    public void ConnectViewModel_PairingOverridesPausedAndExposesPauseResumeLabel()
+    {
+        var status = new StatusViewModel();
+        var pair = new PairViewModel();
+        var store = new InMemoryTrustedStore();
+        var check = new NetworkCheckResult([], WifiPowerSaveState.Unknown, WifiBand.Unknown, []);
+
+        using var vm = new ConnectViewModel(status, pair, store, new StepClock(DateTimeOffset.UtcNow), () => check);
+
+        Assert.Equal("Paused", vm.StatusLineText);
+        Assert.Equal("Paused (Idle)", status.StateText);
+        Assert.Equal("Resume listening", vm.ToggleListeningButtonText);
+
+        status.SetPairing(true);
+        pair.OnWindowOpened("0.0.0.0:26760");
+        Assert.Equal("Pairing...", status.StateText);
+        Assert.Equal(StatusTone.Success, status.GetStatusTone());
+        Assert.Equal("Pairing — waiting for phone", vm.StatusLineText);
+        Assert.Equal(StatusTone.Success, vm.StatusTone);
+
+        pair.OnRequestReceived("Pixel 8", "123456");
+        Assert.Equal("Pairing...", vm.StatusLineText);
+
+        pair.Reset();
+        status.SetPairing(false);
+        status.UpdateRuntime(HostRuntimeState.Listening, "0.0.0.0:26760", null, null);
+        Assert.Equal("Pause listening", vm.ToggleListeningButtonText);
+        Assert.Equal("Waiting for a phone", vm.StatusLineText);
     }
 
     [Fact]

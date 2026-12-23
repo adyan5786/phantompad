@@ -15,8 +15,8 @@ object LayoutPresets {
     const val DEFAULT_ID: String = SWITCH_ID
 
     val PRESET_IDS: List<String> = listOf(
-        SWITCH_ID,
         XBOX_ID,
+        SWITCH_ID,
         DUALSENSE_ID,
         GAMECUBE_ID,
         FPS_ID,
@@ -37,7 +37,7 @@ object LayoutPresets {
     val MINIMAL: LayoutDocument by lazy { loadRequired(MINIMAL_ID) }
 
     val ALL: List<LayoutDocument> by lazy {
-        listOf(SWITCH, XBOX, DUALSENSE, GAMECUBE, FPS, RACING, MINIMAL)
+        listOf(XBOX, SWITCH, DUALSENSE, GAMECUBE, FPS, RACING, MINIMAL)
     }
 
     val DEFAULT: LayoutDocument get() = SWITCH

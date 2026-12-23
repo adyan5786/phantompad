@@ -32,7 +32,7 @@ sealed class LayoutImportResult {
  */
 object LayoutTransfer {
     const val LAYOUT_FILE_EXTENSION: String = ".phantomlayout"
-    const val LAYOUT_MIME_TYPE: String = "application/json"
+    const val LAYOUT_MIME_TYPE: String = "application/octet-stream"
     const val MAX_EXPORT_FILENAME_BASE_LENGTH: Int = 48
 
     fun exportBytes(

@@ -44,6 +44,28 @@ class MotionSettingsCardTests {
     }
 
     @Test
+    fun showGyroSensitivitySlider_hiddenWhenGyroOffOrDsu() {
+        assertFalse(showGyroSensitivitySlider(MotionConfig(motionOutput = MotionOutput.STICK, gyroMode = GyroMode.OFF)))
+        assertTrue(showGyroSensitivitySlider(MotionConfig(motionOutput = MotionOutput.STICK, gyroMode = GyroMode.ALWAYS)))
+        assertTrue(showGyroSensitivitySlider(MotionConfig(motionOutput = MotionOutput.STICK, gyroMode = GyroMode.TOGGLE)))
+        assertTrue(showGyroSensitivitySlider(MotionConfig(motionOutput = MotionOutput.STICK, gyroMode = GyroMode.HOLD)))
+        assertFalse(showGyroSensitivitySlider(MotionConfig(motionOutput = MotionOutput.DSU, gyroMode = GyroMode.ALWAYS)))
+    }
+
+    @Test
+    fun motionOutputDescription_isActiveOnlyAndHasNoEmulatorNames() {
+        val stick = motionOutputDescription(MotionOutput.STICK)
+        val dsu = motionOutputDescription(MotionOutput.DSU)
+        assertTrue(stick.contains("right stick", ignoreCase = true))
+        assertTrue(dsu.contains("DSU"))
+        val banned = listOf("Eden", "Dolphin", "Cemu", "Yuzu", "Ryujinx", "PCSX2", "RPCS3", "RetroArch")
+        for (name in banned) {
+            assertFalse("Unexpected emulator name $name in stick desc", stick.contains(name, ignoreCase = true))
+            assertFalse("Unexpected emulator name $name in dsu desc", dsu.contains(name, ignoreCase = true))
+        }
+    }
+
+    @Test
     fun controllerOrientationFor_locksUsbRightInDsuAndSensorLandscapeInStick() {
         assertEquals(
             ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,

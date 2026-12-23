@@ -123,6 +123,7 @@ class LayoutStorageAndTransferTests {
 
         val filename = LayoutTransfer.suggestedExportFilename(doc)
         assertTrue(filename.endsWith(".phantomlayout"))
+        assertEquals("application/octet-stream", LayoutTransfer.LAYOUT_MIME_TYPE)
 
         val exported = LayoutTransfer.exportBytes(doc, codec)
         assertTrue(exported is LayoutEncodeResult.Success)

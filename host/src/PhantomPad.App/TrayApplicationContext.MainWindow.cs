@@ -43,7 +43,8 @@ internal sealed partial class TrayApplicationContext
                 () => _activePairing?.Window.RemainingTime ?? TimeSpan.Zero,
                 OnSettingsSaveRequested,
                 OnCopyDiagnosticsRequested,
-                () => _settingsViewModel.Load(_settings, _startupRegistration.IsEnabled()));
+                () => _settingsViewModel.Load(_settings, _startupRegistration.IsEnabled()),
+                ToggleListening);
             _mainWindow.Closed += OnMainWindowClosed;
             _mainWindow.Show();
         }
