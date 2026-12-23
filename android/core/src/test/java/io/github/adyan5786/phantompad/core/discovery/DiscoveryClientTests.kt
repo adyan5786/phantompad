@@ -277,6 +277,54 @@ class DiscoveryClientTests {
         assertEquals(unknownId, found.host.hostId)
     }
 
+    @Test
+    fun addressRanker_prefersUsbOverWifiOverBluetoothWithinWindow() {
+        val clock = FakeClock()
+        val transport = RecordingDiscoveryTransport()
+        val ranks = mapOf(
+            "10.176.234.68" to 0, // USB
+            "10.11.223.163" to 1, // Wi-Fi
+            "10.100.61.164" to 2, // Bluetooth
+        )
+        val client = DiscoveryClient(
+            transport = transport,
+            clock = clock,
+            probeTagProvider = { 0x55667788L },
+            addressRanker = { ip -> ranks[ip] ?: 3 },
+            rankWindowNs = 120_000_000L,
+        )
+        val trusted = makeTrustedHost("10.100.61.164:45821")
+        val expectedId = HostIdHash.fromPublicKey(trusted.publicKey)
+        val iface = InterfaceSubnet("wlan0", "10.11.223.1", "10.11.223.255")
+        var result: DiscoveryResult? = null
+
+        client.start(listOf(trusted), listOf(iface)) { result = it }
+
+        // Bluetooth replies first -> waits for ranking window
+        val btResp = buildDiscoverResp(probeTag = 0x55667788L, hostId = expectedId, hostName = "PC")
+        client.onDatagramReceived(btResp, 0, btResp.size, "10.100.61.164")
+        assertNull(result)
+
+        // Wi-Fi replies next -> upgrades best candidate, still waits for USB
+        val wifiResp = buildDiscoverResp(probeTag = 0x55667788L, hostId = expectedId, hostName = "PC")
+        client.onDatagramReceived(wifiResp, 0, wifiResp.size, "10.11.223.163")
+        assertNull(result)
+
+        // USB replies -> rank 0 completes immediately
+        val usbResp = buildDiscoverResp(probeTag = 0x55667788L, hostId = expectedId, hostName = "PC")
+        client.onDatagramReceived(usbResp, 0, usbResp.size, "10.176.234.68")
+        assertEquals("10.176.234.68", (result as DiscoveryResult.Found).host.address)
+
+        // When only BT and Wi-Fi reply, window expiry picks Wi-Fi
+        result = null
+        client.start(listOf(trusted), listOf(iface)) { result = it }
+        client.onDatagramReceived(btResp, 0, btResp.size, "10.100.61.164")
+        client.onDatagramReceived(wifiResp, 0, wifiResp.size, "10.11.223.163")
+        assertNull(result)
+        clock.advanceNs(120_000_000L)
+        assertEquals("10.11.223.163", (result as DiscoveryResult.Found).host.address)
+    }
+
     private fun makeTrustedHost(lastAddress: String): PairedHostRecord {
         val pub = SecureSession.generateStaticKeyPair().use { it.publicKey }
         return PairedHostRecord.create(

@@ -132,20 +132,26 @@
                                         </StackPanel>
                                         <TextBlock Grid.Column="1" Style="{StaticResource MonoText}" Text="{Binding AddressAndPort}"
                                                    VerticalAlignment="Center" Margin="0,0,12,0" />
-                                        <Label Grid.Column="2" Style="{StaticResource Tag}" Content="{Binding StatusTag}"
+                                        <Label Grid.Column="2" Content="{Binding StatusTag}"
                                                VerticalAlignment="Center" Margin="0,0,8,0">
-                                            <Label.Resources>
+                                            <Label.Style>
                                                 <Style TargetType="Label" BasedOn="{StaticResource Tag}">
                                                     <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsReady}" Value="True">
+                                                        <DataTrigger Binding="{Binding Status}" Value="Ready">
                                                             <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
                                                         </DataTrigger>
-                                                        <DataTrigger Binding="{Binding IsReady}" Value="False">
+                                                        <DataTrigger Binding="{Binding Status}" Value="Usable">
+                                                            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Status}" Value="NeedsFix">
+                                                            <Setter Property="Foreground" Value="{StaticResource ErrorTextBrush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Status}" Value="NotRecommended">
                                                             <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
-                                            </Label.Resources>
+                                            </Label.Style>
                                         </Label>
                                         <Button Grid.Column="3" Style="{StaticResource SecondaryButton}" Content="Copy"
                                                 Tag="{Binding AddressAndPort}" Click="OnCopyAddressClick" VerticalAlignment="Center" />

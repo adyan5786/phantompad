@@ -143,16 +143,32 @@ class NetworkSelectorTests {
         assertEquals(InterfaceLabel.HOTSPOT, NetworkSelector.labelForDisplay(NetworkInterfaceCandidate("ap0", "192.168.43.1", 24)))
         assertEquals(InterfaceLabel.USB, NetworkSelector.labelForDisplay(NetworkInterfaceCandidate("rndis0", "192.168.42.129", 24)))
         assertEquals(InterfaceLabel.BT, NetworkSelector.labelForDisplay(NetworkInterfaceCandidate("bt-pan", "192.168.44.1", 24)))
+        assertEquals(InterfaceLabel.BT, NetworkSelector.labelForDisplay(NetworkInterfaceCandidate("bnep0", "10.100.61.1", 24)))
+        assertEquals(InterfaceLabel.BT, NetworkSelector.labelForDisplay(NetworkInterfaceCandidate("pan0", "10.100.61.2", 24)))
+        assertEquals(InterfaceLabel.BT, NetworkSelector.labelForDisplay(NetworkInterfaceCandidate("eth9", "10.100.61.3", 24, isBtPan = true)))
         assertEquals(InterfaceLabel.OTHER, NetworkSelector.labelForDisplay(NetworkInterfaceCandidate("eth0", "10.0.0.2", 24)))
     }
 
     @Test
-    fun linkKindFor_mapsUsbHotspotAndFallbackWifi() {
+    fun linkKindFor_mapsUsbHotspotBtAndFallbackWifi() {
         assertEquals(LinkKind.USB, NetworkSelector.linkKindFor(InterfaceLabel.USB))
         assertEquals(LinkKind.HOTSPOT, NetworkSelector.linkKindFor(InterfaceLabel.HOTSPOT))
+        assertEquals(LinkKind.BLUETOOTH, NetworkSelector.linkKindFor(InterfaceLabel.BT))
         assertEquals(LinkKind.WIFI, NetworkSelector.linkKindFor(InterfaceLabel.WIFI))
         assertEquals(LinkKind.WIFI, NetworkSelector.linkKindFor(InterfaceLabel.OTHER))
         assertEquals(LinkKind.WIFI, NetworkSelector.linkKindFor(null))
+
+        assertEquals(LinkKind.BLUETOOTH, NetworkSelector.linkKindOrNullFor(InterfaceLabel.BT))
+        assertNull(NetworkSelector.linkKindOrNullFor(InterfaceLabel.OTHER))
+        assertNull(NetworkSelector.linkKindOrNullFor(null))
+    }
+
+    @Test
+    fun transportRank_ordersUsbThenWifiThenBluetoothThenUnknown() {
+        assertTrue(NetworkSelector.transportRank(LinkKind.USB) < NetworkSelector.transportRank(LinkKind.WIFI))
+        assertEquals(NetworkSelector.transportRank(LinkKind.WIFI), NetworkSelector.transportRank(LinkKind.HOTSPOT))
+        assertTrue(NetworkSelector.transportRank(LinkKind.WIFI) < NetworkSelector.transportRank(LinkKind.BLUETOOTH))
+        assertTrue(NetworkSelector.transportRank(LinkKind.BLUETOOTH) < NetworkSelector.transportRank(null))
     }
 
     @Test

@@ -7,7 +7,8 @@ import io.github.adyan5786.phantompad.core.session.SecureSession
 enum class LinkKind(val code: Int) {
     USB(0),
     HOTSPOT(1),
-    WIFI(2);
+    WIFI(2),
+    BLUETOOTH(3);
 
     companion object {
         fun fromCode(code: Int): LinkKind? = entries.firstOrNull { it.code == code }

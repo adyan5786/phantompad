@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
@@ -55,8 +56,11 @@ import io.github.adyan5786.phantompad.ui.LayoutEditorScreen
 import io.github.adyan5786.phantompad.ui.LayoutEditorViewModel
 import io.github.adyan5786.phantompad.ui.PairingScreen
 import io.github.adyan5786.phantompad.ui.PhoneTab
+import io.github.adyan5786.phantompad.ui.formatFoundHostMessage
 import io.github.adyan5786.phantompad.ui.formatLinkKindLabel
+import io.github.adyan5786.phantompad.ui.formatTransportDisplayLabel
 import io.github.adyan5786.phantompad.ui.resolvePrimaryPc
+import io.github.adyan5786.phantompad.ui.upsertAndSortPairingHosts
 import io.github.adyan5786.phantompad.ui.withActiveEndpoint
 import io.github.adyan5786.phantompad.ui.theme.PhantomPadTheme
 import java.io.File
@@ -265,7 +269,9 @@ class MainActivity : ComponentActivity() {
                                 pairingCode = null
                                 pairingConfirmSent = false
                             },
-                            modifier = Modifier.padding(innerPadding),
+                            modifier = Modifier
+                                .padding(innerPadding)
+                                .consumeWindowInsets(innerPadding),
                         )
                         if (hostChoices.isNotEmpty()) {
                             HostPickerDialog(
@@ -587,18 +593,17 @@ class MainActivity : ComponentActivity() {
             onHostFound = { host ->
                 val endpoint = "${host.address}:${host.port}"
                 val idHex = HostIdHash.toHex(host.hostId)
-                val linkLabel = formatLinkKindLabel(
-                    NetworkSelector.linkKindFor(networkLayer.selectInterfaceForTarget(host.address)?.label),
-                )
+                val selected = networkLayer.selectInterfaceForTarget(host.address)
+                val kind = selected?.takeIf { it.matchedSubnet }?.label?.let(NetworkSelector::linkKindOrNullFor)
+                val linkLabel = formatTransportDisplayLabel(kind)
                 val item = DiscoveredPairingHost(
                     hostId = idHex,
                     hostName = host.hostName,
                     endpoint = endpoint,
                     linkLabel = linkLabel,
+                    linkKind = kind,
                 )
-                if (discoveredPairingHosts.none { it.hostId == idHex && it.endpoint == endpoint }) {
-                    discoveredPairingHosts = discoveredPairingHosts + item
-                }
+                discoveredPairingHosts = upsertAndSortPairingHosts(discoveredPairingHosts, item)
             },
             onFinished = {
                 isPairingScanning = false
@@ -659,14 +664,13 @@ class MainActivity : ComponentActivity() {
                     hostInput = endpoint
                     discoveredHostId = idHex
                     val existing = keyStore.getPairedHost(idHex)
+                    val selected = networkLayer.selectInterfaceForTarget(result.host.address)
+                    val kind = selected?.takeIf { it.matchedSubnet }?.label?.let(NetworkSelector::linkKindOrNullFor)
                     if (existing != null) {
-                        val kind = NetworkSelector.linkKindFor(
-                            networkLayer.selectInterfaceForTarget(result.host.address)?.label,
-                        )
-                        keyStore.savePairedHost(existing.withActiveEndpoint(kind, endpoint))
+                        keyStore.savePairedHost(existing.withActiveEndpoint(kind ?: LinkKind.WIFI, endpoint))
                         refreshPairedHosts()
                     }
-                    statusMessage = "Found ${result.host.hostName} (${result.host.address})"
+                    statusMessage = formatFoundHostMessage(result.host.hostName, result.host.address, kind)
                 }
                 is DiscoveryResult.ManualEntryRequired -> {
                     discoveredHostId = null
@@ -968,16 +972,19 @@ class MainActivity : ComponentActivity() {
         val hostId = primary.hostId ?: return
         val endpoint = hostInput.trim()
         val host = pairedHosts.firstOrNull { it.hostId == hostId }
-        val kind = host?.lastAddresses?.entries?.firstOrNull { it.value == endpoint }?.key
-            ?: NetworkSelector.linkKindFor(
-                endpoint.substringBefore(':').takeIf { it.isNotEmpty() }?.let { ip ->
-                    networkLayer.selectInterfaceForTarget(ip)?.label
-                },
-            )
-        prefs.edit()
-            .putLong("last_connected_at_$hostId", System.currentTimeMillis())
-            .putString("last_connected_kind_$hostId", kind.name)
-            .apply()
+        val liveKind = endpoint.substringBefore(':').takeIf { it.isNotEmpty() }?.let { ip ->
+            networkLayer.selectInterfaceForTarget(ip)?.takeIf { it.matchedSubnet }?.label
+                ?.let(NetworkSelector::linkKindOrNullFor)
+        }
+        val kind = liveKind
+            ?: host?.lastAddresses?.entries?.firstOrNull { it.value == endpoint }?.key
+        val editor = prefs.edit().putLong("last_connected_at_$hostId", System.currentTimeMillis())
+        if (kind != null) {
+            editor.putString("last_connected_kind_$hostId", kind.name)
+        } else {
+            editor.remove("last_connected_kind_$hostId")
+        }
+        editor.apply()
     }
 
     private fun loadRememberedLayoutId(hostId: String?): String {

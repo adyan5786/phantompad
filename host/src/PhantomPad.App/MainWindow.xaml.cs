@@ -117,6 +117,12 @@ public partial class MainWindow : Window
 
     private void RefreshStatus()
     {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(RefreshStatus);
+            return;
+        }
+
         StatusText.Text = _status.StateText;
         StatusDot.Fill = (Brush)FindResource(StatusViewModel.GetBrushKey(_status.GetStatusTone(_connect.IsDriverMissing)));
     }

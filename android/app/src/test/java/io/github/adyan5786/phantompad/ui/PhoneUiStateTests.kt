@@ -271,6 +271,59 @@ class PhoneUiStateTests {
         )
         assertEquals("Ready to connect", usbState.statusLine)
         assertEquals("Last connected just now over USB", usbState.subtitle)
+
+        val btState = resolveConnectTabState(
+            pairedHosts = listOf(pc),
+            hostInput = "10.100.61.164:45821",
+            lastConnectedAtMs = nowMs - 10_000L,
+            lastConnectedLinkKind = LinkKind.BLUETOOTH,
+            nowMs = nowMs,
+        )
+        assertEquals("Last connected just now over Bluetooth tethering", btState.subtitle)
+
+        val unknownState = resolveConnectTabState(
+            pairedHosts = listOf(pc),
+            hostInput = "10.0.0.10:45821",
+            lastConnectedAtMs = nowMs - 10_000L,
+            lastConnectedLinkKind = null,
+            nowMs = nowMs,
+        )
+        assertEquals("Last connected just now", unknownState.subtitle)
+    }
+
+    @Test
+    fun formatFoundHostMessage_includesTransportOrOmitsWhenUnknown() {
+        assertEquals(
+            "Found DESKTOP-FHURI9L over USB (10.176.234.68)",
+            formatFoundHostMessage("DESKTOP-FHURI9L", "10.176.234.68", LinkKind.USB),
+        )
+        assertEquals(
+            "Found DESKTOP-FHURI9L over Wi-Fi (10.11.223.163)",
+            formatFoundHostMessage("DESKTOP-FHURI9L", "10.11.223.163", LinkKind.WIFI),
+        )
+        assertEquals(
+            "Found DESKTOP-FHURI9L over Bluetooth tethering (10.100.61.164)",
+            formatFoundHostMessage("DESKTOP-FHURI9L", "10.100.61.164", LinkKind.BLUETOOTH),
+        )
+        assertEquals(
+            "Found DESKTOP-FHURI9L (10.0.0.5)",
+            formatFoundHostMessage("DESKTOP-FHURI9L", "10.0.0.5", null),
+        )
+    }
+
+    @Test
+    fun upsertAndSortPairingHosts_keepsDistinctEndpointsAndSortsUsbWifiBluetooth() {
+        val bt = DiscoveredPairingHost("id1", "PC", "10.100.61.164:45821", "Bluetooth tethering", LinkKind.BLUETOOTH)
+        val wifi = DiscoveredPairingHost("id1", "PC", "10.11.223.163:45821", "Wi-Fi", LinkKind.WIFI)
+        val usb = DiscoveredPairingHost("id1", "PC", "10.176.234.68:45821", "USB", LinkKind.USB)
+
+        var list = emptyList<DiscoveredPairingHost>()
+        list = upsertAndSortPairingHosts(list, bt)
+        list = upsertAndSortPairingHosts(list, wifi)
+        list = upsertAndSortPairingHosts(list, usb)
+        list = upsertAndSortPairingHosts(list, wifi.copy(hostName = "PC"))
+
+        assertEquals(listOf(usb, wifi, bt), list)
     }
 
     @Test

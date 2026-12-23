@@ -14,6 +14,8 @@ public sealed class NetworkInfoTests
         Assert.Equal(NetworkAdapterType.Tether, NetworkInfo.ClassifyAdapterType(NetworkInterfaceType.Ethernet, "Ethernet 4", "Remote NDIS based Internet Sharing Device"));
         Assert.Equal(NetworkAdapterType.Tether, NetworkInfo.ClassifyAdapterType(NetworkInterfaceType.Ethernet, "USB", "Android USB Tethering"));
         Assert.Equal(NetworkAdapterType.Wifi, NetworkInfo.ClassifyAdapterType(NetworkInterfaceType.Wireless80211, "Wi-Fi", "Intel(R) Wi-Fi 6 AX201"));
+        Assert.Equal(NetworkAdapterType.BluetoothTether, NetworkInfo.ClassifyAdapterType(NetworkInterfaceType.Ethernet, "Bluetooth Network Connection", "Bluetooth Device (Personal Area Network)"));
+        Assert.Equal(NetworkAdapterType.BluetoothTether, NetworkInfo.ClassifyAdapterType(NetworkInterfaceType.Ethernet, "PAN", "BthPan Adapter"));
         Assert.Equal(NetworkAdapterType.Ethernet, NetworkInfo.ClassifyAdapterType(NetworkInterfaceType.Ethernet, "Ethernet", "Realtek PCIe GbE Family Controller"));
     }
 

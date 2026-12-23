@@ -157,7 +157,8 @@ public sealed class ViewModelTests
 
         allowPublic = true;
         vm.Refresh();
-        Assert.Equal("Ready", vm.NetworkRows[1].StatusTag);
+        Assert.Equal("Not recommended", vm.NetworkRows[1].StatusTag);
+        Assert.Equal(NetworkAdapterStatus.NotRecommended, vm.NetworkRows[1].Status);
 
         status.UpdateRuntime(HostRuntimeState.Listening, "0.0.0.0:26760", null, null);
         Assert.Equal("Waiting for a phone", vm.StatusLineText);
@@ -448,6 +449,48 @@ public sealed class ViewModelTests
         pair.Changed += () => changes++;
         pair.Reset();
         Assert.Equal(0, changes);
+    }
+
+    [Fact]
+    public void ConnectViewModel_AndNetworkCheckViewModel_MatchBadgeStatusLabelAndLinkType()
+    {
+        var check = new NetworkCheckResult(
+            [
+                new NetworkAdapterInfo(1, "{1}", "Ethernet 4", "Remote NDIS", "10.176.234.68", NetworkAdapterType.Tether, NetworkCategory.Public, true),
+                new NetworkAdapterInfo(2, "{2}", "Wi-Fi 2", "Realtek 802.11n", "10.11.223.163", NetworkAdapterType.Wifi, NetworkCategory.Private, true),
+                new NetworkAdapterInfo(3, "{3}", "Bluetooth Network Connection", "Bluetooth Device (Personal Area Network)", "10.100.61.164", NetworkAdapterType.BluetoothTether, NetworkCategory.Private, true),
+                new NetworkAdapterInfo(4, "{4}", "Ethernet", "Realtek GbE", "192.168.1.5", NetworkAdapterType.Ethernet, NetworkCategory.Public, true),
+            ],
+            WifiPowerSaveState.MaximumPerformance,
+            WifiBand.Band24GHz,
+            []);
+
+        var netVm = new NetworkCheckViewModel(() => check, getAllowPublic: () => false, checkFirewallRule: () => true);
+        netVm.Refresh();
+
+        using var connectVm = new ConnectViewModel(
+            new StatusViewModel(),
+            new PairViewModel(),
+            new InMemoryTrustedStore(),
+            runNetworkCheck: () => check,
+            getAllowPublic: () => false);
+
+        Assert.Equal(netVm.Adapters.Count, connectVm.NetworkRows.Count);
+        for (int i = 0; i < netVm.Adapters.Count; i++)
+        {
+            Assert.Equal(netVm.Adapters[i].Name, connectVm.NetworkRows[i].Name);
+            Assert.Equal(netVm.Adapters[i].LinkType, connectVm.NetworkRows[i].LinkType);
+            Assert.Equal(netVm.Adapters[i].Status, connectVm.NetworkRows[i].Status);
+            Assert.Equal(netVm.Adapters[i].StatusLabel, connectVm.NetworkRows[i].StatusTag);
+        }
+
+        Assert.Equal("USB tether", connectVm.NetworkRows[0].LinkType);
+        Assert.Equal(NetworkAdapterStatus.Ready, connectVm.NetworkRows[0].Status);
+        Assert.Equal("Wi-Fi", connectVm.NetworkRows[1].LinkType);
+        Assert.Equal(NetworkAdapterStatus.Usable, connectVm.NetworkRows[1].Status);
+        Assert.Equal("Bluetooth tethering", connectVm.NetworkRows[2].LinkType);
+        Assert.Equal(NetworkAdapterStatus.Ready, connectVm.NetworkRows[2].Status);
+        Assert.Equal(NetworkAdapterStatus.NeedsFix, connectVm.NetworkRows[3].Status);
     }
 
     [Fact]

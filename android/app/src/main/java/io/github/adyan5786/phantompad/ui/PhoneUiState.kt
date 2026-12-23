@@ -5,6 +5,7 @@ import io.github.adyan5786.phantompad.core.input.RectZone
 import io.github.adyan5786.phantompad.core.pad.PadButtons
 import io.github.adyan5786.phantompad.core.trust.LinkKind
 import io.github.adyan5786.phantompad.core.trust.PairedHostRecord
+import io.github.adyan5786.phantompad.net.NetworkSelector
 import kotlin.math.max
 
 enum class PhoneTab {
@@ -26,6 +27,38 @@ fun formatLinkKindLabel(kind: LinkKind): String = when (kind) {
     LinkKind.USB -> "USB"
     LinkKind.HOTSPOT -> "Hotspot"
     LinkKind.WIFI -> "Wi-Fi"
+    LinkKind.BLUETOOTH -> "Bluetooth tethering"
+}
+
+fun formatTransportDisplayLabel(kind: LinkKind?): String = when (kind) {
+    LinkKind.USB -> "USB"
+    LinkKind.HOTSPOT -> "Hotspot"
+    LinkKind.WIFI -> "Wi-Fi"
+    LinkKind.BLUETOOTH -> "Bluetooth tethering"
+    null -> "Local network"
+}
+
+fun formatFoundHostMessage(
+    hostName: String,
+    address: String,
+    linkKind: LinkKind?,
+): String = when (linkKind) {
+    LinkKind.USB -> "Found $hostName over USB ($address)"
+    LinkKind.WIFI, LinkKind.HOTSPOT -> "Found $hostName over Wi-Fi ($address)"
+    LinkKind.BLUETOOTH -> "Found $hostName over Bluetooth tethering ($address)"
+    null -> "Found $hostName ($address)"
+}
+
+fun upsertAndSortPairingHosts(
+    existing: List<DiscoveredPairingHost>,
+    incoming: DiscoveredPairingHost,
+): List<DiscoveredPairingHost> {
+    val updated = existing.filterNot { it.hostId == incoming.hostId && it.endpoint == incoming.endpoint } + incoming
+    return updated.sortedWith(
+        compareBy<DiscoveredPairingHost> { NetworkSelector.transportRank(it.linkKind) }
+            .thenBy { it.hostName }
+            .thenBy { it.endpoint },
+    )
 }
 
 fun formatHostConnectionInfo(
@@ -114,7 +147,7 @@ enum class ConnectStatusTone {
 
 fun formatLastConnectedLine(
     lastConnectedAtMs: Long,
-    linkKind: LinkKind,
+    linkKind: LinkKind?,
     nowMs: Long,
 ): String {
     val elapsedMs = (nowMs - lastConnectedAtMs).coerceAtLeast(0L)
@@ -124,7 +157,12 @@ fun formatLastConnectedLine(
         elapsedMs < 86_400_000L -> "${elapsedMs / 3_600_000L}h ago"
         else -> "${elapsedMs / 86_400_000L}d ago"
     }
-    val medium = if (linkKind == LinkKind.USB) "USB" else "Wi-Fi"
+    val medium = when (linkKind) {
+        LinkKind.USB -> "USB"
+        LinkKind.WIFI, LinkKind.HOTSPOT -> "Wi-Fi"
+        LinkKind.BLUETOOTH -> "Bluetooth tethering"
+        null -> return "Last connected $timeAgo"
+    }
     return "Last connected $timeAgo over $medium"
 }
 
@@ -206,7 +244,7 @@ fun resolveConnectTabState(
         }
         ConnectConnectionState.UNPAIRED -> "Pair a PC to get started" to ConnectStatusTone.NEUTRAL
     }
-    val subtitle = if (lastConnectedAtMs != null && lastConnectedAtMs > 0L && lastConnectedLinkKind != null) {
+    val subtitle = if (lastConnectedAtMs != null && lastConnectedAtMs > 0L) {
         formatLastConnectedLine(lastConnectedAtMs, lastConnectedLinkKind, nowMs)
     } else {
         primaryPc.lastConnectionInfo

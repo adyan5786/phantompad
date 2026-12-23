@@ -43,6 +43,7 @@ class NetworkLayer(
         appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
 
     private val wifiNetworks = ConcurrentHashMap<Network, String?>()
+    private val btNetworks = ConcurrentHashMap<Network, String?>()
     private val lockStateLock = Any()
 
     @Volatile
@@ -73,6 +74,24 @@ class NetworkLayer(
 
         override fun onLost(network: Network) {
             wifiNetworks.remove(network)
+            checkAndEmitNetworkChanged()
+        }
+    }
+
+    private val btCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            val lp = connectivityManager?.getLinkProperties(network)
+            btNetworks[network] = lp?.interfaceName
+            checkAndEmitNetworkChanged()
+        }
+
+        override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+            btNetworks[network] = linkProperties.interfaceName
+            checkAndEmitNetworkChanged()
+        }
+
+        override fun onLost(network: Network) {
+            btNetworks.remove(network)
             checkAndEmitNetworkChanged()
         }
     }
@@ -138,6 +157,12 @@ class NetworkLayer(
                 .build()
             cm.registerNetworkCallback(wifiReq, wifiCallback)
 
+            val btReq = NetworkRequest.Builder()
+                .addTransportType(NetworkCapabilities.TRANSPORT_BLUETOOTH)
+                .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            cm.registerNetworkCallback(btReq, btCallback)
+
             val allReq = NetworkRequest.Builder()
                 .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                 .build()
@@ -180,6 +205,7 @@ class NetworkLayer(
 
     fun enumerateCandidates(): List<NetworkInterfaceCandidate> {
         val wifiIfNames = wifiNetworks.values.filterNotNull().toSet()
+        val btIfNames = btNetworks.values.filterNotNull().toSet()
         val raw = mutableListOf<NetworkInterfaceCandidate>()
         val interfaces = try {
             NetworkInterface.getNetworkInterfaces() ?: return emptyList()
@@ -206,7 +232,12 @@ class NetworkLayer(
             val lower = ifName.lowercase()
             val isHotspot = !isWifiClient && (lower.startsWith("ap") || lower.contains("softap"))
             val isUsbTether = !isWifiClient && (lower.startsWith("rndis") || lower.startsWith("usb") || lower.startsWith("ncm"))
-            val isBtPan = !isWifiClient && (lower.startsWith("bt-pan") || lower.startsWith("bnep"))
+            val isBtPan = !isWifiClient && (
+                btIfNames.contains(ifName) ||
+                    lower.startsWith("bt-pan") ||
+                    lower.startsWith("bnep") ||
+                    (lower.startsWith("pan") && lower.length <= 5)
+                )
 
             for (ifAddr in nif.interfaceAddresses) {
                 val addr = ifAddr.address
@@ -286,10 +317,15 @@ class NetworkLayer(
         } catch (_: Exception) {
         }
         try {
+            cm.unregisterNetworkCallback(btCallback)
+        } catch (_: Exception) {
+        }
+        try {
             cm.unregisterNetworkCallback(generalCallback)
         } catch (_: Exception) {
         }
         wifiNetworks.clear()
+        btNetworks.clear()
     }
 
     private fun findWifiNetworkForInterface(interfaceName: String): Network? {

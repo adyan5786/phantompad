@@ -353,6 +353,155 @@ public sealed class TrayShellTests : IDisposable
         Assert.Equal(2, transportCreations);
     }
 
+    [Fact]
+    public void TrayApplicationContext_PauseStartPairingPauseResume_KeepsStateInSync()
+    {
+        var store = new HostSettingsStore(Path.Combine(_tempDir, "settings.json"));
+        var startup = new FakeStartupRegistration();
+        var trustedStore = new InMemoryTrustedStore();
+        using var runtime = new HostRuntime(
+            trustedStore,
+            SystemClock.Instance,
+            static () => new FakePad(),
+            static (ep, _, _) => new FakeTransport(ep));
+
+        using var context = new TrayApplicationContext(
+            runtime,
+            store,
+            startup,
+            showTrayIcon: true,
+            isDriverInstalled: static () => true);
+
+        var check = new NetworkCheckResult([], WifiPowerSaveState.Unknown, WifiBand.Unknown, []);
+        using var connectVm = new ConnectViewModel(context.StatusViewModel, context.PairViewModel, trustedStore, runNetworkCheck: () => check);
+        ContextMenuStrip menu = Assert.IsType<ContextMenuStrip>(context.TrayMenu);
+        ToolStripMenuItem pauseItem = Assert.Single(
+            menu.Items.OfType<ToolStripMenuItem>(),
+            static item => item.Text == "Pause listening");
+
+        // 1. Pause listening from tray
+        context.ToggleListening();
+        Assert.Equal(HostRuntimeState.Idle, context.CurrentState);
+        Assert.False(context.IsPairingActive);
+        Assert.False(store.Load().StartListening);
+        Assert.Equal("Paused (Idle)", context.StatusViewModel.StateText);
+        Assert.Equal("Paused", connectVm.StatusLineText);
+        Assert.Equal("Resume listening", connectVm.ToggleListeningButtonText);
+        Assert.Equal("Resume listening", pauseItem.Text);
+
+        // 2. Start pairing while paused
+        context.StartPairingForTest();
+        Assert.True(context.IsPairingActive);
+        Assert.True(context.PairViewModel.IsWindowOpen);
+        Assert.True(store.Load().StartListening);
+        Assert.False(connectVm.CanStartPairing);
+        Assert.Equal("Pairing...", context.StatusViewModel.StateText);
+        Assert.Equal("Pairing — waiting for phone", connectVm.StatusLineText);
+        Assert.Equal("Pause listening", connectVm.ToggleListeningButtonText);
+        Assert.Equal("Pause listening", pauseItem.Text);
+
+        // 3. Pause listening while pairing window is open
+        context.ToggleListening();
+        Assert.False(context.IsPairingActive);
+        Assert.False(context.PairViewModel.IsWindowOpen);
+        Assert.Equal(string.Empty, connectVm.PairingRemainingText);
+        Assert.True(connectVm.CanStartPairing);
+        Assert.Equal(HostRuntimeState.Idle, context.CurrentState);
+        Assert.False(store.Load().StartListening);
+        Assert.Equal("Paused (Idle)", context.StatusViewModel.StateText);
+        Assert.Equal("Paused", connectVm.StatusLineText);
+        Assert.Equal("Resume listening", connectVm.ToggleListeningButtonText);
+        Assert.Equal("Resume listening", pauseItem.Text);
+
+        // 4. Resume listening afterwards
+        context.ToggleListening();
+        Assert.False(context.IsPairingActive);
+        Assert.False(context.PairViewModel.IsWindowOpen);
+        Assert.Equal(HostRuntimeState.Listening, context.CurrentState);
+        Assert.True(store.Load().StartListening);
+        Assert.Equal("Listening", context.StatusViewModel.StateText);
+        Assert.Equal("Waiting for a phone", connectVm.StatusLineText);
+        Assert.Equal("Pause listening", connectVm.ToggleListeningButtonText);
+        Assert.Equal("Pause listening", pauseItem.Text);
+    }
+
+    [Fact]
+    public void TrayApplicationContext_NetworkProfileChangeFromBackgroundThread_PostsToSyncContext()
+    {
+        var store = new HostSettingsStore(Path.Combine(_tempDir, "settings.json"));
+        store.TrySave(new HostSettings { StartListening = false });
+        var startup = new FakeStartupRegistration();
+        var captureCtx = new RecordingSyncContext();
+        SynchronizationContext? previousCtx = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(captureCtx);
+
+        try
+        {
+            using var runtime = new HostRuntime(
+                new InMemoryTrustedStore(),
+                SystemClock.Instance,
+                static () => new FakePad(),
+                static (ep, _, _) => new FakeTransport(ep));
+
+            var check = new NetworkCheckResult([], WifiPowerSaveState.Unknown, WifiBand.Unknown, []);
+            var netVm = new NetworkCheckViewModel(
+                () => check,
+                new StubCommandExecutor(ElevatedTaskRunner.ExitSuccess),
+                @"C:\Program Files\PhantomPad\PhantomPad.App.exe");
+
+            using var context = new TrayApplicationContext(
+                runtime,
+                store,
+                startup,
+                showTrayIcon: false,
+                networkCheckViewModel: netVm);
+
+            var bg = new Thread(() => netVm.MarkNetworkPrivate()) { IsBackground = true };
+            bg.Start();
+            Assert.True(bg.Join(TimeSpan.FromSeconds(5)));
+
+            Assert.True(captureCtx.PostCount > 0);
+            Assert.Equal(HostRuntimeState.Idle, context.CurrentState);
+
+            captureCtx.Drain();
+            Assert.Equal(HostRuntimeState.Listening, context.CurrentState);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previousCtx);
+        }
+    }
+
+    private sealed class RecordingSyncContext : SynchronizationContext
+    {
+        private readonly Queue<(SendOrPostCallback Callback, object? State)> _queue = new();
+        public int PostCount { get; private set; }
+
+        public override void Post(SendOrPostCallback d, object? state)
+        {
+            lock (_queue)
+            {
+                PostCount++;
+                _queue.Enqueue((d, state));
+            }
+        }
+
+        public void Drain()
+        {
+            while (true)
+            {
+                (SendOrPostCallback Callback, object? State) item;
+                lock (_queue)
+                {
+                    if (_queue.Count == 0)
+                        return;
+                    item = _queue.Dequeue();
+                }
+                item.Callback(item.State);
+            }
+        }
+    }
+
     private sealed class StubCommandExecutor(int exitCode) : PhantomPad.Windows.Network.ICommandExecutor
     {
         public int Run(ProcessCommandSpec command, bool waitForExit = true) => exitCode;

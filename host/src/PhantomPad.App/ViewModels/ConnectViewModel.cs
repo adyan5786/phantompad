@@ -12,7 +12,8 @@ internal sealed record NetworkAdapterRow(
     string LinkType,
     string AddressAndPort,
     bool IsReady,
-    string StatusTag);
+    string StatusTag,
+    NetworkAdapterStatus Status = NetworkAdapterStatus.Ready);
 
 internal sealed class ConnectViewModel : IDisposable
 {
@@ -60,7 +61,8 @@ internal sealed class ConnectViewModel : IDisposable
     public string StatusLineText => FormatStatusLine();
     public StatusTone StatusTone => ResolveStatusTone();
     public bool IsConnected => _status.State == HostRuntimeState.Connected;
-    public bool IsListeningOrConnected => _status.State is HostRuntimeState.Listening or HostRuntimeState.Connected;
+    public bool IsListeningOrConnected =>
+        _status.IsPairing || _pair.IsWindowOpen || _status.State is HostRuntimeState.Listening or HostRuntimeState.Connected;
     public string ToggleListeningButtonText => IsListeningOrConnected ? "Pause listening" : "Resume listening";
     public bool ShowDsuStatus =>
         _status.DsuEnabled &&
@@ -100,12 +102,18 @@ internal sealed class ConnectViewModel : IDisposable
                 continue;
 
             bool ready = InterfacePolicy.IsAdapterAllowed(adapter, allowPublic);
+            NetworkAdapterStatus status = NetworkCheckViewModel.ClassifyAdapterStatus(
+                adapter,
+                allowPublic,
+                check.ConnectedWifiBand,
+                check.WifiPowerSave);
             rows.Add(new NetworkAdapterRow(
                 Name: adapter.Name,
-                LinkType: FormatLinkType(adapter.Type),
+                LinkType: NetworkCheckViewModel.FormatLinkType(adapter.Type),
                 AddressAndPort: $"{adapter.IPv4Address}:{port}",
                 IsReady: ready,
-                StatusTag: ready ? "Ready" : "Needs a fix"));
+                StatusTag: NetworkCheckViewModel.GetStatusLabel(status),
+                Status: status));
         }
 
         _networkRows = rows;
@@ -227,15 +235,6 @@ internal sealed class ConnectViewModel : IDisposable
         int lastDot = ip.LastIndexOf('.');
         return lastDot > 0 ? ip[..(lastDot + 1)] : null;
     }
-
-    private static string FormatLinkType(NetworkAdapterType type) => type switch
-    {
-        NetworkAdapterType.Wifi => "Wi-Fi",
-        NetworkAdapterType.Ethernet => "Ethernet",
-        NetworkAdapterType.Tether => "USB tether",
-        NetworkAdapterType.Loopback => "Loopback",
-        _ => "Other",
-    };
 
     private static bool HasPairedDevices(IReadOnlyList<TrustedDeviceRecord> devices)
     {

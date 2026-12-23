@@ -107,7 +107,11 @@ public partial class NetworkPage : System.Windows.Controls.UserControl
 
     private void OnShowWifiPowerClick(object sender, RoutedEventArgs e) => _vm?.ShowWifiPowerSettings();
 
-    private void OnRefreshClick(object sender, RoutedEventArgs e) => _vm?.Refresh();
+    private void OnRefreshClick(object sender, RoutedEventArgs e)
+    {
+        _vm?.ClearFeedback();
+        _vm?.Refresh();
+    }
 
     private void OnToggleOtherAdaptersClick(object sender, RoutedEventArgs e)
     {

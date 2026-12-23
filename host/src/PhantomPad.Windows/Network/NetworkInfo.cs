@@ -110,6 +110,13 @@ public static class NetworkInfo
         if (IsVirtualOrTunnelName(name, description))
             return NetworkAdapterType.Other;
 
+        if (combined.Contains("bluetooth", StringComparison.Ordinal) ||
+            combined.Contains("bthpan", StringComparison.Ordinal) ||
+            combined.Contains("personal area network", StringComparison.Ordinal))
+        {
+            return NetworkAdapterType.BluetoothTether;
+        }
+
         if (interfaceType is NetworkInterfaceType.Wireless80211 or NetworkInterfaceType.Wwanpp or NetworkInterfaceType.Wwanpp2)
             return NetworkAdapterType.Wifi;
 

@@ -333,13 +333,15 @@ class AndroidKeyStoreTests {
 
     @Test
     fun enumCodes_arePinnedToExplicitStableValues() {
-        assertEquals(listOf(0, 1, 2), LinkKind.entries.map { it.code })
+        assertEquals(listOf(0, 1, 2, 3), LinkKind.entries.map { it.code })
         assertEquals(0, LinkKind.USB.code)
         assertEquals(1, LinkKind.HOTSPOT.code)
         assertEquals(2, LinkKind.WIFI.code)
+        assertEquals(3, LinkKind.BLUETOOTH.code)
         assertEquals(LinkKind.USB, LinkKind.fromCode(0))
         assertEquals(LinkKind.HOTSPOT, LinkKind.fromCode(1))
         assertEquals(LinkKind.WIFI, LinkKind.fromCode(2))
+        assertEquals(LinkKind.BLUETOOTH, LinkKind.fromCode(3))
         assertNull(LinkKind.fromCode(-1))
         assertNull(LinkKind.fromCode(99))
 

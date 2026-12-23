@@ -119,14 +119,7 @@ internal sealed class NetworkCheckViewModel
             NetworkAdapterStatus status = ClassifyAdapterStatus(a, allowPublic, result.ConnectedWifiBand, result.WifiPowerSave);
             if (status == NetworkAdapterStatus.NeedsFix)
                 needsFixCount++;
-            string statusLabel = status switch
-            {
-                NetworkAdapterStatus.Ready => "Ready",
-                NetworkAdapterStatus.Usable => "Usable",
-                NetworkAdapterStatus.NeedsFix => "Needs a fix",
-                NetworkAdapterStatus.NotRecommended => "Not recommended",
-                _ => "Ready",
-            };
+            string statusLabel = GetStatusLabel(status);
 
             string note = a.Type == NetworkAdapterType.Wifi && result.ConnectedWifiBand == WifiBand.Band24GHz
                 ? "2.4 GHz Wi-Fi works, but can lag when the band is busy; USB tethering is steadier."
@@ -159,6 +152,16 @@ internal sealed class NetworkCheckViewModel
 
         _setAllowPublic?.Invoke(allowPublic);
         Refresh();
+    }
+
+    public void ClearFeedback()
+    {
+        if (string.IsNullOrEmpty(FeedbackMessage) && !FeedbackIsError)
+            return;
+
+        FeedbackMessage = string.Empty;
+        FeedbackIsError = false;
+        Changed?.Invoke();
     }
 
     public void SetBusy(bool busy)
@@ -287,14 +290,7 @@ internal sealed class NetworkCheckViewModel
                 continue;
 
             activeCount++;
-            string kindLabel = a.Type switch
-            {
-                NetworkAdapterType.Wifi => "Wi-Fi",
-                NetworkAdapterType.Ethernet => "Ethernet",
-                NetworkAdapterType.Tether => "USB tether",
-                NetworkAdapterType.Loopback => "Loopback",
-                _ => "Other",
-            };
+            string kindLabel = FormatLinkType(a.Type);
             string profileLabel = a.Category switch
             {
                 NetworkCategory.Private => "Private (recommended)",
@@ -325,7 +321,7 @@ internal sealed class NetworkCheckViewModel
         return sb.ToString().TrimEnd();
     }
 
-    private static NetworkAdapterStatus ClassifyAdapterStatus(
+    internal static NetworkAdapterStatus ClassifyAdapterStatus(
         NetworkAdapterInfo adapter,
         bool allowPublic,
         WifiBand wifiBand,
@@ -350,11 +346,21 @@ internal sealed class NetworkCheckViewModel
         return NetworkAdapterStatus.Ready;
     }
 
-    private static string FormatLinkType(NetworkAdapterType type) => type switch
+    internal static string GetStatusLabel(NetworkAdapterStatus status) => status switch
+    {
+        NetworkAdapterStatus.Ready => "Ready",
+        NetworkAdapterStatus.Usable => "Usable",
+        NetworkAdapterStatus.NeedsFix => "Needs a fix",
+        NetworkAdapterStatus.NotRecommended => "Not recommended",
+        _ => "Ready",
+    };
+
+    internal static string FormatLinkType(NetworkAdapterType type) => type switch
     {
         NetworkAdapterType.Wifi => "Wi-Fi",
         NetworkAdapterType.Ethernet => "Ethernet",
         NetworkAdapterType.Tether => "USB tether",
+        NetworkAdapterType.BluetoothTether => "Bluetooth tethering",
         NetworkAdapterType.Loopback => "Loopback",
         _ => "Other",
     };

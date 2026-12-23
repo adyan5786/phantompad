@@ -26,6 +26,8 @@ class DiscoveryClient(
     private val unicastTimeoutNs: Long = DEFAULT_UNICAST_TIMEOUT_NS,
     private val broadcastTimeoutNs: Long = DEFAULT_BROADCAST_TIMEOUT_NS,
     private val probeTagProvider: () -> Long = { nextRandomProbeTag() },
+    private val addressRanker: ((String) -> Int)? = null,
+    private val rankWindowNs: Long = 0L,
 ) {
     init {
         require(versionRange.isValid) { "Invalid protocol version range" }
@@ -38,6 +40,9 @@ class DiscoveryClient(
     private var activeProbeTag: Long = 0L
     private var pendingInterfaces: List<InterfaceSubnet> = emptyList()
     private var activeTimer: ScheduledTask? = null
+    private var rankTimer: ScheduledTask? = null
+    private var bestFound: DiscoveryResult.Found? = null
+    private var bestRank: Int = Int.MAX_VALUE
     private var resultCallback: ((DiscoveryResult) -> Unit)? = null
     private var generation: Long = 0L
 
@@ -110,7 +115,7 @@ class DiscoveryClient(
             if (expectedHostIds.isNotEmpty() && resp.hostId !in expectedHostIds) return
 
             val resolvedPort = if (resp.udpPort in 1..65535) resp.udpPort else port
-            found = DiscoveryResult.Found(
+            val candidate = DiscoveryResult.Found(
                 DiscoveredHost(
                     address = sourceAddress,
                     port = resolvedPort,
@@ -123,8 +128,26 @@ class DiscoveryClient(
                     step = currentStage,
                 ),
             )
-            callback = resultCallback
-            cancelLocked()
+            val ranker = addressRanker
+            if (ranker != null && rankWindowNs > 0L) {
+                val rank = ranker(sourceAddress)
+                if (rank < bestRank) {
+                    bestRank = rank
+                    bestFound = candidate
+                }
+                if (rank == 0) {
+                    found = bestFound
+                    callback = resultCallback
+                    cancelLocked()
+                } else if (rankTimer == null) {
+                    val gen = generation
+                    rankTimer = clock.schedule(rankWindowNs) { onRankWindowTimeout(gen) }
+                }
+            } else {
+                found = candidate
+                callback = resultCallback
+                cancelLocked()
+            }
         }
 
         if (found != null && callback != null) {
@@ -141,24 +164,33 @@ class DiscoveryClient(
 
     private fun onUnicastTimeout(gen: Long) {
         var broadcastFrames: List<Pair<InterfaceSubnet, ByteArray>>? = null
+        var deliveredFound: DiscoveryResult.Found? = null
         var manualResult: DiscoveryResult.ManualEntryRequired? = null
         var callback: ((DiscoveryResult) -> Unit)? = null
 
         synchronized(gate) {
             if (gen != generation || stage != DiscoveryStep.UNICAST_TRUSTED) return
             activeTimer = null
-            broadcastFrames = beginBroadcastLocked(gen)
-            if (broadcastFrames == null) {
-                stage = DiscoveryStep.MANUAL_IP
+            if (bestFound != null) {
+                deliveredFound = bestFound
                 callback = resultCallback
                 cancelLocked()
-                manualResult = DiscoveryResult.ManualEntryRequired(
-                    "Host not found at last address and no interface available; enter host IP manually.",
-                )
+            } else {
+                broadcastFrames = beginBroadcastLocked(gen)
+                if (broadcastFrames == null) {
+                    stage = DiscoveryStep.MANUAL_IP
+                    callback = resultCallback
+                    cancelLocked()
+                    manualResult = DiscoveryResult.ManualEntryRequired(
+                        "Host not found at last address and no interface available; enter host IP manually.",
+                    )
+                }
             }
         }
 
-        if (broadcastFrames != null) {
+        if (deliveredFound != null && callback != null) {
+            callback!!(deliveredFound!!)
+        } else if (broadcastFrames != null) {
             for ((iface, frame) in broadcastFrames!!) {
                 transport.sendDirectedBroadcast(frame, frame.size, iface.localAddress, iface.broadcastAddress, port)
             }
@@ -169,20 +201,46 @@ class DiscoveryClient(
 
     private fun onBroadcastTimeout(gen: Long) {
         var callback: ((DiscoveryResult) -> Unit)? = null
+        var deliveredFound: DiscoveryResult.Found? = null
         var manualResult: DiscoveryResult.ManualEntryRequired? = null
 
         synchronized(gate) {
             if (gen != generation || stage != DiscoveryStep.DIRECTED_BROADCAST) return
-            stage = DiscoveryStep.MANUAL_IP
-            callback = resultCallback
-            cancelLocked()
-            manualResult = DiscoveryResult.ManualEntryRequired(
-                "Host not found on local network; enter host IP manually.",
-            )
+            if (bestFound != null) {
+                deliveredFound = bestFound
+                callback = resultCallback
+                cancelLocked()
+            } else {
+                stage = DiscoveryStep.MANUAL_IP
+                callback = resultCallback
+                cancelLocked()
+                manualResult = DiscoveryResult.ManualEntryRequired(
+                    "Host not found on local network; enter host IP manually.",
+                )
+            }
         }
 
-        if (manualResult != null && callback != null) {
+        if (deliveredFound != null && callback != null) {
+            callback!!(deliveredFound!!)
+        } else if (manualResult != null && callback != null) {
             callback!!(manualResult!!)
+        }
+    }
+
+    private fun onRankWindowTimeout(gen: Long) {
+        var callback: ((DiscoveryResult) -> Unit)? = null
+        var deliveredFound: DiscoveryResult.Found? = null
+
+        synchronized(gate) {
+            if (gen != generation) return
+            rankTimer = null
+            deliveredFound = bestFound ?: return
+            callback = resultCallback
+            cancelLocked()
+        }
+
+        if (deliveredFound != null && callback != null) {
+            callback!!(deliveredFound!!)
         }
     }
 
@@ -199,6 +257,10 @@ class DiscoveryClient(
     private fun cancelLocked() {
         activeTimer?.cancel()
         activeTimer = null
+        rankTimer?.cancel()
+        rankTimer = null
+        bestFound = null
+        bestRank = Int.MAX_VALUE
         stage = null
         resultCallback = null
     }

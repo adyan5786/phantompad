@@ -98,7 +98,7 @@ object NetworkSelector {
             lower.startsWith("ap") || lower.contains("softap") -> InterfaceLabel.HOTSPOT
             lower.startsWith("wlan") || lower.contains("wifi") -> InterfaceLabel.WIFI
             lower.startsWith("rndis") || lower.startsWith("usb") || lower.startsWith("ncm") -> InterfaceLabel.USB
-            lower.startsWith("bt-pan") || lower.startsWith("bnep") -> InterfaceLabel.BT
+            lower.startsWith("bt-pan") || lower.startsWith("bnep") || (lower.startsWith("pan") && lower.length <= 5) -> InterfaceLabel.BT
             else -> InterfaceLabel.OTHER
         }
     }
@@ -106,7 +106,23 @@ object NetworkSelector {
     fun linkKindFor(label: InterfaceLabel?): LinkKind = when (label) {
         InterfaceLabel.USB -> LinkKind.USB
         InterfaceLabel.HOTSPOT -> LinkKind.HOTSPOT
+        InterfaceLabel.BT -> LinkKind.BLUETOOTH
         else -> LinkKind.WIFI
+    }
+
+    fun linkKindOrNullFor(label: InterfaceLabel?): LinkKind? = when (label) {
+        InterfaceLabel.USB -> LinkKind.USB
+        InterfaceLabel.HOTSPOT -> LinkKind.HOTSPOT
+        InterfaceLabel.WIFI -> LinkKind.WIFI
+        InterfaceLabel.BT -> LinkKind.BLUETOOTH
+        InterfaceLabel.OTHER, null -> null
+    }
+
+    fun transportRank(kind: LinkKind?): Int = when (kind) {
+        LinkKind.USB -> 0
+        LinkKind.WIFI, LinkKind.HOTSPOT -> 1
+        LinkKind.BLUETOOTH -> 2
+        null -> 3
     }
 
     fun bindModeFor(candidate: NetworkInterfaceCandidate): SocketBindMode {

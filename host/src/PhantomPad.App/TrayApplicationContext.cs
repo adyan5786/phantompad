@@ -119,15 +119,27 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
     internal bool IsPairingActive => _activePairing is not null;
     internal HostSettings CurrentSettings => _settings;
     internal ContextMenuStrip? TrayMenu => _notifyIcon?.ContextMenuStrip;
+    internal StatusViewModel StatusViewModel => _statusViewModel;
+    internal PairViewModel PairViewModel => _pairViewModel;
+    internal void StartPairingForTest() => OpenPairingWindowOnDemand();
 
     public void ToggleListening()
     {
         if (_disposed)
             return;
 
+        bool wasPairing = _activePairing is not null;
+        bool wasListening = _runtime.State is HostRuntimeState.Listening or HostRuntimeState.Connected;
+
+        if (wasPairing)
+        {
+            _pairingMessage = null;
+            _pairViewModel.OnCancelled();
+        }
+
         StopActivePairing();
 
-        if (_runtime.State is HostRuntimeState.Listening or HostRuntimeState.Connected)
+        if (wasListening || wasPairing)
         {
             _runtime.StopListening();
             _settings = _settings with { StartListening = false };
@@ -147,6 +159,12 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
     {
         if (_disposed)
             return;
+
+        if (!_settings.StartListening)
+        {
+            _settings = _settings with { StartListening = true };
+            _settingsStore.TrySave(_settings);
+        }
 
         StopActivePairing();
 
@@ -468,7 +486,7 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
         PostToUi(UpdateTrayAndWindow);
     }
 
-    private void OnNetworkProfileChanged()
+    private void OnNetworkProfileChanged() => PostToUi(() =>
     {
         if (_disposed || _activePairing is not null || _runtime.State == HostRuntimeState.Connected)
             return;
@@ -477,7 +495,7 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
         _settingsStore.TrySave(_settings);
         StartListeningInternal();
         UpdateTrayAndWindow();
-    }
+    });
 
     private void UpdateTrayAndWindow()
     {
@@ -510,7 +528,7 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
 
         if (_pauseResumeMenuItem is not null)
         {
-            _pauseResumeMenuItem.Text = state is HostRuntimeState.Listening or HostRuntimeState.Connected
+            _pauseResumeMenuItem.Text = (isPairing || state is HostRuntimeState.Listening or HostRuntimeState.Connected)
                 ? "Pause listening"
                 : "Resume listening";
         }
@@ -530,7 +548,7 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
         if (_disposed)
             return;
 
-        if (_uiSyncContext is not null)
+        if (_uiSyncContext is not null && SynchronizationContext.Current != _uiSyncContext)
         {
             _uiSyncContext.Post(static s => ((Action)s!)(), action);
             return;

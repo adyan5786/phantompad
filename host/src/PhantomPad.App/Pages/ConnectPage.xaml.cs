@@ -62,6 +62,12 @@ public partial class ConnectPage : System.Windows.Controls.UserControl
         if (_vm is null)
             return;
 
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(Refresh);
+            return;
+        }
+
         StatusLineText.Text = _vm.StatusLineText;
         StatusDot.Fill = (Brush)FindResource(StatusViewModel.GetBrushKey(_vm.StatusTone));
         ToggleListeningButton.Content = _vm.ToggleListeningButtonText;

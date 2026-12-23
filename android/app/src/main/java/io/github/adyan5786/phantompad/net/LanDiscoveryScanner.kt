@@ -56,6 +56,14 @@ class LanDiscoveryScanner(
         val client = DiscoveryClient(
             transport = SocketTransport(handler),
             clock = clock,
+            addressRanker = { ip ->
+                val kind = networkLayer?.selectInterfaceForTarget(ip)
+                    ?.takeIf { it.matchedSubnet }
+                    ?.label
+                    ?.let(NetworkSelector::linkKindOrNullFor)
+                NetworkSelector.transportRank(kind)
+            },
+            rankWindowNs = RANK_WINDOW_NS,
         )
         activeClient = client
 
@@ -92,32 +100,22 @@ class LanDiscoveryScanner(
 
             val probeTag = SecureRandom().nextInt().toLong() and 0xFFFF_FFFFL
             val frame = DiscoveryClient.buildDiscoverReqFrame(ProtocolVersionRange.CURRENT, probeTag)
-            val seenHostIds = HashSet<String>()
+            val seenEndpoints = HashSet<String>()
             val transport = SocketTransport(handler)
 
-            for (iface in interfaces) {
-                transport.sendDirectedBroadcast(
-                    frame = frame,
-                    length = frame.size,
-                    localBindAddress = iface.localAddress,
-                    broadcastAddress = iface.broadcastAddress,
-                    port = ProtocolConstants.DEFAULT_UDP_PORT,
-                )
-            }
-
-            // Override activeClient-based rx dispatch by using a lightweight tag-matched handler
+            // Register handler before sending broadcasts so fast replies are never missed.
             discoverAllHandler = { copy, srcAddr ->
                 val resp = DiscoveryClient.tryParseDiscoverResp(copy, 0, copy.size)
                 if (resp != null && resp.echoedProbeTag == probeTag) {
                     val peerRange = ProtocolVersionRange(resp.minVersion, resp.maxVersion)
                     if (ProtocolVersionRange.CURRENT.negotiate(peerRange) != null) {
                         val idHex = HostIdHash.toHex(resp.hostId)
-                        if (seenHostIds.add(idHex)) {
-                            val resolvedPort = if (resp.udpPort in 1..65535) {
-                                resp.udpPort
-                            } else {
-                                ProtocolConstants.DEFAULT_UDP_PORT
-                            }
+                        val resolvedPort = if (resp.udpPort in 1..65535) {
+                            resp.udpPort
+                        } else {
+                            ProtocolConstants.DEFAULT_UDP_PORT
+                        }
+                        if (seenEndpoints.add("$idHex@$srcAddr:$resolvedPort")) {
                             val host = DiscoveredHost(
                                 address = srcAddr,
                                 port = resolvedPort,
@@ -133,6 +131,16 @@ class LanDiscoveryScanner(
                         }
                     }
                 }
+            }
+
+            for (iface in interfaces) {
+                transport.sendDirectedBroadcast(
+                    frame = frame,
+                    length = frame.size,
+                    localBindAddress = iface.localAddress,
+                    broadcastAddress = iface.broadcastAddress,
+                    port = ProtocolConstants.DEFAULT_UDP_PORT,
+                )
             }
 
             val timeoutMs = DiscoveryClient.DEFAULT_BROADCAST_TIMEOUT_NS / 1_000_000L
@@ -249,6 +257,8 @@ class LanDiscoveryScanner(
     }
 
     companion object {
+        private const val RANK_WINDOW_NS = 120_000_000L
+
         fun enumerateIpv4Subnets(): List<InterfaceSubnet> {
             val result = mutableListOf<InterfaceSubnet>()
             val interfaces = try {

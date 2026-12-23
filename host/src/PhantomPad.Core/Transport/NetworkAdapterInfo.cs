@@ -7,6 +7,7 @@ public enum NetworkAdapterType
     Wifi = 2,
     Tether = 3,
     Loopback = 4,
+    BluetoothTether = 5,
 }
 
 public enum NetworkCategory
