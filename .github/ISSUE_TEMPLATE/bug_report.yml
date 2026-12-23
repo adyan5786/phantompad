@@ -1,0 +1,78 @@
+name: Bug report
+description: Report a bug or connection problem in PhantomPad
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug!
+        **Security issues:** Please do **not** open a public issue for security vulnerabilities. Report them privately via [SECURITY.md](https://github.com/Adyan5786/phantompad/blob/main/SECURITY.md).
+  - type: input
+    id: phone_model
+    attributes:
+      label: Phone model
+      placeholder: "e.g., Samsung Galaxy S21 FE (SM-G990B2/DS)"
+    validations:
+      required: true
+  - type: input
+    id: android_version
+    attributes:
+      label: Android version
+      placeholder: "e.g., Android 16 (One UI 8.0)"
+    validations:
+      required: true
+  - type: input
+    id: windows_version
+    attributes:
+      label: Windows version
+      placeholder: "e.g., Windows 11 Build 26300"
+    validations:
+      required: true
+  - type: input
+    id: app_versions
+    attributes:
+      label: PhantomPad app / host versions
+      placeholder: "e.g., Android 1.0.0 / Windows Host 1.0.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: transport
+    attributes:
+      label: Transport
+      options:
+        - Wi-Fi hotspot (5 GHz)
+        - Wi-Fi hotspot (2.4 GHz)
+        - USB tethering
+        - Bluetooth tethering
+        - Other local LAN
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. ...
+        2. ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected_actual
+    attributes:
+      label: Expected vs. actual behavior
+      placeholder: |
+        Expected: ...
+        Actual: ...
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics zip / logs
+      description: |
+        Please attach a **diagnostics zip** generated from the PC app (includes recent logs, stats CSVs, versions, `NetworkCheck`, and driver status; excludes keys and pairing codes).
+        **Do not attach sensitive personal files**, screenshots with private information, or pairing codes.
+    validations:
+      required: false

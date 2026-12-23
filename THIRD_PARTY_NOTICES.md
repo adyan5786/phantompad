@@ -137,3 +137,110 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
+## Torann (Noise Protocol Framework)
+
+Used for `Noise_XX_25519_ChaChaPoly_SHA256` pairing and `Noise_IK_25519_ChaChaPoly_SHA256` reconnect on both platforms:
+- Windows (`PhantomPad.Core`): NuGet package `Torann` `0.3.2`
+- Android (`android/core`): Maven artifact `com.stonygrey:torann:0.3.2`
+- Source: https://github.com/stonygrey/torann
+- Verified from local NuGet `.nuspec` and Gradle `.pom` metadata: **MIT License**.
+
+```text
+MIT License
+
+Copyright (c) 2026 Stony Grey LLC
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+## Bouncy Castle (transitive dependency of Torann)
+
+Pulled in transitively by Torann on both platforms:
+- Windows: NuGet package `BouncyCastle.Cryptography` `2.7.0` (`https://www.bouncycastle.org/stable/nuget/csharp/website`) — verified in local `.nuspec` as **MIT License** (`Copyright © Legion of the Bouncy Castle Inc. 2000-2026`).
+- Android: Maven artifact `org.bouncycastle:bcprov-jdk18on:1.86` (`https://github.com/bcgit/bc-java`) — verified in local `.pom` as **Bouncy Castle Licence** (`https://www.bouncycastle.org/licence.html`, an MIT-style permissive license).
+
+```text
+MIT License
+
+Copyright (c) 2000-2026 The Legion of the Bouncy Castle Inc. (https://www.bouncycastle.org)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO
+EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES
+OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
+## Nefarius.ViGEm.Client (managed ViGEm client library)
+
+Used by `PhantomPad.Windows` (`Nefarius.ViGEm.Client` `1.21.256`). Source: https://github.com/ViGEm/ViGEm.NET
+- Verified in local NuGet `.nuspec`: **MIT License** (`Copyright © Nefarius Software Solutions e.U. 2017-2023`).
+
+```text
+MIT License
+
+Copyright (c) 2017-2023 Nefarius Software Solutions e.U.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+## Other Runtime & Test Dependencies
+
+| Package / Artifact | Version | Platform | License | Verification |
+| --- | --- | --- | --- | --- |
+| `org.jetbrains.kotlinx:kotlinx-serialization-json` | `1.9.0` | Android (`:core`) | Apache-2.0 | Verified from local Gradle `.pom` |
+| `org.jetbrains.kotlin:kotlin-stdlib` | `2.1.20` (transitive via Torann) / Kotlin `2.2.10` plugin | Android | Unverified locally (typically Apache-2.0) | Listed in `torann-0.3.2.pom` and `libs.versions.toml` |
+| `androidx.core:core-ktx` | `1.10.1` | Android (`:app`) | Unverified locally (typically Apache-2.0) | Listed in `android/gradle/libs.versions.toml` |
+| `androidx.lifecycle:lifecycle-runtime-ktx` | `2.6.1` | Android (`:app`) | Unverified locally (typically Apache-2.0) | Listed in `android/gradle/libs.versions.toml` |
+| `androidx.activity:activity-compose` | `1.8.0` | Android (`:app`) | Unverified locally (typically Apache-2.0) | Listed in `android/gradle/libs.versions.toml` |
+| `androidx.compose:compose-bom` (UI, Graphics, Material3, Tooling) | `2026.02.01` | Android (`:app`) | Unverified locally (typically Apache-2.0) | Listed in `android/gradle/libs.versions.toml` |
+| `junit:junit` | `4.13.2` | Android (test only) | Eclipse Public License 1.0 | Verified from local Gradle `.pom` |
+| `androidx.test.ext:junit` | `1.1.5` | Android (`androidTest` only) | Unverified locally (typically Apache-2.0) | Listed in `android/gradle/libs.versions.toml` |
+| `androidx.test.espresso:espresso-core` | `3.5.1` | Android (`androidTest` only) | Unverified locally (typically Apache-2.0) | Listed in `android/gradle/libs.versions.toml` |
+| `Microsoft.NET.Test.Sdk` | `17.13.0` | Host (test only) | MIT (`© Microsoft Corporation`) | Verified from local NuGet `.nuspec` |
+| `xunit` | `2.9.3` | Host (test only) | Apache-2.0 (`Copyright (C) .NET Foundation`) | Verified from local NuGet `.nuspec` |
+| `xunit.runner.visualstudio` | `3.0.2` | Host (test only) | Apache-2.0 (`Copyright (C) .NET Foundation`) | Verified from local NuGet `.nuspec` |
+
+The Windows host app (`PhantomPad.App`) is published self-contained against the Microsoft .NET 10 runtime, WPF, and Windows Forms (`net10.0-windows`).

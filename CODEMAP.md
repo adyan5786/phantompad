@@ -306,7 +306,14 @@ host/src/PhantomPad.App/Pages/NetworkPage.xaml(.cs) | Network page: adapters (+2
 host/src/PhantomPad.App/Pages/SettingsPage.xaml(.cs) | Settings page: Start with Windows, Motion for emulators (DSU), Advanced | SettingsPage | SettingsViewModelTests
 host/src/PhantomPad.App/Pages/AboutPage.xaml(.cs) | About page: version, protocol version, GPL-3.0-or-later licence, project link, third-party notices | AboutPage | -
 host/src/PhantomPad.App/TrayApplicationContext.MainWindow.cs | Open/close MainWindow, tray left-click, Pair->Connect, reset PairVM on phone remove | TrayApplicationContext | TrayShellTests
-THIRD_PARTY_NOTICES.md | Geist/Geist Mono SIL OFL 1.1 and ViGEmBus 1.22.0 BSD-3-Clause notices | - | -
+THIRD_PARTY_NOTICES.md | OFL 1.1, ViGEmBus BSD-3, Torann/BouncyCastle/ViGEm.Client MIT, kotlinx/test notices | - | -
+README.md | User guide: install, pairing, hotspot/USB/BT, motion, FAQ, privacy, security, known limits | - | -
+SECURITY.md | Supported versions, private advisory reporting, security architecture overview | - | -
+CONTRIBUTING.md | Repo layout, prerequisites, build/test commands, AGENTS conventions, PR checklist | - | -
+CHANGELOG.md | Keep a Changelog entries matching release.yml parser ([1.0.0] prep to v0.1.0-alpha.1) | - | -
+.github/ISSUE_TEMPLATE/bug_report.yml | Bug report form (device/OS/app versions, transport, repro, diagnostics zip) | - | -
+.github/ISSUE_TEMPLATE/feature_request.yml | Feature request form | - | -
+.github/ISSUE_TEMPLATE/config.yml | Disables blank issues; directs security reports to private advisories | - | -
 host/src/PhantomPad.App/ViewModels/StatusViewModel.cs | Pure VM for status tone, device, transport, 5s median delay, loss, pad state, DSU (+motion-valid) | StatusTone, StatusViewModel | ViewModelTests
 host/src/PhantomPad.App/ViewModels/PairViewModel.cs | Pure view-model for 120s pairing window, PairFlowState, countdown, 6-digit request, and Reset | PairViewModel, PairFlowState | ViewModelTests
 host/src/PhantomPad.App/ViewModels/ConnectViewModel.cs | Connect page VM: status/tone (5s median delay, 4 DSU states), pairing, adapters, driver, guide | ConnectViewModel, NetworkAdapterRow | ViewModelTests

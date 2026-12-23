@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security Vulnerability (Private Advisory)
+    url: https://github.com/Adyan5786/phantompad/security/advisories/new
+    about: Please report security vulnerabilities privately through GitHub Security Advisories (see SECURITY.md). Never post vulnerabilities in public issues.
