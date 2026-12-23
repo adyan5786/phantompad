@@ -22,3 +22,27 @@
   - **Phone (`DiscoveryClient` / `NetworkSelector`):** Unicast to last-known host IP and directed broadcast (`192.168.42.255`) bound to the tether interface address (`192.168.42.129`) run identically to Wi-Fi/hotspot subnets.
 - **Phone as PC default gateway:** When USB tethering is active and the phone (`192.168.42.129`) is the PC's default gateway (for example alongside a `Public` Wi-Fi adapter), host receive policy still accepts packets on the tether interface and discovery resolves the host on `192.168.42.x` without special-case routing.
 - **Automated coverage:** `InterfacePolicyTests`, `NetworkInfoTests`, `DiscoveryClientTests`, and `NetworkSelectorTests`.
+
+## Final QA Record — `v1.0.0`
+
+- **Date:** `2026-12-23`
+- **QA-Tested Commit:** `094e599` (immediately before the `v1.0.0` version/docs bump)
+- **Environment:** Dev Windows PC (not a clean VM) + Android phone (`SM-G990B2`), signed R8 release APK (`app-release.apk`, `CN=PhantomPad`, RSA 4096, APK Signature Scheme v2).
+
+### Passed
+
+- **Android signed R8 APK:** Installed/updated via `adb install -r` and smoke-tested (launch, Noise XX pairing, Noise IK reconnect, controls, rumble, motion/DSU, `.phantomlayout` export/import without `.json` suffix, layout edit/save).
+- **Windows installer (install & upgrade):** Verified clean install and in-place upgrade, scoped inbound firewall rule (`UDP 45821`, `C:\Program Files\PhantomPad\PhantomPad.App.exe`), and `%LOCALAPPDATA%\PhantomPad` data preserved.
+- **Windows uninstall:** Verified ViGEmBus removal prompt defaults to No, Start Menu shortcut removed, `PhantomPad` firewall rule removed, and `%LOCALAPPDATA%\PhantomPad` preserved.
+- **Transports:**
+  - `USB tethering`: Worked cleanly.
+  - `Bluetooth tethering`: Connected; higher latency (~104.5 ms observed), suitable for slow-paced input only.
+  - Phone Wi-Fi hotspot & multi-transport discovery/ranking: Verified `USB tethering` > `Wi-Fi hotspot` > `Bluetooth tethering`.
+- **Final QA fixes (`P12.4-2` through `P12.4-4`):** Verified shared Android tab header alignment, `Xbox` -> `Switch` -> `DualSense` preset order, `Switch` default `Emulators (DSU)` + `Always`, Motion layout pill + single active description + hidden gyro slider when Off, `Refresh rate` note & `Display` above `Paired PCs`, soft keyboard IME scrolling, Pause/Resume vs. active pairing state sync & leaked countdown timer fix, 6-slot code placeholder, `Connect`/`Network` badge parity, cross-thread Network remediation `Dispatcher` fix, rounded status alert boxes, standardized tethering labels, `Find PC` ranking/retry guard, and no IP in `Found` banner.
+
+### Not Tested
+
+- Clean Windows VM / machine without the .NET SDK installed.
+- Fresh ViGEmBus driver install (already present on the dev machine).
+- Windows SmartScreen warning on a downloaded GitHub Releases installer.
+- 5 GHz Wi-Fi hotspot gameplay session.

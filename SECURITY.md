@@ -4,9 +4,8 @@
 
 | Version | Supported |
 | --- | --- |
-| `1.0.x` (upcoming stable release series) | Yes |
-| `0.11.0-beta.1` (current `VERSION` pre-release) | Yes (until `1.0.0` ships) |
-| `< 0.11.0-beta.1` | No |
+| `1.0.x` (current `1.0.0` release) | Yes |
+| `0.11.0-beta.1` and earlier pre-releases | No |
 
 ## Reporting a Vulnerability
 

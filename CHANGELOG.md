@@ -5,19 +5,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-- Documentation and repository templates (`README.md`, `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, expanded `THIRD_PARTY_NOTICES.md`, `.github/ISSUE_TEMPLATE/`).
-- Final `v1.0.0` tag and release date pending (P12.5).
+- No unreleased changes yet.
 
-## [1.0.0] - TBD
-
-> Preparation section for the `v1.0.0` release. Update `TBD` with the release date and bump `VERSION` to `1.0.0` when tagging.
+## [1.0.0] - 2026-12-23
 
 ### Added
 - Graphite/red design token system across PC and Android with bundled Geist and Geist Mono fonts and updated app/launcher icons (P12.0).
-- Inno Setup 6 Windows installer (`PhantomPad-Setup-<version>.exe`) with scoped inbound UDP `45821` firewall rule (`Private`, `LocalSubnet`, `PhantomPad.App.exe` only), optional `HKCU` startup entry, and conditional SHA-256-verified ViGEmBus `1.22.0` driver install (P12.1).
+- Inno Setup 6 Windows installer (`PhantomPad-Setup-1.0.0.exe`) with scoped inbound UDP `45821` firewall rule (`Private`, `LocalSubnet`, `PhantomPad.App.exe` only), optional `HKCU` startup entry, and conditional SHA-256-verified ViGEmBus `1.22.0` driver install (P12.1).
 - Android release build script with R8 shrinking/minification, keystore signing support, and `apksigner` verification (P12.2).
 - Tag-triggered GitHub Actions release workflow (`.github/workflows/release.yml`) staging the Windows installer, signed APK, `SHA256SUMS.txt`, and changelog notes (P12.3).
 - Project documentation, security policy, contributing guide, expanded third-party notices, and GitHub issue templates (P12.4).
+
+### Changed
+- Standardized `USB tethering` and `Bluetooth tethering` labels across the PC host and Android apps.
+- Reordered built-in presets to `Xbox` -> `Switch` -> `DualSense`; updated `Switch` preset defaults to `Emulators (DSU)` + `Always`.
+- Updated Android Settings and tab chrome with shared tab header alignment, Motion layout pill with a single active description (hiding the gyro slider when Off), `Refresh rate` note, and `Display` placed above `Paired PCs`.
+- Updated host pairing and connection status presentation with rounded status alert boxes, 6-slot code placeholder, `Connect`/`Network` badge parity, and no IP address shown in the `Found` banner.
+
+### Fixed
+- Resolved REVIEW-12 backup, CI secrets, pinning, and helper findings (`e76522c`).
+- Fixed Pause/Resume vs. active pairing state sync and stopped a leaked pairing countdown timer on the PC host.
+- Fixed cross-thread `Network` remediation UI updates via the WPF `Dispatcher`.
+- Fixed soft keyboard (IME) inset scrolling on Android forms.
+- Added phone Wi-Fi hotspot detection, multi-transport discovery ranking (`USB tethering` > `Wi-Fi hotspot` > `Bluetooth tethering`), and `Find PC` retry stability guards.
 
 ## [0.11.0-beta.1] - Unreleased
 
