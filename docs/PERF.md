@@ -80,7 +80,7 @@ Runtime config (`PhantomPad.App` & `PhantomPad.Cli`): `ServerGarbageCollection=f
 
 - **Encrypted STATE hot path**: Uses library-based Torann `CipherState` AEAD (`SecureSession.kt`). `SecureSessionTests.reportStateEncryptAndDecryptAllocations` (2,000 warmed frames): **5,744.0 B/op** (`11,488,000 B / 2,000`) for `encrypt` and **5,784.0 B/op** (`11,568,000 B / 2,000`) for `tryDecrypt`.
 - **Idle & Suspended gating**: When input is unchanged, `StateSender` transmits only the 30 Hz heartbeat (`33 ms`). On `Suspended` or `Idle`, `PhoneLinkSession` + `UdpPadClient` stop `StateSender`, release `WifiLock`, pause `RebindableUdpSocket` (closing socket + interrupting RX thread), and shut down `statsExecutor`, re-binding on resume.
-- **Display & UI power**: `PhantomPadTheme` defaults to dark mode (`#0B1620` background, `#12212E` surface, `#00D4F0` accent); `ControllerScreen` sets `window.attributes.preferredRefreshRate` to `60 Hz` by default (configurable `60 Hz` / `Native` on `HomeScreen`).
+- **Display & UI power**: `PhantomPadTheme` defaults to dark mode (`#0B1620` background, `#12212E` surface, `#00D4F0` accent); `ControllerScreen` sets `window.attributes.preferredRefreshRate` to `60 Hz` by default (configurable `60 Hz` / `Native` on `HomeScreen`) *(palette and `Refresh rate` placement reflect the `2026-12-13` benchmark build; in `v1.0.0`, the graphite/red theme is active and `Refresh rate` lives under `Settings` → `Display` above `Paired PCs`)*.
 
 ### Android Profiling Commands
 

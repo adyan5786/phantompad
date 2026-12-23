@@ -13,7 +13,7 @@ Implementation lives in `android/core/src/main/java/io/github/adyan5786/phantomp
   - `schemaVersion < 1` is invalid and rejected.
   - `schemaVersion > 1` is rejected with a clear message indicating the file was created for a newer version of PhantomPad.
   - Prior to decoding a `schemaVersion < CURRENT_SCHEMA_VERSION` document (when future versions exist), the migration pipeline transforms the raw `JsonObject` step-by-step from `schemaVersion` to `CURRENT_SCHEMA_VERSION`. For v1, the migration list is empty.
-- **Export filename convention**: `suggestedExportFilename` runs `sanitizeFilenameBase` on `name` (lowercased ASCII `[a-z0-9]`, contiguous non-alphanumeric chars collapsed to `_`, leading/trailing `_` trimmed, max `48` chars), falling back to sanitized `id` and then `"layout"`, and appends `.phantomlayout`. The JSON `id` and `name` fields inside the file are unchanged.
+- **Export filename convention**: `suggestedExportFilename` runs `sanitizeFilenameBase` on `name` (lowercased ASCII `[a-z0-9]`, contiguous non-alphanumeric chars collapsed to `_`, leading/trailing `_` trimmed, max `48` chars), falling back to sanitized `id` and then `"layout"`, and appends `.phantomlayout` (exports write `.phantomlayout`; the importer accepts both `.phantomlayout` and `.phantomlayout.json`). The JSON `id` and `name` fields inside the file are unchanged.
 
 ## 2. Top-Level Object (`LayoutDocument`)
 

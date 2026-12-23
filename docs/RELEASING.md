@@ -67,7 +67,7 @@ The release workflow (`.github/workflows/release.yml`) triggers only on tag push
 
 Both Android (`versionName` and `versionCode = major * 10000 + minor * 100 + patch`, ignoring any `-prerelease` suffix) and Windows (`Directory.Build.props` / `publish-windows.ps1`) read the root `VERSION` file.
 
-Update `VERSION` before tagging a release (for example, `0.11.0-beta.1` -> `1.0.0`).
+Update `VERSION` before tagging a release (for example, `1.0.0` -> `1.0.1`).
 
 ## 5. Build and Verify Release Artifacts
 

@@ -1,34 +1,122 @@
-# PhantomPad
+<div align="center">
 
-PhantomPad turns your Android phone into a local, low-overhead Xbox 360 controller for Windows 10/11 PCs over Wi-Fi hotspot, USB tethering, or Bluetooth tethering. It runs entirely on your local link with no internet connection, no accounts, and no telemetry.
+<h1>PhantomPad</h1>
 
-Licensed under the [GNU General Public License v3.0 or later](LICENSE).
+<p>Android phone → local Xbox 360 controller for Windows 10/11 over shared Wi-Fi, hotspot, USB tethering, or Bluetooth tethering — no internet, no accounts, no telemetry.</p>
+
+<p>
+  <a href="https://github.com/Adyan5786/phantompad/releases/latest"><img src="https://img.shields.io/github/v/release/Adyan5786/phantompad?style=flat-square&amp;label=release&amp;color=dc2626" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-24292f?style=flat-square" alt="License: GPL-3.0-or-later"></a>
+  <img src="https://img.shields.io/badge/Windows-10%2F11%20x64-24292f?style=flat-square" alt="Windows 10/11 x64">
+  <img src="https://img.shields.io/badge/Android-12%2B-24292f?style=flat-square" alt="Android 12+">
+</p>
+
+<p>
+  <a href="#key-features">Features</a> ·
+  <a href="#screenshots">Screenshots</a> ·
+  <a href="#installation">Install</a> ·
+  <a href="#setup-guides">Setup</a> ·
+  <a href="#measured-performance-reference">Performance</a> ·
+  <a href="#security-summary">Security</a> ·
+  <a href="#documentation">Docs</a>
+</p>
+
+</div>
 
 ## Key Features
 
 - **Virtual Xbox 360 controller** on Windows via ViGEmBus (1.22.0, bundled in the installer).
 - **Encrypted local link** using Noise XX pairing (6-digit code comparison) and Noise IK reconnect over a single UDP port (`45821`).
-- **Multiple local transports**: 5 GHz or 2.4 GHz phone Wi-Fi hotspot, USB tethering, and Bluetooth PAN tethering.
-- **Custom touch layouts**: 7 built-in read-only presets plus an on-device landscape layout editor with JSON import/export (`.phantomlayout`, max 256 KiB).
+- **Multiple local transports**: shared Wi-Fi, 5 GHz or 2.4 GHz phone Wi-Fi hotspot, USB tethering, and Bluetooth tethering.
+- **Custom touch layouts**: 7 built-in read-only presets — including Xbox, Switch (`Emulators (DSU)` + `Always` by default), and DualSense — plus an on-device landscape layout editor with import/export (`.phantomlayout`, max 256 KiB; importer also accepts `.phantomlayout.json`).
 - **Motion controls**: Phone gyro-to-right-stick aiming, tilt steering, 3-second gyro bias calibration, and an optional loopback-only Cemuhook DSU (`v1001`) motion server (`127.0.0.1:26760`) for PC emulators.
 - **Haptics & rumble**: Phone press haptics and PC-to-phone rumble forwarding (rate-limited up to 30 Hz).
 - **Diagnostics without secrets**: Daily rolling logs and a diagnostics zip bundle (keys, pairing codes, and full packets are never logged).
 
 ## Screenshots
 
-No screenshots have been committed yet. See [docs/screenshots/README.md](docs/screenshots/README.md) for the manual capture checklist.
+### Windows PC
+
+<div align="center">
+<table>
+  <tr>
+    <td align="center" width="420">
+      <img src="docs/screenshots/pc-connect.png" width="400" alt="PC Connect page showing USB tethering status and pairing"><br>
+      <sub><i>Connect — USB tethering status &amp; pairing</i></sub>
+    </td>
+    <td align="center" width="420">
+      <img src="docs/screenshots/pc-phones.png" width="400" alt="PC Phones page showing trusted device management"><br>
+      <sub><i>Phones — trusted device management</i></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="420">
+      <img src="docs/screenshots/pc-network.png" width="400" alt="PC Network page showing adapters and firewall status"><br>
+      <sub><i>Network — adapters &amp; firewall status</i></sub>
+    </td>
+    <td align="center" width="420">
+      <img src="docs/screenshots/pc-settings.png" width="400" alt="PC Settings page showing startup, DSU, and advanced options"><br>
+      <sub><i>Settings — startup, DSU &amp; advanced</i></sub>
+    </td>
+  </tr>
+</table>
+</div>
+
+### Android Phone — Landscape
+
+<div align="center">
+<table>
+  <tr>
+    <td align="center" width="420">
+      <img src="docs/screenshots/phone-controller.png" width="400" alt="Android Controller screen during live play with motion toggle"><br>
+      <sub><i>Controller — live play with motion toggle</i></sub>
+    </td>
+    <td align="center" width="420">
+      <img src="docs/screenshots/phone-editor.png" width="400" alt="Android Layout Editor with grid and selected widget"><br>
+      <sub><i>Layout Editor — grid &amp; selected widget</i></sub>
+    </td>
+  </tr>
+</table>
+</div>
+
+### Android Phone — Portrait
+
+<div align="center">
+<table>
+  <tr>
+    <td align="center" width="210">
+      <img src="docs/screenshots/phone-connect.png" width="195" alt="Android Connect tab"><br>
+      <sub><i>Connect</i></sub>
+    </td>
+    <td align="center" width="210">
+      <img src="docs/screenshots/phone-layouts.png" width="195" alt="Android Layouts tab"><br>
+      <sub><i>Layouts</i></sub>
+    </td>
+    <td align="center" width="210">
+      <img src="docs/screenshots/phone-motion.png" width="195" alt="Android Haptics and Motion settings"><br>
+      <sub><i>Haptics &amp; Motion</i></sub>
+    </td>
+    <td align="center" width="210">
+      <img src="docs/screenshots/phone-settings.png" width="195" alt="Android Calibration, Display, and Paired PCs settings"><br>
+      <sub><i>Calibration, Display &amp; Paired PCs</i></sub>
+    </td>
+  </tr>
+</table>
+</div>
+
+<sub>See <a href="docs/screenshots/README.md">docs/screenshots/README.md</a> for capture guidelines.</sub>
 
 ## System Requirements
 
 - **PC Host**: Windows 10 or Windows 11 (x64). ViGEmBus `1.22.0` is bundled in the installer and installed automatically if missing or older.
 - **Android Phone**: Android 12 or newer (`minSdk 31`, `targetSdk 36`).
-- **Link**: Phone Wi-Fi hotspot, USB tethering cable, or Bluetooth PAN tethering. No internet access is required.
+- **Link**: Shared Wi-Fi, phone Wi-Fi hotspot, USB tethering cable, or Bluetooth tethering. No internet access is required.
 
 ## Installation
 
 ### PC (Windows)
 
-1. Download `PhantomPad-Setup-<version>.exe` from the [Releases](https://github.com/Adyan5786/phantompad/releases) page (verify against `SHA256SUMS.txt` if desired).
+1. Download `PhantomPad-Setup-1.0.0.exe` (or the latest `PhantomPad-Setup-<version>.exe`) from the [Releases](https://github.com/Adyan5786/phantompad/releases) page alongside `app-release.apk` and `SHA256SUMS.txt`.
 2. Run the installer. Because the installer is currently unsigned, Windows SmartScreen may show a warning — click **More info → Run anyway**.
 3. Accept the **one-time UAC prompt**. Admin rights are used during setup to install ViGEmBus `1.22.0` (if needed) and add the scoped Windows Firewall rule.
 4. Once installed, PhantomPad launches **non-elevated** as your normal user account and lives in the system tray / main window.
@@ -39,13 +127,44 @@ No screenshots have been committed yet. See [docs/screenshots/README.md](docs/sc
 2. Open the APK file. If prompted, allow **Install unknown apps** for your browser or file manager.
 3. Finish installing PhantomPad. On Android 17+ (API 37+), grant the local network permission when prompted.
 
+<details>
+<summary>Verify release downloads (optional)</summary>
+
+In PowerShell (Windows), inside the folder containing your downloaded files and `SHA256SUMS.txt`:
+
+```powershell
+Get-Content SHA256SUMS.txt | ForEach-Object {
+  $expected, $file = $_ -split '\s+', 2
+  $actual = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
+  if ($actual -eq $expected.ToLower()) { "OK: $file" } else { "MISMATCH: $file" }
+}
+```
+
+On Bash/Linux/macOS:
+
+```bash
+sha256sum -c SHA256SUMS.txt
+```
+
+To verify the Android APK signature (requires `apksigner` from Android SDK Build-Tools):
+
+```bash
+apksigner verify --print-certs app-release.apk
+```
+
+Expected values:
+- Signer DN: `CN=PhantomPad`
+- Certificate SHA-256: `36b4f8cd0ff43413cf9919255a76100900dd52440ae1c91082d001c4aeba5eec`
+
+</details>
+
 ## First Pairing Walkthrough
 
-1. Connect your phone and PC over the same local link (see [Setup Guides](#setup-guides) below).
-2. On the **PC**, open PhantomPad to the **Connect** page and start pairing (this opens a **120-second** pairing window with a 3-attempt limit).
-3. On the **phone**, open PhantomPad, go to **Connect**, and select your PC (auto-discovered on the local subnet, or enter the PC's local IP manually).
+1. Connect your phone and PC over shared Wi-Fi, a phone hotspot, or USB tethering (see [Setup Guides](#setup-guides) below).
+2. On the **PC**, open PhantomPad to the **Connect** page and click **Start pairing** (this opens a **120-second** pairing window with a 3-attempt limit and automatically resumes listening if paused).
+3. On the **phone**, open PhantomPad, go to **Connect**, and tap **Pair a new PC** (shows all reachable endpoints on the local link, or enter the PC's local IP manually). For subsequent reconnects, **Find PC** ranks `USB tethering` > `Wi-Fi` / `Wi-Fi hotspot` > `Bluetooth tethering`.
 4. Compare the **6-digit verification code** displayed on both the PC and the phone.
-5. Confirm on **both** devices only if the codes match. Once confirmed, both sides pin each other's static public key and future reconnects happen automatically without a code.
+5. Confirm on **both** devices only if the codes match — click **Codes match, pair** on the PC and confirm on the phone. Once confirmed, both sides pin each other's static public key and future reconnects happen automatically without a code.
 
 ## Setup Guides
 
@@ -67,23 +186,23 @@ Before connecting over Wi-Fi hotspot or LAN:
 
 1. Connect your phone to the PC with a USB data cable.
 2. Enable **USB tethering** on your phone (Settings → Connections / Network & internet → Mobile Hotspot and Tethering → USB tethering).
-3. PhantomPad allows USB tether adapters automatically even if Windows classifies the RNDIS profile as `Public` or `Unknown`.
+3. PhantomPad allows USB tethering adapters automatically even if Windows classifies the RNDIS profile as `Public` or `Unknown`.
 4. Open PhantomPad on both devices and connect.
 
 ### Bluetooth Tethering (slow-paced games only)
 
-Bluetooth PAN tethering works without extra app configuration, though delay spikes occur (measured median round trip ~30 ms, spikes of 100–350 ms in [docs/PERF.md](docs/PERF.md)):
+Bluetooth tethering works without extra app configuration, though delay spikes occur (measured median round trip ~30 ms, spikes of 100–350 ms in [docs/PERF.md](docs/PERF.md)):
 
 1. Turn on **Bluetooth tethering** on your phone.
-2. On the PC, pair your phone, open **Devices and Printers**, right-click the phone, and select **Connect using → Access point**.
-3. Turn **PC Wi-Fi off** if needed so traffic uses the Bluetooth PAN link.
+2. On the PC, pair your phone, open **Devices and Printers**, right-click the phone, and select **Connect using → Access point** (PAN).
+3. Turn **PC Wi-Fi off** if needed so traffic uses the Bluetooth link.
 4. Open PhantomPad on both devices and connect.
 
 ## Motion Calibration & DSU
 
-- **Gyro bias calibration**: Keep the phone still on a flat surface and run the **3-second gyro calibration** from **Settings → Motion** on the phone. Calibration is stored per device and checked with a 60-second drift self-check.
+- **Gyro bias calibration**: Keep the phone still on a flat surface and run the **3-second gyro calibration** from **Settings → Calibration** on the phone. Calibration is stored per device and checked with a 60-second drift self-check.
 - **Per-layout overrides**: A layout's JSON `motion` block is its default; changing **Settings → Motion** edits a per-layout override stored by layout ID. Built-in presets are read-only — use **Duplicate to edit** to customize them.
-- **DSU for PC emulators**: Enable **Motion for emulators (DSU)** in PC **Settings** (default `127.0.0.1:26760`, loopback only) and set your phone's motion output to **DSU**. See [docs/DSU.md](docs/DSU.md) for emulator setup and the USB-right landscape reference pose table.
+- **DSU for PC emulators**: Enable **Motion for emulators (DSU)** in PC **Settings** (off by default, so no `DSU:` line appears on the **Connect** card unless enabled; default `127.0.0.1:26760`, loopback only) and set your phone's motion output to **Emulators (DSU)**. See [docs/DSU.md](docs/DSU.md) for emulator setup and the USB-right landscape reference pose table.
 
 ## Measured Performance Reference
 
@@ -94,7 +213,7 @@ All values below are exact round-trip (RTT) measurements from [docs/PERF.md](doc
 | USB tethering | 9m16s active (`--dev-link`) | 3.24 ms | 7.58 ms | 0.00% | 79.79 ms |
 | Mobile hotspot (2.4 GHz) | 8m07s active (`--dev-link`) | 4.41 ms | 123.23 ms | 0.00% | 199.55 ms |
 | Hotspot + download (EF `0xB8`) | 15m active play, 36.8 Mbps DL | 4.86–18.46 ms | 94.00–148.52 ms | 0.00% | 77.54–140.22 ms |
-| Bluetooth PAN tethering | ~14m, PC Wi-Fi off | 30.36 ms | 238.40 ms | 0.00% | 349.15 ms |
+| Bluetooth tethering | ~14m, PC Wi-Fi off | 30.36 ms | 238.40 ms | 0.00% | 349.15 ms |
 
 ## Troubleshooting
 
@@ -102,7 +221,7 @@ All values below are exact round-trip (RTT) measurements from [docs/PERF.md](doc
 - **Hotspot disconnects periodically**: If Mobile Data is off, Windows marks the hotspot "No Internet" and WLAN AutoConfig scans other channels. Keep Mobile Data on during hotspot sessions or switch to USB tethering (see [docs/NETWORK_NOTES.md](docs/NETWORK_NOTES.md)).
 - **High latency / lag spikes on Wi-Fi**: Pause large downloads on the PC, turn off Wi-Fi adapter power saving, use a 5 GHz hotspot if supported, or switch to USB tethering.
 - **No virtual controller detected**: Confirm ViGEmBus `1.22.0` is installed (the PC **Connect** page shows a banner if missing). Re-run the installer to install it.
-- **DSU motion not working in emulator**: Confirm **Motion for emulators (DSU)** is enabled in PC **Settings**, the emulator points to `127.0.0.1` on the configured port (default `26760`), the phone's motion output is set to **DSU**, and the phone is held in **USB-right landscape**.
+- **DSU motion not working in emulator**: Confirm **Motion for emulators (DSU)** is enabled in PC **Settings** (off by default, so no `DSU:` line appears on the **Connect** card unless enabled), the emulator points to `127.0.0.1` on the configured port (default `26760`), the phone's motion output is set to **Emulators (DSU)**, and the phone is held in **USB-right landscape**.
 - **Collecting diagnostics**: Use the PC app's diagnostics zip export to gather recent logs, stats CSVs, version info, `NetworkCheck` output, and driver status without keys or pairing codes.
 
 ## FAQ
@@ -125,7 +244,7 @@ Uninstalling PhantomPad removes this rule.
 
 ## Privacy
 
-PhantomPad has **no telemetry, no accounts, and no internet access**. All communication stays strictly on your local Wi-Fi/hotspot, USB tether, or Bluetooth PAN link (plus optional `127.0.0.1` loopback for DSU). Keys, pairing codes, and full packets are never written to logs.
+PhantomPad has **no telemetry, no accounts, and no internet access**. All communication stays strictly on your local shared Wi-Fi, Wi-Fi hotspot, USB tethering, or Bluetooth tethering link (plus optional `127.0.0.1` loopback for DSU). Keys, pairing codes, and full packets are never written to logs.
 
 ## Security Summary
 
@@ -141,19 +260,23 @@ PhantomPad has **no telemetry, no accounts, and no internet access**. All commun
 - Online games with anti-cheat are not supported.
 - Keyboard and mouse emulation are not yet supported.
 - Gesture navigation was tested on Samsung One UI only.
-- DSU motion was verified with the Eden emulator in USB-right landscape only.
+- DSU motion was verified with a DSU-capable PC emulator in USB-right landscape only.
 - Bluetooth tethering is suitable for slow-paced games only.
 
-## More Documentation
+## Documentation
 
-- [ARCHITECTURE.md](docs/ARCHITECTURE.md) — system data flow and lifecycle rules
-- [PROTOCOL.md](docs/PROTOCOL.md) — v1 wire protocol specification
-- [LAYOUT_FORMAT.md](docs/LAYOUT_FORMAT.md) — `.phantomlayout` JSON format specification
-- [DSU.md](docs/DSU.md) — Cemuhook DSU emulator setup and axis mapping
-- [THREAT_MODEL.md](docs/THREAT_MODEL.md) — security model and test traceability
-- [PERF.md](docs/PERF.md) — recorded performance and resource measurements
-- [NETWORK_NOTES.md](docs/NETWORK_NOTES.md) — hotspot, download congestion, and Bluetooth notes
-- [TESTING.md](docs/TESTING.md) — test environment baseline
-- [RELEASING.md](docs/RELEASING.md) — release signing and packaging guide
-- [CONTRIBUTING.md](CONTRIBUTING.md) — build, test, and contribution guide
-- [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) — third-party licenses and notices
+| Document | Description |
+| --- | --- |
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | System data flow and lifecycle rules |
+| [PROTOCOL.md](docs/PROTOCOL.md) | v1 wire protocol specification |
+| [LAYOUT_FORMAT.md](docs/LAYOUT_FORMAT.md) | `.phantomlayout` JSON format specification |
+| [DSU.md](docs/DSU.md) | Cemuhook DSU emulator setup and axis mapping |
+| [THREAT_MODEL.md](docs/THREAT_MODEL.md) | Security model and test traceability |
+| [PERF.md](docs/PERF.md) | Recorded performance and resource measurements |
+| [NETWORK_NOTES.md](docs/NETWORK_NOTES.md) | Hotspot, download congestion, and Bluetooth notes |
+| [TESTING.md](docs/TESTING.md) | Test environment baseline and v1.0.0 QA record |
+| [RELEASING.md](docs/RELEASING.md) | Release signing and packaging guide |
+| [CHANGELOG.md](CHANGELOG.md) | Release history and version notes |
+| [SECURITY.md](SECURITY.md) | Supported versions and vulnerability reporting |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Build, test, and contribution guide |
+| [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | Third-party licenses and notices |

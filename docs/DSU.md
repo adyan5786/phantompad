@@ -2,15 +2,15 @@
 
 ## Emulator Setup
 
-PhantomPad can send your phone's gyroscope and accelerometer data to PC emulators (such as Cemu, Dolphin, Yuzu/Ryujinx, or PCSX2) over a local DSU server on `127.0.0.1`.
+PhantomPad can send your phone's gyroscope and accelerometer data to PC emulators that support Cemuhook DSU over a local DSU server on `127.0.0.1`.
 
 1. Open **PhantomPad** on your PC and go to **Settings**.
 2. Turn on **Motion for emulators (DSU)** and check the **DSU port** (default `26760`).
 3. Open your emulator's **motion / DSU / CemuhookUDP** settings.
 4. Add a motion server with IP address `127.0.0.1` and the same port (`26760` by default).
-5. On PhantomPad's **Connect** page, the status shows `DSU: waiting for an emulator` until the emulator connects while your phone is connected, then `DSU: streaming`.
+5. `HostSettings.DsuEnabled` defaults to `false` (no `DSU:` line appears on PhantomPad's **Connect** page while disabled). Once enabled and your phone is connected, **Connect** shows one of three active messages: `DSU: waiting for an emulator`, `DSU: streaming`, or `DSU: the phone is not sending motion. On your phone open Settings, Motion and choose Emulators (DSU).`.
 
-> **Note:** On your phone, set motion output to **DSU** (or enable motion) in PhantomPad's motion settings so gyro/accelerometer samples are sent to the PC.
+> **Note:** On your phone, set motion output to **Emulators (DSU)** in **Settings → Motion** so gyro/accelerometer samples are sent to the PC. The built-in `Switch` preset defaults to `Emulators (DSU)` + `Always`.
 
 ## Protocol Specification (v1001)
 
@@ -73,7 +73,7 @@ A 4-byte `uint32` **Message Type** follows at offset `16`.
 
 ## Phone Landscape -> DS4 Axis Conversion
 
-Only USB-right landscape (`ROTATION_90`, top of phone on left, USB port on right) is supported. This frame was verified in Eden.
+Only USB-right landscape (`ROTATION_90`, top of phone on left, USB port on right) is supported. This frame was verified with a DSU-capable PC emulator.
 
 Android sensors use `+X_p` right (portrait), `+Y_p` top (portrait), `+Z_p` out of screen toward user (`TYPE_ACCELEROMETER` reads `(0, 0, +1g)` flat face-up; `TYPE_GYROSCOPE` uses right-hand rule in `rad/s`, scaled in `STATE` to `deg/s * 16`).
 

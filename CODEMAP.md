@@ -307,10 +307,10 @@ host/src/PhantomPad.App/Pages/SettingsPage.xaml(.cs) | Settings page: Start with
 host/src/PhantomPad.App/Pages/AboutPage.xaml(.cs) | About page: version, protocol version, GPL-3.0-or-later licence, project link, third-party notices | AboutPage | -
 host/src/PhantomPad.App/TrayApplicationContext.MainWindow.cs | Open/close MainWindow, tray left-click, Pair->Connect, reset PairVM on phone remove | TrayApplicationContext | TrayShellTests
 THIRD_PARTY_NOTICES.md | OFL 1.1, ViGEmBus BSD-3, Torann/BouncyCastle/ViGEm.Client MIT, kotlinx/test notices | - | -
-README.md | User guide: install, pairing, hotspot/USB/BT, motion, FAQ, privacy, security, known limits | - | -
+README.md | Release README: hero, badges, 10 screenshots, install/verify, pairing, setup, perf, FAQ, docs table | - | -
 SECURITY.md | Supported versions, private advisory reporting, security architecture overview | - | -
 CONTRIBUTING.md | Repo layout, prerequisites, build/test commands, AGENTS conventions, PR checklist | - | -
-CHANGELOG.md | Keep a Changelog entries matching release.yml parser ([1.0.0] prep to v0.1.0-alpha.1) | - | -
+CHANGELOG.md | Keep a Changelog entries matching release.yml parser ([1.0.0] to v0.1.0-alpha.1) | - | -
 .github/ISSUE_TEMPLATE/bug_report.yml | Bug report form (device/OS/app versions, transport, repro, diagnostics zip) | - | -
 .github/ISSUE_TEMPLATE/feature_request.yml | Feature request form | - | -
 .github/ISSUE_TEMPLATE/config.yml | Disables blank issues; directs security reports to private advisories | - | -
@@ -339,7 +339,7 @@ protocol/vectors/discovery.json | Golden hex vectors for DISCOVER_REQ, DISCOVER_
 protocol/vectors/control.json | Golden hex vectors for CONFIG, LAYOUT, RUMBLE | - | -
 protocol/vectors/malformed.json | Malformed, oversize, unknown-type, wrong-version test vectors | - | -
 protocol/scenarios/*.json | 7 deterministic StateReceiver fault and timing scenarios | - | ScenarioRunnerTests
-VERSION | Single source of truth for app version (0.8.0-beta.1) read by Android Gradle and host MSBuild | - | -
+VERSION | Single source of truth for app version (1.0.0) read by Android Gradle and host MSBuild | - | -
 .github/workflows/ci.yml | GitHub Actions CI for host (.NET 10 Release build + tests) and android (JDK 17 / Gradle) | - | -
 .github/workflows/release.yml | Tag-only (v*) release workflow: SHA-pinned actions, Inno 6.7.1, step-scoped signing secrets | - | -
 scripts/dev.ps1 | PowerShell dev helpers: Install-Debug, Open-App, Show-Log, Pull-Stats, Run-Host, Pair-Host, Network-Check | - | -
@@ -366,11 +366,11 @@ tools/StatsSummary/StatsAnalyzer.cs | Pure CSV parser (host/phone), trim, per-mi
 tools/StatsSummary/Program.cs | CLI entry point printing overall, FPS, traffic_class, host load, per-minute stats | - | StatsSummaryTests
 host/tests/PhantomPad.Core.Tests/Stats/StatsSummaryTests.cs | Unit and console-run tests for StatsSummary | StatsSummaryTests | StatsSummaryTests
 host/tests/PhantomPad.Core.Tests/Stats/StabilityLabTests.cs | Unit tests for LabMatrix, LabAssertions, PerfTableFormatter, LabCliParser | StabilityLabTests | StabilityLabTests
-docs/screenshots/README.md | P12.0 manual screenshot checklist for P12.4 README | - | -
+docs/screenshots/README.md | Screenshot list (6 Android, 4 PC) and capture tips | - | -
 docs/PERF.md | Real-device perf runs, clean P5.6/P5.7 soaks, TEST-5B, Run B (EF 0xB8), StabilityLab, idle/active host cost | - | -
 docs/RELEASING.md | Release keystore, backup warning, GitHub Actions secrets, VERSION bump, build scripts | - | -
-docs/TESTING.md | Test environment baseline, Bluetooth hardware, and USB tether testing notes | - | -
-docs/DECISIONS.md | Architectural decisions D-001 through D-037 including D-008 crypto, D-036 DSCP EF, D-037 dark mode | - | -
+docs/TESTING.md | Test environment baseline, Bluetooth/USB tether notes, and v1.0.0 QA record (incl. SmartScreen) | - | -
+docs/DECISIONS.md | Architectural decisions D-001 through D-051 including D-008 crypto, D-036 DSCP EF, D-037 dark mode | - | -
 docs/spikes/bluetooth.md | P6.1 Bluetooth RFCOMM spike report, measurements, and library comparison | - | -
 docs/spikes/bluetooth/host/BtSpikeHost.csproj | Throwaway .NET 10 BT spike host project (32feet + Winsock AF_BTH) | - | -
 docs/spikes/bluetooth/host/Program.cs | Spike CLI framing 40-byte 125 Hz echo/paced BT RFCOMM server | Program | -

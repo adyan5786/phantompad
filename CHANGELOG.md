@@ -29,7 +29,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Fixed soft keyboard (IME) inset scrolling on Android forms.
 - Added phone Wi-Fi hotspot detection, multi-transport discovery ranking (`USB tethering` > `Wi-Fi hotspot` > `Bluetooth tethering`), and `Find PC` retry stability guards.
 
-## [0.11.0-beta.1] - Unreleased
+## [0.11.0-beta.1] - 2026-12-22
 
 *(Gate 11 tag `v0.11.0-beta.1` recorded in `PROGRESS.md`)*
 
@@ -38,7 +38,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - 7 read-only built-in JSON layout presets with "Duplicate to edit" workflow and rename/management UI (Phase 11).
 - Layout import/export (`.phantomlayout`, 256 KiB cap) with validation and fuzz tests (Phase 11).
 
-## [0.10.0-beta.1] - Unreleased
+## [0.10.0-beta.1] - 2026-12-20
 
 *(Gate 10 tag `v0.10.0-beta.1` recorded in `PROGRESS.md`)*
 
@@ -46,7 +46,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - WPF single-window PC host app with left navigation rail (`Connect`, `Phones`, `Network`, `Settings`, `About`) while keeping the WinForms tray icon (Phase 10).
 - Unified host views for driver banner, pairing card, trusted device management, network diagnostics, and DSU status (Phase 10).
 
-## [0.9.1-beta.1] - Unreleased
+## [0.9.1-beta.1] - 2026-12-19
 
 *(Gate F5 tag `v0.9.1-beta.1` recorded in `PROGRESS.md`)*
 
@@ -55,7 +55,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - USB-right landscape axis conversion verified in the Eden emulator and documented in `docs/DSU.md` (Phase F5).
 - Per-layout motion overrides stored by layout ID (Phase F5).
 
-## [0.9.0-beta.1] - Unreleased
+## [0.9.0-beta.1] - 2026-12-16
 
 *(Gate 9 tag `v0.9.0-beta.1` recorded in `PROGRESS.md`)*
 
@@ -63,7 +63,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Gyro-to-right-stick aiming with 1-Euro filter, tilt steering, 3-second gyro bias calibration, and 60-second drift self-check (Phase 9).
 - Verified continuous 125 Hz (8 ms) motion sensor streaming within power/thermal budgets (see `docs/PERF.md`).
 
-## [0.8.0-beta.1] - Unreleased
+## [0.8.0-beta.1] - 2026-12-15
 
 *(Gate 8 tag `v0.8.0-beta.1` recorded in `PROGRESS.md`)*
 
@@ -72,7 +72,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Press haptics and PC-to-phone rumble forwarding (Phase 8).
 - Removed hand-written cipher from P8.4 in P8.4-1 (see D-040).
 
-## [0.7.0-beta.1] - Unreleased
+## [0.7.0-beta.1] - 2026-12-13
 
 *(Gate 7 tag `v0.7.0-beta.1` recorded in `PROGRESS.md`)*
 
@@ -80,7 +80,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Windows tray app, single-instance guard, DPAPI-protected trusted store, settings persistence, rolling logs, and secret-free diagnostics zip bundle (Phase 7).
 - `NetworkCheck` diagnostics and whitelisted elevated remediation tasks (`SetPrivate`, `AddFirewall`, `RemoveFirewall`) (Phase 7).
 
-## [0.6.0-beta.1] - Unreleased
+## [0.6.0-beta.1] - 2026-12-13
 
 *(Gate 6 tag `v0.6.0-beta.1` recorded in `PROGRESS.md`)*
 
@@ -88,7 +88,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Evaluated Bluetooth RFCOMM (`docs/spikes/bluetooth.md`); cancelled P6.2–P6.5 RFCOMM transport due to ~100 ms input batching and ~198 ms median RTT on the reference dongle (D-028, D-035).
 - Documented Bluetooth PAN tethering as a fallback for slow-paced games only (median RTT ~30 ms, spikes 100–350 ms).
 
-## [0.5.0-beta.1] - Unreleased
+## [0.5.0-beta.1] - 2026-12-12
 
 *(Gate 5 tag `v0.5.0-beta.1` recorded in `PROGRESS.md`)*
 
@@ -97,7 +97,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Enabled DSCP EF (`0xB8`) traffic class by default on Android controller UDP sockets after Run B cut hotspot download RTT p99 by >60% (D-036).
 - StabilityLab fault matrix and 30-minute soak runner (Phase 5).
 
-## [0.4.0-alpha.1] - Unreleased
+## [0.4.0-alpha.1] - 2026-12-11
 
 *(Gate 4 tag `v0.4.0-alpha.1` recorded in `PROGRESS.md`)*
 
@@ -105,21 +105,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `Noise_XX_25519_ChaChaPoly_SHA256` pairing (6-digit code comparison, 120 s window, 3-attempt limit) and `Noise_IK_25519_ChaChaPoly_SHA256` reconnect using Torann `0.3.2` on both Windows and Android (Phase 4).
 - ChaCha20-Poly1305 AEAD transport with 17-byte header AAD, 64-entry anti-replay window, rate limiting, and DPAPI / Android Keystore key protection (Phase 4).
 
-## [0.3.0-alpha.1] - Unreleased
+## [0.3.0-alpha.1] - 2026-12-04
 
 *(Gate 3 tag `v0.3.0-alpha.1` recorded in `PROGRESS.md`)*
 
 ### Added
 - First playable Android-to-Windows controller baseline over local UDP (`--dev-link`, later excluded from Release builds) with touch input and stats CSV logging (Phase 3).
 
-## [0.2.0-alpha.1] - Unreleased
+## [0.2.0-alpha.1] - 2026-12-04
 
 *(Gate 2 tag `v0.2.0-alpha.1` recorded in `PROGRESS.md`)*
 
 ### Added
 - ViGEmBus Xbox 360 virtual pad integration behind `IVirtualPad`, `PadLifecycle`, `StateReceiver`, `FakePhone`, and `FaultProxy` tools (Phase 2).
 
-## [0.1.0-alpha.1] - Unreleased
+## [0.1.0-alpha.1] - 2026-12-04
 
 *(Gate 1 tag `v0.1.0-alpha.1` recorded in `PROGRESS.md`)*
 

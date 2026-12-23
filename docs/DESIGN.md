@@ -8,7 +8,7 @@ bg #101112; surface #17181a; surfaceRaised #1f2124; line #2c2e32; textPrimary #e
 Corner radius 12 dp (phone), 6 px (PC). 1 dp outline in the outline colour. No shadows or blur. Spacing grid 8 dp or 8 px. Touch targets at least 48 dp.
 
 ## Type
-Phone: system font, sizes 12, 14, 16, 20, 28. PC: Segoe UI Variable, 9, 10, 12, 16 pt. Sentence case everywhere.
+Phone: bundled `Geist` and `Geist Mono`, sizes 12, 14, 16, 20, 28. PC: bundled `Geist` and `Geist Mono`, 9, 10, 12, 16 pt (P12.0). Sentence case everywhere.
 
 ## Icons
 Own line icons, 2 px stroke, rounded caps, 24 dp. App icon: rounded gamepad outline with a small signal arc, accent on bg. Tray states: idle (grey outline), listening (accent outline), connected (accent filled), error (error colour with a dot), at 16, 20, 24 and 32 px.

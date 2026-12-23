@@ -1,15 +1,15 @@
 # ARCHITECTURE
 
 ## Data flow
-Phone: Layout -> InputEngine (touch + sensors) -> PadState -> StateSender -> SecureSession -> Transport (UDP | Bluetooth)
+Phone: Layout -> InputEngine (touch + sensors) -> PadState -> StateSender -> SecureSession -> Transport (UDP over IP links)
 PC: Transport -> SecureSession -> StateReceiver (latest wins) -> PadLifecycle -> IVirtualPad (ViGEm) -> Windows -> game. Back channel: ACK (about 20 Hz), RUMBLE.
 
 ## Modules
 Android :core (pure Kotlin/JVM): protocol codec, StateSender, ControlChannel, PhoneSession, SecureSession, input math, layout model, editor state, motion mapping.
 Android :app: Compose UI, sensors, sockets, Bluetooth, Keystore, haptics, network layer.
 Host Core: protocol codec, StateReceiver, ControlChannel, HostSession, SecureSession, PadLifecycle, UDP transport, InterfacePolicy.
-Host Windows: ViGEm pad, XInput readback, Bluetooth transport, network info, firewall helpers, DPAPI store.
-Host App: WinForms tray UI only.
+Host Windows: ViGEm pad, XInput readback, network info, firewall helpers, DPAPI store.
+Host App: WPF single-window main UI with WinForms tray icon (Phase 10 / D-039).
 
 ## Connection rules (all tested)
 1 State, not events; newest wins; stale and duplicate frames dropped; no queue, no replay.

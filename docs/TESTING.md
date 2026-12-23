@@ -39,10 +39,10 @@
   - `Bluetooth tethering`: Connected; higher latency (~104.5 ms observed), suitable for slow-paced input only.
   - Phone Wi-Fi hotspot & multi-transport discovery/ranking: Verified `USB tethering` > `Wi-Fi hotspot` > `Bluetooth tethering`.
 - **Final QA fixes (`P12.4-2` through `P12.4-4`):** Verified shared Android tab header alignment, `Xbox` -> `Switch` -> `DualSense` preset order, `Switch` default `Emulators (DSU)` + `Always`, Motion layout pill + single active description + hidden gyro slider when Off, `Refresh rate` note & `Display` above `Paired PCs`, soft keyboard IME scrolling, Pause/Resume vs. active pairing state sync & leaked countdown timer fix, 6-slot code placeholder, `Connect`/`Network` badge parity, cross-thread Network remediation `Dispatcher` fix, rounded status alert boxes, standardized tethering labels, `Find PC` ranking/retry guard, and no IP in `Found` banner.
+- Windows SmartScreen on downloaded v1.0.0 release: expected "Don't run" prompt appeared on the unsigned PhantomPad-Setup-1.0.0.exe installer only (not on the installed PhantomPad.App.exe); installed cleanly via More info → Run anyway.
 
 ### Not Tested
 
 - Clean Windows VM / machine without the .NET SDK installed.
 - Fresh ViGEmBus driver install (already present on the dev machine).
-- Windows SmartScreen warning on a downloaded GitHub Releases installer.
 - 5 GHz Wi-Fi hotspot gameplay session.
