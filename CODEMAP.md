@@ -123,7 +123,9 @@ android/core/src/test/java/io/github/adyan5786/phantompad/core/trust/HostResolve
 android/core/src/test/java/io/github/adyan5786/phantompad/core/discovery/DiscoveryClientTests.kt | Discovery order, multi-host hints, USB tether, 109B pad, hostId tests | DiscoveryClientTests | DiscoveryClientTests
 
 ## Android app (android/app)
-android/app/build.gradle.kts | Android app module build (SDK 36, min 31, JVM 17, BuildConfig, VERSION-derived code/name, :core) | - | -
+android/app/build.gradle.kts | Android app module (SDK 36, min 31, VERSION, signing, R8 minify+shrink) | - | -
+android/app/proguard-rules.pro | Minimal R8 keep rules for Torann reflection and kotlinx.serialization layouts/enums | - | -
+android/keystore.properties.example | Placeholder release signing config template (copy to gitignored keystore.properties) | - | -
 android/app/src/main/AndroidManifest.xml | App manifest with INTERNET, ACCESS_NETWORK_STATE, ACCESS_LOCAL_NETWORK, WAKE_LOCK, VIBRATE | - | -
 android/app/src/main/java/io/github/adyan5786/phantompad/MainActivity.kt | Router, guarded import/export, orphan draft recovery, replace cleanup | MainActivity | -
 android/app/src/main/java/io/github/adyan5786/phantompad/haptics/AndroidHaptics.kt | VibratorManager RumbleSink and short press haptic feedback | AndroidHaptics | -
@@ -333,6 +335,7 @@ protocol/scenarios/*.json | 7 deterministic StateReceiver fault and timing scena
 VERSION | Single source of truth for app version (0.8.0-beta.1) read by Android Gradle and host MSBuild | - | -
 .github/workflows/ci.yml | GitHub Actions CI for host (.NET 10 Release build + tests) and android (JDK 17 / Gradle) | - | -
 scripts/dev.ps1 | PowerShell dev helpers: Install-Debug, Open-App, Show-Log, Pull-Stats, Run-Host, Pair-Host, Network-Check | - | -
+scripts/build-android-release.ps1 | Android :core:test, R8 release APK build, apksigner verify, size & SHA-256 report | - | -
 scripts/publish-windows.ps1 | Self-contained win-x64 publish, ViGEmBus SHA-256 fetch/verify, Inno Setup 6 build | - | -
 installer/phantompad.iss | Inno Setup 6 script: app, HKCU Run, UDP 45821 firewall, conditional ViGEmBus 1.22.0 | - | -
 installer/README.md | Installer build instructions, AppId, ViGEmBus SHA-256, and install/uninstall summary | - | -
@@ -357,6 +360,7 @@ host/tests/PhantomPad.Core.Tests/Stats/StatsSummaryTests.cs | Unit and console-r
 host/tests/PhantomPad.Core.Tests/Stats/StabilityLabTests.cs | Unit tests for LabMatrix, LabAssertions, PerfTableFormatter, LabCliParser | StabilityLabTests | StabilityLabTests
 docs/screenshots/README.md | P12.0 manual screenshot checklist for P12.4 README | - | -
 docs/PERF.md | Real-device perf runs, clean P5.6/P5.7 soaks, TEST-5B, Run B (EF 0xB8), StabilityLab, idle/active host cost | - | -
+docs/RELEASING.md | Release keystore, backup warning, GitHub Actions secrets, VERSION bump, build scripts | - | -
 docs/TESTING.md | Test environment baseline, Bluetooth hardware, and USB tether testing notes | - | -
 docs/DECISIONS.md | Architectural decisions D-001 through D-037 including D-008 crypto, D-036 DSCP EF, D-037 dark mode | - | -
 docs/spikes/bluetooth.md | P6.1 Bluetooth RFCOMM spike report, measurements, and library comparison | - | -
