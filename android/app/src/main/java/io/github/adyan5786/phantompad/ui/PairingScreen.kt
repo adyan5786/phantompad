@@ -240,7 +240,10 @@ fun PairingScreen(
             Spacer(modifier = Modifier.height(24.dp))
             OutlinedButton(
                 onClick = onCancel,
-                modifier = Modifier.fillMaxWidth(0.75f),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth(0.75f)
+                    .defaultMinSize(minHeight = 48.dp),
             ) {
                 Text("Cancel")
             }
@@ -285,7 +288,10 @@ fun PairingScreen(
                 Spacer(modifier = Modifier.height(20.dp))
                 OutlinedButton(
                     onClick = onCancel,
-                    modifier = Modifier.fillMaxWidth(0.75f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth(0.75f)
+                        .defaultMinSize(minHeight = 48.dp),
                 ) {
                     Text("Cancel")
                 }
@@ -296,13 +302,19 @@ fun PairingScreen(
                 ) {
                     OutlinedButton(
                         onClick = onCancel,
-                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp),
                     ) {
                         Text("Cancel")
                     }
                     Button(
                         onClick = onConfirm,
-                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp),
                     ) {
                         Text("Confirm")
                     }

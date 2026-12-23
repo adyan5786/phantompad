@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import io.github.adyan5786.phantompad.core.input.CircleZone
 import io.github.adyan5786.phantompad.core.input.ControllerWidgetLayout
 import io.github.adyan5786.phantompad.core.input.MultiTouchProcessor
@@ -62,13 +63,13 @@ class CanvasDrawResources(densityPx: Float) {
     )
 
     val labelPaint: Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFFEDEBE6.toInt()
+        color = DesignColors.TextPrimary.toArgb()
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     }
 
     val activeLabelPaint: Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFFFFFFFF.toInt()
+        color = DesignColors.OnAccent.toArgb()
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     }

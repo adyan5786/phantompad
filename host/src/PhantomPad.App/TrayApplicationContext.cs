@@ -37,7 +37,6 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
     private readonly NetworkCheckViewModel _networkCheckViewModel;
     private PairingSessionHandle? _activePairing;
     private string? _pairingMessage;
-    private bool _hasActivePairingRequest;
     private bool _disposed;
 
     public TrayApplicationContext(
@@ -156,13 +155,11 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
             PairingSessionHandle pairing = _runtime.StartPairing(CreateRuntimeOptions());
             _activePairing = pairing;
             _pairingMessage = $"Pairing window open on {pairing.LocalEndPoint}. Waiting for phone...";
-            _hasActivePairingRequest = false;
             _pairViewModel.OnWindowOpened(pairing.LocalEndPoint.ToString());
 
             pairing.Window.RequestReceived += (deviceName, code6) => PostToUi(() =>
             {
                 _pairingMessage = $"Request from '{deviceName}' | Code: {code6}";
-                _hasActivePairingRequest = true;
                 _pairViewModel.OnRequestReceived(deviceName, code6);
                 UpdateTrayAndWindow();
             });
@@ -170,7 +167,6 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
             pairing.Host.PairingSucceeded += record => PostToUi(() =>
             {
                 _pairingMessage = $"Paired '{record.Name}'.";
-                _hasActivePairingRequest = false;
                 _pairViewModel.OnPairingSucceeded(record.Name);
                 _devicesViewModel.Refresh();
                 FinishPairingAndResume();
@@ -179,7 +175,6 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
             pairing.Host.PairingFailed += reason => PostToUi(() =>
             {
                 _pairingMessage = $"Pairing failed: {reason}";
-                _hasActivePairingRequest = false;
                 _pairViewModel.OnPairingFailed(reason);
                 UpdateTrayAndWindow();
             });
@@ -189,7 +184,6 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
                 if (_activePairing is null)
                     return;
                 _pairingMessage = $"Pairing closed ({reason}).";
-                _hasActivePairingRequest = false;
                 _pairViewModel.OnWindowClosed(reason.ToString());
                 FinishPairingAndResume();
             });
@@ -199,7 +193,6 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
         catch (Exception ex)
         {
             _pairingMessage = $"Unable to start pairing: {ex.Message}";
-            _hasActivePairingRequest = false;
             _pairViewModel.OnError(ex.Message);
         }
     }
@@ -273,7 +266,6 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
         if (_activePairing?.Window.ConfirmActiveRequest() == true)
         {
             _pairingMessage = "Confirmed. Waiting for phone...";
-            _hasActivePairingRequest = false;
             _pairViewModel.OnAcceptedLocally();
             UpdateTrayAndWindow();
         }
@@ -283,7 +275,6 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
     {
         _activePairing?.Window.DeclineActiveRequest();
         _pairingMessage = "Pairing declined.";
-        _hasActivePairingRequest = false;
         _pairViewModel.OnDeclinedLocally();
         UpdateTrayAndWindow();
     }
@@ -380,7 +371,6 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
     {
         PairingSessionHandle? pairing = _activePairing;
         _activePairing = null;
-        _hasActivePairingRequest = false;
         pairing?.Dispose();
     }
 

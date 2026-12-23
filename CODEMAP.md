@@ -140,10 +140,10 @@ android/app/src/main/res/font/geist*.ttf | Bundled Geist and Geist Mono Regular 
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/PhoneUiState.kt | Pure UI state: Connect, last-used hosts, dev lock, HUD | PhoneTab, ConnectTabUiState, buildLastUsedHostsByLayoutId | PhoneUiStateTests, LayoutManagementUiTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/DesignComponents.kt | 24 dp 2 dp-stroke line icons, up/down chevron, FlatCard, StatusBanner | FlatCard, StatusBanner, ChevronLineIcon | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/HomeScreen.kt | 3-tab shell & Connect tab (+New/Dup/last-used hooks) | HomeScreen | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutsTab.kt | Layouts tab: New/Dup/Edit/More menu, X/100, host tags | LayoutsTab, validateRenameInput | LayoutManagementUiTests
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutsTab.kt | Layouts tab: New/Dup/Edit/More menu, X/100, saveable rename | LayoutsTab, validateRenameInput | LayoutManagementUiTests
 android/app/src/test/java/io/github/adyan5786/phantompad/ui/LayoutManagementUiTests.kt | JVM tests for rename validation & last-used host tags | LayoutManagementUiTests | LayoutManagementUiTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorIcons.kt | Extracted 2 dp-stroke line icons for editor top bar | - | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorOverlays.kt | Grid, handles, hitboxes, overlap outline & shared placement | ResizeHandle, buildEditorWidgetLayout | LayoutEditorViewModelTests, LayoutEditorPropertyTests
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorOverlays.kt | Grid (token alpha), handles, hitboxes, overlap outline | ResizeHandle, buildEditorWidgetLayout | LayoutEditorViewModelTests, LayoutEditorPropertyTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorViewModel.kt | Editor VM: recovery gate, orphan cap, snackbar dedupe | LayoutEditorViewModel, ButtonPaletteChoice | LayoutEditorViewModelTests, LayoutEditorPropertyTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorPropertySheet.kt | Property sheet (Control/Motion, overlap hint, coalescing) | LayoutEditorPropertySheet, EDITOR_COLOR_TOKENS | LayoutEditorPropertyTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorDialogs.kt | Add palette, exit/discard/recover/details dialogs | AddWidgetPaletteDialog, RecoverDraftDialog, LayoutDetailsDialog | -
@@ -160,7 +160,9 @@ android/app/src/test/java/io/github/adyan5786/phantompad/net/UdpPadClientSocketT
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/PairingScreen.kt | Auto-discovering one-tap PC picker, empty manual IP hint, 6-digit verify | PairingScreen, DiscoveredPairingHost | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerScreen.kt | Full-bleed Canvas, gestureExcl, cancel reset, HUD | ControllerScreen, applyPointerChange, releaseHeldInputsOnDispose | MotionSettingsCardTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerIcons.kt | 0-alloc minimal geometric vector icons (shapes, arrows, letters) | ControllerIcons | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerCanvasRenderer.kt | 0-alloc #000 flat renderer (+magenta/indigo, scaled D-pad arrows) | DesignColors, drawControllerWidgets | -
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerCanvasRenderer.kt | 0-alloc #000 flat renderer (DesignColors tokens, scaled D-pad) | DesignColors, drawControllerWidgets | DesignColorAuditTests
+android/app/src/test/java/io/github/adyan5786/phantompad/ui/DesignColorAuditTests.kt | P12.0 audit scanning :app main Kotlin for hard-coded color literals | DesignColorAuditTests | DesignColorAuditTests
+android/app/src/main/res/drawable/ic_launcher_*.xml | P12.0 adaptive icon (bg #101112, fg #DC2626 gamepad+arc, mono #FFF) | - | -
 android/app/src/main/java/io/github/adyan5786/phantompad/trust/KeyWrapper.kt | AndroidKeyStore AES-GCM key wrapper | KeyWrapper, AndroidKeystoreAesGcmWrapper | -
 android/app/src/main/java/io/github/adyan5786/phantompad/trust/KeyStoreBinaryCodec.kt | CRC32 v3 code-pinned & v1/v2-reading codec with record validation | KeyStoreBinaryCodec | AndroidKeyStoreTests
 android/app/src/main/java/io/github/adyan5786/phantompad/trust/AndroidKeyStore.kt | Atomic IKeyStore with single .corrupt backup & user warning | AndroidKeyStore | AndroidKeyStoreTests
@@ -269,7 +271,8 @@ host/src/PhantomPad.Windows/Settings/StartupRegistration.cs | Per-user HKCU Run 
 host/src/PhantomPad.Windows/Runtime/HostRuntime.cs | Shared listen/pair runtime (+grace/tapHold/logging/DSU streaming & motion-valid) | HostRuntime, HostRuntimeOptions, HostRuntimeState, PairingSessionHandle | HostRuntimeTests
 host/tests/PhantomPad.Windows.Tests/Settings/HostSettingsStoreTests.cs | Unit tests for HostSettingsStore defaults, round-trip, corrupt/oversize | HostSettingsStoreTests | HostSettingsStoreTests
 host/tests/PhantomPad.Windows.Tests/Runtime/HostRuntimeTests.cs | Unit tests for HostRuntime listen, 0-timer idle, error, and pairing lifecycle | HostRuntimeTests | HostRuntimeTests
-host/tests/PhantomPad.Windows.Tests/Tray/TrayShellTests.cs | Unit tests for SingleInstanceGuard, TrayIconFactory, TrayApplicationContext | TrayShellTests | TrayShellTests
+host/tests/PhantomPad.Windows.Tests/Tray/TrayShellTests.cs | Unit tests for SingleInstanceGuard, TrayIconFactory, ICO sizes, TrayContext | TrayShellTests | TrayShellTests
+host/tests/PhantomPad.Windows.Tests/Tray/DesignColorAuditTests.cs | P12.0 audit scanning PhantomPad.App for hard-coded color literals | DesignColorAuditTests | DesignColorAuditTests
 host/tests/PhantomPad.Windows.Tests/PhantomPad.Windows.Tests.csproj | Windows xUnit test project referencing Core, Windows, App, Cli, FakePhone, FaultProxy | - | -
 host/tests/PhantomPad.Windows.Tests/Network/NetworkInfoTests.cs | Unit tests for adapter/virtual classification, USB tether, NetworkCheck warnings | NetworkInfoTests | NetworkInfoTests
 host/tests/PhantomPad.Windows.Tests/Network/NetworkRemediationTests.cs | Unit tests for whitelisted tasks, runas elevation, netsh rule, and NetworkCheck UI | NetworkRemediationTests | NetworkRemediationTests
@@ -280,9 +283,10 @@ host/tests/PhantomPad.Windows.Tests/Pad/ViGemPadDeviceTests.cs | ViGemPad XInput
 host/tests/PhantomPad.Windows.Tests/Pad/FakePhoneFaultProxyDeviceTests.cs | FakePhone/FaultProxy->ViGemPad XInput test | FakePhoneFaultProxyDeviceTests | -
 
 ## Host app & cli (host/src/PhantomPad.App, host/src/PhantomPad.Cli)
-host/src/PhantomPad.App/PhantomPad.App.csproj | WPF + WinForms (tray only) host app (net10.0-windows, workstation non-concurrent GC, TieredCompilation=false) | - | -
+host/src/PhantomPad.App/PhantomPad.App.csproj | WPF + WinForms (tray only) host app + ApplicationIcon (net10.0-windows) | - | -
+host/src/PhantomPad.App/Assets/phantompad.ico | P12.0 multi-size app icon (16/20/24/32/48/64/256 px, #101112/#DC2626) | - | TrayShellTests
 host/src/PhantomPad.App/Program.cs | Single-instance WPF Application entry (explicit shutdown, PHANTOMPAD_HIDDEN_START=1 skips window) with dark mode and elevated task CLI | Program | TrayShellTests
-host/src/PhantomPad.App/DesignTokens.cs | DESIGN.md colours, 8px spacing, 6px radius, Segoe UI Variable, form/button helpers | DesignTokens | TrayShellTests
+host/src/PhantomPad.App/DesignTokens.cs | DESIGN.md graphite/red tokens, 8px spacing, 6px radius, helpers | DesignTokens | TrayShellTests, DesignColorAuditTests
 host/src/PhantomPad.App/SingleInstanceGuard.cs | Named mutex + focus event single-instance guard | SingleInstanceGuard | TrayShellTests
 host/src/PhantomPad.App/TrayIconFactory.cs | Original gamepad+arc state icons (Idle, Listening, Connected, Error) at 16/20/24/32 px | TrayIconFactory | TrayShellTests
 host/src/PhantomPad.App/TrayApplicationContext.cs | Tray context, menu, settings (+DSU), driver check, runtime | TrayApplicationContext | TrayShellTests
@@ -348,6 +352,7 @@ tools/StatsSummary/StatsAnalyzer.cs | Pure CSV parser (host/phone), trim, per-mi
 tools/StatsSummary/Program.cs | CLI entry point printing overall, FPS, traffic_class, host load, per-minute stats | - | StatsSummaryTests
 host/tests/PhantomPad.Core.Tests/Stats/StatsSummaryTests.cs | Unit and console-run tests for StatsSummary | StatsSummaryTests | StatsSummaryTests
 host/tests/PhantomPad.Core.Tests/Stats/StabilityLabTests.cs | Unit tests for LabMatrix, LabAssertions, PerfTableFormatter, LabCliParser | StabilityLabTests | StabilityLabTests
+docs/screenshots/README.md | P12.0 manual screenshot checklist for P12.4 README | - | -
 docs/PERF.md | Real-device perf runs, clean P5.6/P5.7 soaks, TEST-5B, Run B (EF 0xB8), StabilityLab, idle/active host cost | - | -
 docs/TESTING.md | Test environment baseline, Bluetooth hardware, and USB tether testing notes | - | -
 docs/DECISIONS.md | Architectural decisions D-001 through D-037 including D-008 crypto, D-036 DSCP EF, D-037 dark mode | - | -

@@ -421,7 +421,7 @@ fun ControllerScreen(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0xCC000000))
+                    .background(DesignColors.ControllerBg.copy(alpha = 0.8f))
                     .pointerInput(Unit) {
                         awaitPointerEventScope {
                             while (true) {

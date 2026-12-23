@@ -1,5 +1,5 @@
-﻿<Window x:Class="PhantomPad.App.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="PhantomPad" Width="960" Height="620" MinWidth="720" MinHeight="480"
+<Window x:Class="PhantomPad.App.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="PhantomPad" Icon="pack://application:,,,/Assets/phantompad.ico" Width="960" Height="620" MinWidth="720" MinHeight="480"
         WindowStartupLocation="CenterScreen" Background="{StaticResource BgBrush}"
         FontFamily="{StaticResource UiFont}" UseLayoutRounding="True">
     <Grid>

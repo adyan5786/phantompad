@@ -241,7 +241,7 @@ fun SettingsTab(
             Spacer(modifier = Modifier.height(8.dp))
             if (activeHosts.isEmpty()) {
                 Text(
-                    text = "No paired PCs yet.",
+                    text = "No paired PCs yet. Go to Connect and tap Pair a new PC.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = DesignColors.TextSecondary,
                 )

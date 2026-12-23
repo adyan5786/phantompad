@@ -68,8 +68,8 @@ class EditorOverlayResources(densityPx: Float) {
     val minEdgeHandleHeightPx: Float = EDITOR_MIN_EDGE_HANDLE_HEIGHT_DP * densityPx
     val handleTouchRadiusPx: Float = (EDITOR_HANDLE_TOUCH_DP * 0.5f) * densityPx
     val handleOutlineStroke: Stroke = Stroke(width = (1.5f * densityPx).coerceAtLeast(1.5f))
-    val gridColor: Color = Color(0x2EEDEBE6)
-    val centerlineColor: Color = Color(0x52EDEBE6)
+    val gridColor: Color = DesignColors.TextPrimary.copy(alpha = 0.18f)
+    val centerlineColor: Color = DesignColors.TextPrimary.copy(alpha = 0.32f)
     val selectionColor: Color = DesignColors.Accent
     val touchZoneColor: Color = DesignColors.Warning
     val warningColor: Color = DesignColors.Warning.copy(alpha = 0.75f)

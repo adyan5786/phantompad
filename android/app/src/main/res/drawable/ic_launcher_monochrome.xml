@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Small signal arc above the gamepad -->
+    <path
+        android:pathData="M43.5,35.5 A14.5,14.5 0 0,1 64.5,35.5"
+        android:strokeWidth="5"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <!-- Rounded gamepad outline -->
+    <path
+        android:pathData="M41,45 H67 A13,13 0 0,1 80,58 V60 A13,13 0 0,1 67,73 H41 A13,13 0 0,1 28,60 V58 A13,13 0 0,1 41,45 Z"
+        android:strokeWidth="5"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+    <!-- Left and right thumbstick dots -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M43.5,56 A3,3 0 1,1 43.49,56 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M64.5,56 A3,3 0 1,1 64.49,56 Z" />
+</vector>

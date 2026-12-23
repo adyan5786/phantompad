@@ -146,7 +146,7 @@
                     </ItemsControl>
                     <TextBlock x:Name="NoNetworksText" Style="{StaticResource SecondaryText}"
                                Padding="{StaticResource Pad2}" Visibility="Collapsed"
-                               Text="No active networks found." />
+                               Text="No active networks found. Connect to Wi-Fi or USB tether, then open Network and click Refresh." />
                 </StackPanel>
             </Border>
 

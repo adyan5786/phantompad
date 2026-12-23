@@ -5,17 +5,18 @@ namespace PhantomPad.App;
 
 internal static class DesignTokens
 {
-    public static readonly Color Bg = ColorTranslator.FromHtml("#0B1620");
-    public static readonly Color Surface = ColorTranslator.FromHtml("#12212E");
-    public static readonly Color SurfaceRaised = ColorTranslator.FromHtml("#182B3A");
-    public static readonly Color Outline = ColorTranslator.FromHtml("#1F4B5C");
-    public static readonly Color Accent = ColorTranslator.FromHtml("#00D4F0");
-    public static readonly Color OnAccent = ColorTranslator.FromHtml("#04222A");
-    public static readonly Color TextPrimary = ColorTranslator.FromHtml("#E6F1F5");
-    public static readonly Color TextSecondary = ColorTranslator.FromHtml("#8FA6B2");
-    public static readonly Color Success = ColorTranslator.FromHtml("#4ADE80");
-    public static readonly Color Warning = ColorTranslator.FromHtml("#FBBF24");
-    public static readonly Color Error = ColorTranslator.FromHtml("#F87171");
+    public static readonly Color Bg = ColorTranslator.FromHtml("#101112");
+    public static readonly Color Surface = ColorTranslator.FromHtml("#17181A");
+    public static readonly Color SurfaceRaised = ColorTranslator.FromHtml("#1F2124");
+    public static readonly Color Outline = ColorTranslator.FromHtml("#2C2E32");
+    public static readonly Color Accent = ColorTranslator.FromHtml("#DC2626");
+    public static readonly Color OnAccent = ColorTranslator.FromHtml("#FFFFFF");
+    public static readonly Color TextPrimary = ColorTranslator.FromHtml("#EDEBE6");
+    public static readonly Color TextSecondary = ColorTranslator.FromHtml("#A29F98");
+    public static readonly Color TextMuted = ColorTranslator.FromHtml("#85827C");
+    public static readonly Color Success = ColorTranslator.FromHtml("#86C58A");
+    public static readonly Color Warning = ColorTranslator.FromHtml("#E3AD45");
+    public static readonly Color Error = ColorTranslator.FromHtml("#FF8A84");
     public static readonly Color Transparent = Color.Transparent;
 
     public const int CornerRadiusPx = 6;

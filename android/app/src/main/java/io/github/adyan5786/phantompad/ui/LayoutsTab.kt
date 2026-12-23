@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,11 +70,14 @@ fun LayoutsTab(
     layoutErrorMessage: String? = null,
     modifier: Modifier = Modifier,
 ) {
-    var showNewDialog by remember { mutableStateOf(false) }
-    var renamingLayout by remember { mutableStateOf<LayoutDocument?>(null) }
-    var renameText by remember { mutableStateOf("") }
-    var renameError by remember { mutableStateOf<String?>(null) }
+    var showNewDialog by rememberSaveable { mutableStateOf(false) }
+    var renamingLayoutId by rememberSaveable { mutableStateOf<String?>(null) }
+    var renameText by rememberSaveable { mutableStateOf("") }
+    var renameError by rememberSaveable { mutableStateOf<String?>(null) }
     var deletingLayout by remember { mutableStateOf<LayoutDocument?>(null) }
+    val renamingLayout = remember(renamingLayoutId, userLayouts) {
+        renamingLayoutId?.let { id -> userLayouts.firstOrNull { it.id == id } }
+    }
 
     val starterTemplates = remember(presets) {
         STARTER_TEMPLATE_IDS.mapNotNull { id -> presets.firstOrNull { it.id == id } }
@@ -170,7 +174,7 @@ fun LayoutsTab(
                     onDuplicate = { onDuplicateLayout(layout) },
                     onExport = { onExportRequested(layout) },
                     onRename = {
-                        renamingLayout = layout
+                        renamingLayoutId = layout.id
                         renameText = layout.name
                         renameError = null
                     },
@@ -216,7 +220,7 @@ fun LayoutsTab(
     val target = renamingLayout
     if (target != null) {
         AlertDialog(
-            onDismissRequest = { renamingLayout = null },
+            onDismissRequest = { renamingLayoutId = null },
             containerColor = DesignColors.Surface,
             titleContentColor = DesignColors.TextPrimary,
             textContentColor = DesignColors.TextSecondary,
@@ -251,7 +255,7 @@ fun LayoutsTab(
                             renameError = error
                         } else {
                             val trimmed = renameText.trim()
-                            renamingLayout = null
+                            renamingLayoutId = null
                             renameError = null
                             onRenameUserLayout(target.id, trimmed)
                         }
@@ -263,7 +267,7 @@ fun LayoutsTab(
             },
             dismissButton = {
                 TextButton(
-                    onClick = { renamingLayout = null },
+                    onClick = { renamingLayoutId = null },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                 ) {
                     Text("Cancel", color = DesignColors.TextSecondary)
@@ -312,9 +316,9 @@ private fun NewLayoutDialog(
     onDismiss: () -> Unit,
     onCreate: (template: LayoutDocument?, requestedName: String?) -> Unit,
 ) {
-    var selectedTemplateId by remember { mutableStateOf<String?>(null) }
-    var nameInput by remember { mutableStateOf("") }
-    var nameError by remember { mutableStateOf<String?>(null) }
+    var selectedTemplateId by rememberSaveable { mutableStateOf<String?>(null) }
+    var nameInput by rememberSaveable { mutableStateOf("") }
+    var nameError by rememberSaveable { mutableStateOf<String?>(null) }
 
     val existingNamesLower = remember(presets, userLayouts) {
         (presets + userLayouts).mapTo(HashSet()) { it.name.trim().lowercase() }

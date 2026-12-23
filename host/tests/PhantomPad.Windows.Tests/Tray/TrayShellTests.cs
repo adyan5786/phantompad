@@ -101,9 +101,9 @@ public sealed class TrayShellTests : IDisposable
                         Color px = bmp.GetPixel(x, y);
                         if (px.A > 16)
                             nonTransparent++;
-                        if (px.A > 128 && px.R < 40 && px.G > 180 && px.B > 200)
+                        if (px.A > 128 && px.R > 180 && px.G < 80 && px.B < 80)
                             accentPixels++;
-                        if (px.A > 128 && px.R > 200 && px.G < 140 && px.B < 140)
+                        if (px.A > 128 && px.R > 210 && px.G > 100 && px.B > 100)
                             errorPixels++;
                     }
                 }
@@ -132,11 +132,43 @@ public sealed class TrayShellTests : IDisposable
         using Icon appIcon = TrayIconFactory.CreateAppIcon(32);
         Assert.Equal(new Size(32, 32), appIcon.Size);
 
-        Assert.Equal(ColorTranslator.FromHtml("#0B1620"), DesignTokens.Bg);
-        Assert.Equal(ColorTranslator.FromHtml("#00D4F0"), DesignTokens.Accent);
-        Assert.Equal(ColorTranslator.FromHtml("#F87171"), DesignTokens.Error);
+        Assert.Equal(ColorTranslator.FromHtml("#101112"), DesignTokens.Bg);
+        Assert.Equal(ColorTranslator.FromHtml("#DC2626"), DesignTokens.Accent);
+        Assert.Equal(ColorTranslator.FromHtml("#FF8A84"), DesignTokens.Error);
         Assert.Equal(6, DesignTokens.CornerRadiusPx);
         Assert.Equal(8, DesignTokens.Space1);
+    }
+
+    [Fact]
+    public void AppIconFile_ContainsAllExpectedSizes()
+    {
+        DirectoryInfo? dir = new(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "CODEMAP.md")))
+            dir = dir.Parent;
+        Assert.NotNull(dir);
+
+        string icoPath = Path.Combine(dir!.FullName, "host", "src", "PhantomPad.App", "Assets", "phantompad.ico");
+        Assert.True(File.Exists(icoPath), $"Missing {icoPath}");
+
+        using var fs = File.OpenRead(icoPath);
+        using var br = new BinaryReader(fs);
+        Assert.Equal((ushort)0, br.ReadUInt16());
+        Assert.Equal((ushort)1, br.ReadUInt16());
+        int count = br.ReadUInt16();
+
+        var sizes = new HashSet<int>();
+        for (int i = 0; i < count; i++)
+        {
+            int w = br.ReadByte();
+            int h = br.ReadByte();
+            if (w == 0) w = 256;
+            if (h == 0) h = 256;
+            Assert.Equal(w, h);
+            sizes.Add(w);
+            br.ReadBytes(14);
+        }
+
+        Assert.Equal([16, 20, 24, 32, 48, 64, 256], sizes.OrderBy(static s => s).ToArray());
     }
 
     [Fact]
