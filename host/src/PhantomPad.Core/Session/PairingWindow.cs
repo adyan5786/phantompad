@@ -159,6 +159,7 @@ public sealed class PairingWindow : IDisposable
     public bool DeclineActiveRequest()
     {
         bool closedByAttempts = false;
+        IDisposable? timerToDispose = null;
 
         lock (_gate)
         {
@@ -169,11 +170,12 @@ public sealed class PairingWindow : IDisposable
             _failedAttempts++;
             if (_failedAttempts >= _maxFailedAttempts)
             {
-                CloseLocked();
+                timerToDispose = CloseLocked();
                 closedByAttempts = true;
             }
         }
 
+        timerToDispose?.Dispose();
         RequestDeclined?.Invoke();
         if (closedByAttempts)
             Closed?.Invoke(PairingWindowCloseReason.MaxAttemptsReached);
@@ -216,6 +218,7 @@ public sealed class PairingWindow : IDisposable
     internal bool FailActiveRequest()
     {
         bool closedByAttempts = false;
+        IDisposable? timerToDispose = null;
 
         lock (_gate)
         {
@@ -226,11 +229,12 @@ public sealed class PairingWindow : IDisposable
             _failedAttempts++;
             if (_isOpen && _failedAttempts >= _maxFailedAttempts)
             {
-                CloseLocked();
+                timerToDispose = CloseLocked();
                 closedByAttempts = true;
             }
         }
 
+        timerToDispose?.Dispose();
         if (closedByAttempts)
             Closed?.Invoke(PairingWindowCloseReason.MaxAttemptsReached);
 

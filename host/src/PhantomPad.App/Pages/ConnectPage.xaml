@@ -30,7 +30,7 @@
                 <StackPanel>
                     <TextBlock Style="{StaticResource SubheadingText}" Text="Get started in 3 steps" />
                     <TextBlock Style="{StaticResource SecondaryText}" Margin="0,8,0,0" TextWrapping="Wrap"
-                               Text="1. Open PhantomPad on your phone and connect via shared Wi-Fi, a phone hotspot, or USB tether." />
+                               Text="1. Open PhantomPad on your phone and connect via shared Wi-Fi, a phone hotspot, or USB tethering." />
                     <TextBlock Style="{StaticResource SecondaryText}" Margin="0,4,0,0" TextWrapping="Wrap"
                                Text="2. Click Start pairing below, tap Pair a new PC on your phone, and select this PC." />
                     <TextBlock Style="{StaticResource SecondaryText}" Margin="0,4,0,0" TextWrapping="Wrap"
@@ -93,7 +93,7 @@
 
                             <Viewbox StretchDirection="DownOnly" MaxHeight="36" HorizontalAlignment="Center" Margin="0,12,0,4">
                                 <TextBlock x:Name="PairingCodeText" Style="{StaticResource MonoText}"
-                                           FontSize="28" TextAlignment="Center" Text="------" />
+                                           FontSize="28" TextAlignment="Center" Text="— — — — — —" />
                             </Viewbox>
 
                             <TextBlock x:Name="PairingPromptText" Style="{StaticResource SecondaryText}"
@@ -162,7 +162,7 @@
                     </ItemsControl>
                     <TextBlock x:Name="NoNetworksText" Style="{StaticResource SecondaryText}"
                                Padding="{StaticResource Pad2}" Visibility="Collapsed"
-                               Text="No active networks found. Connect to Wi-Fi or USB tether, then open Network and click Refresh." />
+                               Text="No active networks found. Connect to Wi-Fi or USB tethering, then open Network and click Refresh." />
                 </StackPanel>
             </Border>
 

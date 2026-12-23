@@ -51,7 +51,7 @@ class PhoneUiStateTests {
         assertTrue(summary.hasPairedPc)
         assertEquals(pc2.hostId, summary.hostId)
         assertEquals("Living Room", summary.name)
-        assertEquals("USB · 192.168.42.10:45821 · +1 more", summary.lastConnectionInfo)
+        assertEquals("USB tethering · 192.168.42.10:45821 · +1 more", summary.lastConnectionInfo)
         assertEquals(2, summary.pairedCount)
     }
 
@@ -126,7 +126,7 @@ class PhoneUiStateTests {
     @Test
     fun withActiveEndpoint_replacesOldLinkAndUpdatesConnectAndSettingsDisplay() {
         val usbHost = host(5, "Desk PC", mapOf(LinkKind.USB to "10.37.1.2:45821"))
-        assertEquals("USB · 10.37.1.2:45821", formatHostConnectionInfo(usbHost))
+        assertEquals("USB tethering · 10.37.1.2:45821", formatHostConnectionInfo(usbHost))
 
         val wifiHost = usbHost.withActiveEndpoint(LinkKind.WIFI, "10.70.2.5:45821")
         assertEquals("Wi-Fi · 10.70.2.5:45821", formatHostConnectionInfo(wifiHost))
@@ -147,7 +147,7 @@ class PhoneUiStateTests {
         assertTrue(selectedSecond.hasPairedPc)
         assertEquals(pc2.hostId, selectedSecond.hostId)
         assertEquals("Living Room", selectedSecond.name)
-        assertEquals("USB · $sharedIp · +1 more", selectedSecond.lastConnectionInfo)
+        assertEquals("USB tethering · $sharedIp · +1 more", selectedSecond.lastConnectionInfo)
         assertEquals(2, selectedSecond.pairedCount)
 
         val selectedFirst = resolvePrimaryPc(listOf(pc1, pc2), sharedIp, selectedHostId = pc1.hostId)
@@ -270,7 +270,7 @@ class PhoneUiStateTests {
             nowMs = nowMs,
         )
         assertEquals("Ready to connect", usbState.statusLine)
-        assertEquals("Last connected just now over USB", usbState.subtitle)
+        assertEquals("Last connected just now over USB tethering", usbState.subtitle)
 
         val btState = resolveConnectTabState(
             pairedHosts = listOf(pc),
@@ -292,30 +292,54 @@ class PhoneUiStateTests {
     }
 
     @Test
-    fun formatFoundHostMessage_includesTransportOrOmitsWhenUnknown() {
+    fun formatFoundHostMessage_omitsIpAndFormatsTransportOrFallback() {
         assertEquals(
-            "Found DESKTOP-FHURI9L over USB (10.176.234.68)",
-            formatFoundHostMessage("DESKTOP-FHURI9L", "10.176.234.68", LinkKind.USB),
+            "Found DESKTOP-FHURI9L over USB tethering",
+            formatFoundHostMessage("DESKTOP-FHURI9L", LinkKind.USB),
         )
         assertEquals(
-            "Found DESKTOP-FHURI9L over Wi-Fi (10.11.223.163)",
-            formatFoundHostMessage("DESKTOP-FHURI9L", "10.11.223.163", LinkKind.WIFI),
+            "Found DESKTOP-FHURI9L over Wi-Fi",
+            formatFoundHostMessage("DESKTOP-FHURI9L", LinkKind.WIFI),
         )
         assertEquals(
-            "Found DESKTOP-FHURI9L over Bluetooth tethering (10.100.61.164)",
-            formatFoundHostMessage("DESKTOP-FHURI9L", "10.100.61.164", LinkKind.BLUETOOTH),
+            "Found DESKTOP-FHURI9L over Wi-Fi hotspot",
+            formatFoundHostMessage("DESKTOP-FHURI9L", LinkKind.HOTSPOT),
         )
         assertEquals(
-            "Found DESKTOP-FHURI9L (10.0.0.5)",
-            formatFoundHostMessage("DESKTOP-FHURI9L", "10.0.0.5", null),
+            "Found DESKTOP-FHURI9L over Bluetooth tethering",
+            formatFoundHostMessage("DESKTOP-FHURI9L", LinkKind.BLUETOOTH),
         )
+        assertEquals(
+            "Found DESKTOP-FHURI9L",
+            formatFoundHostMessage("DESKTOP-FHURI9L", null),
+        )
+    }
+
+    @Test
+    fun discoveryScanGuard_preventsOverlappingTapsAndDropsStaleResults() {
+        val guard = DiscoveryScanGuard()
+        val g1 = guard.tryStart()
+        assertTrue(g1 != null)
+        // Rapid second tap while in flight is ignored.
+        assertNull(guard.tryStart())
+
+        // Cancel invalidates g1 so stale callbacks are dropped.
+        guard.cancel()
+        assertFalse(guard.shouldAcceptResult(g1!!))
+
+        val g2 = guard.tryStart()
+        assertTrue(g2 != null && g2 != g1)
+        assertFalse(guard.shouldAcceptResult(g1))
+        assertTrue(guard.shouldAcceptResult(g2!!))
+        // Duplicate delivery for same scan is dropped.
+        assertFalse(guard.shouldAcceptResult(g2))
     }
 
     @Test
     fun upsertAndSortPairingHosts_keepsDistinctEndpointsAndSortsUsbWifiBluetooth() {
         val bt = DiscoveredPairingHost("id1", "PC", "10.100.61.164:45821", "Bluetooth tethering", LinkKind.BLUETOOTH)
         val wifi = DiscoveredPairingHost("id1", "PC", "10.11.223.163:45821", "Wi-Fi", LinkKind.WIFI)
-        val usb = DiscoveredPairingHost("id1", "PC", "10.176.234.68:45821", "USB", LinkKind.USB)
+        val usb = DiscoveredPairingHost("id1", "PC", "10.176.234.68:45821", "USB tethering", LinkKind.USB)
 
         var list = emptyList<DiscoveredPairingHost>()
         list = upsertAndSortPairingHosts(list, bt)

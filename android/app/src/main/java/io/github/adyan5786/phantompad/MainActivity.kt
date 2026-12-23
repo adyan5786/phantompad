@@ -50,6 +50,7 @@ import io.github.adyan5786.phantompad.net.UdpPadClient
 import io.github.adyan5786.phantompad.trust.AndroidKeyStore
 import io.github.adyan5786.phantompad.ui.ControllerScreen
 import io.github.adyan5786.phantompad.ui.DiscoveredPairingHost
+import io.github.adyan5786.phantompad.ui.DiscoveryScanGuard
 import io.github.adyan5786.phantompad.ui.HomeScreen
 import io.github.adyan5786.phantompad.ui.HostPickerDialog
 import io.github.adyan5786.phantompad.ui.LayoutEditorScreen
@@ -95,6 +96,7 @@ class MainActivity : ComponentActivity() {
         )
     }
     private val discoveryScanner by lazy { LanDiscoveryScanner(networkLayer = networkLayer) }
+    private val discoveryScanGuard = DiscoveryScanGuard()
     private val keyStore by lazy { AndroidKeyStore(File(filesDir, "trust")) }
     private val layoutStore by lazy { FileLayoutStore(File(filesDir, "layouts")) }
     private val layoutDraftStore by lazy { FileLayoutDraftStore(File(filesDir, "layout_drafts")) }
@@ -492,6 +494,7 @@ class MainActivity : ComponentActivity() {
         editingViewModel?.flushDraftNow()
         draftExecutor.shutdownNow()
         haptics.cancel()
+        discoveryScanGuard.cancel()
         discoveryScanner.close()
         udpClient.close()
         motionCoordinator.close()
@@ -501,6 +504,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startConnect(pickedHostId: String? = null) {
+        discoveryScanGuard.cancel()
+        discoveryScanner.close()
+        isDiscovering = false
         if (pickedHostId != null) {
             applyLayoutId(loadRememberedLayoutId(pickedHostId), persistHostId = null)
         }
@@ -576,6 +582,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openPairingScreen() {
+        discoveryScanGuard.cancel()
+        discoveryScanner.close()
+        isDiscovering = false
         isPairing = true
         pairingActive = false
         pairingEndpoint = ""
@@ -651,11 +660,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startDiscovery() {
+        val scanGen = discoveryScanGuard.tryStart() ?: return
         isDiscovering = true
         errorMessage = null
         statusMessage = "Searching for host..."
         val activeHosts = keyStore.getPairedHosts().filter { !it.revoked }
         discoveryScanner.discover(activeHosts) { result ->
+            if (!discoveryScanGuard.shouldAcceptResult(scanGen)) return@discover
             isDiscovering = false
             when (result) {
                 is DiscoveryResult.Found -> {
@@ -670,7 +681,7 @@ class MainActivity : ComponentActivity() {
                         keyStore.savePairedHost(existing.withActiveEndpoint(kind ?: LinkKind.WIFI, endpoint))
                         refreshPairedHosts()
                     }
-                    statusMessage = formatFoundHostMessage(result.host.hostName, result.host.address, kind)
+                    statusMessage = formatFoundHostMessage(result.host.hostName, kind)
                 }
                 is DiscoveryResult.ManualEntryRequired -> {
                     discoveredHostId = null

@@ -325,6 +325,75 @@ class DiscoveryClientTests {
         assertEquals("10.11.223.163", (result as DiscoveryResult.Found).host.address)
     }
 
+    @Test
+    fun unicastBtReply_fansOutBroadcastSoHigherRankedHotspotCanWinWithin300msWindow() {
+        val clock = FakeClock()
+        val transport = RecordingDiscoveryTransport()
+        val ranks = mapOf(
+            "10.176.234.68" to 0, // USB
+            "10.11.223.163" to 1, // Wi-Fi hotspot
+            "10.100.61.164" to 2, // Bluetooth
+        )
+        val client = DiscoveryClient(
+            transport = transport,
+            clock = clock,
+            probeTagProvider = { 0x11223344L },
+            addressRanker = { ip -> ranks[ip] ?: 3 },
+            rankWindowNs = 300_000_000L,
+        )
+        val trusted = makeTrustedHost("10.100.61.164:45821")
+        val expectedId = HostIdHash.fromPublicKey(trusted.publicKey)
+        val hotspotIface = InterfaceSubnet("swlan0", "10.11.223.1", "10.11.223.255")
+        var result: DiscoveryResult? = null
+
+        client.start(listOf(trusted), listOf(hotspotIface)) { result = it }
+        assertEquals(1, transport.sends.size)
+        assertTrue(transport.sends[0] is RecordedSend.Unicast)
+
+        // BT replies first on unicast -> triggers directed broadcast fan-out
+        val btResp = buildDiscoverResp(probeTag = 0x11223344L, hostId = expectedId, hostName = "PC")
+        client.onDatagramReceived(btResp, 0, btResp.size, "10.100.61.164")
+        assertNull(result)
+        assertEquals(2, transport.sends.size)
+        assertTrue(transport.sends[1] is RecordedSend.Broadcast)
+
+        // Hotspot replies 200ms later (inside 300ms window) -> wins on expiry
+        clock.advanceNs(200_000_000L)
+        assertNull(result)
+        val hotspotResp = buildDiscoverResp(probeTag = 0x11223344L, hostId = expectedId, hostName = "PC")
+        client.onDatagramReceived(hotspotResp, 0, hotspotResp.size, "10.11.223.163")
+        assertNull(result)
+        clock.advanceNs(100_000_000L)
+        assertEquals("10.11.223.163", (result as DiscoveryResult.Found).host.address)
+    }
+
+    @Test
+    fun broadcastRetry_recoversWhenFirstDirectedBroadcastIsDropped() {
+        val clock = FakeClock()
+        val transport = RecordingDiscoveryTransport()
+        val client = DiscoveryClient(
+            transport = transport,
+            clock = clock,
+            probeTagProvider = { 0xCAFEBABEL },
+        )
+        val iface = InterfaceSubnet("swlan0", "10.11.223.1", "10.11.223.255")
+        val id = Bytes16(1L, 2L)
+        var result: DiscoveryResult? = null
+
+        client.start(emptyList(), listOf(iface)) { result = it }
+        assertEquals(1, transport.sends.size)
+
+        // First broadcast dropped; advance half the timeout -> retry sent
+        clock.advanceNs(DiscoveryClient.DEFAULT_BROADCAST_TIMEOUT_NS / 2L)
+        assertEquals(2, transport.sends.size)
+        assertNull(result)
+
+        val resp = buildDiscoverResp(probeTag = 0xCAFEBABEL, hostId = id, hostName = "PC")
+        client.onDatagramReceived(resp, 0, resp.size, "10.11.223.163")
+        val found = result as DiscoveryResult.Found
+        assertEquals("10.11.223.163", found.host.address)
+    }
+
     private fun makeTrustedHost(lastAddress: String): PairedHostRecord {
         val pub = SecureSession.generateStaticKeyPair().use { it.publicKey }
         return PairedHostRecord.create(

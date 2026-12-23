@@ -40,7 +40,9 @@ class DiscoveryClient(
     private var activeProbeTag: Long = 0L
     private var pendingInterfaces: List<InterfaceSubnet> = emptyList()
     private var activeTimer: ScheduledTask? = null
+    private var retryTimer: ScheduledTask? = null
     private var rankTimer: ScheduledTask? = null
+    private var broadcastSentForGen: Boolean = false
     private var bestFound: DiscoveryResult.Found? = null
     private var bestRank: Int = Int.MAX_VALUE
     private var resultCallback: ((DiscoveryResult) -> Unit)? = null
@@ -107,6 +109,7 @@ class DiscoveryClient(
 
         var callback: ((DiscoveryResult) -> Unit)? = null
         var found: DiscoveryResult.Found? = null
+        var fanoutBroadcasts: List<Pair<InterfaceSubnet, ByteArray>>? = null
 
         synchronized(gate) {
             val currentStage = stage ?: return
@@ -139,9 +142,19 @@ class DiscoveryClient(
                     found = bestFound
                     callback = resultCallback
                     cancelLocked()
-                } else if (rankTimer == null) {
-                    val gen = generation
-                    rankTimer = clock.schedule(rankWindowNs) { onRankWindowTimeout(gen) }
+                } else {
+                    if (currentStage == DiscoveryStep.UNICAST_TRUSTED &&
+                        !broadcastSentForGen &&
+                        pendingInterfaces.isNotEmpty()
+                    ) {
+                        broadcastSentForGen = true
+                        val frame = buildDiscoverReqFrame(activeProbeTag)
+                        fanoutBroadcasts = pendingInterfaces.map { it to frame }
+                    }
+                    if (rankTimer == null) {
+                        val gen = generation
+                        rankTimer = clock.schedule(rankWindowNs) { onRankWindowTimeout(gen) }
+                    }
                 }
             } else {
                 found = candidate
@@ -150,6 +163,11 @@ class DiscoveryClient(
             }
         }
 
+        if (fanoutBroadcasts != null) {
+            for ((iface, frame) in fanoutBroadcasts!!) {
+                transport.sendDirectedBroadcast(frame, frame.size, iface.localAddress, iface.broadcastAddress, port)
+            }
+        }
         if (found != null && callback != null) {
             callback!!(found!!)
         }
@@ -247,18 +265,40 @@ class DiscoveryClient(
     private fun beginBroadcastLocked(gen: Long): List<Pair<InterfaceSubnet, ByteArray>>? {
         if (pendingInterfaces.isEmpty()) return null
         stage = DiscoveryStep.DIRECTED_BROADCAST
+        broadcastSentForGen = true
         val tag = probeTagProvider() and 0xFFFF_FFFFL
         activeProbeTag = tag
         val frame = buildDiscoverReqFrame(tag)
         activeTimer = clock.schedule(broadcastTimeoutNs) { onBroadcastTimeout(gen) }
+        val retryDelayNs = broadcastTimeoutNs / 2L
+        if (retryDelayNs > 0L) {
+            retryTimer = clock.schedule(retryDelayNs) { onBroadcastRetry(gen, tag, frame) }
+        }
         return pendingInterfaces.map { it to frame }
+    }
+
+    private fun onBroadcastRetry(gen: Long, tag: Long, frame: ByteArray) {
+        val targets: List<InterfaceSubnet>
+        synchronized(gate) {
+            if (gen != generation || stage != DiscoveryStep.DIRECTED_BROADCAST || bestFound != null || activeProbeTag != tag) {
+                return
+            }
+            retryTimer = null
+            targets = pendingInterfaces
+        }
+        for (iface in targets) {
+            transport.sendDirectedBroadcast(frame, frame.size, iface.localAddress, iface.broadcastAddress, port)
+        }
     }
 
     private fun cancelLocked() {
         activeTimer?.cancel()
         activeTimer = null
+        retryTimer?.cancel()
+        retryTimer = null
         rankTimer?.cancel()
         rankTimer = null
+        broadcastSentForGen = false
         bestFound = null
         bestRank = Int.MAX_VALUE
         stage = null

@@ -36,6 +36,7 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
     private readonly SettingsViewModel _settingsViewModel = new();
     private readonly NetworkCheckViewModel _networkCheckViewModel;
     private PairingSessionHandle? _activePairing;
+    private long _pairingGeneration;
     private string? _pairingMessage;
     private bool _disposed;
 
@@ -122,6 +123,7 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
     internal StatusViewModel StatusViewModel => _statusViewModel;
     internal PairViewModel PairViewModel => _pairViewModel;
     internal void StartPairingForTest() => OpenPairingWindowOnDemand();
+    internal void CancelPairingForTest() => CancelActivePairing();
 
     public void ToggleListening()
     {
@@ -171,12 +173,15 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
         try
         {
             PairingSessionHandle pairing = _runtime.StartPairing(CreateRuntimeOptions());
+            long gen = ++_pairingGeneration;
             _activePairing = pairing;
             _pairingMessage = $"Pairing window open on {pairing.LocalEndPoint}. Waiting for phone...";
             _pairViewModel.OnWindowOpened(pairing.LocalEndPoint.ToString());
 
             pairing.Window.RequestReceived += (deviceName, code6) => PostToUi(() =>
             {
+                if (_disposed || gen != _pairingGeneration || !ReferenceEquals(_activePairing, pairing))
+                    return;
                 _pairingMessage = $"Request from '{deviceName}' | Code: {code6}";
                 _pairViewModel.OnRequestReceived(deviceName, code6);
                 UpdateTrayAndWindow();
@@ -184,6 +189,8 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
 
             pairing.Host.PairingSucceeded += record => PostToUi(() =>
             {
+                if (_disposed || gen != _pairingGeneration || !ReferenceEquals(_activePairing, pairing))
+                    return;
                 _pairingMessage = $"Paired '{record.Name}'.";
                 _pairViewModel.OnPairingSucceeded(record.Name);
                 _devicesViewModel.Refresh();
@@ -192,6 +199,8 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
 
             pairing.Host.PairingFailed += reason => PostToUi(() =>
             {
+                if (_disposed || gen != _pairingGeneration || !ReferenceEquals(_activePairing, pairing))
+                    return;
                 _pairingMessage = $"Pairing failed: {reason}";
                 _pairViewModel.OnPairingFailed(reason);
                 UpdateTrayAndWindow();
@@ -199,7 +208,7 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
 
             pairing.Window.Closed += reason => PostToUi(() =>
             {
-                if (_activePairing is null)
+                if (_disposed || gen != _pairingGeneration || !ReferenceEquals(_activePairing, pairing))
                     return;
                 _pairingMessage = $"Pairing closed ({reason}).";
                 _pairViewModel.OnWindowClosed(reason.ToString());
@@ -389,6 +398,7 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
 
     private void StopActivePairing()
     {
+        _pairingGeneration++;
         PairingSessionHandle? pairing = _activePairing;
         _activePairing = null;
         pairing?.Dispose();

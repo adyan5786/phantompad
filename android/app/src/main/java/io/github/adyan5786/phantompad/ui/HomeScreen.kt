@@ -405,7 +405,7 @@ private fun ConnectTabContent(
                 Spacer(modifier = Modifier.height(8.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "1. Open PhantomPad on your PC (connected via USB tether or shared Wi-Fi hotspot).",
+                        text = "1. Open PhantomPad on your PC (connected via USB tethering or shared Wi-Fi hotspot).",
                         style = MaterialTheme.typography.bodyMedium,
                         color = DesignColors.TextPrimary,
                     )

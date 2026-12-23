@@ -24,15 +24,15 @@ data class PrimaryPcSummary(
 )
 
 fun formatLinkKindLabel(kind: LinkKind): String = when (kind) {
-    LinkKind.USB -> "USB"
-    LinkKind.HOTSPOT -> "Hotspot"
+    LinkKind.USB -> "USB tethering"
+    LinkKind.HOTSPOT -> "Wi-Fi hotspot"
     LinkKind.WIFI -> "Wi-Fi"
     LinkKind.BLUETOOTH -> "Bluetooth tethering"
 }
 
 fun formatTransportDisplayLabel(kind: LinkKind?): String = when (kind) {
-    LinkKind.USB -> "USB"
-    LinkKind.HOTSPOT -> "Hotspot"
+    LinkKind.USB -> "USB tethering"
+    LinkKind.HOTSPOT -> "Wi-Fi hotspot"
     LinkKind.WIFI -> "Wi-Fi"
     LinkKind.BLUETOOTH -> "Bluetooth tethering"
     null -> "Local network"
@@ -40,13 +40,37 @@ fun formatTransportDisplayLabel(kind: LinkKind?): String = when (kind) {
 
 fun formatFoundHostMessage(
     hostName: String,
-    address: String,
     linkKind: LinkKind?,
 ): String = when (linkKind) {
-    LinkKind.USB -> "Found $hostName over USB ($address)"
-    LinkKind.WIFI, LinkKind.HOTSPOT -> "Found $hostName over Wi-Fi ($address)"
-    LinkKind.BLUETOOTH -> "Found $hostName over Bluetooth tethering ($address)"
-    null -> "Found $hostName ($address)"
+    LinkKind.USB -> "Found $hostName over USB tethering"
+    LinkKind.WIFI -> "Found $hostName over Wi-Fi"
+    LinkKind.HOTSPOT -> "Found $hostName over Wi-Fi hotspot"
+    LinkKind.BLUETOOTH -> "Found $hostName over Bluetooth tethering"
+    null -> "Found $hostName"
+}
+
+class DiscoveryScanGuard {
+    private val gate = Any()
+    private var generation: Long = 0L
+    private var inFlightGeneration: Long? = null
+
+    fun tryStart(): Long? = synchronized(gate) {
+        if (inFlightGeneration != null) return null
+        val gen = ++generation
+        inFlightGeneration = gen
+        gen
+    }
+
+    fun shouldAcceptResult(gen: Long): Boolean = synchronized(gate) {
+        if (inFlightGeneration != gen) return false
+        inFlightGeneration = null
+        true
+    }
+
+    fun cancel() = synchronized(gate) {
+        generation++
+        inFlightGeneration = null
+    }
 }
 
 fun upsertAndSortPairingHosts(
@@ -158,8 +182,9 @@ fun formatLastConnectedLine(
         else -> "${elapsedMs / 86_400_000L}d ago"
     }
     val medium = when (linkKind) {
-        LinkKind.USB -> "USB"
-        LinkKind.WIFI, LinkKind.HOTSPOT -> "Wi-Fi"
+        LinkKind.USB -> "USB tethering"
+        LinkKind.WIFI -> "Wi-Fi"
+        LinkKind.HOTSPOT -> "Wi-Fi hotspot"
         LinkKind.BLUETOOTH -> "Bluetooth tethering"
         null -> return "Last connected $timeAgo"
     }

@@ -50,12 +50,12 @@ Phase 5
 - [x] P5.8
 - [x] P5.9
 - [x] P5.10
-- [x] REVIEW-5
-- [x] TEST-5B
-- [x] GATE 5 (tag v0.5.0-beta.1)
 - [x] P5.11
+- [x] P5.11-1
+- [x] P5.11-2
 - [-] P5.12 (skipped — EF resolved congestion without raising watchdog)
 - [x] P5.13
+- [x] GATE 5 (tag v0.5.0-beta.1)
 Phase 6
 - [x] P6.1
 - [-] P6.2 (cancelled — RFCOMM transport dropped; Bluetooth PAN documented)
@@ -65,16 +65,23 @@ Phase 6
 - [x] GATE 6 (tag v0.6.0-beta.1)
 Phase 7
 - [x] P7.1
+- [x] P7.1-1
+- [x] P7.1-2
 - [x] P7.2
 - [x] P7.2b
 - [x] P7.3
 - [x] P7.4
+- [x] P7.4-1
+- [x] P7.4-2
 - [x] P7.5
 - [x] P7.6
+- [x] P7.6-1
 - [x] P7.7a
 - [x] P7.7b
+- [x] P7.7b-1
 - [x] P7.7c
 - [x] P7.7d
+- [x] P7.7d-1
 - [x] P7.7d-2
 - [x] P7.7e
 - [x] P7.7f
@@ -82,8 +89,10 @@ Phase 7
 Phase 8
 - [x] P8.1
 - [x] P8.2
+- [x] P8.2-1
 - [x] P8.3
 - [x] P8.4
+- [x] P8.4-1
 - [x] P8.5
 - [x] P8.5-1
 - [x] P8.5-2
@@ -104,7 +113,7 @@ Phase F5 (promoted before Phase 10)
 - [x] F5.1
 - [x] F5.2
 - [x] F5.3
-- [x] F5.3-1 to F5.3-11 (axis and rotation fix series; see USAGE_LOG)
+- [x] F5.3-1 to F5.3-11 (axis and rotation fix series)
 - [x] F5.3-12
 - [x] F5.3-13
 - [x] P9.7a
@@ -126,7 +135,8 @@ Phase 10
 - [x] P10.4-4
 - [x] P10.4-5
 - [x] P10.4-6
-- [x] REVIEW-10.4 / P10-rev
+- [x] P10.4-7
+- [x] P10.4-8
 - [x] GATE 10 (tag v0.10.0-beta.1)
 Phase 11
 - [x] P11.1
@@ -147,4 +157,7 @@ Phase 12
 - [x] P12.3
 - [x] P12.4
 - [x] P12.4-1
+- [x] P12.4-2
+- [x] P12.4-3
+- [x] P12.4-4
 - [x] P12.5 (tag v1.0.0)

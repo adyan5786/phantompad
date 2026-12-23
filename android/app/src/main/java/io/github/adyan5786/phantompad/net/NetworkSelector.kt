@@ -87,18 +87,41 @@ object NetworkSelector {
         )
     }
 
+    fun isUsbInterfaceName(name: String): Boolean {
+        val lower = name.lowercase()
+        return lower.startsWith("rndis") || lower.startsWith("usb") || lower.startsWith("ncm")
+    }
+
+    fun isBluetoothInterfaceName(name: String): Boolean {
+        val lower = name.lowercase()
+        return lower.startsWith("bt-pan") ||
+            lower.startsWith("bnep") ||
+            (lower.startsWith("pan") && lower.length <= 5)
+    }
+
+    fun isHotspotInterfaceName(name: String, isWifiClient: Boolean = false): Boolean {
+        if (isWifiClient || isUsbInterfaceName(name) || isBluetoothInterfaceName(name)) return false
+        val lower = name.lowercase()
+        return lower.startsWith("swlan") ||
+            lower.startsWith("ap") ||
+            lower.contains("softap") ||
+            (lower.startsWith("wlan") && lower != "wlan0") ||
+            (lower.startsWith("wl") && !lower.startsWith("wlan"))
+    }
+
     fun labelForDisplay(candidate: NetworkInterfaceCandidate): InterfaceLabel {
-        if (candidate.isHotspot) return InterfaceLabel.HOTSPOT
-        if (candidate.isWifiClient) return InterfaceLabel.WIFI
         if (candidate.isUsbTether) return InterfaceLabel.USB
         if (candidate.isBtPan) return InterfaceLabel.BT
+        if (candidate.isHotspot) return InterfaceLabel.HOTSPOT
+        if (candidate.isWifiClient) return InterfaceLabel.WIFI
 
-        val lower = candidate.name.lowercase()
+        val name = candidate.name
+        val lower = name.lowercase()
         return when {
-            lower.startsWith("ap") || lower.contains("softap") -> InterfaceLabel.HOTSPOT
+            isUsbInterfaceName(name) -> InterfaceLabel.USB
+            isBluetoothInterfaceName(name) -> InterfaceLabel.BT
+            isHotspotInterfaceName(name, candidate.isWifiClient) -> InterfaceLabel.HOTSPOT
             lower.startsWith("wlan") || lower.contains("wifi") -> InterfaceLabel.WIFI
-            lower.startsWith("rndis") || lower.startsWith("usb") || lower.startsWith("ncm") -> InterfaceLabel.USB
-            lower.startsWith("bt-pan") || lower.startsWith("bnep") || (lower.startsWith("pan") && lower.length <= 5) -> InterfaceLabel.BT
             else -> InterfaceLabel.OTHER
         }
     }

@@ -141,12 +141,24 @@ class NetworkSelectorTests {
     fun labelForDisplay_labelsWifiHotspotUsbBtAndOther() {
         assertEquals(InterfaceLabel.WIFI, NetworkSelector.labelForDisplay(NetworkInterfaceCandidate("wlan0", "192.168.1.2", 24)))
         assertEquals(InterfaceLabel.HOTSPOT, NetworkSelector.labelForDisplay(NetworkInterfaceCandidate("ap0", "192.168.43.1", 24)))
+        assertEquals(InterfaceLabel.HOTSPOT, NetworkSelector.labelForDisplay(NetworkInterfaceCandidate("swlan0", "10.11.223.1", 24)))
+        assertEquals(InterfaceLabel.HOTSPOT, NetworkSelector.labelForDisplay(NetworkInterfaceCandidate("softap0", "10.11.223.2", 24)))
+        assertEquals(InterfaceLabel.HOTSPOT, NetworkSelector.labelForDisplay(NetworkInterfaceCandidate("wlan1", "10.11.223.3", 24)))
+        assertEquals(InterfaceLabel.HOTSPOT, NetworkSelector.labelForDisplay(NetworkInterfaceCandidate("wl0.1", "10.11.223.4", 24)))
         assertEquals(InterfaceLabel.USB, NetworkSelector.labelForDisplay(NetworkInterfaceCandidate("rndis0", "192.168.42.129", 24)))
+        assertEquals(InterfaceLabel.USB, NetworkSelector.labelForDisplay(NetworkInterfaceCandidate("usb0", "192.168.42.130", 24)))
+        assertEquals(InterfaceLabel.USB, NetworkSelector.labelForDisplay(NetworkInterfaceCandidate("ncm0", "192.168.42.131", 24)))
         assertEquals(InterfaceLabel.BT, NetworkSelector.labelForDisplay(NetworkInterfaceCandidate("bt-pan", "192.168.44.1", 24)))
         assertEquals(InterfaceLabel.BT, NetworkSelector.labelForDisplay(NetworkInterfaceCandidate("bnep0", "10.100.61.1", 24)))
         assertEquals(InterfaceLabel.BT, NetworkSelector.labelForDisplay(NetworkInterfaceCandidate("pan0", "10.100.61.2", 24)))
         assertEquals(InterfaceLabel.BT, NetworkSelector.labelForDisplay(NetworkInterfaceCandidate("eth9", "10.100.61.3", 24, isBtPan = true)))
         assertEquals(InterfaceLabel.OTHER, NetworkSelector.labelForDisplay(NetworkInterfaceCandidate("eth0", "10.0.0.2", 24)))
+
+        assertEquals(LinkKind.HOTSPOT, NetworkSelector.linkKindOrNullFor(InterfaceLabel.HOTSPOT))
+        assertTrue(NetworkSelector.isHotspotInterfaceName("swlan0", isWifiClient = false))
+        assertFalse(NetworkSelector.isHotspotInterfaceName("swlan0", isWifiClient = true))
+        assertFalse(NetworkSelector.isHotspotInterfaceName("rndis0"))
+        assertFalse(NetworkSelector.isHotspotInterfaceName("bnep0"))
     }
 
     @Test

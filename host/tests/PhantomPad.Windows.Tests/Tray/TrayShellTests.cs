@@ -472,6 +472,112 @@ public sealed class TrayShellTests : IDisposable
         }
     }
 
+    [Fact]
+    public void TrayApplicationContext_CancelOrPauseActivePairing_StopsTimerAndIgnoresLateExpired()
+    {
+        var clock = new ManualClock(new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero));
+        var store = new HostSettingsStore(Path.Combine(_tempDir, "settings.json"));
+        var startup = new FakeStartupRegistration();
+        var trustedStore = new InMemoryTrustedStore();
+        using var runtime = new HostRuntime(
+            trustedStore,
+            clock,
+            static () => new FakePad(),
+            static (ep, _, _) => new FakeTransport(ep));
+
+        using var context = new TrayApplicationContext(
+            runtime,
+            store,
+            startup,
+            showTrayIcon: false,
+            isDriverInstalled: static () => true);
+
+        // 1. Start pairing and cancel -> advancing clock past 120s must not emit Expired.
+        context.StartPairingForTest();
+        Assert.True(context.IsPairingActive);
+        Assert.True(context.PairViewModel.IsWindowOpen);
+
+        context.CancelPairingForTest();
+        Assert.False(context.IsPairingActive);
+        Assert.False(context.PairViewModel.IsWindowOpen);
+        Assert.Equal(PairFlowState.Idle, context.PairViewModel.FlowState);
+        Assert.Equal(0, context.PairViewModel.RemainingSeconds);
+
+        clock.Advance(TimeSpan.FromSeconds(130));
+        Assert.Equal(PairFlowState.Idle, context.PairViewModel.FlowState);
+        Assert.DoesNotContain("Expired", context.PairViewModel.StatusMessage, StringComparison.Ordinal);
+
+        // 2. Start pairing and pause listening -> advancing clock past 120s must not emit Expired.
+        context.StartPairingForTest();
+        Assert.True(context.IsPairingActive);
+        context.ToggleListening();
+        Assert.False(context.IsPairingActive);
+        Assert.Equal(HostRuntimeState.Idle, context.CurrentState);
+        Assert.Equal(PairFlowState.Idle, context.PairViewModel.FlowState);
+
+        clock.Advance(TimeSpan.FromSeconds(130));
+        Assert.Equal(PairFlowState.Idle, context.PairViewModel.FlowState);
+        Assert.DoesNotContain("Expired", context.PairViewModel.StatusMessage, StringComparison.Ordinal);
+    }
+
+    private sealed class ManualClock(DateTimeOffset startUtc) : IClock
+    {
+        private readonly object _gate = new();
+        private readonly List<(DateTimeOffset DueUtc, Action Callback, bool Cancelled)> _scheduled = [];
+        private DateTimeOffset _now = startUtc;
+
+        public DateTimeOffset UtcNow
+        {
+            get { lock (_gate) return _now; }
+        }
+
+        public IDisposable Schedule(TimeSpan delay, Action callback)
+        {
+            lock (_gate)
+            {
+                int index = _scheduled.Count;
+                _scheduled.Add((_now + delay, callback, false));
+                return new TimerHandle(this, index);
+            }
+        }
+
+        public void Advance(TimeSpan delta)
+        {
+            List<Action> toFire = [];
+            lock (_gate)
+            {
+                _now += delta;
+                for (int i = 0; i < _scheduled.Count; i++)
+                {
+                    var item = _scheduled[i];
+                    if (!item.Cancelled && item.DueUtc <= _now)
+                    {
+                        _scheduled[i] = (item.DueUtc, item.Callback, true);
+                        toFire.Add(item.Callback);
+                    }
+                }
+            }
+
+            foreach (Action cb in toFire)
+                cb();
+        }
+
+        private sealed class TimerHandle(ManualClock owner, int index) : IDisposable
+        {
+            public void Dispose()
+            {
+                lock (owner._gate)
+                {
+                    if (index < owner._scheduled.Count)
+                    {
+                        var item = owner._scheduled[index];
+                        owner._scheduled[index] = (item.DueUtc, item.Callback, true);
+                    }
+                }
+            }
+        }
+    }
+
     private sealed class RecordingSyncContext : SynchronizationContext
     {
         private readonly Queue<(SendOrPostCallback Callback, object? State)> _queue = new();

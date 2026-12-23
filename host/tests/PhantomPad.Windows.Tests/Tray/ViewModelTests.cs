@@ -259,6 +259,35 @@ public sealed class ViewModelTests
     }
 
     [Fact]
+    public void PairViewModel_DefaultCodeHasSixSlots_AndIgnoresStaleExpiredCallbackAfterCancelOrReset()
+    {
+        var vm = new PairViewModel();
+        Assert.Equal("— — — — — —", vm.PairingCode);
+        Assert.Equal(6, vm.PairingCode.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length);
+
+        vm.OnWindowOpened("0.0.0.0:26760");
+        vm.OnCancelled();
+        Assert.Equal(PairFlowState.Idle, vm.FlowState);
+        Assert.False(vm.IsWindowOpen);
+        Assert.Equal(0, vm.RemainingSeconds);
+
+        // Late Expired/Failed/Request/Succeeded callbacks while closed must be ignored.
+        vm.OnWindowClosed("Expired");
+        Assert.Equal(PairFlowState.Idle, vm.FlowState);
+        Assert.DoesNotContain("Expired", vm.StatusMessage, StringComparison.Ordinal);
+
+        vm.OnRequestReceived("Pixel 8", "123456");
+        Assert.False(vm.IsWindowOpen);
+        Assert.False(vm.HasPendingRequest);
+
+        vm.OnPairingFailed("stale");
+        Assert.Equal(PairFlowState.Idle, vm.FlowState);
+
+        vm.OnPairingSucceeded("Pixel 8");
+        Assert.Equal(PairFlowState.Idle, vm.FlowState);
+    }
+
+    [Fact]
     public void ConnectViewModel_CancelPairingResetsToIdleAndAllowsRestartingImmediately()
     {
         var status = new StatusViewModel();
@@ -294,7 +323,7 @@ public sealed class ViewModelTests
         Assert.False(vm.IsPairingOpen);
         Assert.True(vm.CanStartPairing);
         Assert.False(vm.HasPendingPairRequest);
-        Assert.Equal("------", vm.PairingCode);
+        Assert.Equal("— — — — — —", vm.PairingCode);
         Assert.False(vm.ShowPairingFeedback);
 
         // Can start pairing again after Declined/Accepted close
@@ -432,6 +461,7 @@ public sealed class ViewModelTests
         store.SaveDevice(new TrustedDeviceRecord("dev-1", "Pixel 8", CreateKey(1), now, now));
         using var vm = new ConnectViewModel(status, pair, store, new StepClock(now), () => check);
 
+        pair.OnWindowOpened(null);
         pair.OnPairingSucceeded("Pixel 8");
         Assert.Equal(PairFlowState.Succeeded, vm.PairFlowState);
         Assert.True(vm.ShowPairingFeedback);
@@ -484,7 +514,7 @@ public sealed class ViewModelTests
             Assert.Equal(netVm.Adapters[i].StatusLabel, connectVm.NetworkRows[i].StatusTag);
         }
 
-        Assert.Equal("USB tether", connectVm.NetworkRows[0].LinkType);
+        Assert.Equal("USB tethering", connectVm.NetworkRows[0].LinkType);
         Assert.Equal(NetworkAdapterStatus.Ready, connectVm.NetworkRows[0].Status);
         Assert.Equal("Wi-Fi", connectVm.NetworkRows[1].LinkType);
         Assert.Equal(NetworkAdapterStatus.Usable, connectVm.NetworkRows[1].Status);

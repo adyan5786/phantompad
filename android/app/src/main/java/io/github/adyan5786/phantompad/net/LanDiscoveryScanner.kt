@@ -25,6 +25,7 @@ import java.net.NetworkInterface
 import java.net.SocketTimeoutException
 import java.security.SecureRandom
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicLong
 
 class LanDiscoveryScanner(
     private val networkLayer: NetworkLayer? = null,
@@ -36,6 +37,8 @@ class LanDiscoveryScanner(
     private var workerHandler: Handler? = null
     private var activeClient: DiscoveryClient? = null
 
+    private val scanGeneration = AtomicLong(0L)
+
     @Volatile
     private var closed = false
 
@@ -44,6 +47,7 @@ class LanDiscoveryScanner(
         onResult: (DiscoveryResult) -> Unit,
     ) {
         close()
+        val gen = scanGeneration.incrementAndGet()
         closed = false
 
         val thread = HandlerThread("PhantomPad-Discover")
@@ -54,7 +58,7 @@ class LanDiscoveryScanner(
 
         val clock = HandlerClock(handler)
         val client = DiscoveryClient(
-            transport = SocketTransport(handler),
+            transport = SocketTransport(handler, gen),
             clock = clock,
             addressRanker = { ip ->
                 val kind = networkLayer?.selectInterfaceForTarget(ip)
@@ -68,11 +72,16 @@ class LanDiscoveryScanner(
         activeClient = client
 
         handler.post {
-            if (closed) return@post
+            if (closed || scanGeneration.get() != gen) return@post
             val interfaces = networkLayer?.enumerateDiscoverySubnets() ?: enumerateIpv4Subnets()
             client.start(pairedHosts, interfaces) { result ->
+                if (closed || scanGeneration.get() != gen) return@start
                 closeSocketsOnly()
-                mainHandler.post { onResult(result) }
+                mainHandler.post {
+                    if (!closed && scanGeneration.get() == gen) {
+                        onResult(result)
+                    }
+                }
             }
         }
     }
@@ -82,6 +91,7 @@ class LanDiscoveryScanner(
         onFinished: () -> Unit,
     ) {
         close()
+        val gen = scanGeneration.incrementAndGet()
         closed = false
 
         val thread = HandlerThread("PhantomPad-DiscoverAll")
@@ -91,43 +101,45 @@ class LanDiscoveryScanner(
         workerHandler = handler
 
         handler.post {
-            if (closed) return@post
+            if (closed || scanGeneration.get() != gen) return@post
             val interfaces = networkLayer?.enumerateDiscoverySubnets() ?: enumerateIpv4Subnets()
             if (interfaces.isEmpty()) {
-                mainHandler.post { if (!closed) onFinished() }
+                mainHandler.post { if (!closed && scanGeneration.get() == gen) onFinished() }
                 return@post
             }
 
             val probeTag = SecureRandom().nextInt().toLong() and 0xFFFF_FFFFL
             val frame = DiscoveryClient.buildDiscoverReqFrame(ProtocolVersionRange.CURRENT, probeTag)
             val seenEndpoints = HashSet<String>()
-            val transport = SocketTransport(handler)
+            val transport = SocketTransport(handler, gen)
 
             // Register handler before sending broadcasts so fast replies are never missed.
             discoverAllHandler = { copy, srcAddr ->
-                val resp = DiscoveryClient.tryParseDiscoverResp(copy, 0, copy.size)
-                if (resp != null && resp.echoedProbeTag == probeTag) {
-                    val peerRange = ProtocolVersionRange(resp.minVersion, resp.maxVersion)
-                    if (ProtocolVersionRange.CURRENT.negotiate(peerRange) != null) {
-                        val idHex = HostIdHash.toHex(resp.hostId)
-                        val resolvedPort = if (resp.udpPort in 1..65535) {
-                            resp.udpPort
-                        } else {
-                            ProtocolConstants.DEFAULT_UDP_PORT
-                        }
-                        if (seenEndpoints.add("$idHex@$srcAddr:$resolvedPort")) {
-                            val host = DiscoveredHost(
-                                address = srcAddr,
-                                port = resolvedPort,
-                                hostId = resp.hostId,
-                                hostName = resp.hostName,
-                                capabilities = resp.capabilities,
-                                minVersion = resp.minVersion,
-                                maxVersion = resp.maxVersion,
-                                busy = resp.busy,
-                                step = DiscoveryStep.DIRECTED_BROADCAST,
-                            )
-                            mainHandler.post { if (!closed) onHostFound(host) }
+                if (!closed && scanGeneration.get() == gen) {
+                    val resp = DiscoveryClient.tryParseDiscoverResp(copy, 0, copy.size)
+                    if (resp != null && resp.echoedProbeTag == probeTag) {
+                        val peerRange = ProtocolVersionRange(resp.minVersion, resp.maxVersion)
+                        if (ProtocolVersionRange.CURRENT.negotiate(peerRange) != null) {
+                            val idHex = HostIdHash.toHex(resp.hostId)
+                            val resolvedPort = if (resp.udpPort in 1..65535) {
+                                resp.udpPort
+                            } else {
+                                ProtocolConstants.DEFAULT_UDP_PORT
+                            }
+                            if (seenEndpoints.add("$idHex@$srcAddr:$resolvedPort")) {
+                                val host = DiscoveredHost(
+                                    address = srcAddr,
+                                    port = resolvedPort,
+                                    hostId = resp.hostId,
+                                    hostName = resp.hostName,
+                                    capabilities = resp.capabilities,
+                                    minVersion = resp.minVersion,
+                                    maxVersion = resp.maxVersion,
+                                    busy = resp.busy,
+                                    step = DiscoveryStep.DIRECTED_BROADCAST,
+                                )
+                                mainHandler.post { if (!closed && scanGeneration.get() == gen) onHostFound(host) }
+                            }
                         }
                     }
                 }
@@ -146,10 +158,10 @@ class LanDiscoveryScanner(
             val timeoutMs = DiscoveryClient.DEFAULT_BROADCAST_TIMEOUT_NS / 1_000_000L
             handler.postDelayed(
                 {
-                    if (closed) return@postDelayed
+                    if (closed || scanGeneration.get() != gen) return@postDelayed
                     discoverAllHandler = null
                     closeSocketsOnly()
-                    mainHandler.post { if (!closed) onFinished() }
+                    mainHandler.post { if (!closed && scanGeneration.get() == gen) onFinished() }
                 },
                 timeoutMs,
             )
@@ -161,6 +173,7 @@ class LanDiscoveryScanner(
 
     override fun close() {
         closed = true
+        scanGeneration.incrementAndGet()
         discoverAllHandler = null
         activeClient?.cancel()
         activeClient = null
@@ -181,14 +194,17 @@ class LanDiscoveryScanner(
         rxThreads.clear()
     }
 
-    private inner class SocketTransport(private val handler: Handler) : DiscoveryTransport {
+    private inner class SocketTransport(
+        private val handler: Handler,
+        private val gen: Long,
+    ) : DiscoveryTransport {
         override fun sendUnicast(frame: ByteArray, length: Int, targetAddress: String, port: Int) {
-            if (closed) return
+            if (closed || scanGeneration.get() != gen) return
             try {
                 val sock = networkLayer?.createBoundSocket(targetAddress) ?: DatagramSocket()
                 sock.soTimeout = 200
                 sockets.add(sock)
-                startReceiveLoop(sock, handler)
+                startReceiveLoop(sock, handler, gen)
                 val target = InetAddress.getByName(targetAddress)
                 sock.send(DatagramPacket(frame, length, target, port))
             } catch (_: IOException) {
@@ -202,14 +218,14 @@ class LanDiscoveryScanner(
             broadcastAddress: String,
             port: Int,
         ) {
-            if (closed) return
+            if (closed || scanGeneration.get() != gen) return
             try {
                 val bindAddr = InetAddress.getByName(localBindAddress)
                 val sock = DatagramSocket(0, bindAddr)
                 sock.broadcast = true
                 sock.soTimeout = 200
                 sockets.add(sock)
-                startReceiveLoop(sock, handler)
+                startReceiveLoop(sock, handler, gen)
                 val bcastAddr = InetAddress.getByName(broadcastAddress)
                 sock.send(DatagramPacket(frame, length, bcastAddr, port))
             } catch (_: IOException) {
@@ -217,16 +233,17 @@ class LanDiscoveryScanner(
         }
     }
 
-    private fun startReceiveLoop(sock: DatagramSocket, handler: Handler) {
+    private fun startReceiveLoop(sock: DatagramSocket, handler: Handler, gen: Long) {
         val t = Thread({
             val buf = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
             val pkt = DatagramPacket(buf, buf.size)
-            while (!closed && !sock.isClosed) {
+            while (!closed && scanGeneration.get() == gen && !sock.isClosed) {
                 try {
                     sock.receive(pkt)
                     val copy = buf.copyOf(pkt.length)
                     val srcAddr = pkt.address?.hostAddress ?: continue
                     handler.post {
+                        if (closed || scanGeneration.get() != gen) return@post
                         discoverAllHandler?.invoke(copy, srcAddr)
                         activeClient?.onDatagramReceived(copy, 0, copy.size, srcAddr)
                     }
@@ -257,7 +274,7 @@ class LanDiscoveryScanner(
     }
 
     companion object {
-        private const val RANK_WINDOW_NS = 120_000_000L
+        private const val RANK_WINDOW_NS = 300_000_000L
 
         fun enumerateIpv4Subnets(): List<InterfaceSubnet> {
             val result = mutableListOf<InterfaceSubnet>()

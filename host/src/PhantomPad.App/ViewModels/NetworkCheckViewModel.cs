@@ -359,7 +359,7 @@ internal sealed class NetworkCheckViewModel
     {
         NetworkAdapterType.Wifi => "Wi-Fi",
         NetworkAdapterType.Ethernet => "Ethernet",
-        NetworkAdapterType.Tether => "USB tether",
+        NetworkAdapterType.Tether => "USB tethering",
         NetworkAdapterType.BluetoothTether => "Bluetooth tethering",
         NetworkAdapterType.Loopback => "Loopback",
         _ => "Other",

@@ -229,15 +229,12 @@ class NetworkLayer(
 
             val ifName = nif.name ?: continue
             val isWifiClient = wifiIfNames.contains(ifName)
-            val lower = ifName.lowercase()
-            val isHotspot = !isWifiClient && (lower.startsWith("ap") || lower.contains("softap"))
-            val isUsbTether = !isWifiClient && (lower.startsWith("rndis") || lower.startsWith("usb") || lower.startsWith("ncm"))
+            val isUsbTether = !isWifiClient && NetworkSelector.isUsbInterfaceName(ifName)
             val isBtPan = !isWifiClient && (
                 btIfNames.contains(ifName) ||
-                    lower.startsWith("bt-pan") ||
-                    lower.startsWith("bnep") ||
-                    (lower.startsWith("pan") && lower.length <= 5)
+                    NetworkSelector.isBluetoothInterfaceName(ifName)
                 )
+            val isHotspot = !isUsbTether && !isBtPan && NetworkSelector.isHotspotInterfaceName(ifName, isWifiClient)
 
             for (ifAddr in nif.interfaceAddresses) {
                 val addr = ifAddr.address

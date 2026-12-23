@@ -16,7 +16,7 @@ internal enum PairFlowState
 
 internal sealed class PairViewModel
 {
-    private const string DefaultCode = "------";
+    private const string DefaultCode = "— — — — — —";
     private const int DefaultWindowSeconds = 120;
     private const string DefaultStatusMessage =
         "Pairing window is closed. Open it to allow a new device for 120 s.";
@@ -83,6 +83,9 @@ internal sealed class PairViewModel
 
     public void OnRequestReceived(string deviceName, string code6)
     {
+        if (!IsWindowOpen)
+            return;
+
         FlowState = PairFlowState.PendingRequest;
         IsWindowOpen = true;
         HasPendingRequest = true;
@@ -112,6 +115,9 @@ internal sealed class PairViewModel
 
     public void OnPairingSucceeded(string deviceName)
     {
+        if (!IsWindowOpen)
+            return;
+
         FlowState = PairFlowState.Succeeded;
         IsWindowOpen = false;
         HasPendingRequest = false;
@@ -124,6 +130,9 @@ internal sealed class PairViewModel
 
     public void OnPairingFailed(string reason)
     {
+        if (!IsWindowOpen)
+            return;
+
         FlowState = PairFlowState.Failed;
         HasPendingRequest = false;
         RequestingDeviceName = "-";
@@ -134,6 +143,9 @@ internal sealed class PairViewModel
 
     public void OnWindowClosed(string reason)
     {
+        if (!IsWindowOpen)
+            return;
+
         FlowState = string.Equals(reason, "Expired", StringComparison.OrdinalIgnoreCase)
             || string.Equals(reason, "Timeout", StringComparison.OrdinalIgnoreCase)
                 ? PairFlowState.TimedOut
