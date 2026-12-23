@@ -334,6 +334,7 @@ protocol/vectors/malformed.json | Malformed, oversize, unknown-type, wrong-versi
 protocol/scenarios/*.json | 7 deterministic StateReceiver fault and timing scenarios | - | ScenarioRunnerTests
 VERSION | Single source of truth for app version (0.8.0-beta.1) read by Android Gradle and host MSBuild | - | -
 .github/workflows/ci.yml | GitHub Actions CI for host (.NET 10 Release build + tests) and android (JDK 17 / Gradle) | - | -
+.github/workflows/release.yml | Tag-only (v*) release workflow: Win installer, signed APK, SHA256SUMS, GH Release | - | -
 scripts/dev.ps1 | PowerShell dev helpers: Install-Debug, Open-App, Show-Log, Pull-Stats, Run-Host, Pair-Host, Network-Check | - | -
 scripts/build-android-release.ps1 | Android :core:test, R8 release APK build, apksigner verify, size & SHA-256 report | - | -
 scripts/publish-windows.ps1 | Self-contained win-x64 publish, ViGEmBus SHA-256 fetch/verify, Inno Setup 6 build | - | -

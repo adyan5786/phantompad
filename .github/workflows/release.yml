@@ -1,0 +1,240 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.x'
+
+      - name: Setup Java JDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Verify tag matches VERSION
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+
+          $tag = $env:GITHUB_REF_NAME
+          if ([string]::IsNullOrWhiteSpace($tag) -or -not $tag.StartsWith('v')) {
+              throw "Expected tag starting with 'v', got '$tag'."
+          }
+
+          $tagVersion = $tag.Substring(1)
+          if (-not (Test-Path -LiteralPath 'VERSION')) {
+              throw "Root VERSION file not found."
+          }
+
+          $fileVersion = (Get-Content -LiteralPath 'VERSION' -Raw).Trim()
+          if ([string]::IsNullOrWhiteSpace($fileVersion)) {
+              throw "Root VERSION file is empty."
+          }
+
+          if ($tagVersion -ne $fileVersion) {
+              throw "Tag version '$tagVersion' (from '$tag') does not match VERSION '$fileVersion'."
+          }
+
+          [System.IO.File]::AppendAllText(
+              $env:GITHUB_ENV,
+              "APP_VERSION=$fileVersion`n",
+              [System.Text.UTF8Encoding]::new($false)
+          )
+          Write-Output "Verified tag '$tag' matches VERSION '$fileVersion'."
+
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Build Windows installer
+        run: .\scripts\publish-windows.ps1
+
+      - name: Decode Android signing keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+
+          $required = @(
+              @{ Name = 'ANDROID_KEYSTORE_BASE64'; Value = $env:ANDROID_KEYSTORE_BASE64 },
+              @{ Name = 'ANDROID_KEYSTORE_PASSWORD'; Value = $env:ANDROID_KEYSTORE_PASSWORD },
+              @{ Name = 'ANDROID_KEY_ALIAS'; Value = $env:ANDROID_KEY_ALIAS },
+              @{ Name = 'ANDROID_KEY_PASSWORD'; Value = $env:ANDROID_KEY_PASSWORD }
+          )
+          $missing = @($required | Where-Object { [string]::IsNullOrWhiteSpace($_.Value) } | ForEach-Object { $_.Name })
+          if ($missing.Count -gt 0) {
+              throw "Missing required Android signing secret(s): $($missing -join ', ')"
+          }
+
+          $keystorePath = Join-Path $env:RUNNER_TEMP 'phantompad-release.jks'
+          $base64 = $env:ANDROID_KEYSTORE_BASE64 -replace '\s', ''
+          $bytes = [Convert]::FromBase64String($base64)
+          [System.IO.File]::WriteAllBytes($keystorePath, $bytes)
+
+          function Write-GitHubEnv {
+              param([string]$Key, [string]$Value)
+              $delim = "EOF_$([guid]::NewGuid().ToString('N'))"
+              $entry = "$Key<<$delim`n$Value`n$delim`n"
+              [System.IO.File]::AppendAllText(
+                  $env:GITHUB_ENV,
+                  $entry,
+                  [System.Text.UTF8Encoding]::new($false)
+              )
+          }
+
+          Write-GitHubEnv -Key 'PHANTOMPAD_STORE_FILE' -Value $keystorePath
+          Write-GitHubEnv -Key 'PHANTOMPAD_STORE_PASSWORD' -Value $env:ANDROID_KEYSTORE_PASSWORD
+          Write-GitHubEnv -Key 'PHANTOMPAD_KEY_ALIAS' -Value $env:ANDROID_KEY_ALIAS
+          Write-GitHubEnv -Key 'PHANTOMPAD_KEY_PASSWORD' -Value $env:ANDROID_KEY_PASSWORD
+          Write-Output "Decoded Android keystore to temporary path and exported signing variables."
+
+      - name: Build and verify signed Android release APK
+        run: .\scripts\build-android-release.ps1 -RequireSigned
+
+      - name: Remove temporary Android keystore
+        if: always()
+        run: |
+          $keystorePath = Join-Path $env:RUNNER_TEMP 'phantompad-release.jks'
+          if (Test-Path -LiteralPath $keystorePath) {
+              Remove-Item -LiteralPath $keystorePath -Force
+              Write-Output "Removed temporary Android keystore."
+          }
+
+      - name: Stage release assets and generate SHA256SUMS.txt
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+
+          $version = $env:APP_VERSION
+          if ([string]::IsNullOrWhiteSpace($version)) {
+              throw "APP_VERSION is not set."
+          }
+
+          $stageDir = Join-Path $env:RUNNER_TEMP 'release-assets'
+          if (Test-Path -LiteralPath $stageDir) {
+              Remove-Item -LiteralPath $stageDir -Recurse -Force
+          }
+          New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
+
+          $installerName = "PhantomPad-Setup-$version.exe"
+          $installerSrc = Join-Path 'installer\out' $installerName
+          if (-not (Test-Path -LiteralPath $installerSrc)) {
+              throw "Windows installer not found at '$installerSrc'."
+          }
+          Copy-Item -LiteralPath $installerSrc -Destination (Join-Path $stageDir $installerName) -Force
+
+          $apkDir = 'android\app\build\outputs\apk\release'
+          $signedApkSrc = Join-Path $apkDir 'app-release.apk'
+          $unsignedApkSrc = Join-Path $apkDir 'app-release-unsigned.apk'
+          if (-not (Test-Path -LiteralPath $signedApkSrc)) {
+              if (Test-Path -LiteralPath $unsignedApkSrc) {
+                  throw "Refusing to release unsigned APK ('$unsignedApkSrc'); signed 'app-release.apk' was not found."
+              }
+              throw "Signed Android APK not found at '$signedApkSrc'."
+          }
+          Copy-Item -LiteralPath $signedApkSrc -Destination (Join-Path $stageDir 'app-release.apk') -Force
+
+          $checksumLines = foreach ($fileName in @($installerName, 'app-release.apk')) {
+              $filePath = Join-Path $stageDir $fileName
+              $hash = (Get-FileHash -LiteralPath $filePath -Algorithm SHA256).Hash.ToLowerInvariant()
+              "$hash  $fileName"
+          }
+          $sumsPath = Join-Path $stageDir 'SHA256SUMS.txt'
+          $sumsContent = ($checksumLines -join "`n") + "`n"
+          [System.IO.File]::WriteAllText($sumsPath, $sumsContent, [System.Text.UTF8Encoding]::new($false))
+
+          Write-Output "Staged release assets in '$stageDir':"
+          Get-ChildItem -LiteralPath $stageDir | ForEach-Object {
+              Write-Output "  $($_.Name) ($($_.Length) bytes)"
+          }
+
+      - name: Extract release notes from CHANGELOG.md
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+
+          $version = $env:APP_VERSION
+          $notesPath = Join-Path $env:RUNNER_TEMP 'release-notes.md'
+          $fallback = "PhantomPad $env:GITHUB_REF_NAME release. See CHANGELOG.md for details.`n"
+
+          if (-not (Test-Path -LiteralPath 'CHANGELOG.md')) {
+              Write-Warning "CHANGELOG.md not found; using fallback release notes."
+              [System.IO.File]::WriteAllText($notesPath, $fallback, [System.Text.UTF8Encoding]::new($false))
+              exit 0
+          }
+
+          $lines = Get-Content -LiteralPath 'CHANGELOG.md'
+          $escaped = [regex]::Escape($version)
+          $headingPattern = "^##\s+(\[$escaped\]|v?$escaped)(\s|$|-)"
+
+          $startIndex = -1
+          for ($i = 0; $i -lt $lines.Count; $i++) {
+              if ($lines[$i] -match $headingPattern) {
+                  $startIndex = $i + 1
+                  break
+              }
+          }
+
+          if ($startIndex -lt 0) {
+              Write-Warning "No section for version '$version' found in CHANGELOG.md; using fallback release notes."
+              [System.IO.File]::WriteAllText($notesPath, $fallback, [System.Text.UTF8Encoding]::new($false))
+              exit 0
+          }
+
+          $section = New-Object System.Collections.Generic.List[string]
+          for ($i = $startIndex; $i -lt $lines.Count; $i++) {
+              if ($lines[$i] -match '^##\s') {
+                  break
+              }
+              $section.Add($lines[$i])
+          }
+
+          while ($section.Count -gt 0 -and [string]::IsNullOrWhiteSpace($section[0])) {
+              $section.RemoveAt(0)
+          }
+          while ($section.Count -gt 0 -and [string]::IsNullOrWhiteSpace($section[$section.Count - 1])) {
+              $section.RemoveAt($section.Count - 1)
+          }
+
+          if ($section.Count -eq 0) {
+              Write-Warning "CHANGELOG.md section for '$version' is empty; using fallback release notes."
+              [System.IO.File]::WriteAllText($notesPath, $fallback, [System.Text.UTF8Encoding]::new($false))
+              exit 0
+          }
+
+          $notesContent = ($section -join "`n") + "`n"
+          [System.IO.File]::WriteAllText($notesPath, $notesContent, [System.Text.UTF8Encoding]::new($false))
+          Write-Output "Extracted release notes for version '$version' from CHANGELOG.md."
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ github.ref_name }}
+          body_path: ${{ runner.temp }}\release-notes.md
+          prerelease: ${{ contains(github.ref_name, 'alpha') || contains(github.ref_name, 'beta') }}
+          fail_on_unmatched_files: true
+          files: |
+            ${{ runner.temp }}\release-assets\PhantomPad-Setup-${{ env.APP_VERSION }}.exe
+            ${{ runner.temp }}\release-assets\app-release.apk
+            ${{ runner.temp }}\release-assets\SHA256SUMS.txt

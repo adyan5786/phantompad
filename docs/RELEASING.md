@@ -61,6 +61,8 @@ At runtime, CI decodes `ANDROID_KEYSTORE_BASE64` to a temp file and passes:
 
 along with `-PrequireReleaseSigning=true`.
 
+The release workflow (`.github/workflows/release.yml`) triggers only on tag pushes matching `v*`, verifies the tag matches `VERSION`, stages `PhantomPad-Setup-<version>.exe`, signed `app-release.apk`, and `SHA256SUMS.txt`, marks `alpha`/`beta` tags as prereleases, and extracts release notes from `CHANGELOG.md` headings (`## [<version>]`, `## <version>`, or `## v<version>`).
+
 ## 4. Bump `VERSION` (Single Source of Truth)
 
 Both Android (`versionName` and `versionCode = major * 10000 + minor * 100 + patch`, ignoring any `-prerelease` suffix) and Windows (`Directory.Build.props` / `publish-windows.ps1`) read the root `VERSION` file.
