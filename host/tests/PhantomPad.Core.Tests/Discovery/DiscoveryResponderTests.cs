@@ -192,6 +192,40 @@ public sealed class DiscoveryResponderTests
         Assert.Single(transport.Sent);
     }
 
+    [Fact]
+    public void SecureLinkHost_DiscoveryVersionMismatch_RaisesEventOncePerSource()
+    {
+        var clock = new FakeClock();
+        var store = new InMemoryTrustedStore();
+        _ = store.GetOrCreateHostIdentity();
+        var transport = new RecordingTransport();
+        var pad = new FakePad();
+
+        using var host = new SecureLinkHost(transport, store, pad, clock, new SecureLinkHostOptions
+        {
+            HostName = "TestHost",
+            DiscoveryArmed = true,
+        });
+
+        int eventCount = 0;
+        host.VersionMismatch += _ => eventCount++;
+
+        byte[] req = BuildDiscoverReq(0x55667788, minVer: 99, maxVer: 99);
+        var srcA = new IPEndPoint(IPAddress.Parse("192.168.1.40"), 52010);
+        var srcB = new IPEndPoint(IPAddress.Parse("192.168.1.41"), 52011);
+
+        host.OnDatagramReceived(req, srcA, 1);
+        host.OnDatagramReceived(req, srcA, 1);
+        host.OnDatagramReceived(req, srcA, 1);
+
+        Assert.Equal(1, eventCount);
+        Assert.Single(transport.Sent);
+
+        host.OnDatagramReceived(req, srcB, 1);
+        Assert.Equal(2, eventCount);
+        Assert.Equal(2, transport.Sent.Count);
+    }
+
     private static byte[] BuildDiscoverReq(uint probeTag, byte minVer = 1, byte maxVer = 1)
     {
         byte[] buf = new byte[ProtocolConstants.DiscoverReqMinFrameSize];

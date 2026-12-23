@@ -126,7 +126,7 @@ android/core/src/test/java/io/github/adyan5786/phantompad/core/discovery/Discove
 android/app/build.gradle.kts | Android app module (SDK 36, min 31, VERSION, signing, R8 minify+shrink) | - | -
 android/app/proguard-rules.pro | Minimal R8 keep rules for Torann reflection and kotlinx.serialization layouts/enums | - | -
 android/keystore.properties.example | Placeholder release signing config template (copy to gitignored keystore.properties) | - | -
-android/app/src/main/AndroidManifest.xml | App manifest with INTERNET, ACCESS_NETWORK_STATE, ACCESS_LOCAL_NETWORK, WAKE_LOCK, VIBRATE | - | -
+android/app/src/main/AndroidManifest.xml | App manifest (allowBackup=false) with INTERNET, ACCESS_NETWORK_STATE, ACCESS_LOCAL_NETWORK, WAKE_LOCK, VIBRATE | - | -
 android/app/src/main/java/io/github/adyan5786/phantompad/MainActivity.kt | Router, guarded import/export, orphan draft recovery, replace cleanup | MainActivity | -
 android/app/src/main/java/io/github/adyan5786/phantompad/haptics/AndroidHaptics.kt | VibratorManager RumbleSink and short press haptic feedback | AndroidHaptics | -
 android/app/src/main/java/io/github/adyan5786/phantompad/motion/AndroidMotionSource.kt | SensorManager MotionSource (gyro/gameRot/gravity/optional accel) at 8 ms | AndroidMotionSource | -
@@ -206,7 +206,7 @@ host/src/PhantomPad.Core/Session/ReplayWindow.cs | 64-entry anti-replay sliding 
 host/src/PhantomPad.Core/Session/SecureSession.cs | ChaCha20-Poly1305 AEAD transport (counter nonce, header AAD, 64-entry replay) | SecureSession, PeerStaticValidator | SecureSessionTests
 host/src/PhantomPad.Core/Session/SecureSession.Handshake.cs | Noise XX pairing and version-negotiated Noise IK reconnect over HS_MSG | SecureSession | SecureSessionTests
 host/src/PhantomPad.Core/Session/HandshakeRateLimiter.cs | IClock IP-keyed handshake (10/s global, 3/s IP), discovery, and 1-shot version limiter | HandshakeRateLimiter | SecureLinkHostTests
-host/src/PhantomPad.Core/Session/SecureLinkHost.cs | Noise IK host, HostSession grace, DiscoveryArmed, motion sink (+motion-valid) | SecureLinkHost | SecureLinkHostTests, RumbleSenderTests, DsuServerTests
+host/src/PhantomPad.Core/Session/SecureLinkHost.cs | Noise IK host, HostSession grace, DiscoveryArmed, 1-shot VersionMismatch, motion sink | SecureLinkHost | SecureLinkHostTests, RumbleSenderTests, DsuServerTests
 host/src/PhantomPad.Core/Session/PairingCodec.cs | Non-throwing pairing op codec over encrypted Layout frames | PairingOp, PairingCodec | PairingTests
 host/src/PhantomPad.Core/Session/PairingWindow.cs | 120s pairing window, 3-attempt limit, single active request, RequestReceived | PairingWindow, PairingWindowCloseReason | PairingTests
 host/src/PhantomPad.Core/Session/PairingHost.cs | Rate-limited Noise XX pairing responder + armed discovery while open | PairingHost | PairingTests
@@ -260,7 +260,7 @@ host/src/PhantomPad.Windows/Pad/ViGemPad.cs | ViGEmBus Xbox 360 virtual pad & dr
 host/src/PhantomPad.Windows/Network/NetworkListManagerInterop.cs | COM interop for Windows Network List Manager adapter categories | NetworkListManagerInterop | -
 host/src/PhantomPad.Windows/Network/WifiNativeProbe.cs | powrprof/registry Wi-Fi power-save and wlanapi 2.4 GHz probes | WifiNativeProbe | -
 host/src/PhantomPad.Windows/Network/NetworkInfo.cs | Adapter listing, virtual/tunnel filter, NetworkCheck diagnostics, watcher | NetworkInfo, NetworkCheckResult, NetworkAdapterWatcher | NetworkInfoTests
-host/src/PhantomPad.Windows/Network/NetworkRemediation.cs | Elevated CLI tasks, scoped netsh firewall add/remove/check & Set-NetConnectionProfile | ElevatedTask, NetworkRemediation, ElevatedTaskRunner | NetworkRemediationTests
+host/src/PhantomPad.Windows/Network/NetworkRemediation.cs | Elevated CLI tasks, non-UNC/ProcessPath-checked netsh firewall & Set-NetConnectionProfile | ElevatedTask, NetworkRemediation, ElevatedTaskRunner | NetworkRemediationTests
 host/src/PhantomPad.Windows/Trust/DpapiDataProtector.cs | CurrentUser Windows DPAPI CryptProtectData protector | IDataProtector, DpapiDataProtector | -
 host/src/PhantomPad.Windows/Trust/TrustedStoreCodec.cs | Non-throwing JSON codec for trusted devices and host identity | TrustedStoreCodec | WindowsTrustedStoreTests
 host/src/PhantomPad.Windows/Trust/WindowsTrustedStore.cs | Atomic DPAPI ITrustedStore with corrupt recovery | WindowsTrustedStore | WindowsTrustedStoreTests
@@ -341,9 +341,9 @@ protocol/vectors/malformed.json | Malformed, oversize, unknown-type, wrong-versi
 protocol/scenarios/*.json | 7 deterministic StateReceiver fault and timing scenarios | - | ScenarioRunnerTests
 VERSION | Single source of truth for app version (0.8.0-beta.1) read by Android Gradle and host MSBuild | - | -
 .github/workflows/ci.yml | GitHub Actions CI for host (.NET 10 Release build + tests) and android (JDK 17 / Gradle) | - | -
-.github/workflows/release.yml | Tag-only (v*) release workflow: Win installer, signed APK, SHA256SUMS, GH Release | - | -
+.github/workflows/release.yml | Tag-only (v*) release workflow: SHA-pinned actions, Inno 6.7.1, step-scoped signing secrets | - | -
 scripts/dev.ps1 | PowerShell dev helpers: Install-Debug, Open-App, Show-Log, Pull-Stats, Run-Host, Pair-Host, Network-Check | - | -
-scripts/build-android-release.ps1 | Android :core:test, R8 release APK build, apksigner verify, size & SHA-256 report | - | -
+scripts/build-android-release.ps1 | Clears stale APKs, :core:test, R8 release APK, apksigner verify, SHA-256 report | - | -
 scripts/publish-windows.ps1 | Self-contained win-x64 publish, ViGEmBus SHA-256 fetch/verify, Inno Setup 6 build | - | -
 installer/phantompad.iss | Inno Setup 6 script: app, HKCU Run, UDP 45821 firewall, conditional ViGEmBus 1.22.0 | - | -
 installer/README.md | Installer build instructions, AppId, ViGEmBus SHA-256, and install/uninstall summary | - | -

@@ -153,6 +153,10 @@ public static class NetworkRemediation
         if (!Path.IsPathRooted(executablePath))
             return false;
 
+        if (executablePath.StartsWith(@"\\", StringComparison.Ordinal) ||
+            executablePath.StartsWith("//", StringComparison.Ordinal))
+            return false;
+
         for (int i = 0; i < executablePath.Length; i++)
         {
             char c = executablePath[i];
@@ -259,7 +263,8 @@ public static class ElevatedTaskRunner
         ICommandExecutor? executor = null,
         Func<ushort>? getPort = null,
         Func<IReadOnlyList<int>>? getPublicInterfaceIndices = null,
-        string? executablePath = null)
+        string? executablePath = null,
+        string? expectedProcessPath = null)
     {
         if (!NetworkRemediation.TryParseTaskArgs(args, out ElevatedTask task))
             return ExitInvalidArgs;
@@ -283,7 +288,15 @@ public static class ElevatedTaskRunner
                 }
                 case ElevatedTask.AddFirewall:
                 {
-                    string exe = executablePath ?? Environment.ProcessPath ?? string.Empty;
+                    string processPath = expectedProcessPath ?? Environment.ProcessPath ?? string.Empty;
+                    string exe = executablePath ?? processPath;
+                    if (!NetworkRemediation.IsValidExecutablePath(exe) ||
+                        !NetworkRemediation.IsValidExecutablePath(processPath) ||
+                        !string.Equals(Path.GetFullPath(exe), Path.GetFullPath(processPath), StringComparison.OrdinalIgnoreCase))
+                    {
+                        return ExitFailure;
+                    }
+
                     ushort port = (getPort ?? (() => new HostSettingsStore().Load().Port))();
                     if (!NetworkRemediation.TryBuildAddFirewallCommand(exe, port, out ProcessCommandSpec addCmd))
                         return ExitFailure;

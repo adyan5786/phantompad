@@ -68,6 +68,8 @@ public sealed class NetworkRemediationTests
     [InlineData("relative.exe")]
     [InlineData("C:\\bad\"path\\app.exe")]
     [InlineData("C:\\bad\npath\\app.exe")]
+    [InlineData(@"\\server\share\PhantomPad.App.exe")]
+    [InlineData("//server/share/PhantomPad.App.exe")]
     public void TryBuildElevationAndFirewallCommands_RejectUnsafeExecutablePaths(string? badExe)
     {
         Assert.False(NetworkRemediation.TryBuildElevationCommand(badExe, ElevatedTask.AddFirewall, out _));
@@ -153,7 +155,8 @@ public sealed class NetworkRemediationTests
             ["--task=add-firewall"],
             executor,
             getPort: () => 55110,
-            executablePath: SampleExe);
+            executablePath: SampleExe,
+            expectedProcessPath: SampleExe);
 
         Assert.Equal(ElevatedTaskRunner.ExitSuccess, exitCode);
         Assert.Equal(2, executor.Commands.Count);
@@ -163,6 +166,22 @@ public sealed class NetworkRemediationTests
         Assert.Equal(
             $"advfirewall firewall add rule name=\"PhantomPad\" dir=in action=allow program=\"{SampleExe}\" protocol=UDP localport=55110 profile=Private remoteip=LocalSubnet",
             executor.Commands[1].Spec.Arguments);
+    }
+
+    [Fact]
+    public void ElevatedTaskRunner_AddFirewall_RejectsMismatchedProcessPath()
+    {
+        var executor = new RecordingExecutor([1, 0]);
+
+        int exitCode = ElevatedTaskRunner.RunCli(
+            ["--task=add-firewall"],
+            executor,
+            getPort: () => 55110,
+            executablePath: SampleExe,
+            expectedProcessPath: @"C:\Other\Different.exe");
+
+        Assert.Equal(ElevatedTaskRunner.ExitFailure, exitCode);
+        Assert.Empty(executor.Commands);
     }
 
     [Fact]

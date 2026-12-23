@@ -66,7 +66,12 @@ if ($shouldRequireSigning) {
     $gradleArgs += '-PrequireReleaseSigning=true'
 }
 
-# 3. Run unit tests and assemble release APK
+# 3. Clear any stale release APKs before building
+if (Test-Path -LiteralPath $apkDir) {
+    Get-ChildItem -LiteralPath $apkDir -Filter '*.apk' -File | Remove-Item -Force
+}
+
+# 4. Run unit tests and assemble release APK
 if (-not (Test-Path -LiteralPath $gradlewPath)) {
     throw "Gradle wrapper not found at '$gradlewPath'."
 }

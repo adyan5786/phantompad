@@ -587,10 +587,12 @@ public sealed class SecureLinkHost : IDisposable
 
     private void HandleVersionMismatch(MessageType offendingType, byte offendingVersion, ulong counter, EndPoint remoteEndPoint, string source)
     {
+        if (!_rateLimiter.TryClaimVersionMismatchReply(remoteEndPoint))
+            return;
+
         VersionMismatch?.Invoke(
             $"Protocol version mismatch in {source}: peer sent v{offendingVersion}, host supports v{_versionRange.MinVersion}..v{_versionRange.MaxVersion}.");
-        if (_rateLimiter.TryClaimVersionMismatchReply(remoteEndPoint))
-            SendError(ProtocolErrorCode.UnsupportedVersion, offendingType, offendingVersion, counter, remoteEndPoint);
+        SendError(ProtocolErrorCode.UnsupportedVersion, offendingType, offendingVersion, counter, remoteEndPoint);
     }
 
     private void SendEncryptedAck(
