@@ -26,7 +26,8 @@ body:
     id: windows_version
     attributes:
       label: Windows version
-      placeholder: "e.g., Windows 11 Build 26300"
+      description: "Run Win + R → winver for the exact build. For install, uninstall, or driver bugs, note whether Memory Integrity (HVCI) is On or Off."
+      placeholder: "e.g., Windows 11 26H2 (Build 26300.9457), Memory Integrity On"
     validations:
       required: true
   - type: input
@@ -46,6 +47,7 @@ body:
         - USB tethering
         - Bluetooth tethering
         - Other local LAN
+        - N/A (install / driver / UI issue)
     validations:
       required: true
   - type: textarea
@@ -72,7 +74,10 @@ body:
     attributes:
       label: Diagnostics zip / logs
       description: |
-        Please attach a **diagnostics zip** generated from the PC app (includes recent logs, stats CSVs, versions, `NetworkCheck`, and driver status; excludes keys and pairing codes).
+        Please attach a **diagnostics zip** from **Settings → Advanced → Copy diagnostics** in the PC app (saved to `%LOCALAPPDATA%\PhantomPad\diagnostics\phantompad-diagnostics-*.zip`).
+        It includes recent logs, stats CSVs when available, versions, `NetworkCheck` output, and driver status — and excludes keys, pairing codes, Windows username, hostname, MAC address, and public IP (private LAN IPs and adapter names are included).
+        *Note: `versions.txt` reports Windows 11 Build `26300` as `Microsoft Windows 10.0.26300 (X64)` (standard .NET reporting).*
         **Do not attach sensitive personal files**, screenshots with private information, or pairing codes.
     validations:
       required: false
+Drafting bug report yaml

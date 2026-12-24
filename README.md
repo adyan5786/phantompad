@@ -112,16 +112,18 @@
 - **Android Phone**: Android 12 or newer (`minSdk 31`, `targetSdk 36`).
 - **Link**: Shared Wi-Fi, phone Wi-Fi hotspot, USB tethering cable, or Bluetooth tethering. No internet access is required.
 
-Verified so far: **Windows 11** and **Samsung Galaxy S21 FE (`SM-G990B2`) on Android 16**; Windows 10, Android 12–15, 5 GHz hotspot, stock gesture navigation, and other DSU-capable emulators are best effort / untested until confirmed.
+Verified so far: **Windows 11** (including clean Build `26300.9457` installs with no pre-installed .NET runtime, fresh ViGEmBus `1.22.0`, and Memory Integrity **On** and **Off**) and **Samsung Galaxy S21 FE (`SM-G990B2`) on Android 16**; Windows 10, Android 12–15, 5 GHz hotspot, stock gesture navigation, and other DSU-capable emulators are best effort / untested until confirmed — reports welcome via GitHub Issues.
 
 ## Installation
 
 ### PC (Windows)
 
 1. Download `PhantomPad-Setup-1.0.0.exe` (or the latest `PhantomPad-Setup-<version>.exe`) from the [Releases](https://github.com/Adyan5786/phantompad/releases) page alongside `app-release.apk` and `SHA256SUMS.txt`.
-2. Run the installer. Because the installer is currently unsigned, Windows SmartScreen may show a warning — click **More info → Run anyway**.
+2. Run the installer. Because the installer is currently unsigned, your browser may flag the download (for example, Microsoft Edge shows an unknown/uncommon download prompt — you can verify `SHA256SUMS.txt` below before keeping it), and Windows SmartScreen may show a warning — click **More info → Run anyway**.
 3. Accept the **one-time UAC prompt**. Admin rights are used during setup to install ViGEmBus `1.22.0` (if needed) and add the scoped Windows Firewall rule.
 4. Once installed, PhantomPad launches **non-elevated** as your normal user account and lives in the system tray / main window.
+
+To uninstall, use **Settings → Apps → Installed apps → PhantomPad**. The ViGEmBus removal prompt defaults to **No** (keeping the shared driver), the firewall rule is removed, and your settings/logs in `\%LOCALAPPDATA%\PhantomPad` are preserved.
 
 ### Phone (Android)
 
@@ -224,7 +226,7 @@ All values below are exact round-trip (RTT) measurements from [docs/PERF.md](doc
 - **High latency / lag spikes on Wi-Fi**: Pause large downloads on the PC, turn off Wi-Fi adapter power saving, use a 5 GHz hotspot if supported, or switch to USB tethering.
 - **No virtual controller detected**: Confirm ViGEmBus `1.22.0` is installed (the PC **Connect** page shows a banner if missing). Re-run the installer to install it.
 - **DSU motion not working in emulator**: Confirm **Motion for emulators (DSU)** is enabled in PC **Settings** (off by default, so no `DSU:` line appears on the **Connect** card unless enabled), the emulator points to `127.0.0.1` on the configured port (default `26760`), the phone's motion output is set to **Emulators (DSU)**, and the phone is held in **USB-right landscape**.
-- **Collecting diagnostics**: Use the PC app's diagnostics zip export to gather recent logs, stats CSVs, version info, `NetworkCheck` output, and driver status without keys or pairing codes.
+- **Collecting diagnostics**: Open **Settings → Advanced → Copy diagnostics** in the PC app to export `%LOCALAPPDATA%\PhantomPad\diagnostics\phantompad-diagnostics-*.zip` (recent logs, stats CSVs when available, version info, `NetworkCheck` output, and driver status). Keys, pairing codes, Windows usernames, hostnames, MAC addresses, and public IPs are excluded (private LAN IPs and adapter names are included). Note: `versions.txt` reports Windows 11 Build `26300` as `Microsoft Windows 10.0.26300 (X64)` (standard .NET reporting).
 
 ## FAQ
 
@@ -276,7 +278,7 @@ PhantomPad has **no telemetry, no accounts, and no internet access**. All commun
 | [THREAT_MODEL.md](docs/THREAT_MODEL.md) | Security model and test traceability |
 | [PERF.md](docs/PERF.md) | Recorded performance and resource measurements |
 | [NETWORK_NOTES.md](docs/NETWORK_NOTES.md) | Hotspot, download congestion, and Bluetooth notes |
-| [TESTING.md](docs/TESTING.md) | Test environment baseline and v1.0.0 QA record |
+| [TESTING.md](docs/TESTING.md) | Test environment baseline, v1.0.0 QA record, and clean VM verification |
 | [RELEASING.md](docs/RELEASING.md) | Release signing and packaging guide |
 | [CHANGELOG.md](CHANGELOG.md) | Release history and version notes |
 | [SECURITY.md](SECURITY.md) | Supported versions and vulnerability reporting |
