@@ -53,3 +53,4 @@ D-051 Play, Test mode and the editor use the same widget rectangles; heavy overl
 D-052 Supported means verified: Android 16 on the S21 FE and Windows 11 are verified; other versions are best effort until a tester confirms them.
 D-053 Code signing plan: apply to the SignPath Foundation programme; keep releases unsigned and documented until approved.
 D-054 The Windows app is self-contained, so .NET security fixes ship only through new releases: patch release on each .NET 10 servicing advisory or at least quarterly.
+D-055 After v1.0.0, main stays releasable: features are built on branches, merged after CI and a device check, and released with a tag; v1.0.x fixes go to main directly.
