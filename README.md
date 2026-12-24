@@ -112,6 +112,8 @@
 - **Android Phone**: Android 12 or newer (`minSdk 31`, `targetSdk 36`).
 - **Link**: Shared Wi-Fi, phone Wi-Fi hotspot, USB tethering cable, or Bluetooth tethering. No internet access is required.
 
+Verified so far: **Windows 11** and **Samsung Galaxy S21 FE (`SM-G990B2`) on Android 16**; Windows 10, Android 12–15, 5 GHz hotspot, stock gesture navigation, and other DSU-capable emulators are best effort / untested until confirmed.
+
 ## Installation
 
 ### PC (Windows)

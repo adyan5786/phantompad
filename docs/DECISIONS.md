@@ -50,3 +50,6 @@ D-048 Reviews on the Claude pool are scoped to named files and run at Medium (5 
 D-049 Presets are never edited in place: Duplicate to edit creates a copy in My layouts. Align and distribute stay in the core for now; the editor screen exposes no multi-select in v1.
 D-050 Protocol v1 keeps the phone send time as the motion timestamp; a later protocol version may add a sensor timestamp, negotiated through the existing version range.
 D-051 Play, Test mode and the editor use the same widget rectangles; heavy overlap is a hint in the editor, not a silent move.
+D-052 Supported means verified: Android 16 on the S21 FE and Windows 11 are verified; other versions are best effort until a tester confirms them.
+D-053 Code signing plan: apply to the SignPath Foundation programme; keep releases unsigned and documented until approved.
+D-054 The Windows app is self-contained, so .NET security fixes ship only through new releases: patch release on each .NET 10 servicing advisory or at least quarterly.
