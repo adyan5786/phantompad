@@ -44,6 +44,39 @@
 
 ### Not Tested
 
-- Clean Windows VM / machine without the .NET SDK installed.
-- Fresh ViGEmBus driver install (already present on the dev machine).
+- Clean Windows VM / machine without the .NET SDK installed (verified on `2026-12-24` in **Clean VM Verification — `v1.0.0`** below).
+- Fresh ViGEmBus driver install (already present on the dev machine; verified on `2026-12-24` below).
 - 5 GHz Wi-Fi hotspot gameplay session.
+
+## Clean VM Verification — `v1.0.0`
+
+- **Date:** `2026-12-24`
+- **Release Artifact:** `PhantomPad-Setup-1.0.0.exe` (SHA-256: `ee953654f7e164687376c0c752a6b926cd78cfcf6279fd8175388601fbdd45a5`, matched `SHA256SUMS.txt`)
+- **Environment:** Clean Hyper-V Generation 2 VM (Secure Boot + TPM 2.0, local account), Windows 11 Pro Version `26H2` (OS Build `26300.9457`, x64).
+- **Pre-install Baseline:** No `.NET` runtime (`dotnet --info` unrecognized), no ViGEm device, no `PhantomPad` firewall rule; Memory Integrity (HVCI) initially `Off`.
+
+### Passed
+
+- **Download & Windows SmartScreen:** Microsoft Edge showed an unknown/uncommon download prompt (expected for unsigned binaries); no desktop SmartScreen prompt appeared when launching `PhantomPad-Setup-1.0.0.exe` or `PhantomPad.App.exe`.
+- **Clean install & fresh ViGEmBus install:** Single UAC prompt with no installer errors; `ViGEmBus` `1.22.0` installed cleanly (`Nefarius Virtual Gamepad Emulation Bus` status `OK`); app auto-launched unelevated (`Elevated: No`).
+- **Post-reboot state:** App did not auto-launch after restart (`Start with Windows` off by default); Memory Integrity remained `Off` with no driver warnings.
+- **Windows Firewall rule:** Scoped inbound `Allow` rule named `PhantomPad` (`Enabled: True`, `Profile: Private`, `UDP 45821`, `RemoteAddress: LocalSubnet`, `C:\Program Files\PhantomPad\PhantomPad.App.exe`).
+- **First-run UI & defaults:**
+  - `Connect` page loaded cleanly with no missing-driver banner (`Get started in 3 steps`, `Waiting for a phone`, `Start pairing`, `Listening` indicator, `Last connected: None yet`).
+  - `Network` page reported `No problems found` and `Allowed on private networks`, with `Allow public networks` off (virtual Hyper-V NIC excluded from primary `Adapters`).
+  - `Settings` defaults verified (`Start with Windows` off, `Motion for emulators (DSU)` off, DSU port `26760`, Port `45821`, Sleep grace `15`).
+- **Diagnostics export:** Exported cleanly to `%LOCALAPPDATA%\PhantomPad\diagnostics\phantompad-diagnostics-20261224-133606.zip` (5 files, generated `2026-12-24T13:36:06.439Z`):
+  - `versions.txt`: Assemblies `1.0.0.0` (`X64`), bundled runtime `.NET 10.0.16`, OS `Microsoft Windows 10.0.26300 (X64)` (standard .NET reporting for Windows 11 Build `26300`).
+  - `driver-status.txt`: `ViGEmBus: Installed and accessible`.
+  - `network-check.txt`: 1 adapter (`Microsoft Hyper-V Network Adapter`, `type=Other`, `category=Public`, `up=True`, `ip=172.26.196.196`), `Warnings (0)`.
+  - `settings-summary.txt`: `Port: 45821`, `AllowPublic: False`, `StartWithWindows: False`, `StartListening: True`, `SuspendGraceSec: 15`, `IdleGraceSec: 15`, `LinkLostGraceSec: 20`, `TapHoldMs: 30`.
+  - `logs/phantompad-20261224.log`: Three `[INFO] [Runtime] State changed: Listening` entries; no warnings or errors.
+  - Privacy check: No Windows username, hostname, MAC address, or public IP included.
+- **Windows uninstall (remove ViGEmBus — `Yes`):** Prompt defaulted to `No`; selecting `Yes` removed Start Menu shortcut, `C:\Program Files\PhantomPad`, `PhantomPad` firewall rule, `ViGEmBus` entry in Installed apps, and ViGEm PnP device; `%LOCALAPPDATA%\PhantomPad` preserved.
+- **Memory Integrity (HVCI) `On` + keep ViGEmBus (`No`):** Enabled Memory Integrity and rebooted VM; reinstalled and uninstalled with no driver or compatibility warnings; Memory Integrity remained `On`, `PhantomPad` was removed from Start Menu and Installed apps, and `ViGEmBus` remained listed in Installed apps (reported expected directory, firewall, and driver checks passed).
+
+### Not Tested
+
+- Physical network / phone pairing in VM (`Microsoft Hyper-V Network Adapter` only; Wi-Fi, hotspot, USB tethering, and Bluetooth require bare-metal hardware and an Android phone).
+- Clean Windows 10 VM / machine (reports welcome via GitHub Issues).
+- Non-Edge browser download warnings (only Microsoft Edge was tested in the VM).
