@@ -177,8 +177,10 @@ host/src/PhantomPad.Core/PhantomPad.Core.csproj | Platform-neutral core class li
 host/src/PhantomPad.Core/PhantomPadDefaults.cs | Measured protocol and host timing defaults (125 Hz cap, 30 Hz heartbeat, grace/watchdog) | PhantomPadDefaults | StateReceiverTests, PadLifecycleTests
 host/src/PhantomPad.Core/Pad/PadButtons.cs | Xbox 360 button flags enum (ushort) | PadButtons | PadStateTests
 host/src/PhantomPad.Core/Pad/PadState.cs | Immutable pad state, Neutral, Normalize | PadState | PadStateTests
-host/src/PhantomPad.Core/Pad/PadResult.cs | Virtual pad result and error codes | PadResult, PadError | PadStateTests
-host/src/PhantomPad.Core/Pad/IVirtualPad.cs | Virtual gamepad interface | IVirtualPad | FakePad
+host/src/PhantomPad.Core/Pad/PadResult.cs | Virtual pad result (+generic) and error codes | PadResult, PadResult<T>, PadError | PadStateTests
+host/src/PhantomPad.Core/Pad/IVirtualPad.cs | Virtual gamepad interface (+Feedback, SubmitMotion) | IVirtualPad | FakePad
+host/src/PhantomPad.Core/Pad/IVirtualPadBackend.cs | Backend seam & feedback | VirtualControllerType, PadFeedback, IVirtualPadBackend | Ds4ReportExBuilderTests
+host/src/PhantomPad.Core/Pad/Ds4ReportExBuilder.cs | 0-alloc 63-byte DS4_REPORT_EX builder | Ds4ReportExBuilder | Ds4ReportExBuilderTests
 host/src/PhantomPad.Core/Pad/SessionEndReason.cs | Session termination reasons for pad grace policy | SessionEndReason | PadLifecycleTests
 host/src/PhantomPad.Core/Pad/PadLifecycleOptions.cs | Configurable grace durations per session end reason | PadLifecycleOptions | PadLifecycleTests
 host/src/PhantomPad.Core/Pad/PadLifecycle.cs | Virtual pad session lifecycle, grace timers, and events | PadLifecycle | PadLifecycleTests
@@ -224,7 +226,8 @@ host/src/PhantomPad.Core/Trust/TrustedStoreModels.cs | Trusted device, identity,
 host/src/PhantomPad.Core/Trust/ITrustedStore.cs | Host trusted device and identity store interface | ITrustedStore | WindowsTrustedStoreTests
 host/tests/PhantomPad.Core.Tests/PhantomPad.Core.Tests.csproj | Core xUnit test project (references Core, StatsSummary, StabilityLab) | - | -
 host/tests/PhantomPad.Core.Tests/SmokeTests.cs | Trivial xUnit smoke test | SmokeTests | SmokeTests.TrueIsTrue
-host/tests/PhantomPad.Core.Tests/Pad/FakePad.cs | In-memory IVirtualPad test double | FakePad | PadStateTests
+host/tests/PhantomPad.Core.Tests/Pad/FakePad.cs | In-memory IVirtualPad double (+Feedback, motion) | FakePad | PadStateTests
+host/tests/PhantomPad.Core.Tests/Pad/Ds4ReportExBuilderTests.cs | DS4 report, 4-pose, 0-alloc tests | Ds4ReportExBuilderTests
 host/tests/PhantomPad.Core.Tests/Pad/PadStateTests.cs | Unit tests for PadState, Normalize, FakePad | PadStateTests | PadStateTests
 host/tests/PhantomPad.Core.Tests/Pad/PadLifecycleTests.cs | Table-driven unit tests for PadLifecycle | PadLifecycleTests | PadLifecycleTests
 host/tests/PhantomPad.Core.Tests/Pad/StateReceiverTests.cs | Unit and 0-alloc tests for StateReceiver | StateReceiverTests | StateReceiverTests
