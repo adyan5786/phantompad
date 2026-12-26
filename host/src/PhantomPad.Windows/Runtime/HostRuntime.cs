@@ -37,6 +37,7 @@ public sealed record HostRuntimeOptions
     public int? TapHoldMs { get; init; }
     public bool DsuEnabled { get; init; }
     public ushort DsuPort { get; init; } = DsuConstants.DefaultPort;
+    public VirtualControllerType ControllerType { get; init; } = VirtualControllerType.Xbox360;
     public Action<string>? Log { get; init; }
 }
 
@@ -92,18 +93,21 @@ public sealed class HostRuntime : IDisposable
 {
     private readonly ITrustedStore _store;
     private readonly IClock _clock;
-    private readonly Func<IVirtualPad> _padFactory;
+    private readonly IVirtualPadBackend _padBackend;
     private readonly Func<IPEndPoint, InterfacePolicy, Action<string>?, ITransport> _transportFactory;
     private readonly Func<IPEndPoint, ITransport> _dsuTransportFactory;
     private readonly RollingFileLogger? _fileLogger;
     private readonly string _hostVersion;
     private readonly int _processId;
+    private readonly LiveTelemetryBuffer _telemetry = new();
     private readonly Lock _gate = new();
 
     private HostRuntimeState _state = HostRuntimeState.Idle;
+    private VirtualControllerType _controllerType = VirtualControllerType.Xbox360;
     private string? _connectedDeviceName;
     private string? _lastError;
     private bool _startMarkerWritten;
+    private int _switchingController;
 
     private CancellationTokenSource? _listenCts;
     private Task? _rxTask;
@@ -111,7 +115,7 @@ public sealed class HostRuntime : IDisposable
     private ITransport? _dsuTransport;
     private DsuServer? _dsuServer;
     private Task? _dsuRxTask;
-    private IVirtualPad? _pad;
+    private ManagedVirtualPad? _pad;
     private SecureLinkHost? _secureHost;
     private RollingStatsCsvLogger? _csvLogger;
 
@@ -126,11 +130,12 @@ public sealed class HostRuntime : IDisposable
         Func<IVirtualPad>? padFactory = null,
         Func<IPEndPoint, InterfacePolicy, Action<string>?, ITransport>? transportFactory = null,
         Func<IPEndPoint, ITransport>? dsuTransportFactory = null,
-        RollingFileLogger? fileLogger = null)
+        RollingFileLogger? fileLogger = null,
+        IVirtualPadBackend? padBackend = null)
     {
         _store = store ?? new WindowsTrustedStore();
         _clock = clock ?? SystemClock.Instance;
-        _padFactory = padFactory ?? (static () => new ViGemPad());
+        _padBackend = padBackend ?? (padFactory is not null ? new FactoryPadBackend(padFactory) : new ViGemPadBackend());
         _transportFactory = transportFactory ?? CreateDefaultTransport;
         _dsuTransportFactory = dsuTransportFactory ?? CreateLoopbackDsuTransport;
         _fileLogger = fileLogger;
@@ -222,6 +227,90 @@ public sealed class HostRuntime : IDisposable
         }
     }
 
+    public VirtualControllerType ControllerType
+    {
+        get
+        {
+            lock (_gate)
+                return _controllerType;
+        }
+    }
+
+    public LiveTelemetrySnapshot GetLiveTelemetry() => _telemetry.Read();
+
+    public bool TrySetControllerType(VirtualControllerType controllerType)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        SecureLinkHost? host;
+        ManagedVirtualPad? managedPad;
+        VirtualControllerType currentType;
+
+        lock (_gate)
+        {
+            currentType = _controllerType;
+            host = _secureHost;
+            managedPad = _pad;
+        }
+
+        if (host is null || managedPad is null)
+        {
+            lock (_gate)
+                _controllerType = controllerType;
+            return true;
+        }
+
+        if (currentType == controllerType)
+            return true;
+
+        PadResult<IVirtualPad> created = _padBackend.CreatePad(controllerType);
+        if (!created.IsSuccess || created.Value is null)
+        {
+            string msg = $"Failed to create {controllerType} virtual controller: {created.Error}.";
+            lock (_gate)
+                _lastError = msg;
+            ErrorOccurred?.Invoke(msg);
+            return false;
+        }
+
+        IVirtualPad newPad = created.Value;
+        string? activeDeviceId = host.PadLifecycle.ActiveDeviceId;
+        bool wasPlugged = host.PadLifecycle.IsPlugged;
+
+        Interlocked.Exchange(ref _switchingController, 1);
+        IVirtualPad? oldPad = null;
+        try
+        {
+            if (activeDeviceId is not null || wasPlugged)
+                host.PadLifecycle.OnSessionEnded(SessionEndReason.User);
+
+            oldPad = managedPad.Swap(newPad);
+
+            lock (_gate)
+                _controllerType = controllerType;
+
+            if (activeDeviceId is not null)
+            {
+                PadResult plugResult = host.PadLifecycle.OnSessionStarted(activeDeviceId);
+                if (!plugResult.IsSuccess)
+                {
+                    string msg = $"Failed to plug {controllerType} virtual controller: {plugResult.Error}.";
+                    lock (_gate)
+                        _lastError = msg;
+                    ErrorOccurred?.Invoke(msg);
+                    return false;
+                }
+            }
+
+            return true;
+        }
+        finally
+        {
+            oldPad?.Dispose();
+            Interlocked.Exchange(ref _switchingController, 0);
+        }
+    }
+
     public bool TryStartListening(HostRuntimeOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -229,7 +318,7 @@ public sealed class HostRuntime : IDisposable
 
         StopAll();
 
-        IVirtualPad? pad = null;
+        ManagedVirtualPad? pad = null;
         ITransport? transport = null;
         ITransport? dsuTransport = null;
         DsuServer? dsuServer = null;
@@ -242,7 +331,12 @@ public sealed class HostRuntime : IDisposable
             _ = _store.GetOrCreateHostIdentity();
 
             var policy = new InterfacePolicy(options.AllowPublic);
-            pad = _padFactory();
+            PadResult<IVirtualPad> createdPad = _padBackend.CreatePad(options.ControllerType);
+            if (!createdPad.IsSuccess || createdPad.Value is null)
+                throw new InvalidOperationException($"Failed to create {options.ControllerType} virtual controller: {createdPad.Error}.");
+
+            _telemetry.Reset();
+            pad = new ManagedVirtualPad(createdPad.Value, _telemetry);
             transport = _transportFactory(new IPEndPoint(IPAddress.Any, options.Port), policy, options.Log);
 
             if (options.DsuEnabled)
@@ -261,7 +355,7 @@ public sealed class HostRuntime : IDisposable
                 HostName = options.HostName,
                 UdpPort = options.Port,
                 DiscoveryArmed = options.DiscoveryArmed,
-                MotionSink = dsuServer,
+                MotionSink = new CompositeMotionSink(dsuServer, pad),
                 ReceiverOptions = options.TapHoldMs is int tapHoldMs
                     ? new StateReceiverOptions { TapHoldMs = tapHoldMs }
                     : null,
@@ -302,6 +396,7 @@ public sealed class HostRuntime : IDisposable
                 _csvLogger = csvLogger;
                 _listenCts = cts;
                 _rxTask = rxTask;
+                _controllerType = options.ControllerType;
                 _connectedDeviceName = null;
                 _lastError = null;
                 writeStartMarker = !_startMarkerWritten;
@@ -447,6 +542,9 @@ public sealed class HostRuntime : IDisposable
 
     private void OnPadUnplugged()
     {
+        if (Volatile.Read(ref _switchingController) != 0)
+            return;
+
         bool wasConnected;
         lock (_gate)
         {
@@ -555,6 +653,7 @@ public sealed class HostRuntime : IDisposable
             _csvLogger = null;
             _connectedDeviceName = null;
         }
+        _telemetry.Reset();
 
         pairing?.Dispose();
 
@@ -615,4 +714,12 @@ public sealed class HostRuntime : IDisposable
 
     private static ITransport CreateLoopbackDsuTransport(IPEndPoint bindEndPoint) =>
         new UdpTransport(new IPEndPoint(IPAddress.Loopback, bindEndPoint.Port));
+
+    private sealed class FactoryPadBackend(Func<IVirtualPad> factory) : IVirtualPadBackend
+    {
+        public string Name => "Factory";
+        public PadResult CheckDriverAvailable() => PadResult.Ok();
+        public PadResult<IVirtualPad> CreatePad(VirtualControllerType type) =>
+            PadResult<IVirtualPad>.Ok(factory());
+    }
 }

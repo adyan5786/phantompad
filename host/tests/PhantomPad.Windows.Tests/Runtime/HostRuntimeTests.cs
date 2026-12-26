@@ -1,4 +1,5 @@
 using System.Net;
+using PhantomPad.Core.Motion;
 using PhantomPad.Core.Pad;
 using PhantomPad.Core.Protocol;
 using PhantomPad.Core.Session;
@@ -156,6 +157,193 @@ public sealed class HostRuntimeTests
         Assert.Null(runtime.ConnectedEndPoint);
     }
 
+    [Fact]
+    public void Backend_ControllerSwitch_NeutralizesUnplugsAndReplugsCleanly()
+    {
+        var store = new InMemoryTrustedStore();
+        HostIdentityKeyPair hostIdentity = store.GetOrCreateHostIdentity();
+        using Torann.KeyPair phoneKeyPair = SecureSession.GenerateStaticKeyPair();
+        store.SaveDevice(new TrustedDeviceRecord(
+            "dev-1",
+            "Pixel 8",
+            phoneKeyPair.PublicKey.ToArray(),
+            DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow));
+
+        var backend = new FakePadBackend();
+        FakeTransport? transport = null;
+        var clock = new CountingClock();
+
+        using var runtime = new HostRuntime(
+            store,
+            clock,
+            transportFactory: (ep, _, _) => transport = new FakeTransport(ep),
+            padBackend: backend);
+
+        Assert.True(runtime.TryStartListening(new HostRuntimeOptions
+        {
+            EnableStatsCsv = false,
+            ControllerType = VirtualControllerType.Xbox360,
+        }));
+        Assert.Equal([VirtualControllerType.Xbox360], backend.CreatedTypes);
+        Assert.Equal(0, clock.ScheduleCalls);
+
+        using SecureSession phoneSession = SecureSession.CreateReconnectInitiator(
+            phoneKeyPair,
+            hostIdentity.PublicKey,
+            versionRange: ProtocolVersionRange.Current);
+
+        var peerEndPoint = new IPEndPoint(IPAddress.Parse("10.70.86.12"), 51234);
+        SendHandshakeAndState(phoneSession, transport!, peerEndPoint, PadButtons.A, motionFlags: 0);
+
+        FakePad xboxPad = backend.CreatedPads[0];
+        Assert.True(xboxPad.IsPlugged);
+        Assert.Equal(HostRuntimeState.Connected, runtime.State);
+
+        int disconnects = 0;
+        runtime.DeviceDisconnected += () => disconnects++;
+
+        Assert.True(runtime.TrySetControllerType(VirtualControllerType.DualShock4));
+        Assert.Equal(VirtualControllerType.DualShock4, runtime.ControllerType);
+        Assert.Equal([VirtualControllerType.Xbox360, VirtualControllerType.DualShock4], backend.CreatedTypes);
+        Assert.Equal(0, disconnects);
+        Assert.Equal(HostRuntimeState.Connected, runtime.State);
+
+        // Old pad must have been neutralized, unplugged, and disposed.
+        Assert.False(xboxPad.IsPlugged);
+        Assert.True(xboxPad.Disposed);
+        Assert.Equal(PadState.Neutral, xboxPad.Submissions[^1]);
+
+        // New pad must be plugged and ready.
+        FakePad ds4Pad = backend.CreatedPads[1];
+        Assert.True(ds4Pad.IsPlugged);
+    }
+
+    [Fact]
+    public void MotionForwarding_AndLiveTelemetrySnapshot_IncludesPadStateMotionAndLightbar()
+    {
+        var store = new InMemoryTrustedStore();
+        HostIdentityKeyPair hostIdentity = store.GetOrCreateHostIdentity();
+        using Torann.KeyPair phoneKeyPair = SecureSession.GenerateStaticKeyPair();
+        store.SaveDevice(new TrustedDeviceRecord(
+            "dev-1",
+            "Pixel 8",
+            phoneKeyPair.PublicKey.ToArray(),
+            DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow));
+
+        var backend = new FakePadBackend();
+        FakeTransport? transport = null;
+
+        using var runtime = new HostRuntime(
+            store,
+            SystemClock.Instance,
+            transportFactory: (ep, _, _) => transport = new FakeTransport(ep),
+            dsuTransportFactory: static ep => new FakeTransport(ep),
+            padBackend: backend);
+
+        Assert.True(runtime.TryStartListening(new HostRuntimeOptions
+        {
+            EnableStatsCsv = false,
+            DsuEnabled = true,
+            DsuPort = 26766,
+            ControllerType = VirtualControllerType.DualShock4,
+        }));
+
+        using SecureSession phoneSession = SecureSession.CreateReconnectInitiator(
+            phoneKeyPair,
+            hostIdentity.PublicKey,
+            versionRange: ProtocolVersionRange.Current);
+
+        var peerEndPoint = new IPEndPoint(IPAddress.Parse("10.70.86.12"), 51234);
+        SendHandshakeAndState(
+            phoneSession,
+            transport!,
+            peerEndPoint,
+            PadButtons.X,
+            gyroX: 120,
+            gyroY: -240,
+            gyroZ: 360,
+            accelX: 0,
+            accelY: 0,
+            accelZ: 4096,
+            motionFlags: ProtocolConstants.MotionFlagValid);
+
+        FakePad ds4Pad = backend.CreatedPads[0];
+        Assert.Single(ds4Pad.MotionSubmissions);
+        MotionSample receivedMotion = ds4Pad.MotionSubmissions[0];
+        Assert.True(receivedMotion.IsValid);
+        Assert.Equal((short)120, receivedMotion.GyroX);
+        Assert.Equal((short)-240, receivedMotion.GyroY);
+        Assert.Equal((short)360, receivedMotion.GyroZ);
+        Assert.Equal((short)4096, receivedMotion.AccelZ);
+        Assert.Equal(true, runtime.IsDsuMotionValid);
+
+        var feedback = new PadFeedback(LargeMotor: 180, SmallMotor: 90, LightbarR: 10, LightbarG: 140, LightbarB: 255, HasLightbar: true);
+        ds4Pad.RaiseFeedback(feedback);
+
+        LiveTelemetrySnapshot snapshot = runtime.GetLiveTelemetry();
+        Assert.Equal(PadButtons.X, snapshot.State.Buttons);
+        Assert.Equal(receivedMotion, snapshot.Motion);
+        Assert.Equal(feedback, snapshot.Feedback);
+    }
+
+    private static void SendHandshakeAndState(
+        SecureSession phoneSession,
+        FakeTransport transport,
+        IPEndPoint peerEndPoint,
+        PadButtons buttons,
+        short gyroX = 0,
+        short gyroY = 0,
+        short gyroZ = 0,
+        short accelX = 0,
+        short accelY = 0,
+        short accelZ = 0,
+        ushort motionFlags = 0)
+    {
+        byte[] msg0 = new byte[ProtocolConstants.MaxFrameSize];
+        Assert.True(phoneSession.TryWriteHandshakeFrame(
+            new ReliablePrefix(1, 0),
+            frameCounter: 1,
+            msg0,
+            out int msg0Len,
+            out _));
+
+        byte[] replyBytes = [];
+        transport.OnSend = bytes => replyBytes = bytes.ToArray();
+        transport.Deliver(msg0.AsSpan(0, msg0Len), peerEndPoint);
+        Assert.NotEmpty(replyBytes);
+
+        Assert.True(FrameReader.TryReadHeader(replyBytes, out FrameHeader replyHeader, out ReadOnlySpan<byte> replyPayload, out _));
+        Assert.True(FrameReader.TryUnwrapReliable(in replyHeader, replyPayload, out _, out _, out ReadOnlySpan<byte> replyBody, out _));
+        Assert.True(FrameReader.TryReadHsMsgSpan(replyBody, out HsPattern pattern, out byte msgIndex, out ReadOnlySpan<byte> noiseBytes, out _));
+        Assert.True(phoneSession.TryReadHandshakeMessage(pattern, msgIndex, noiseBytes, out _));
+
+        byte[] plainState = new byte[ProtocolConstants.HeaderSize + ProtocolConstants.StatePayloadSize];
+        byte[] encState = new byte[plainState.Length + ProtocolConstants.AeadTagSize];
+        var header = new FrameHeader(ProtocolConstants.Version1, MessageType.State, FrameFlags.None, phoneSession.SessionId, 1);
+        var state = new StatePayload(
+            Buttons: buttons,
+            Latch: PadButtons.None,
+            LeftX: 0,
+            LeftY: 0,
+            RightX: 0,
+            RightY: 0,
+            LeftTrigger: 0,
+            RightTrigger: 0,
+            GyroX: gyroX,
+            GyroY: gyroY,
+            GyroZ: gyroZ,
+            AccelX: accelX,
+            AccelY: accelY,
+            AccelZ: accelZ,
+            MotionFlags: motionFlags,
+            PhoneTimestampUs: 1000);
+        Assert.True(FrameWriter.TryWriteState(plainState, in header, in state, out int plainLen));
+        Assert.True(phoneSession.Encrypt(plainState.AsSpan(0, plainLen), encState, out int encLen, out _));
+        transport.Deliver(encState.AsSpan(0, encLen), peerEndPoint);
+    }
+
     private sealed class CountingClock : IClock
     {
         public int ScheduleCalls { get; private set; }
@@ -183,19 +371,45 @@ public sealed class HostRuntimeTests
     private sealed class FakePad : IVirtualPad
     {
         public bool IsPlugged { get; private set; }
+        public bool Disposed { get; private set; }
+        public List<PadState> Submissions { get; } = [];
+        public List<MotionSample> MotionSubmissions { get; } = [];
         public event Action<byte, byte>? Rumble { add { } remove { } }
+        public event Action<PadFeedback>? Feedback;
         public PadResult Plug() { IsPlugged = true; return PadResult.Ok(); }
-        public PadResult Submit(in PadState state) => PadResult.Ok();
+        public PadResult Submit(in PadState state) { Submissions.Add(state); return PadResult.Ok(); }
+        public void SubmitMotion(in MotionSample sample) => MotionSubmissions.Add(sample);
+        public void RaiseFeedback(PadFeedback feedback) => Feedback?.Invoke(feedback);
         public void Unplug() => IsPlugged = false;
-        public void Dispose() => IsPlugged = false;
+        public void Dispose() { Disposed = true; IsPlugged = false; }
+    }
+
+    private sealed class FakePadBackend : IVirtualPadBackend
+    {
+        public string Name => "Fake";
+        public List<VirtualControllerType> CreatedTypes { get; } = [];
+        public List<FakePad> CreatedPads { get; } = [];
+        public PadResult CheckDriverAvailable() => PadResult.Ok();
+        public PadResult<IVirtualPad> CreatePad(VirtualControllerType type)
+        {
+            var pad = new FakePad();
+            CreatedTypes.Add(type);
+            CreatedPads.Add(pad);
+            return PadResult<IVirtualPad>.Ok(pad);
+        }
     }
 
     private sealed class FakeTransport(EndPoint localEndPoint) : ITransport, IDisposable
     {
         private DatagramReceiveHandler? _onReceive;
 
+        public Action<ReadOnlySpan<byte>>? OnSend { get; set; }
         public EndPoint LocalEndPoint { get; } = localEndPoint;
-        public int Send(ReadOnlySpan<byte> frame, EndPoint remoteEndPoint) => frame.Length;
+        public int Send(ReadOnlySpan<byte> frame, EndPoint remoteEndPoint)
+        {
+            OnSend?.Invoke(frame);
+            return frame.Length;
+        }
 
         public void Deliver(ReadOnlySpan<byte> datagram, EndPoint remoteEndPoint) =>
             _onReceive?.Invoke(datagram, remoteEndPoint, interfaceIndex: 0);
