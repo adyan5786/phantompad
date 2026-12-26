@@ -195,3 +195,13 @@ Current release: **`v1.0.0`** (`GATE 12`). Strikethrough items were skipped or c
 - [x] P12.7
 - [x] P12.8
 - [x] **GATE 12** (tag `v1.0.0`)
+
+## v1.1.0 (`feature/ds4-visualizer`)
+
+- [ ] V11.1
+- [ ] V11.2
+- [ ] V11.3
+- [ ] V11.4
+- [ ] V11.5
+- [ ] REVIEW-V11
+- [ ] **GATE V11** (tags `v1.1.0-beta.1` -> `v1.1.0`)
