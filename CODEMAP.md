@@ -259,24 +259,24 @@ host/src/PhantomPad.Windows/PhantomPad.Windows.csproj | Windows library (net10.0
 host/src/PhantomPad.Windows/Pad/ViGemPad.cs | ViGEmBus Xbox 360 virtual pad & driver availability check | ViGemPad | ViGemPadDeviceTests, tools/PadSmoke
 host/src/PhantomPad.Windows/Network/NetworkListManagerInterop.cs | COM interop for Windows Network List Manager adapter categories | NetworkListManagerInterop | -
 host/src/PhantomPad.Windows/Network/WifiNativeProbe.cs | powrprof/registry Wi-Fi power-save and wlanapi 2.4 GHz probes | WifiNativeProbe | -
-host/src/PhantomPad.Windows/Network/NetworkInfo.cs | Adapter listing, virtual/tunnel filter, NetworkCheck diagnostics, watcher | NetworkInfo, NetworkCheckResult, NetworkAdapterWatcher | NetworkInfoTests
+host/src/PhantomPad.Windows/Network/NetworkInfo.cs | Adapter listing, virtual/tunnel filter, NetworkCheck (+no-Wi-Fi N/A), watcher | NetworkInfo, NetworkCheckResult, NetworkAdapterWatcher | NetworkInfoTests
 host/src/PhantomPad.Windows/Network/NetworkRemediation.cs | Elevated CLI tasks, non-UNC/ProcessPath-checked netsh firewall & Set-NetConnectionProfile | ElevatedTask, NetworkRemediation, ElevatedTaskRunner | NetworkRemediationTests
 host/src/PhantomPad.Windows/Trust/DpapiDataProtector.cs | CurrentUser Windows DPAPI CryptProtectData protector | IDataProtector, DpapiDataProtector | -
 host/src/PhantomPad.Windows/Trust/TrustedStoreCodec.cs | Non-throwing JSON codec for trusted devices and host identity | TrustedStoreCodec | WindowsTrustedStoreTests
 host/src/PhantomPad.Windows/Trust/WindowsTrustedStore.cs | Atomic DPAPI ITrustedStore with corrupt recovery | WindowsTrustedStore | WindowsTrustedStoreTests
 host/tests/PhantomPad.Windows.Tests/Trust/WindowsTrustedStoreTests.cs | WindowsTrustedStore unit tests | WindowsTrustedStoreTests | WindowsTrustedStoreTests
 host/src/PhantomPad.Windows/Settings/HostSettings.cs | Non-throwing atomic settings.json store (+grace/tapHold/DSU) | HostSettings, HostSettingsStore | HostSettingsStoreTests
-host/src/PhantomPad.Windows/Logging/RollingFileLogger.cs | Daily rolling %LOCALAPPDATA%/PhantomPad/logs logger (7 files, no secrets) | RollingFileLogger | DiagnosticsAndLoggingTests
+host/src/PhantomPad.Windows/Logging/RollingFileLogger.cs | Daily rolling %LOCALAPPDATA%/PhantomPad/logs logger (7 files, start/stop markers) | RollingFileLogger | DiagnosticsAndLoggingTests
 host/src/PhantomPad.Windows/Diagnostics/DiagnosticsBundleBuilder.cs | Zips recent logs, stats CSVs, versions, NetworkCheck, driver status (no secrets) | DiagnosticsBundleBuilder, DiagnosticsBundleOptions, DiagnosticsBundleResult | DiagnosticsAndLoggingTests
-host/tests/PhantomPad.Windows.Tests/Diagnostics/DiagnosticsAndLoggingTests.cs | Unit tests for RollingFileLogger retention and secret-free diagnostics zip | DiagnosticsAndLoggingTests | DiagnosticsAndLoggingTests
+host/tests/PhantomPad.Windows.Tests/Diagnostics/DiagnosticsAndLoggingTests.cs | Tests for RollingFileLogger retention, start/stop markers, diagnostics zip | DiagnosticsAndLoggingTests | DiagnosticsAndLoggingTests
 host/src/PhantomPad.Windows/Settings/StartupRegistration.cs | Per-user HKCU Run registry startup registration (no admin) | IStartupRegistration, WindowsStartupRegistration | -
-host/src/PhantomPad.Windows/Runtime/HostRuntime.cs | Shared listen/pair runtime (+grace/tapHold/logging/DSU streaming & motion-valid) | HostRuntime, HostRuntimeOptions, HostRuntimeState, PairingSessionHandle | HostRuntimeTests
+host/src/PhantomPad.Windows/Runtime/HostRuntime.cs | Shared listen/pair runtime (+grace/tapHold/start-stop markers/DSU) | HostRuntime, HostRuntimeOptions, HostRuntimeState, PairingSessionHandle | HostRuntimeTests
 host/tests/PhantomPad.Windows.Tests/Settings/HostSettingsStoreTests.cs | Unit tests for HostSettingsStore defaults, round-trip, corrupt/oversize | HostSettingsStoreTests | HostSettingsStoreTests
 host/tests/PhantomPad.Windows.Tests/Runtime/HostRuntimeTests.cs | Unit tests for HostRuntime listen, 0-timer idle, error, and pairing lifecycle | HostRuntimeTests | HostRuntimeTests
 host/tests/PhantomPad.Windows.Tests/Tray/TrayShellTests.cs | Unit tests for SingleInstanceGuard, TrayIconFactory, ICO sizes, TrayContext | TrayShellTests | TrayShellTests
 host/tests/PhantomPad.Windows.Tests/Tray/DesignColorAuditTests.cs | P12.0 audit scanning PhantomPad.App for hard-coded color literals | DesignColorAuditTests | DesignColorAuditTests
 host/tests/PhantomPad.Windows.Tests/PhantomPad.Windows.Tests.csproj | Windows xUnit test project referencing Core, Windows, App, Cli, FakePhone, FaultProxy | - | -
-host/tests/PhantomPad.Windows.Tests/Network/NetworkInfoTests.cs | Unit tests for adapter/virtual classification, USB tether, NetworkCheck warnings | NetworkInfoTests | NetworkInfoTests
+host/tests/PhantomPad.Windows.Tests/Network/NetworkInfoTests.cs | Unit tests for adapter/virtual classification, tether, no-Wi-Fi N/A, warnings | NetworkInfoTests | NetworkInfoTests
 host/tests/PhantomPad.Windows.Tests/Network/NetworkRemediationTests.cs | Unit tests for whitelisted tasks, runas elevation, netsh rule, and NetworkCheck UI | NetworkRemediationTests | NetworkRemediationTests
 host/tests/PhantomPad.Windows.Tests/ProgramArgsTests.cs | Host CLI --listen/--network-check/--allow-public and --dev-link tests | ProgramArgsTests | ProgramArgsTests
 host/tests/PhantomPad.Windows.Tests/Pad/XInputNative.cs | xinput1_4.dll XInputGetState P/Invoke and state mapping | XInputNative, XInputState | ViGemPadDeviceTests

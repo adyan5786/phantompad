@@ -1,4 +1,5 @@
 using System.Net;
+using System.Reflection;
 using PhantomPad.Core.Motion;
 using PhantomPad.Core.Pad;
 using PhantomPad.Core.Protocol;
@@ -7,6 +8,7 @@ using PhantomPad.Core.Stats;
 using PhantomPad.Core.Time;
 using PhantomPad.Core.Transport;
 using PhantomPad.Core.Trust;
+using PhantomPad.Windows.Logging;
 using PhantomPad.Windows.Network;
 using PhantomPad.Windows.Pad;
 using PhantomPad.Windows.Trust;
@@ -93,11 +95,15 @@ public sealed class HostRuntime : IDisposable
     private readonly Func<IVirtualPad> _padFactory;
     private readonly Func<IPEndPoint, InterfacePolicy, Action<string>?, ITransport> _transportFactory;
     private readonly Func<IPEndPoint, ITransport> _dsuTransportFactory;
+    private readonly RollingFileLogger? _fileLogger;
+    private readonly string _hostVersion;
+    private readonly int _processId;
     private readonly Lock _gate = new();
 
     private HostRuntimeState _state = HostRuntimeState.Idle;
     private string? _connectedDeviceName;
     private string? _lastError;
+    private bool _startMarkerWritten;
 
     private CancellationTokenSource? _listenCts;
     private Task? _rxTask;
@@ -119,13 +125,30 @@ public sealed class HostRuntime : IDisposable
         IClock? clock = null,
         Func<IVirtualPad>? padFactory = null,
         Func<IPEndPoint, InterfacePolicy, Action<string>?, ITransport>? transportFactory = null,
-        Func<IPEndPoint, ITransport>? dsuTransportFactory = null)
+        Func<IPEndPoint, ITransport>? dsuTransportFactory = null,
+        RollingFileLogger? fileLogger = null)
     {
         _store = store ?? new WindowsTrustedStore();
         _clock = clock ?? SystemClock.Instance;
         _padFactory = padFactory ?? (static () => new ViGemPad());
         _transportFactory = transportFactory ?? CreateDefaultTransport;
         _dsuTransportFactory = dsuTransportFactory ?? CreateLoopbackDsuTransport;
+        _fileLogger = fileLogger;
+        _hostVersion = GetHostVersion();
+        _processId = Environment.ProcessId;
+    }
+
+    public static string GetHostVersion()
+    {
+        Assembly asm = Assembly.GetEntryAssembly() ?? typeof(HostRuntime).Assembly;
+        string? infoVer = asm.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        if (!string.IsNullOrWhiteSpace(infoVer))
+        {
+            int plusIdx = infoVer.IndexOf('+');
+            return plusIdx >= 0 ? infoVer[..plusIdx] : infoVer;
+        }
+
+        return asm.GetName().Version?.ToString() ?? "unknown";
     }
 
     public event Action<HostRuntimeState>? StateChanged;
@@ -267,6 +290,7 @@ public sealed class HostRuntime : IDisposable
             Task rxTask = transport.RunAsync(host.OnDatagramReceived, cts.Token);
             Task? dsuRxTask = dsuServer?.RunAsync(cts.Token);
 
+            bool writeStartMarker;
             lock (_gate)
             {
                 _pad = pad;
@@ -280,7 +304,12 @@ public sealed class HostRuntime : IDisposable
                 _rxTask = rxTask;
                 _connectedDeviceName = null;
                 _lastError = null;
+                writeStartMarker = !_startMarkerWritten;
+                _startMarkerWritten = true;
             }
+
+            if (writeStartMarker)
+                _fileLogger?.WriteStartMarker(_hostVersion, _processId);
 
             SetState(HostRuntimeState.Listening);
             return true;
@@ -388,10 +417,18 @@ public sealed class HostRuntime : IDisposable
 
     public void Dispose()
     {
-        if (_disposed)
-            return;
-        _disposed = true;
+        bool writeStopMarker;
+        lock (_gate)
+        {
+            if (_disposed)
+                return;
+            _disposed = true;
+            writeStopMarker = _startMarkerWritten;
+        }
+
         StopAll();
+        if (writeStopMarker)
+            _fileLogger?.WriteStopMarker(_hostVersion, _processId);
     }
 
     private void OnHostDeviceConnected(string deviceName)

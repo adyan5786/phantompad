@@ -155,9 +155,26 @@ public static class NetworkInfo
                value.Contains("ISATAP", StringComparison.OrdinalIgnoreCase);
     }
 
+    public const string NotApplicableNoWifi = "N/A (no Wi-Fi adapter)";
+
+    public static bool HasWifiAdapter(IReadOnlyList<NetworkAdapterInfo> adapters)
+    {
+        ArgumentNullException.ThrowIfNull(adapters);
+        for (int i = 0; i < adapters.Count; i++)
+        {
+            if (adapters[i].Type == NetworkAdapterType.Wifi)
+                return true;
+        }
+
+        return false;
+    }
+
     public static NetworkCheckResult RunNetworkCheck()
     {
         IReadOnlyList<NetworkAdapterInfo> adapters = GetAdapters();
+        if (!HasWifiAdapter(adapters))
+            return EvaluateCheck(adapters, WifiPowerSaveState.Unknown, WifiBand.Unknown);
+
         var wifiIds = new List<string>();
         for (int i = 0; i < adapters.Count; i++)
         {
@@ -193,10 +210,11 @@ public static class NetworkInfo
         if (hasPublicActive)
             warnings.Add("Active network profile is Public. Switch Windows network profile to Private (or enable Allow Public Networks) so packets are not blocked.");
 
-        if (wifiPowerSave == WifiPowerSaveState.PowerSavingEnabled)
+        bool hasWifi = HasWifiAdapter(adapters);
+        if (hasWifi && wifiPowerSave == WifiPowerSaveState.PowerSavingEnabled)
             warnings.Add("Wi-Fi adapter power saving is enabled. Disable power saving for lower input latency jitter.");
 
-        if (connectedWifiBand == WifiBand.Band24GHz)
+        if (hasWifi && connectedWifiBand == WifiBand.Band24GHz)
             warnings.Add("Wi-Fi is connected on 2.4 GHz. Works, but can lag when the band is busy; USB tethering is steadier.");
 
         return new NetworkCheckResult(adapters, wifiPowerSave, connectedWifiBand, warnings);
@@ -215,8 +233,11 @@ public static class NetworkInfo
             sb.AppendLine($"  [{a.InterfaceIndex}] {a.Name} | type={a.Type} | category={a.Category} | ip={ip} | up={a.IsUp} | {a.Description}");
         }
 
-        sb.AppendLine($"Wi-Fi Power Save: {check.WifiPowerSave}");
-        sb.AppendLine($"Wi-Fi Band: {check.ConnectedWifiBand}");
+        bool hasWifi = HasWifiAdapter(check.Adapters);
+        sb.AppendLine($"Wi-Fi Power Save: {(hasWifi ? check.WifiPowerSave.ToString() : NotApplicableNoWifi)}");
+        sb.AppendLine($"Wi-Fi Band: {(hasWifi ? check.ConnectedWifiBand.ToString() : NotApplicableNoWifi)}");
+        if (!hasWifi)
+            sb.AppendLine($"Wi-Fi Radio Type: {NotApplicableNoWifi}");
         sb.AppendLine($"Warnings ({check.Warnings.Count}):");
         for (int i = 0; i < check.Warnings.Count; i++)
             sb.AppendLine($"  ! {check.Warnings[i]}");

@@ -198,7 +198,8 @@ Current release: **`v1.0.0`** (`GATE 12`). Strikethrough items were skipped or c
 
 ## v1.1.0 (`feature/ds4-visualizer`)
 
-- [ ] V11.1
+- [x] V11.1
+- [x] V11.1-1
 - [ ] V11.2
 - [ ] V11.3
 - [ ] V11.4

@@ -54,6 +54,69 @@ public sealed class DiagnosticsAndLoggingTests : IDisposable
     }
 
     [Fact]
+    public void RollingFileLogger_WritesPlainStartAndStopMarkers_WithVersionAndPid_AndNoSecrets()
+    {
+        string logDir = Path.Combine(_tempRoot, "marker-logs");
+        var clock = new MutableTestClock(new DateTimeOffset(2026, 12, 26, 12, 0, 0, TimeSpan.Zero));
+        const string version = "1.0.0";
+        const int pid = 4242;
+
+        using (var logger = new RollingFileLogger(logDir, clock))
+        {
+            logger.WriteStartMarker(version, pid);
+            logger.WriteStopMarker(version, pid);
+        }
+
+        string logFile = Path.Combine(logDir, "phantompad-20261226.log");
+        string[] lines = File.ReadAllLines(logFile);
+        Assert.Equal(2, lines.Length);
+        Assert.Equal("--- PhantomPad start v1.0.0 pid=4242 ---", lines[0]);
+        Assert.Equal("--- PhantomPad stop v1.0.0 pid=4242 ---", lines[1]);
+
+        foreach (string line in lines)
+        {
+            if (!string.IsNullOrEmpty(Environment.UserName))
+                Assert.DoesNotContain(Environment.UserName, line, StringComparison.OrdinalIgnoreCase);
+            if (!string.IsNullOrEmpty(Environment.MachineName))
+                Assert.DoesNotContain(Environment.MachineName, line, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("key", line, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("pair", line, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public void DiagnosticsBundle_WithoutWifiAdapter_WritesNotApplicableInNetworkCheck()
+    {
+        string zipPath = Path.Combine(_tempRoot, "out", "diag-nowifi.zip");
+        DiagnosticsBundleResult result = DiagnosticsBundleBuilder.CreateBundle(new DiagnosticsBundleOptions
+        {
+            LogsDirectory = Path.Combine(_tempRoot, "empty-logs"),
+            StatsDirectory = Path.Combine(_tempRoot, "empty-stats"),
+            OutputZipPath = zipPath,
+            DriverStatusProvider = static () => "ViGEmBus: Installed and accessible",
+            NetworkCheckProvider = static () => new NetworkCheckResult(
+                new[]
+                {
+                    new NetworkAdapterInfo(4, "{eth}", "Ethernet", "Realtek PCIe GbE", "192.168.1.20", NetworkAdapterType.Ethernet, NetworkCategory.Private, true),
+                },
+                WifiPowerSaveState.MaximumPerformance,
+                WifiBand.Unknown,
+                Array.Empty<string>()),
+        });
+
+        using var archive = ZipFile.OpenRead(result.ZipPath);
+        ZipArchiveEntry? entry = archive.GetEntry("network-check.txt");
+        Assert.NotNull(entry);
+        using var reader = new StreamReader(entry.Open());
+        string content = reader.ReadToEnd();
+        Assert.Contains($"Wi-Fi Power Save: {NetworkInfo.NotApplicableNoWifi}", content, StringComparison.Ordinal);
+        Assert.Contains($"Wi-Fi Band: {NetworkInfo.NotApplicableNoWifi}", content, StringComparison.Ordinal);
+        Assert.Contains($"Wi-Fi Radio Type: {NetworkInfo.NotApplicableNoWifi}", content, StringComparison.Ordinal);
+        Assert.DoesNotContain("MaximumPerformance", content, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unknown", content, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void DiagnosticsBundle_IncludesExpectedFiles_AndExcludesKeyMaterialAndSettingsSecrets()
     {
         string baseDir = Path.Combine(_tempRoot, "appdata");
