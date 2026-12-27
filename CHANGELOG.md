@@ -18,7 +18,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Schema v1 per-layout `hardwareBindings` capture and mapping for physical phone buttons (e.g. volume keys).
 
 ### Changed
-- Upgraded Android's Motion settings card to a 3-mode selector (`Off`, `Sticks`, `Native (DSU/PS4)`) with updated preset ordering (`media_mouse` #5) and per-preset motion defaults.
+- Upgraded Android's Motion settings card to a 3-mode selector (`Off`, `Sticks`, `Native (DSU/PS4)`) with updated preset ordering (5th preset: `Media & Mouse`) and per-preset motion defaults.
 - Switched the layout editor toolbar to a 2-row layout in portrait orientation (keeping 1-row in landscape).
 
 ### Fixed

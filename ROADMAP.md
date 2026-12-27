@@ -9,22 +9,23 @@ Releases are shipped when tested and ready on real hardware—there are no fixed
 Supported means verified on real hardware (`docs/TESTING.md`); other platforms are tracked via
 the compatibility tracker issue.
 
-## Next
+## Shipped
 
-### `v1.1.0` — Native PlayStation Gyro & Live Tester
+### `v1.1.0` — Native PlayStation Gyro & Live Tester (shipped 2026-12-27)
 - Diagnostics polish: report `N/A` for Wi-Fi fields when no wireless adapter is present (#1) and add start/stop markers to daily logs (#2).
 - DualShock 4 emulation (`ViGEmBus` extended report) with native gyro, accelerometer, and touchpad for PC games and Steam Input — zero new drivers.
 - Internal virtual-pad backend interface to keep future backends cleanly decoupled.
 - Built-in PC Live Input & Motion Visualizer (sticks, triggers, buttons, rumble test, DS4 touchpad, DSU tilt).
 - DS4 lightbar colour swatch in the PC Visualizer (keeps Protocol v1 100% compatible).
 
-## Planned (Single-Phone & Desktop Testable)
+### `v1.2.0` — PC Input: Keyboard, Media & Mouse (shipped 2026-12-28)
+- Additive Protocol v1 `KEYBOARD` (`0x03`) and `MOUSE` (`0x04`) frames gated by authenticated `CONFIG` negotiation (`FEATURE_PC_INPUT`).
+- Default-OFF, unelevated Windows `SendInput` sink with strict allowlist/blocklist, tray quick-switch controls, and optional global hotkeys.
+- Xbox `Guide` button pill in the PC Live Input & Motion Visualizer.
+- Non-DSU portrait `Media & Mouse` layout preset with dedicated scroll strip and deferred tap / double-tap-and-drag gestures.
+- Per-layout physical phone button mapping (`hardwareBindings`), 3-mode Motion card (`Off`, `Sticks`, `Native (DSU / PS4)`), and Xbox-first preset order.
 
-### `v1.2.0` — PC Input: Keyboard, Media & Mouse
-- Keyboard keys, Windows media keys, and phone physical volume-button bindings (`SendInput`, documenting elevated-window and anti-cheat limits).
-- Touchpad and mouse widget (pointer acceleration and tap-to-click).
-- Xbox `Guide` button mapping (noting Windows API visibility limits).
-- Global PC hotkeys and system-tray quick-switch (`Xbox 360` ↔ `DualShock 4`, pause/disconnect).
+## Next
 
 ### `v1.3.0` — In-Game Feel & Companion Mode
 - In-session quick control drawer (recenter gyro, swap layout, toggle motion mode, brightness, disconnect).
@@ -33,6 +34,8 @@ the compatibility tracker issue.
 - Screen-on dim and subtle OLED burn-in protection.
 - Gyro-only "Motion Companion" mode for pairing phone motion with a physical controller.
 
+## Planned (Single-Phone & Desktop Testable)
+
 ### `v1.4.0` — Layout Studio & Personalization
 - Per-layout control scale slider.
 - One-tap left-handed / mirror layout flip.
@@ -40,8 +43,8 @@ the compatibility tracker issue.
 - Full layout pack export/import (`.phantompack`).
 - Optional per-layout wallpaper and custom icons (stored outside the 256 KiB layout JSON).
 
-### `v1.5.0` — Portrait Mode & Wii Remote
-- Portrait layout support and an original Wii Remote preset.
+### `v1.5.0` — Portrait DSU Motion & Wii Remote
+- Builds on non-DSU portrait layout support shipped in `v1.2.0` with an original Wii Remote preset.
 - Verified portrait DSU axis mapping (pose table + tests) and Dolphin setup guide.
 
 ### `v1.6.0` — Protocol v2, Link Diagnostics & Distribution

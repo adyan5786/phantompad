@@ -2,7 +2,7 @@
 
 <h1>PhantomPad</h1>
 
-<p>Android phone → local Xbox 360 controller for Windows 10/11 over shared Wi-Fi, hotspot, USB tethering, or Bluetooth tethering — no internet, no accounts, no telemetry.</p>
+<p>Android phone → local Xbox 360 / DualShock 4 controller and optional PC keyboard, media &amp; mouse input for Windows 10/11 over shared Wi-Fi, hotspot, USB tethering, or Bluetooth tethering — no internet, no accounts, no telemetry.</p>
 
 <p>
   <a href="https://github.com/Adyan5786/phantompad/releases/latest"><img src="https://img.shields.io/github/v/release/Adyan5786/phantompad?style=flat-square&amp;label=release&amp;color=dc2626" alt="Latest release"></a>
@@ -18,7 +18,7 @@
   <a href="#setup-guides">Setup</a> ·
   <a href="#measured-performance-reference">Performance</a> ·
   <a href="#security-summary">Security</a> ·
-  <a href="#documentation">Docs</a> .
+  <a href="#documentation">Docs</a> ·
   <a href="ROADMAP.md">Roadmap</a>
 </p>
 
@@ -29,7 +29,8 @@
 - **Virtual Xbox 360 or DualShock 4 controller** on Windows via ViGEmBus (1.22.0, bundled in the installer).
 - **Encrypted local link** using Noise XX pairing (6-digit code comparison) and Noise IK reconnect over a single UDP port (`45821`).
 - **Multiple local transports**: shared Wi-Fi, 5 GHz or 2.4 GHz phone Wi-Fi hotspot, USB tethering, and Bluetooth tethering.
-- **Custom touch layouts**: 7 built-in read-only presets — including Xbox, Switch (`Native motion (DSU / PS4)` + `Always` by default), and DualSense — plus an on-device landscape layout editor with import/export (`.phantomlayout`, max 256 KiB; importer also accepts `.phantomlayout.json`).
+- **Custom touch layouts**: 8 built-in read-only presets — Xbox, DualSense (Native + Always), Switch (Native + Toggle), GameCube, portrait Media & Mouse, FPS, Racing, and Minimal — plus non-DSU portrait layout support, per-layout physical phone button mapping (`hardwareBindings`), and an on-device layout editor with import/export (`.phantomlayout`, max 256 KiB; importer also accepts `.phantomlayout.json`).
+- **Optional PC keyboard, media & mouse input**: Default OFF, unelevated Windows `SendInput` with a strict allowlist/blocklist, tray quick-switch controls, and optional global hotkeys.
 - **Motion controls**: Phone gyro-to-right-stick aiming, tilt steering, 3-second gyro bias calibration, native **DualShock 4 (Native gyro)** mode, and an optional loopback-only Cemuhook DSU (`v1001`) motion server (`127.0.0.1:26760`) for PC emulators.
 - **Haptics & rumble**: Phone press haptics and PC-to-phone rumble forwarding (rate-limited up to 30 Hz).
 - **Diagnostics without secrets**: Daily rolling logs and a diagnostics zip bundle (keys, pairing codes, and full packets are never logged).
@@ -119,12 +120,12 @@ Verified so far: **Windows 11** (including clean Build `26300.9457` installs wit
 
 ### PC (Windows)
 
-1. Download `PhantomPad-Setup-1.0.0.exe` (or the latest `PhantomPad-Setup-<version>.exe`) from the [Releases](https://github.com/Adyan5786/phantompad/releases) page alongside `app-release.apk` and `SHA256SUMS.txt`.
+1. Download `PhantomPad-Setup-1.2.0.exe` (or the latest `PhantomPad-Setup-<version>.exe`) from the [Releases](https://github.com/Adyan5786/phantompad/releases) page alongside `app-release.apk` and `SHA256SUMS.txt`.
 2. Run the installer. Because the installer is currently unsigned, your browser may flag the download (for example, Microsoft Edge shows an unknown/uncommon download prompt — you can verify `SHA256SUMS.txt` below before keeping it), and Windows SmartScreen may show a warning — click **More info → Run anyway**.
 3. Accept the **one-time UAC prompt**. Admin rights are used during setup to install ViGEmBus `1.22.0` (if needed) and add the scoped Windows Firewall rule.
 4. Once installed, PhantomPad launches **non-elevated** as your normal user account and lives in the system tray / main window.
 
-To uninstall, use **Settings → Apps → Installed apps → PhantomPad**. The ViGEmBus removal prompt defaults to **No** (keeping the shared driver), the firewall rule is removed, and your settings/logs in `\%LOCALAPPDATA%\PhantomPad` are preserved.
+To uninstall, use **Settings → Apps → Installed apps → PhantomPad**. The ViGEmBus removal prompt defaults to **No** (keeping the shared driver), the firewall rule is removed, and your settings/logs in `%LOCALAPPDATA%\PhantomPad` are preserved.
 
 ### Phone (Android)
 
@@ -206,7 +207,7 @@ Bluetooth tethering works without extra app configuration, though delay spikes o
 ## Motion Calibration, DualShock 4 Gyro & DSU
 
 - **Gyro bias calibration**: Keep the phone still on a flat surface and run the **3-second gyro calibration** from **Settings → Calibration** on the phone. Calibration is stored per device and checked with a 60-second drift self-check.
-- **Per-layout overrides**: A layout's JSON `motion` block is its default; changing **Settings → Motion** edits a per-layout override stored by layout ID. Built-in presets are read-only — use **Duplicate to edit** to customize them.
+- **Per-layout overrides**: A layout's JSON `motion` block is its default; changing **Settings → Motion** edits a per-layout override stored by layout ID. The Motion selector offers 3 modes: **`Off`**, **`Sticks`**, and **`Native (DSU / PS4)`** (Native motion requires a landscape layout). Built-in presets are read-only — use **Duplicate to edit** to customize them.
 - **DualShock 4 native gyro**: In PC **Settings → Virtual controller**, select **DualShock 4 (Native gyro)**, and on your phone choose **Native motion (DSU / PS4)** (USB-right landscape). For native-gyro PC games, leave **Steam Input off** so the game reads the DS4 sensor directly; turn **Steam Input on** for games without native DS4 gyro or older XInput-only titles.
 - **DSU for PC emulators**: With **Xbox 360 (Recommended)** selected, enable **Emulator motion server (DSU)** in PC **Settings** (off by default; loopback only on `127.0.0.1:26760`) and set your phone's motion output to **Native motion (DSU / PS4)**. Use **either** DualShock 4 gyro **or** DSU in an emulator — never both simultaneously (PhantomPad pauses DSU automatically in DS4 mode). See [docs/DSU.md](docs/DSU.md) for full setup details and the USB-right landscape reference pose table.
 
@@ -245,7 +246,7 @@ The PC must accept incoming UDP controller packets from your phone. The installe
 Uninstalling PhantomPad removes this rule.
 
 ### What can and cannot PhantomPad access?
-- **Can**: Receive controller input and motion data from paired phones over your local link; expose an Xbox 360 virtual pad via ViGEmBus; optionally serve DSU motion data on `127.0.0.1:26760`; store its own encrypted keys, settings, layouts, and rolling logs under `%LOCALAPPDATA%\PhantomPad` and Android app storage.
+- **Can**: Receive controller input and motion data from paired phones over your local link; expose an Xbox 360 or DualShock 4 virtual pad via ViGEmBus; optionally serve DSU motion data on `127.0.0.1:26760`; optionally send opt-in unelevated PC keyboard, media, and mouse input via `SendInput` (default OFF, UIPI blocks elevated windows); store its own encrypted keys, settings, layouts, and rolling logs under `%LOCALAPPDATA%\PhantomPad` and Android app storage.
 - **Cannot**: The protocol has no access to your files, screen, clipboard, camera, microphone, or running processes, and it never connects to the internet.
 
 ## Privacy
@@ -258,13 +259,15 @@ PhantomPad has **no telemetry, no accounts, and no internet access**. All commun
 - **Pinned trusted devices**: Host keys are stored sealed with Windows DPAPI (`CurrentUser`); phone keys are wrapped by Android Keystore AES-GCM. Unauthenticated, unknown, or revoked senders are silently dropped.
 - **Network & privilege isolation**: Scoped inbound UDP `45821` firewall rule (`Private`, `LocalSubnet`, `PhantomPad.App.exe` only); per-packet interface checks; elevated helper actions are restricted to a strict whitelist (`SetPrivate`, `AddFirewall`, `RemoveFirewall`).
 - **Input safety**: Non-throwing protocol parsers with a 512-byte max frame ceiling; layout JSON files are strictly validated with a **256 KiB** size cap before parsing.
+- **Opt-in PC input**: Disabled by default (`OFF`) and gated by authenticated `CONFIG` negotiation (`FEATURE_PC_INPUT`). Uses unelevated `SendInput` (respecting Windows UIPI boundaries), a strict key allowlist/blocklist, and automatic lifecycle `ReleaseAll` on disconnect, disable, or session change.
 - **Reporting vulnerabilities**: See [SECURITY.md](SECURITY.md). Full threat model in [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
 ## Known Limits
 
 - Windows and Android only.
 - Online games with anti-cheat are not supported.
-- Keyboard and mouse emulation are not yet supported.
+- Opt-in PC keyboard, media, and mouse input runs unelevated (`SendInput`), so Windows UIPI blocks input to elevated windows (such as Task Manager or apps run as Administrator).
+- Portrait layouts are non-DSU only; portrait DSU motion is planned for `v1.5.0`.
 - Gesture navigation was tested on Samsung One UI only.
 - DSU motion was verified with a DSU-capable PC emulator in USB-right landscape only.
 - Bluetooth tethering is suitable for slow-paced games only.
@@ -280,7 +283,7 @@ PhantomPad has **no telemetry, no accounts, and no internet access**. All commun
 | [THREAT_MODEL.md](docs/THREAT_MODEL.md) | Security model and test traceability |
 | [PERF.md](docs/PERF.md) | Recorded performance and resource measurements |
 | [NETWORK_NOTES.md](docs/NETWORK_NOTES.md) | Hotspot, download congestion, and Bluetooth notes |
-| [TESTING.md](docs/TESTING.md) | Test environment baseline, v1.0.0 QA record, and clean VM verification |
+| [TESTING.md](docs/TESTING.md) | Test environment baseline, release QA records, and clean VM verification |
 | [RELEASING.md](docs/RELEASING.md) | Release signing and packaging guide |
 | [CHANGELOG.md](CHANGELOG.md) | Release history and version notes |
 | [ROADMAP.md](ROADMAP.md) | Planned releases and future feature scope |
