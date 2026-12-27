@@ -1,4 +1,5 @@
 using PhantomPad.Core.Motion;
+using PhantomPad.Core.Pad;
 using PhantomPad.Core.Protocol;
 using PhantomPad.Windows.Settings;
 using Xunit;
@@ -34,6 +35,7 @@ public sealed class HostSettingsStoreTests : IDisposable
         Assert.True(settings.StartListening);
         Assert.False(settings.DsuEnabled);
         Assert.Equal(DsuConstants.DefaultPort, settings.DsuPort);
+        Assert.Equal(VirtualControllerType.Xbox360, settings.ControllerType);
     }
 
     [Fact]
@@ -51,6 +53,7 @@ public sealed class HostSettingsStoreTests : IDisposable
             StartListening = false,
             DsuEnabled = true,
             DsuPort = 26761,
+            ControllerType = VirtualControllerType.DualShock4,
         };
 
         Assert.True(store.TrySave(input));
@@ -63,6 +66,7 @@ public sealed class HostSettingsStoreTests : IDisposable
         Assert.False(loaded.StartListening);
         Assert.True(loaded.DsuEnabled);
         Assert.Equal((ushort)26761, loaded.DsuPort);
+        Assert.Equal(VirtualControllerType.DualShock4, loaded.ControllerType);
     }
 
     [Fact]
@@ -87,5 +91,16 @@ public sealed class HostSettingsStoreTests : IDisposable
         Assert.Equal(ProtocolConstants.DefaultUdpPort, loaded.Port);
         Assert.Equal(DsuConstants.DefaultPort, loaded.DsuPort);
         Assert.False(loaded.StartListening);
+    }
+
+    [Fact]
+    public void Load_WhenV1JsonMissingControllerType_DefaultsToXbox360()
+    {
+        string path = Path.Combine(_tempDir, "v1.json");
+        File.WriteAllText(path, """{"port": 45821, "allowPublic": false, "startListening": true, "dsuEnabled": true, "dsuPort": 26760}""");
+
+        HostSettings loaded = new HostSettingsStore(path).Load();
+        Assert.Equal(VirtualControllerType.Xbox360, loaded.ControllerType);
+        Assert.True(loaded.DsuEnabled);
     }
 }

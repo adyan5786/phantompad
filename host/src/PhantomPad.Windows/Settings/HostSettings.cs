@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using PhantomPad.Core;
 using PhantomPad.Core.Motion;
+using PhantomPad.Core.Pad;
 using PhantomPad.Core.Protocol;
 
 namespace PhantomPad.Windows.Settings;
@@ -26,6 +27,7 @@ public sealed record HostSettings
     public int TapHoldMs { get; init; } = PhantomPadDefaults.TapHoldMs;
     public bool DsuEnabled { get; init; }
     public ushort DsuPort { get; init; } = DsuConstants.DefaultPort;
+    public VirtualControllerType ControllerType { get; init; } = VirtualControllerType.Xbox360;
 }
 
 public sealed class HostSettingsStore
@@ -38,6 +40,7 @@ public sealed class HostSettingsStore
         WriteIndented = true,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
 
     private readonly string _settingsPath;
@@ -113,6 +116,9 @@ public sealed class HostSettingsStore
         int linkLostGraceSec = Math.Clamp(settings.LinkLostGraceSec, HostSettings.MinGraceSec, HostSettings.MaxGraceSec);
         int tapHoldMs = Math.Clamp(settings.TapHoldMs, HostSettings.MinTapHoldMs, HostSettings.MaxTapHoldMs);
         ushort dsuPort = settings.DsuPort == 0 ? DsuConstants.DefaultPort : settings.DsuPort;
+        VirtualControllerType controllerType = Enum.IsDefined(settings.ControllerType)
+            ? settings.ControllerType
+            : VirtualControllerType.Xbox360;
 
         return settings with
         {
@@ -123,6 +129,7 @@ public sealed class HostSettingsStore
             LinkLostGraceSec = linkLostGraceSec,
             TapHoldMs = tapHoldMs,
             DsuPort = dsuPort,
+            ControllerType = controllerType,
         };
     }
 }

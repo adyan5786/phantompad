@@ -133,7 +133,7 @@ fun MotionSettingsCard(
                     .defaultMinSize(minHeight = 48.dp),
                 label = {
                     Text(
-                        text = "Controller sticks",
+                        text = motionOutputLabel(MotionOutput.STICK),
                         textAlign = TextAlign.Center,
                         maxLines = 2,
                         modifier = Modifier.fillMaxWidth(),
@@ -151,7 +151,7 @@ fun MotionSettingsCard(
                     .defaultMinSize(minHeight = 48.dp),
                 label = {
                     Text(
-                        text = "Emulators (DSU)",
+                        text = motionOutputLabel(MotionOutput.DSU),
                         textAlign = TextAlign.Center,
                         maxLines = 2,
                         modifier = Modifier.fillMaxWidth(),
@@ -165,14 +165,6 @@ fun MotionSettingsCard(
             style = MaterialTheme.typography.bodySmall,
             color = DesignColors.TextSecondary,
         )
-        if (motionConfig.motionOutput == MotionOutput.DSU) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Hold the phone with the USB port on the right.",
-                style = MaterialTheme.typography.bodySmall,
-                color = DesignColors.TextMuted,
-            )
-        }
         Spacer(modifier = Modifier.height(12.dp))
 
         Text(
@@ -515,9 +507,14 @@ internal fun showStickMotionControls(motionOutput: MotionOutput): Boolean =
 internal fun showGyroSensitivitySlider(motionConfig: MotionConfig): Boolean =
     showStickMotionControls(motionConfig.motionOutput) && motionConfig.gyroMode != GyroMode.OFF
 
+internal fun motionOutputLabel(motionOutput: MotionOutput): String = when (motionOutput) {
+    MotionOutput.STICK -> "Controller sticks"
+    MotionOutput.DSU -> "Native motion (DSU / PS4)"
+}
+
 internal fun motionOutputDescription(motionOutput: MotionOutput): String = when (motionOutput) {
     MotionOutput.STICK -> "The phone's motion moves the right stick. Works in every game."
-    MotionOutput.DSU -> "Sends real motion to emulators that support DSU. Also turn on Motion for emulators (DSU) in PC Settings."
+    MotionOutput.DSU -> "Sends real gyro to PC games (DualShock 4 mode) or emulators (DSU). Hold the phone with the USB port on the right."
 }
 
 internal fun gyroSectionTitle(motionOutput: MotionOutput): String = when (motionOutput) {

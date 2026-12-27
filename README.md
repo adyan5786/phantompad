@@ -26,11 +26,11 @@
 
 ## Key Features
 
-- **Virtual Xbox 360 controller** on Windows via ViGEmBus (1.22.0, bundled in the installer).
+- **Virtual Xbox 360 or DualShock 4 controller** on Windows via ViGEmBus (1.22.0, bundled in the installer).
 - **Encrypted local link** using Noise XX pairing (6-digit code comparison) and Noise IK reconnect over a single UDP port (`45821`).
 - **Multiple local transports**: shared Wi-Fi, 5 GHz or 2.4 GHz phone Wi-Fi hotspot, USB tethering, and Bluetooth tethering.
-- **Custom touch layouts**: 7 built-in read-only presets — including Xbox, Switch (`Emulators (DSU)` + `Always` by default), and DualSense — plus an on-device landscape layout editor with import/export (`.phantomlayout`, max 256 KiB; importer also accepts `.phantomlayout.json`).
-- **Motion controls**: Phone gyro-to-right-stick aiming, tilt steering, 3-second gyro bias calibration, and an optional loopback-only Cemuhook DSU (`v1001`) motion server (`127.0.0.1:26760`) for PC emulators.
+- **Custom touch layouts**: 7 built-in read-only presets — including Xbox, Switch (`Native motion (DSU / PS4)` + `Always` by default), and DualSense — plus an on-device landscape layout editor with import/export (`.phantomlayout`, max 256 KiB; importer also accepts `.phantomlayout.json`).
+- **Motion controls**: Phone gyro-to-right-stick aiming, tilt steering, 3-second gyro bias calibration, native **DualShock 4 (Native gyro)** mode, and an optional loopback-only Cemuhook DSU (`v1001`) motion server (`127.0.0.1:26760`) for PC emulators.
 - **Haptics & rumble**: Phone press haptics and PC-to-phone rumble forwarding (rate-limited up to 30 Hz).
 - **Diagnostics without secrets**: Daily rolling logs and a diagnostics zip bundle (keys, pairing codes, and full packets are never logged).
 
@@ -203,11 +203,12 @@ Bluetooth tethering works without extra app configuration, though delay spikes o
 3. Turn **PC Wi-Fi off** if needed so traffic uses the Bluetooth link.
 4. Open PhantomPad on both devices and connect.
 
-## Motion Calibration & DSU
+## Motion Calibration, DualShock 4 Gyro & DSU
 
 - **Gyro bias calibration**: Keep the phone still on a flat surface and run the **3-second gyro calibration** from **Settings → Calibration** on the phone. Calibration is stored per device and checked with a 60-second drift self-check.
 - **Per-layout overrides**: A layout's JSON `motion` block is its default; changing **Settings → Motion** edits a per-layout override stored by layout ID. Built-in presets are read-only — use **Duplicate to edit** to customize them.
-- **DSU for PC emulators**: Enable **Motion for emulators (DSU)** in PC **Settings** (off by default, so no `DSU:` line appears on the **Connect** card unless enabled; default `127.0.0.1:26760`, loopback only) and set your phone's motion output to **Emulators (DSU)**. See [docs/DSU.md](docs/DSU.md) for emulator setup and the USB-right landscape reference pose table.
+- **DualShock 4 native gyro**: In PC **Settings → Virtual controller**, select **DualShock 4 (Native gyro)**, and on your phone choose **Native motion (DSU / PS4)** (USB-right landscape). For native-gyro PC games, leave **Steam Input off** so the game reads the DS4 sensor directly; turn **Steam Input on** for games without native DS4 gyro or older XInput-only titles.
+- **DSU for PC emulators**: With **Xbox 360 (Recommended)** selected, enable **Emulator motion server (DSU)** in PC **Settings** (off by default; loopback only on `127.0.0.1:26760`) and set your phone's motion output to **Native motion (DSU / PS4)**. Use **either** DualShock 4 gyro **or** DSU in an emulator — never both simultaneously (PhantomPad pauses DSU automatically in DS4 mode). See [docs/DSU.md](docs/DSU.md) for full setup details and the USB-right landscape reference pose table.
 
 ## Measured Performance Reference
 
@@ -226,7 +227,7 @@ All values below are exact round-trip (RTT) measurements from [docs/PERF.md](doc
 - **Hotspot disconnects periodically**: If Mobile Data is off, Windows marks the hotspot "No Internet" and WLAN AutoConfig scans other channels. Keep Mobile Data on during hotspot sessions or switch to USB tethering (see [docs/NETWORK_NOTES.md](docs/NETWORK_NOTES.md)).
 - **High latency / lag spikes on Wi-Fi**: Pause large downloads on the PC, turn off Wi-Fi adapter power saving, use a 5 GHz hotspot if supported, or switch to USB tethering.
 - **No virtual controller detected**: Confirm ViGEmBus `1.22.0` is installed (the PC **Connect** page shows a banner if missing). Re-run the installer to install it.
-- **DSU motion not working in emulator**: Confirm **Motion for emulators (DSU)** is enabled in PC **Settings** (off by default, so no `DSU:` line appears on the **Connect** card unless enabled), the emulator points to `127.0.0.1` on the configured port (default `26760`), the phone's motion output is set to **Emulators (DSU)**, and the phone is held in **USB-right landscape**.
+- **DSU motion not working in emulator**: Confirm **Xbox 360 (Recommended)** and **Emulator motion server (DSU)** are enabled in PC **Settings** (DSU pauses automatically in DualShock 4 mode), the emulator points to `127.0.0.1` on the configured port (default `26760`), the phone's motion output is set to **Native motion (DSU / PS4)**, and the phone is held in **USB-right landscape**. Never enable both DS4 gyro and DSU in the same emulator.
 - **Collecting diagnostics**: Open **Settings → Advanced → Copy diagnostics** in the PC app to export `%LOCALAPPDATA%\PhantomPad\diagnostics\phantompad-diagnostics-*.zip` (recent logs, stats CSVs when available, version info, `NetworkCheck` output, and driver status). Keys, pairing codes, Windows usernames, hostnames, MAC addresses, and public IPs are excluded (private LAN IPs and adapter names are included). Note: `versions.txt` reports Windows 11 Build `26300` as `Microsoft Windows 10.0.26300 (X64)` (standard .NET reporting).
 
 ## FAQ

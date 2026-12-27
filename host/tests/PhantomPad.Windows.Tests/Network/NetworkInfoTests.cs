@@ -107,4 +107,25 @@ public sealed class NetworkInfoTests
         NetworkCheckResult result = NetworkInfo.EvaluateCheck(adapters, WifiPowerSaveState.MaximumPerformance, WifiBand.Band5GHz);
         Assert.Empty(result.Warnings);
     }
+
+    [Fact]
+    public void EvaluateCheck_WithoutWifiAdapter_ReportsNotApplicableFieldsAndNoWifiWarnings()
+    {
+        var adapters = new[]
+        {
+            new NetworkAdapterInfo(4, "{eth}", "Ethernet", "Realtek PCIe GbE Family Controller", "192.168.1.20", NetworkAdapterType.Ethernet, NetworkCategory.Private, true),
+        };
+
+        Assert.False(NetworkInfo.HasWifiAdapter(adapters));
+
+        NetworkCheckResult result = NetworkInfo.EvaluateCheck(adapters, WifiPowerSaveState.PowerSavingEnabled, WifiBand.Band24GHz);
+        Assert.Empty(result.Warnings);
+
+        string formatted = NetworkInfo.FormatNetworkCheck(result);
+        Assert.Contains($"Wi-Fi Power Save: {NetworkInfo.NotApplicableNoWifi}", formatted, StringComparison.Ordinal);
+        Assert.Contains($"Wi-Fi Band: {NetworkInfo.NotApplicableNoWifi}", formatted, StringComparison.Ordinal);
+        Assert.Contains($"Wi-Fi Radio Type: {NetworkInfo.NotApplicableNoWifi}", formatted, StringComparison.Ordinal);
+        Assert.DoesNotContain("MaximumPerformance", formatted, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unknown", formatted, StringComparison.Ordinal);
+    }
 }

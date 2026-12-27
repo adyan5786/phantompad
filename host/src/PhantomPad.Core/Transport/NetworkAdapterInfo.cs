@@ -26,4 +26,5 @@ public sealed record NetworkAdapterInfo(
     string IPv4Address,
     NetworkAdapterType Type,
     NetworkCategory Category,
-    bool IsUp = true);
+    bool IsUp = true,
+    string IPv4Mask = "");

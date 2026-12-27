@@ -520,6 +520,79 @@ public sealed class TrayShellTests : IDisposable
         Assert.DoesNotContain("Expired", context.PairViewModel.StatusMessage, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void TrayApplicationContext_DuplicateRehandshakeWhileConnected_LogsControllerConnectedOnce()
+    {
+        var store = new HostSettingsStore(Path.Combine(_tempDir, "settings.json"));
+        var logDir = Path.Combine(_tempDir, "logs");
+        var fileLogger = new PhantomPad.Windows.Logging.RollingFileLogger(logDir);
+        var startup = new FakeStartupRegistration();
+        var trustedStore = new InMemoryTrustedStore();
+        HostIdentityKeyPair hostIdentity = trustedStore.GetOrCreateHostIdentity();
+        using Torann.KeyPair phoneKeyPair = SecureSession.GenerateStaticKeyPair();
+        trustedStore.SaveDevice(new TrustedDeviceRecord(
+            "dev-1",
+            "Pixel 8",
+            phoneKeyPair.PublicKey.ToArray(),
+            DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow));
+
+        FakeTransport? transport = null;
+        using var runtime = new HostRuntime(
+            trustedStore,
+            SystemClock.Instance,
+            static () => new FakePad(),
+            (ep, _, _) => transport = new FakeTransport(ep));
+
+        using var context = new TrayApplicationContext(
+            runtime,
+            store,
+            startup,
+            showTrayIcon: false,
+            fileLogger: fileLogger,
+            isDriverInstalled: static () => true);
+
+        var peerEndPoint = new IPEndPoint(IPAddress.Parse("10.70.86.12"), 51234);
+        using (SecureSession phone1 = SecureSession.CreateReconnectInitiator(
+            phoneKeyPair,
+            hostIdentity.PublicKey,
+            versionRange: PhantomPad.Core.Protocol.ProtocolVersionRange.Current))
+        {
+            byte[] msg0 = new byte[PhantomPad.Core.Protocol.ProtocolConstants.MaxFrameSize];
+            Assert.True(phone1.TryWriteHandshakeFrame(
+                new PhantomPad.Core.Protocol.ReliablePrefix(1, 0),
+                frameCounter: 1,
+                msg0,
+                out int msg0Len,
+                out _));
+            transport!.Deliver(msg0.AsSpan(0, msg0Len), peerEndPoint);
+        }
+
+        Assert.Equal(HostRuntimeState.Connected, context.CurrentState);
+
+        using (SecureSession phone2 = SecureSession.CreateReconnectInitiator(
+            phoneKeyPair,
+            hostIdentity.PublicKey,
+            versionRange: PhantomPad.Core.Protocol.ProtocolVersionRange.Current))
+        {
+            byte[] msg0 = new byte[PhantomPad.Core.Protocol.ProtocolConstants.MaxFrameSize];
+            Assert.True(phone2.TryWriteHandshakeFrame(
+                new PhantomPad.Core.Protocol.ReliablePrefix(1, 0),
+                frameCounter: 1,
+                msg0,
+                out int msg0Len,
+                out _));
+            transport!.Deliver(msg0.AsSpan(0, msg0Len), peerEndPoint);
+        }
+
+        context.Dispose();
+
+        string logFile = Assert.Single(Directory.GetFiles(logDir, "*.log"));
+        string logText = File.ReadAllText(logFile);
+        int connectedCount = logText.Split("Controller connected (Pixel 8)", StringSplitOptions.None).Length - 1;
+        Assert.Equal(1, connectedCount);
+    }
+
     private sealed class ManualClock(DateTimeOffset startUtc) : IClock
     {
         private readonly object _gate = new();
@@ -633,12 +706,18 @@ public sealed class TrayShellTests : IDisposable
 
     private sealed class FakeTransport(EndPoint localEndPoint) : ITransport, IDisposable
     {
+        private DatagramReceiveHandler? _onReceive;
+
         public EndPoint LocalEndPoint { get; } = localEndPoint;
         public bool Disposed { get; private set; }
         public int Send(ReadOnlySpan<byte> frame, EndPoint remoteEndPoint) => frame.Length;
 
+        public void Deliver(ReadOnlySpan<byte> datagram, EndPoint remoteEndPoint) =>
+            _onReceive?.Invoke(datagram, remoteEndPoint, interfaceIndex: 0);
+
         public async Task RunAsync(DatagramReceiveHandler onReceive, CancellationToken ct)
         {
+            _onReceive = onReceive;
             try { await Task.Delay(Timeout.Infinite, ct).ConfigureAwait(false); }
             catch (OperationCanceledException) { }
         }
@@ -660,7 +739,20 @@ public sealed class TrayShellTests : IDisposable
         public event EventHandler<StoreCorruptedEventArgs>? StoreCorrupted { add { } remove { } }
         public IReadOnlyList<TrustedDeviceRecord> GetDevices() => _devices;
         public bool TryGetDevice(string deviceId, out TrustedDeviceRecord? record) { record = null; return false; }
-        public bool TryFindDeviceByPublicKey(ReadOnlySpan<byte> publicKey, out TrustedDeviceRecord? record) { record = null; return false; }
+        public bool TryFindDeviceByPublicKey(ReadOnlySpan<byte> publicKey, out TrustedDeviceRecord? record)
+        {
+            foreach (TrustedDeviceRecord candidate in _devices)
+            {
+                if (candidate.PublicKey.AsSpan().SequenceEqual(publicKey))
+                {
+                    record = candidate;
+                    return true;
+                }
+            }
+
+            record = null;
+            return false;
+        }
         public void SaveDevice(TrustedDeviceRecord record) => _devices.Add(record);
         public bool RevokeDevice(string deviceId) => false;
         public bool ForgetDevice(string deviceId) => false;

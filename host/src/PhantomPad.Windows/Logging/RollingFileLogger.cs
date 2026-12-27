@@ -99,6 +99,12 @@ public sealed class RollingFileLogger : IDisposable
     public void Warn(string category, string message) => Write("WARN", category, message);
     public void Error(string category, string message) => Write("ERROR", category, message);
 
+    public void WriteStartMarker(string version, int processId) =>
+        WriteRawLine(_clock.UtcNow, $"--- PhantomPad start v{SanitizeVersion(version)} pid={processId} ---");
+
+    public void WriteStopMarker(string version, int processId) =>
+        WriteRawLine(_clock.UtcNow, $"--- PhantomPad stop v{SanitizeVersion(version)} pid={processId} ---");
+
     public void Write(string level, string category, string message)
     {
         if (string.IsNullOrWhiteSpace(message))
@@ -115,6 +121,20 @@ public sealed class RollingFileLogger : IDisposable
             CultureInfo.InvariantCulture,
             $"{now:yyyy-MM-ddTHH:mm:ss.fffZ} [{safeLevel}] [{safeCategory}] {sanitized}");
 
+        WriteRawLine(now, line);
+    }
+
+    private static string SanitizeVersion(string? version)
+    {
+        if (string.IsNullOrWhiteSpace(version))
+            return "unknown";
+
+        string sanitized = version.Replace('\r', ' ').Replace('\n', ' ').Trim();
+        return sanitized.Length > 64 ? sanitized[..64] : sanitized;
+    }
+
+    private void WriteRawLine(DateTimeOffset now, string line)
+    {
         lock (_gate)
         {
             if (_disposed)

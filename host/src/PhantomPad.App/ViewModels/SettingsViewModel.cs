@@ -1,4 +1,5 @@
 using System.Globalization;
+using PhantomPad.Core.Pad;
 using PhantomPad.Windows.Diagnostics;
 using PhantomPad.Windows.Settings;
 
@@ -17,6 +18,10 @@ internal sealed class SettingsViewModel
     public bool DsuEnabled { get; set; }
     public string DsuPortText { get; set; } = string.Empty;
     public bool StartWithWindows { get; set; }
+    public VirtualControllerType ControllerType { get; set; } = VirtualControllerType.Xbox360;
+
+    public bool IsDualShock4Selected => ControllerType == VirtualControllerType.DualShock4;
+    public bool ShowDsuPanel => ControllerType == VirtualControllerType.Xbox360;
 
     public string? FeedbackMessage { get; private set; }
     public bool FeedbackIsError { get; private set; }
@@ -36,6 +41,7 @@ internal sealed class SettingsViewModel
         DsuEnabled = settings.DsuEnabled;
         DsuPortText = settings.DsuPort.ToString(CultureInfo.InvariantCulture);
         StartWithWindows = startupEnabled;
+        ControllerType = settings.ControllerType;
         FeedbackMessage = null;
         FeedbackIsError = false;
         Changed?.Invoke();
@@ -85,6 +91,7 @@ internal sealed class SettingsViewModel
             TapHoldMs = tapHoldMs,
             DsuEnabled = DsuEnabled,
             DsuPort = (ushort)dsuPort,
+            ControllerType = ControllerType,
         };
         error = null;
         return true;

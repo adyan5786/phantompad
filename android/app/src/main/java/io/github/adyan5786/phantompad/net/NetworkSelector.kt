@@ -26,6 +26,9 @@ data class NetworkInterfaceCandidate(
     val isHotspot: Boolean = false,
     val isUsbTether: Boolean = false,
     val isBtPan: Boolean = false,
+    val isCellular: Boolean = false,
+    val networkHandle: Long? = null,
+    val gatewayAddress: String? = null,
 )
 
 data class SelectedInterface(
@@ -43,9 +46,69 @@ object NetworkSelector {
         return candidates.filter { c ->
             c.isUp &&
                 !c.isLoopback &&
+                !c.isCellular &&
+                !isCellularInterfaceName(c.name) &&
                 c.prefixLength in 1..32 &&
                 isPrivateIpv4(c.localAddress)
         }
+    }
+
+    fun isCellularInterfaceName(name: String): Boolean {
+        val lower = name.lowercase()
+        return lower.startsWith("rmnet") ||
+            lower.startsWith("ccmni") ||
+            lower.startsWith("pdp") ||
+            lower.startsWith("wwan") ||
+            lower.startsWith("clat") ||
+            lower.startsWith("v4-rmnet") ||
+            lower.startsWith("v4-ccmni")
+    }
+
+    fun computeInterfaceSignature(
+        candidates: List<NetworkInterfaceCandidate>,
+        wifiNetworkHandles: Set<Long> = emptySet(),
+    ): List<String> {
+        val entries = candidates.map { c ->
+            val label = labelForDisplay(c).name
+            val kindFlags = "w=${if (c.isWifiClient) 1 else 0},h=${if (c.isHotspot) 1 else 0}"
+            val handle = c.networkHandle?.toString() ?: ""
+            val gw = c.gatewayAddress ?: ""
+            "${c.name}:${c.localAddress}/${c.prefixLength}:$label:$kindFlags:nh=$handle:gw=$gw"
+        }.toMutableList()
+        if (wifiNetworkHandles.isNotEmpty()) {
+            val handles = wifiNetworkHandles.sorted().joinToString(",")
+            entries.add("wifiHandles:$handles")
+        }
+        return entries.sorted()
+    }
+
+    fun isActiveInterfaceStillValid(
+        activeIfName: String?,
+        activeLocalIp: String?,
+        candidates: List<NetworkInterfaceCandidate>,
+    ): Boolean {
+        if (activeIfName.isNullOrEmpty() || activeLocalIp.isNullOrEmpty()) return false
+        return filterEligible(candidates).any { c ->
+            c.name == activeIfName && c.localAddress == activeLocalIp
+        }
+    }
+
+    fun shouldEmitNetworkChanged(
+        previousSig: List<String>?,
+        candidates: List<NetworkInterfaceCandidate>,
+        activeIfName: String? = null,
+        activeLocalIp: String? = null,
+        isCellularEvent: Boolean = false,
+        wifiNetworkHandles: Set<Long> = emptySet(),
+    ): Boolean {
+        val currentSig = computeInterfaceSignature(candidates, wifiNetworkHandles)
+        if (previousSig == currentSig) {
+            return false
+        }
+        if (isCellularEvent && currentSig == previousSig) {
+            return false
+        }
+        return true
     }
 
     fun selectForTarget(

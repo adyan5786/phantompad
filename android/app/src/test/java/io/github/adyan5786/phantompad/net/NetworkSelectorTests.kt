@@ -212,4 +212,159 @@ class NetworkSelectorTests {
             NetworkSelector.diagnoseNoResponseError(defaultMsg, 37, false, 5L, 1L),
         )
     }
+
+    @Test
+    fun filterEligible_excludesCellularInterfaces() {
+        val candidates = listOf(
+            NetworkInterfaceCandidate("rmnet_data0", "10.123.45.67", 24, isUp = true),
+            NetworkInterfaceCandidate("ccmni0", "10.0.0.5", 24, isUp = true),
+            NetworkInterfaceCandidate("pdp0", "192.168.100.2", 24, isUp = true),
+            NetworkInterfaceCandidate("wwan0", "172.16.1.2", 24, isUp = true),
+            NetworkInterfaceCandidate("v4-rmnet0", "192.0.0.4", 24, isUp = true),
+            NetworkInterfaceCandidate("eth9", "192.168.1.99", 24, isUp = true, isCellular = true),
+            NetworkInterfaceCandidate("wlan0", "192.168.1.10", 24, isUp = true, isWifiClient = true),
+        )
+
+        val eligible = NetworkSelector.filterEligible(candidates)
+        assertEquals(listOf("wlan0"), eligible.map { it.name })
+    }
+
+    @Test
+    fun shouldEmitNetworkChanged_ignoresCellularToggleWhileActiveLanInterfaceValid() {
+        val wifi = NetworkInterfaceCandidate("wlan0", "192.168.1.10", 24, isWifiClient = true)
+        val hotspot = NetworkInterfaceCandidate("ap0", "192.168.43.1", 24, isHotspot = true)
+        val usb = NetworkInterfaceCandidate("rndis0", "192.168.42.129", 24, isUsbTether = true)
+        val prevSig = NetworkSelector.computeInterfaceSignature(listOf(wifi))
+
+        // Cellular toggle while active Wi-Fi LAN interface and IP remain valid -> ignore
+        assertFalse(
+            NetworkSelector.shouldEmitNetworkChanged(
+                previousSig = prevSig,
+                candidates = listOf(wifi),
+                activeIfName = "wlan0",
+                activeLocalIp = "192.168.1.10",
+                isCellularEvent = true,
+            )
+        )
+
+        // Cellular toggle while active hotspot interface and IP remain valid -> ignore
+        val hotspotSig = NetworkSelector.computeInterfaceSignature(listOf(hotspot))
+        assertFalse(
+            NetworkSelector.shouldEmitNetworkChanged(
+                previousSig = hotspotSig,
+                candidates = listOf(hotspot),
+                activeIfName = "ap0",
+                activeLocalIp = "192.168.43.1",
+                isCellularEvent = true,
+            )
+        )
+
+        // Cellular toggle while active USB tether interface and IP remain valid -> ignore
+        val usbSig = NetworkSelector.computeInterfaceSignature(listOf(usb))
+        assertFalse(
+            NetworkSelector.shouldEmitNetworkChanged(
+                previousSig = usbSig,
+                candidates = listOf(usb),
+                activeIfName = "rndis0",
+                activeLocalIp = "192.168.42.129",
+                isCellularEvent = true,
+            )
+        )
+
+        // If signature changed due to adapter churn, emit even on a cellular event
+        assertTrue(
+            NetworkSelector.shouldEmitNetworkChanged(
+                previousSig = prevSig,
+                candidates = listOf(wifi, usb),
+                activeIfName = "wlan0",
+                activeLocalIp = "192.168.1.10",
+                isCellularEvent = true,
+            )
+        )
+
+        // If active LAN IP changed, emit even if triggered alongside a cellular event
+        val wifiNewIp = wifi.copy(localAddress = "192.168.1.25")
+        assertTrue(
+            NetworkSelector.shouldEmitNetworkChanged(
+                previousSig = prevSig,
+                candidates = listOf(wifiNewIp),
+                activeIfName = "wlan0",
+                activeLocalIp = "192.168.1.10",
+                isCellularEvent = true,
+            )
+        )
+
+        // Non-cellular LAN change emits normally
+        assertTrue(
+            NetworkSelector.shouldEmitNetworkChanged(
+                previousSig = prevSig,
+                candidates = listOf(wifiNewIp),
+                activeIfName = "wlan0",
+                activeLocalIp = "192.168.1.10",
+                isCellularEvent = false,
+            )
+        )
+    }
+
+    @Test
+    fun computeInterfaceSignature_detectsSameIpWifiSwitchViaHandleGatewayClassAndWifiHandles() {
+        val baseWifi = NetworkInterfaceCandidate(
+            name = "wlan0",
+            localAddress = "192.168.1.10",
+            prefixLength = 24,
+            isWifiClient = true,
+            networkHandle = 1001L,
+            gatewayAddress = "192.168.1.1",
+        )
+        val baseSig = NetworkSelector.computeInterfaceSignature(listOf(baseWifi), setOf(1001L))
+
+        // Same IP/prefix, different network handle -> must emit
+        val diffHandle = baseWifi.copy(networkHandle = 2002L)
+        assertTrue(
+            NetworkSelector.shouldEmitNetworkChanged(
+                previousSig = baseSig,
+                candidates = listOf(diffHandle),
+                wifiNetworkHandles = setOf(2002L),
+            )
+        )
+
+        // Same IP/prefix/handle, different gateway -> must emit
+        val diffGateway = baseWifi.copy(gatewayAddress = "192.168.1.254")
+        assertTrue(
+            NetworkSelector.shouldEmitNetworkChanged(
+                previousSig = baseSig,
+                candidates = listOf(diffGateway),
+                wifiNetworkHandles = setOf(1001L),
+            )
+        )
+
+        // Same IP/prefix/handle/gateway, wifi -> hotspot classification change -> must emit
+        val asHotspot = baseWifi.copy(isWifiClient = false, isHotspot = true)
+        assertTrue(
+            NetworkSelector.shouldEmitNetworkChanged(
+                previousSig = baseSig,
+                candidates = listOf(asHotspot),
+                wifiNetworkHandles = setOf(1001L),
+            )
+        )
+
+        // Same candidate fields, different wifiNetworkHandles set -> must emit
+        assertTrue(
+            NetworkSelector.shouldEmitNetworkChanged(
+                previousSig = baseSig,
+                candidates = listOf(baseWifi),
+                wifiNetworkHandles = setOf(1001L, 3003L),
+            )
+        )
+
+        // Identical candidate + wifiNetworkHandles -> cellular event suppressed
+        assertFalse(
+            NetworkSelector.shouldEmitNetworkChanged(
+                previousSig = baseSig,
+                candidates = listOf(baseWifi),
+                isCellularEvent = true,
+                wifiNetworkHandles = setOf(1001L),
+            )
+        )
+    }
 }

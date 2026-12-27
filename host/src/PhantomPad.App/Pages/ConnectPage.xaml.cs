@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Threading;
 using PhantomPad.App.Resources;
 using PhantomPad.App.ViewModels;

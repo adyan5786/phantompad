@@ -1,5 +1,6 @@
 using PhantomPad.App.ViewModels;
 using PhantomPad.Core.Motion;
+using PhantomPad.Core.Pad;
 using PhantomPad.Core.Protocol;
 using PhantomPad.Windows.Settings;
 using Xunit;
@@ -55,5 +56,37 @@ public sealed class SettingsViewModelTests
         Assert.Equal((ushort)26761, updated.DsuPort);
         Assert.True(updated.AllowPublic);
         Assert.False(updated.StartWithWindows);
+    }
+
+    [Fact]
+    public void SettingsViewModel_TracksControllerTypeAndDsuPanelVisibility_PreservingDsuEnabled()
+    {
+        var vm = new SettingsViewModel();
+        var current = new HostSettings { DsuEnabled = true };
+        vm.Load(current, startupEnabled: false);
+
+        Assert.Equal(VirtualControllerType.Xbox360, vm.ControllerType);
+        Assert.False(vm.IsDualShock4Selected);
+        Assert.True(vm.ShowDsuPanel);
+        Assert.True(vm.DsuEnabled);
+
+        vm.ControllerType = VirtualControllerType.DualShock4;
+        Assert.True(vm.IsDualShock4Selected);
+        Assert.False(vm.ShowDsuPanel);
+        Assert.True(vm.DsuEnabled);
+
+        Assert.True(vm.TryValidateAndBuild(current, out HostSettings updated, out string? error));
+        Assert.Null(error);
+        Assert.Equal(VirtualControllerType.DualShock4, updated.ControllerType);
+        Assert.True(updated.DsuEnabled);
+
+        vm.Load(updated, startupEnabled: false);
+        Assert.Equal(VirtualControllerType.DualShock4, vm.ControllerType);
+        Assert.False(vm.ShowDsuPanel);
+        Assert.True(vm.DsuEnabled);
+
+        vm.ControllerType = VirtualControllerType.Xbox360;
+        Assert.True(vm.ShowDsuPanel);
+        Assert.True(vm.DsuEnabled);
     }
 }
