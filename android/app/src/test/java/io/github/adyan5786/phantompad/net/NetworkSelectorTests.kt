@@ -212,4 +212,97 @@ class NetworkSelectorTests {
             NetworkSelector.diagnoseNoResponseError(defaultMsg, 37, false, 5L, 1L),
         )
     }
+
+    @Test
+    fun filterEligible_excludesCellularInterfaces() {
+        val candidates = listOf(
+            NetworkInterfaceCandidate("rmnet_data0", "10.123.45.67", 24, isUp = true),
+            NetworkInterfaceCandidate("ccmni0", "10.0.0.5", 24, isUp = true),
+            NetworkInterfaceCandidate("pdp0", "192.168.100.2", 24, isUp = true),
+            NetworkInterfaceCandidate("wwan0", "172.16.1.2", 24, isUp = true),
+            NetworkInterfaceCandidate("v4-rmnet0", "192.0.0.4", 24, isUp = true),
+            NetworkInterfaceCandidate("eth9", "192.168.1.99", 24, isUp = true, isCellular = true),
+            NetworkInterfaceCandidate("wlan0", "192.168.1.10", 24, isUp = true, isWifiClient = true),
+        )
+
+        val eligible = NetworkSelector.filterEligible(candidates)
+        assertEquals(listOf("wlan0"), eligible.map { it.name })
+    }
+
+    @Test
+    fun shouldEmitNetworkChanged_ignoresCellularToggleWhileActiveLanInterfaceValid() {
+        val wifi = NetworkInterfaceCandidate("wlan0", "192.168.1.10", 24, isWifiClient = true)
+        val hotspot = NetworkInterfaceCandidate("ap0", "192.168.43.1", 24, isHotspot = true)
+        val usb = NetworkInterfaceCandidate("rndis0", "192.168.42.129", 24, isUsbTether = true)
+        val prevSig = NetworkSelector.computeInterfaceSignature(listOf(wifi))
+
+        // Cellular toggle while active Wi-Fi LAN interface and IP remain valid -> ignore
+        assertFalse(
+            NetworkSelector.shouldEmitNetworkChanged(
+                previousSig = prevSig,
+                candidates = listOf(wifi),
+                activeIfName = "wlan0",
+                activeLocalIp = "192.168.1.10",
+                isCellularEvent = true,
+            )
+        )
+
+        // Cellular toggle while active hotspot interface and IP remain valid -> ignore
+        val hotspotSig = NetworkSelector.computeInterfaceSignature(listOf(hotspot))
+        assertFalse(
+            NetworkSelector.shouldEmitNetworkChanged(
+                previousSig = hotspotSig,
+                candidates = listOf(hotspot),
+                activeIfName = "ap0",
+                activeLocalIp = "192.168.43.1",
+                isCellularEvent = true,
+            )
+        )
+
+        // Cellular toggle while active USB tether interface and IP remain valid -> ignore
+        val usbSig = NetworkSelector.computeInterfaceSignature(listOf(usb))
+        assertFalse(
+            NetworkSelector.shouldEmitNetworkChanged(
+                previousSig = usbSig,
+                candidates = listOf(usb),
+                activeIfName = "rndis0",
+                activeLocalIp = "192.168.42.129",
+                isCellularEvent = true,
+            )
+        )
+
+        // Even if signature differs due to unrelated adapter churn, cellular event is ignored while active LAN is valid
+        assertFalse(
+            NetworkSelector.shouldEmitNetworkChanged(
+                previousSig = prevSig,
+                candidates = listOf(wifi, usb),
+                activeIfName = "wlan0",
+                activeLocalIp = "192.168.1.10",
+                isCellularEvent = true,
+            )
+        )
+
+        // If active LAN IP changed, emit even if triggered alongside a cellular event
+        val wifiNewIp = wifi.copy(localAddress = "192.168.1.25")
+        assertTrue(
+            NetworkSelector.shouldEmitNetworkChanged(
+                previousSig = prevSig,
+                candidates = listOf(wifiNewIp),
+                activeIfName = "wlan0",
+                activeLocalIp = "192.168.1.10",
+                isCellularEvent = true,
+            )
+        )
+
+        // Non-cellular LAN change emits normally
+        assertTrue(
+            NetworkSelector.shouldEmitNetworkChanged(
+                previousSig = prevSig,
+                candidates = listOf(wifiNewIp),
+                activeIfName = "wlan0",
+                activeLocalIp = "192.168.1.10",
+                isCellularEvent = false,
+            )
+        )
+    }
 }

@@ -52,11 +52,13 @@ public static class NetworkInfo
 
             int ifIndex = ipv4Props?.Index ?? 0;
             string ipv4 = string.Empty;
+            string ipv4Mask = string.Empty;
             foreach (UnicastIPAddressInformation addr in ipProps.UnicastAddresses)
             {
                 if (addr.Address.AddressFamily == AddressFamily.InterNetwork)
                 {
                     ipv4 = addr.Address.ToString();
+                    ipv4Mask = addr.IPv4Mask?.ToString() ?? string.Empty;
                     break;
                 }
             }
@@ -82,7 +84,8 @@ public static class NetworkInfo
                 IPv4Address: ipv4,
                 Type: type,
                 Category: category,
-                IsUp: isUp));
+                IsUp: isUp,
+                IPv4Mask: ipv4Mask));
         }
 
         return list;

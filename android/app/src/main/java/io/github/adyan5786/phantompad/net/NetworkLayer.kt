@@ -44,7 +44,14 @@ class NetworkLayer(
 
     private val wifiNetworks = ConcurrentHashMap<Network, String?>()
     private val btNetworks = ConcurrentHashMap<Network, String?>()
+    private val cellularNetworks = ConcurrentHashMap.newKeySet<Network>()
     private val lockStateLock = Any()
+
+    @Volatile
+    private var activeLanInterfaceName: String? = null
+
+    @Volatile
+    private var activeLanLocalIp: String? = null
 
     @Volatile
     private var isSessionActive = false
@@ -97,10 +104,22 @@ class NetworkLayer(
     }
 
     private val generalCallback = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) = checkAndEmitNetworkChanged()
-        override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) =
-            checkAndEmitNetworkChanged()
-        override fun onLost(network: Network) = checkAndEmitNetworkChanged()
+        override fun onAvailable(network: Network) {
+            val cellular = isCellularOnlyNetwork(network)
+            if (cellular) cellularNetworks.add(network)
+            checkAndEmitNetworkChanged(isCellularEvent = cellular)
+        }
+
+        override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+            val cellular = isCellularOnlyNetwork(network) || cellularNetworks.contains(network)
+            if (cellular) cellularNetworks.add(network)
+            checkAndEmitNetworkChanged(isCellularEvent = cellular)
+        }
+
+        override fun onLost(network: Network) {
+            val cellular = cellularNetworks.remove(network)
+            checkAndEmitNetworkChanged(isCellularEvent = cellular)
+        }
     }
 
     private val systemReceiver = object : BroadcastReceiver() {
@@ -134,7 +153,7 @@ class NetworkLayer(
         if (monitoringStarted) return
         monitoringStarted = true
         isScreenOn = powerManager?.isInteractive ?: true
-        lastInterfaceSignature = computeInterfaceSignature(enumerateCandidates())
+        lastInterfaceSignature = NetworkSelector.computeInterfaceSignature(enumerateCandidates())
 
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
@@ -176,6 +195,10 @@ class NetworkLayer(
 
     fun setSessionActive(active: Boolean) {
         isSessionActive = active
+        if (!active) {
+            activeLanInterfaceName = null
+            activeLanLocalIp = null
+        }
         updateWifiLock()
     }
 
@@ -254,6 +277,7 @@ class NetworkLayer(
                         isHotspot = isHotspot,
                         isUsbTether = isUsbTether,
                         isBtPan = isBtPan,
+                        isCellular = NetworkSelector.isCellularInterfaceName(ifName),
                     )
                 )
             }
@@ -278,6 +302,8 @@ class NetworkLayer(
 
     fun createBoundSocket(targetHostIp: String?): DatagramSocket {
         val selected = selectInterfaceForTarget(targetHostIp) ?: return DatagramSocket()
+        activeLanInterfaceName = selected.candidate.name
+        activeLanLocalIp = selected.candidate.localAddress
         if (selected.bindMode == SocketBindMode.WIFI_NETWORK) {
             val wifiNet = findWifiNetworkForInterface(selected.candidate.name)
             if (wifiNet != null) {
@@ -323,6 +349,17 @@ class NetworkLayer(
         }
         wifiNetworks.clear()
         btNetworks.clear()
+        cellularNetworks.clear()
+        activeLanInterfaceName = null
+        activeLanLocalIp = null
+    }
+
+    private fun isCellularOnlyNetwork(network: Network): Boolean {
+        val caps = connectivityManager?.getNetworkCapabilities(network) ?: return false
+        return caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) &&
+            !caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+            !caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) &&
+            !caps.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH)
     }
 
     private fun findWifiNetworkForInterface(interfaceName: String): Network? {
@@ -371,18 +408,22 @@ class NetworkLayer(
         }
     }
 
-    private fun checkAndEmitNetworkChanged() {
-        val sig = computeInterfaceSignature(enumerateCandidates())
+    private fun checkAndEmitNetworkChanged(isCellularEvent: Boolean = false) {
+        val candidates = enumerateCandidates()
+        val sig = NetworkSelector.computeInterfaceSignature(candidates)
         val prev = lastInterfaceSignature
-        if (prev != sig) {
+        val shouldEmit = NetworkSelector.shouldEmitNetworkChanged(
+            previousSig = prev,
+            candidates = candidates,
+            activeIfName = activeLanInterfaceName,
+            activeLocalIp = activeLanLocalIp,
+            isCellularEvent = isCellularEvent,
+        )
+        if (shouldEmit) {
             lastInterfaceSignature = sig
             val callback = onNetworkChanged ?: return
             mainHandler.post { callback() }
         }
-    }
-
-    private fun computeInterfaceSignature(candidates: List<NetworkInterfaceCandidate>): List<String> {
-        return candidates.map { "${it.name}:${it.localAddress}/${it.prefixLength}" }.sorted()
     }
 
     companion object {

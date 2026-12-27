@@ -578,6 +578,11 @@ public sealed class HostRuntime : IDisposable
         {
             if (_secureHost is null)
                 return;
+            if (_state == HostRuntimeState.Connected &&
+                string.Equals(_connectedDeviceName, deviceName, StringComparison.Ordinal))
+            {
+                return;
+            }
             _connectedDeviceName = deviceName;
         }
 

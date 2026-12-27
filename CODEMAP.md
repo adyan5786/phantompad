@@ -132,8 +132,8 @@ android/app/src/main/java/io/github/adyan5786/phantompad/haptics/AndroidHaptics.
 android/app/src/main/java/io/github/adyan5786/phantompad/motion/AndroidMotionSource.kt | SensorManager MotionSource (gyro/gameRot/gravity/optional accel) at 8 ms | AndroidMotionSource | -
 android/app/src/main/java/io/github/adyan5786/phantompad/motion/LayoutMotionStore.kt | Per-layout motion override store (+removeOverride, migration) | MotionPrefStore, SharedPrefsMotionPrefStore, LayoutMotionStore | MotionSettingsCardTests
 android/app/src/main/java/io/github/adyan5786/phantompad/motion/PhoneMotionCoordinator.kt | Per-layout motion prefs (+motionStore), cal/drift, pipeline | PhoneMotionCoordinator | MotionSettingsCardTests
-android/app/src/main/java/io/github/adyan5786/phantompad/net/NetworkSelector.kt | Private IPv4 subnet selector, LinkKind mapping, API 37+ diagnosis | NetworkSelector, NetworkInterfaceCandidate, SelectedInterface | NetworkSelectorTests
-android/app/src/main/java/io/github/adyan5786/phantompad/net/NetworkLayer.kt | ConnectivityManager, WifiLock, bind, Screen/Net | NetworkLayer | -
+android/app/src/main/java/io/github/adyan5786/phantompad/net/NetworkSelector.kt | Private IPv4 selector, cellular filter & event guard, LinkKind, API 37+ | NetworkSelector, NetworkInterfaceCandidate, SelectedInterface | NetworkSelectorTests
+android/app/src/main/java/io/github/adyan5786/phantompad/net/NetworkLayer.kt | ConnectivityManager (cellular-ignore), WifiLock, bind, Screen/Net | NetworkLayer | -
 android/app/src/main/java/io/github/adyan5786/phantompad/net/UdpPadClient.kt | UDP PhoneLinkSession, rebindable socket (DSCP EF 0xB8), InputCoalescer, rumble, motion, IK, Pairing | UdpPadClient, RebindableUdpSocket, InputCoalescer | UdpPadClientSocketTests
 android/app/src/main/java/io/github/adyan5786/phantompad/net/LanDiscoveryScanner.kt | Interface-bound UDP discovery scanner (paired + discoverAll) | LanDiscoveryScanner | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/theme/Theme.kt | Dark-only flat 12 dp Material3 theme using DesignColors | PhantomPadTheme | -
@@ -153,11 +153,11 @@ android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorScreen.k
 android/app/src/test/java/io/github/adyan5786/phantompad/ui/LayoutEditorViewModelTests.kt | Editor VM, recovery clear/orphan, dedupe & task reuse tests | LayoutEditorViewModelTests | LayoutEditorViewModelTests
 android/app/src/test/java/io/github/adyan5786/phantompad/ui/LayoutEditorPropertyTests.kt | JVM tests for props, handles, overlap parity, D-045 & test mode | LayoutEditorPropertyTests | LayoutEditorPropertyTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/SettingsTab.kt | Settings tab: haptics, rumble, refresh, Motion (+layout name), paired PCs, dev | SettingsTab | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/MotionSettingsCard.kt | Motion settings card: 1x2 output, 2x2 streaming/gyro, cal, stick-only recenter | MotionSettingsCard, formatCalibrationStatus | MotionSettingsCardTests
-android/app/src/test/java/io/github/adyan5786/phantompad/ui/MotionSettingsCardTests.kt | MotionSettingsCard, rotation cache, overrides, cancel-pointer tests | MotionSettingsCardTests | MotionSettingsCardTests
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/MotionSettingsCard.kt | Motion settings card: 1x2 output (DSU/PS4 copy), 2x2 streaming/gyro, cal | MotionSettingsCard, motionOutputLabel | MotionSettingsCardTests
+android/app/src/test/java/io/github/adyan5786/phantompad/ui/MotionSettingsCardTests.kt | MotionSettingsCard (+labels/copy), rotation cache, overrides, cancel-pointer | MotionSettingsCardTests | MotionSettingsCardTests
 android/app/src/test/java/io/github/adyan5786/phantompad/ui/PhoneUiStateTests.kt | Unit tests for Connect status/last-connected, primary PC, dev unlock, HUD | PhoneUiStateTests | PhoneUiStateTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/HostPickerDialog.kt | Material3 dialog to choose among multiple paired hosts by name/id | HostPickerDialog | -
-android/app/src/test/java/io/github/adyan5786/phantompad/net/NetworkSelectorTests.kt | Subnet match, preference order, LinkKind, labels, API 37+ tests | NetworkSelectorTests | NetworkSelectorTests
+android/app/src/test/java/io/github/adyan5786/phantompad/net/NetworkSelectorTests.kt | Subnet match, preference, cellular ignore, LinkKind, API 37+ tests | NetworkSelectorTests | NetworkSelectorTests
 android/app/src/test/java/io/github/adyan5786/phantompad/net/UdpPadClientSocketTests.kt | RebindableUdpSocket close/rebind/default EF trafficClass & InputCoalescer tests | UdpPadClientSocketTests | UdpPadClientSocketTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/PairingScreen.kt | Auto-discovering one-tap PC picker, empty manual IP hint, 6-digit verify | PairingScreen, DiscoveredPairingHost | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerScreen.kt | Full-bleed Canvas, gestureExcl, cancel reset, HUD | ControllerScreen, applyPointerChange, releaseHeldInputsOnDispose | MotionSettingsCardTests
@@ -217,11 +217,11 @@ host/src/PhantomPad.Core/Stats/HostLoadMonitor.cs | Pure CPU load calculator and
 host/src/PhantomPad.Core/Stats/LinkStatsCalculator.cs | Pure EWMA RTT, RFC 3550 jitter, and sliding loss window calculators | LinkStatsCalculator, RttSmoother, JitterCalculator, LossWindowCalculator | LinkStatsCalculatorTests
 host/src/PhantomPad.Core/Stats/RollingStatsCsvLogger.cs | Daily stats CSV formatter, 7-file logger, 0-alloc IntervalGapTracker | IntervalGapTracker, RollingStatsCsvLogger, StatsCsvFormatter, HostStatsSample | RollingStatsCsvLoggerTests
 host/src/PhantomPad.Core/Transport/ITransport.cs | Datagram transport interface with endpoint and ifIndex | ITransport | UdpTransportTests
-host/src/PhantomPad.Core/Transport/NetworkAdapterInfo.cs | Network adapter type, Windows category, and adapter info record | NetworkAdapterType, NetworkCategory, NetworkAdapterInfo | InterfacePolicyTests
-host/src/PhantomPad.Core/Transport/InterfacePolicy.cs | Lock-free interface index receive policy (Private/Tether/AllowPublic) | InterfacePolicy | InterfacePolicyTests
+host/src/PhantomPad.Core/Transport/NetworkAdapterInfo.cs | Network adapter type, category, IPv4Mask, and adapter info record | NetworkAdapterType, NetworkCategory, NetworkAdapterInfo | InterfacePolicyTests
+host/src/PhantomPad.Core/Transport/InterfacePolicy.cs | Lock-free ifIndex policy & IPv4 interface/subnet signature | InterfacePolicy | InterfacePolicyTests, SupervisedUdpTransportTests
 host/src/PhantomPad.Core/Transport/UdpTransport.cs | Single-socket UDP transport with cached EndPoint/SocketAddress hot path and InterfacePolicy | UdpTransport | UdpTransportTests, InterfacePolicyTests
 host/src/PhantomPad.Core/Transport/INetworkChangeSource.cs | Injectable network address/availability change event source | INetworkChangeSource, SystemNetworkChangeSource | SupervisedUdpTransportTests
-host/src/PhantomPad.Core/Transport/SupervisedUdpTransport.cs | Debounced (500ms) and backoff-retrying UDP socket supervisor | SupervisedUdpTransport | SupervisedUdpTransportTests
+host/src/PhantomPad.Core/Transport/SupervisedUdpTransport.cs | Debounced (500ms), skip-unchanged, close-before-rebind UDP supervisor | SupervisedUdpTransport | SupervisedUdpTransportTests
 host/src/PhantomPad.Core/Trust/TrustedStoreModels.cs | Trusted device, identity, warning models | TrustedDeviceRecord, HostIdentityKeyPair | -
 host/src/PhantomPad.Core/Trust/ITrustedStore.cs | Host trusted device and identity store interface | ITrustedStore | WindowsTrustedStoreTests
 host/tests/PhantomPad.Core.Tests/PhantomPad.Core.Tests.csproj | Core xUnit test project (references Core, StatsSummary, StabilityLab) | - | -
@@ -255,7 +255,7 @@ host/tests/PhantomPad.Core.Tests/Stats/LinkStatsCalculatorTests.cs | Unit tests 
 host/tests/PhantomPad.Core.Tests/Stats/RollingStatsCsvLoggerTests.cs | Unit tests for CSV formatting, daily rollover, and 7-file retention | RollingStatsCsvLoggerTests | RollingStatsCsvLoggerTests
 host/tests/PhantomPad.Core.Tests/Transport/UdpTransportTests.cs | 127.0.0.1 loopback, ifIndex, oversize, Send SocketException, steady-state 0-alloc tests | UdpTransportTests | UdpTransportTests
 host/tests/PhantomPad.Core.Tests/Transport/InterfacePolicyTests.cs | InterfacePolicy, USB tether subnet, and UdpTransport mid-session drop tests | InterfacePolicyTests | InterfacePolicyTests
-host/tests/PhantomPad.Core.Tests/Transport/SupervisedUdpTransportTests.cs | Debounce, burst, backoff, receive continuation, and timer dispose tests | SupervisedUdpTransportTests | SupervisedUdpTransportTests
+host/tests/PhantomPad.Core.Tests/Transport/SupervisedUdpTransportTests.cs | Debounce, skip-rebind, close-before-rebind, backoff, dispose tests | SupervisedUdpTransportTests | SupervisedUdpTransportTests
 
 ## Host windows (host/src/PhantomPad.Windows)
 host/src/PhantomPad.Windows/PhantomPad.Windows.csproj | Windows library (net10.0-windows, references Core & Nefarius.ViGEm.Client) | - | -
@@ -264,7 +264,7 @@ host/src/PhantomPad.Windows/Pad/ViGemDs4Pad.cs | ViGEmBus DS4 virtual pad over 0
 host/src/PhantomPad.Windows/Pad/ViGemPadBackend.cs | ViGEmBus IVirtualPadBackend returning Xbox360 or DualShock4 pads | ViGemPadBackend | ViGemDs4PadDeviceTests
 host/src/PhantomPad.Windows/Network/NetworkListManagerInterop.cs | COM interop for Windows Network List Manager adapter categories | NetworkListManagerInterop | -
 host/src/PhantomPad.Windows/Network/WifiNativeProbe.cs | powrprof/registry Wi-Fi power-save and wlanapi 2.4 GHz probes | WifiNativeProbe | -
-host/src/PhantomPad.Windows/Network/NetworkInfo.cs | Adapter listing, virtual/tunnel filter, NetworkCheck (+no-Wi-Fi N/A), watcher | NetworkInfo, NetworkCheckResult, NetworkAdapterWatcher | NetworkInfoTests
+host/src/PhantomPad.Windows/Network/NetworkInfo.cs | Adapter listing (+IPv4Mask), virtual filter, NetworkCheck, watcher | NetworkInfo, NetworkCheckResult, NetworkAdapterWatcher | NetworkInfoTests
 host/src/PhantomPad.Windows/Network/NetworkRemediation.cs | Elevated CLI tasks, non-UNC/ProcessPath-checked netsh firewall & Set-NetConnectionProfile | ElevatedTask, NetworkRemediation, ElevatedTaskRunner | NetworkRemediationTests
 host/src/PhantomPad.Windows/Trust/DpapiDataProtector.cs | CurrentUser Windows DPAPI CryptProtectData protector | IDataProtector, DpapiDataProtector | -
 host/src/PhantomPad.Windows/Trust/TrustedStoreCodec.cs | Non-throwing JSON codec for trusted devices and host identity | TrustedStoreCodec | WindowsTrustedStoreTests
@@ -276,10 +276,10 @@ host/src/PhantomPad.Windows/Diagnostics/DiagnosticsBundleBuilder.cs | Zips recen
 host/tests/PhantomPad.Windows.Tests/Diagnostics/DiagnosticsAndLoggingTests.cs | Tests for RollingFileLogger retention, start/stop markers, diagnostics zip | DiagnosticsAndLoggingTests | DiagnosticsAndLoggingTests
 host/src/PhantomPad.Windows/Settings/StartupRegistration.cs | Per-user HKCU Run registry startup registration (no admin) | IStartupRegistration, WindowsStartupRegistration | -
 host/src/PhantomPad.Windows/Runtime/HostRuntimeTelemetry.cs | Seqlock LiveTelemetrySnapshot, ManagedVirtualPad, swappable CompositeMotionSink | LiveTelemetrySnapshot | HostRuntimeTests
-host/src/PhantomPad.Windows/Runtime/HostRuntime.cs | Shared listen/pair runtime (+DSU auto-pause on DS4, IsDsuActive, switch, telemetry, test rumble) | HostRuntime, HostRuntimeOptions | HostRuntimeTests
+host/src/PhantomPad.Windows/Runtime/HostRuntime.cs | Shared listen/pair runtime (+DSU, dedup connect, telemetry, rumble) | HostRuntime, HostRuntimeOptions | HostRuntimeTests
 host/tests/PhantomPad.Windows.Tests/Settings/HostSettingsStoreTests.cs | Unit tests for HostSettingsStore defaults, round-trip, corrupt/oversize | HostSettingsStoreTests | HostSettingsStoreTests
-host/tests/PhantomPad.Windows.Tests/Runtime/HostRuntimeTests.cs | Unit tests for HostRuntime listen, 0-timer idle, error, and pairing lifecycle | HostRuntimeTests | HostRuntimeTests
-host/tests/PhantomPad.Windows.Tests/Tray/TrayShellTests.cs | Unit tests for SingleInstanceGuard, TrayIconFactory, ICO sizes, TrayContext | TrayShellTests | TrayShellTests
+host/tests/PhantomPad.Windows.Tests/Runtime/HostRuntimeTests.cs | HostRuntime listen, 0-timer idle, dedup connect, pairing tests | HostRuntimeTests | HostRuntimeTests
+host/tests/PhantomPad.Windows.Tests/Tray/TrayShellTests.cs | SingleInstanceGuard, TrayIconFactory, ICO, dedup log, TrayContext | TrayShellTests | TrayShellTests
 host/tests/PhantomPad.Windows.Tests/Tray/DesignColorAuditTests.cs | P12.0 audit scanning PhantomPad.App for hard-coded color literals | DesignColorAuditTests | DesignColorAuditTests
 host/tests/PhantomPad.Windows.Tests/PhantomPad.Windows.Tests.csproj | Windows xUnit test project referencing Core, Windows, App, Cli, FakePhone, FaultProxy | - | -
 host/tests/PhantomPad.Windows.Tests/Network/NetworkInfoTests.cs | Unit tests for adapter/virtual classification, tether, no-Wi-Fi N/A, warnings | NetworkInfoTests | NetworkInfoTests
@@ -314,7 +314,7 @@ host/src/PhantomPad.App/Pages/SettingsPage.xaml(.cs) | Settings page: unified Vi
 host/src/PhantomPad.App/Pages/AboutPage.xaml(.cs) | About page: version, protocol version, GPL-3.0-or-later licence, project link, third-party notices | AboutPage | -
 host/src/PhantomPad.App/TrayApplicationContext.MainWindow.cs | Open/close MainWindow, tray left-click, Pair->Connect, reset PairVM, visualizer dispose | TrayApplicationContext | TrayShellTests
 THIRD_PARTY_NOTICES.md | OFL 1.1, ViGEmBus BSD-3, Torann/BouncyCastle/ViGEm.Client MIT, kotlinx/test notices | - | -
-README.md | Release README: hero, badges, 10 screenshots, install/verify, pairing, setup, perf, FAQ, docs table | - | -
+README.md | Release README: hero, badges, screenshots, install, pairing, setup, DS4/DSU motion, FAQ | - | -
 SECURITY.md | Supported versions, private advisory reporting, security architecture overview | - | -
 CONTRIBUTING.md | Repo layout, prerequisites, build/test commands, AGENTS conventions, PR checklist | - | -
 CHANGELOG.md | Keep a Changelog entries matching release.yml parser ([1.0.0] to v0.1.0-alpha.1) | - | -
@@ -337,7 +337,7 @@ host/src/PhantomPad.Cli/Program.cs | CLI entry point delegating --listen/--pair 
 ## Tools, protocol, scripts
 docs/PROTOCOL.md | Normative PhantomPad v1 wire protocol specification | - | -
 docs/LAYOUT_FORMAT.md | Normative PhantomPad v1 JSON controller layout format specification | - | -
-docs/DSU.md | Emulator DSU setup guide, Cemuhook DSU v1001 spec, and USB-right axis/pose tables | - | -
+docs/DSU.md | Native motion guide (DS4 gyro + Steam Input + DSU), v1001 spec, axis/pose tables | - | -
 docs/THREAT_MODEL.md | Assets, attackers, defended vs non-defended scope, and section 5 test map | - | -
 protocol/vectors/input.json | Golden hex vector for STATE input frame | - | -
 protocol/vectors/link.json | Golden hex vectors for ACK, PING, PONG, BYE, ERROR | - | -

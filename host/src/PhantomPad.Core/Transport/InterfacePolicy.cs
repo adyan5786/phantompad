@@ -8,6 +8,7 @@ public sealed class InterfacePolicy
     private readonly Lock _gate = new();
     private IReadOnlyList<NetworkAdapterInfo> _adapters = [];
     private int[] _allowedIndices = [];
+    private string _ipv4InterfaceSignature = string.Empty;
     private bool _allowPublicNetworks;
 
     public InterfacePolicy(bool allowPublicNetworks = false)
@@ -31,6 +32,8 @@ public sealed class InterfacePolicy
         }
     }
 
+    public string Ipv4InterfaceSignature => Volatile.Read(ref _ipv4InterfaceSignature);
+
     public void UpdateAdapters(IReadOnlyList<NetworkAdapterInfo> adapters)
     {
         ArgumentNullException.ThrowIfNull(adapters);
@@ -38,6 +41,7 @@ public sealed class InterfacePolicy
         lock (_gate)
         {
             _adapters = adapters;
+            Volatile.Write(ref _ipv4InterfaceSignature, ComputeIpv4InterfaceSignature(adapters));
             RebuildAllowedIndicesLocked();
         }
     }
@@ -77,6 +81,27 @@ public sealed class InterfacePolicy
             NetworkCategory.Public => allowPublicNetworks,
             _ => false,
         };
+    }
+
+    public static string ComputeIpv4InterfaceSignature(IReadOnlyList<NetworkAdapterInfo> adapters)
+    {
+        ArgumentNullException.ThrowIfNull(adapters);
+
+        var entries = new List<string>(adapters.Count);
+        for (int i = 0; i < adapters.Count; i++)
+        {
+            NetworkAdapterInfo a = adapters[i];
+            if (!a.IsUp || a.InterfaceIndex <= 0 || string.IsNullOrEmpty(a.IPv4Address))
+                continue;
+
+            entries.Add($"{a.InterfaceIndex}:{a.IPv4Address}/{a.IPv4Mask}");
+        }
+
+        if (entries.Count == 0)
+            return string.Empty;
+
+        entries.Sort(StringComparer.Ordinal);
+        return string.Join('|', entries);
     }
 
     private void RebuildAllowedIndicesLocked()

@@ -1,17 +1,43 @@
-# Cemuhook DSU (DualShock UDP) Motion Server
+# Native Motion: DualShock 4 Gyro & Cemuhook DSU
 
-## Emulator Setup
+PhantomPad supports two native motion outputs on Windows (both require **Native motion (DSU / PS4)** in the phone app):
+
+- **DualShock 4 (Native gyro)** — built-in gyro inside the virtual PS4 controller for native-gyro PC games, Steam Input, and PS4-capable emulators.
+- **Xbox 360 + Emulator motion server (DSU)** — an Xbox 360 virtual controller paired with a local loopback Cemuhook DSU (`v1001`) UDP feed on `127.0.0.1`.
+
+## DualShock 4 Native Gyro Mode
+
+1. Open **PhantomPad** on your PC and go to **Settings → Virtual controller**.
+2. Select **DualShock 4 (Native gyro)** (switching briefly reconnects the virtual controller).
+3. On your phone, open **Settings → Motion** and choose **Native motion (DSU / PS4)**.
+4. Hold the phone in **USB-right landscape** (USB port on the right).
+
+### Steam Input: On vs. Off for Native-Gyro PC Games
+
+- **Steam Input Off (recommended for native-gyro PC games):** Games with native DualShock 4 gyro support read the virtual DS4 controller's motion sensors directly. Disable Steam Input for that game if it already supports PS4 gyro natively so Steam does not translate or double-map the sensor data.
+- **Steam Input On:** Use Steam Input for games that do not support DS4 gyro natively (or older Windows games that expect Xbox/XInput controllers). Steam Input can map the virtual DS4 gyro to mouse or stick aim.
+
+### DualShock 4 vs. DSU in Emulators (Use Only One)
+
+Never feed **both** DualShock 4 native gyro and a DSU motion server into an emulator at the same time. Dual motion sources can conflict, double-scale sensitivity, or cause jitter and drift.
+
+- **PhantomPad automatically pauses the DSU server** when **DualShock 4 (Native gyro)** is selected in PC **Settings**.
+- If you want to use **Cemuhook DSU**, select **Xbox 360 (Recommended)** and turn on **Emulator motion server (DSU)**.
+- If you want to use **native DS4 motion**, select **DualShock 4 (Native gyro)** and disable any separate DSU/CemuhookUDP motion source in your emulator's input settings.
+
+## Emulator Setup (DSU Mode)
 
 PhantomPad can send your phone's gyroscope and accelerometer data to PC emulators that support Cemuhook DSU over a local DSU server on `127.0.0.1`.
 
-1. Open **PhantomPad** on your PC and go to **Settings**.
-2. Turn on **Motion for emulators (DSU)** and check the **DSU port** (default `26760`).
-3. Open your emulator's **motion / DSU / CemuhookUDP** settings.
-4. Add a motion server with IP address `127.0.0.1` and the same port (`26760` by default).
+1. Open **PhantomPad** on your PC and go to **Settings → Virtual controller**.
+2. Select **Xbox 360 (Recommended)**.
+3. Turn on **Emulator motion server (DSU)** and check the **DSU port** (default `26760`).
+4. Open your emulator's **motion / DSU / CemuhookUDP** settings.
+5. Add a motion server with IP address `127.0.0.1` and the same port (`26760` by default).
 
-DSU is off by default (no `DSU:` line appears on PhantomPad's **Connect** page while disabled). Once enabled and your phone is connected, **Connect** shows one of three active messages: `DSU: waiting for an emulator`, `DSU: streaming`, or `DSU: the phone is not sending motion. On your phone open Settings, Motion and choose Emulators (DSU).`
+DSU is off by default (no `DSU:` line appears on PhantomPad's **Connect** page while disabled). Once enabled and your phone is connected, **Connect** shows one of three active messages: `DSU: waiting for an emulator`, `DSU: streaming`, or a prompt to enable **Native motion (DSU / PS4)** on your phone.
 
-> **Note:** On your phone, set motion output to **Emulators (DSU)** in **Settings → Motion** so gyro/accelerometer samples are sent to the PC. The built-in `Switch` preset defaults to `Emulators (DSU)` + `Always`.
+> **Note:** On your phone, set motion output to **Native motion (DSU / PS4)** in **Settings → Motion** so gyro/accelerometer samples are sent to the PC. The built-in `Switch` preset defaults to `Native motion (DSU / PS4)` + `Always`.
 
 ## Protocol Specification (v1001)
 

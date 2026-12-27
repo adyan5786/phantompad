@@ -359,6 +359,69 @@ public sealed class HostRuntimeTests
         Assert.False(runtime.IsDsuActive);
     }
 
+    [Fact]
+    public void SameDeviceRehandshakeWhileConnected_SuppressesDuplicateDeviceConnected()
+    {
+        var store = new InMemoryTrustedStore();
+        HostIdentityKeyPair hostIdentity = store.GetOrCreateHostIdentity();
+        using Torann.KeyPair phoneKeyPair = SecureSession.GenerateStaticKeyPair();
+        store.SaveDevice(new TrustedDeviceRecord(
+            "dev-1",
+            "Pixel 8",
+            phoneKeyPair.PublicKey.ToArray(),
+            DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow));
+
+        FakeTransport? transport = null;
+        using var runtime = new HostRuntime(
+            store,
+            SystemClock.Instance,
+            static () => new FakePad(),
+            (ep, _, _) => transport = new FakeTransport(ep));
+
+        var connectedNames = new List<string>();
+        runtime.DeviceConnected += connectedNames.Add;
+
+        Assert.True(runtime.TryStartListening(new HostRuntimeOptions { EnableStatsCsv = false }));
+
+        var peerEndPoint = new IPEndPoint(IPAddress.Parse("10.70.86.12"), 51234);
+        using (SecureSession phone1 = SecureSession.CreateReconnectInitiator(
+            phoneKeyPair,
+            hostIdentity.PublicKey,
+            versionRange: ProtocolVersionRange.Current))
+        {
+            SendHandshakeAndState(phone1, transport!, peerEndPoint, PadButtons.A);
+        }
+
+        Assert.Equal(HostRuntimeState.Connected, runtime.State);
+        Assert.Equal(["Pixel 8"], connectedNames);
+
+        // Re-handshake from the same device while still Connected must suppress duplicate event.
+        using (SecureSession phone2 = SecureSession.CreateReconnectInitiator(
+            phoneKeyPair,
+            hostIdentity.PublicKey,
+            versionRange: ProtocolVersionRange.Current))
+        {
+            SendHandshakeAndState(phone2, transport!, peerEndPoint, PadButtons.B);
+        }
+
+        Assert.Equal(HostRuntimeState.Connected, runtime.State);
+        Assert.Equal(["Pixel 8"], connectedNames);
+
+        // After stopping and re-listening (transitioning out of Connected), reconnecting fires again.
+        runtime.StopListening();
+        Assert.True(runtime.TryStartListening(new HostRuntimeOptions { EnableStatsCsv = false }));
+        using (SecureSession phone3 = SecureSession.CreateReconnectInitiator(
+            phoneKeyPair,
+            hostIdentity.PublicKey,
+            versionRange: ProtocolVersionRange.Current))
+        {
+            SendHandshakeAndState(phone3, transport!, peerEndPoint, PadButtons.X);
+        }
+
+        Assert.Equal(["Pixel 8", "Pixel 8"], connectedNames);
+    }
+
     private static void SendHandshakeAndState(
         SecureSession phoneSession,
         FakeTransport transport,

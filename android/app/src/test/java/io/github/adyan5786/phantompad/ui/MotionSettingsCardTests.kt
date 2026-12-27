@@ -53,13 +53,21 @@ class MotionSettingsCardTests {
     }
 
     @Test
-    fun motionOutputDescription_isActiveOnlyAndHasNoEmulatorNames() {
+    fun motionOutputLabelsAndDescriptions_areAlignedAndHaveNoEmulatorNames() {
+        assertEquals("Controller sticks", motionOutputLabel(MotionOutput.STICK))
+        assertEquals("Native motion (DSU / PS4)", motionOutputLabel(MotionOutput.DSU))
+
         val stick = motionOutputDescription(MotionOutput.STICK)
         val dsu = motionOutputDescription(MotionOutput.DSU)
         assertTrue(stick.contains("right stick", ignoreCase = true))
-        assertTrue(dsu.contains("DSU"))
+        assertEquals(
+            "Sends real gyro to PC games (DualShock 4 mode) or emulators (DSU). Hold the phone with the USB port on the right.",
+            dsu,
+        )
         val banned = listOf("Eden", "Dolphin", "Cemu", "Yuzu", "Ryujinx", "PCSX2", "RPCS3", "RetroArch")
         for (name in banned) {
+            assertFalse("Unexpected emulator name $name in stick label", motionOutputLabel(MotionOutput.STICK).contains(name, ignoreCase = true))
+            assertFalse("Unexpected emulator name $name in dsu label", motionOutputLabel(MotionOutput.DSU).contains(name, ignoreCase = true))
             assertFalse("Unexpected emulator name $name in stick desc", stick.contains(name, ignoreCase = true))
             assertFalse("Unexpected emulator name $name in dsu desc", dsu.contains(name, ignoreCase = true))
         }

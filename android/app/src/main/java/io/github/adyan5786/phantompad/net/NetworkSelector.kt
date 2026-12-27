@@ -26,6 +26,7 @@ data class NetworkInterfaceCandidate(
     val isHotspot: Boolean = false,
     val isUsbTether: Boolean = false,
     val isBtPan: Boolean = false,
+    val isCellular: Boolean = false,
 )
 
 data class SelectedInterface(
@@ -43,9 +44,50 @@ object NetworkSelector {
         return candidates.filter { c ->
             c.isUp &&
                 !c.isLoopback &&
+                !c.isCellular &&
+                !isCellularInterfaceName(c.name) &&
                 c.prefixLength in 1..32 &&
                 isPrivateIpv4(c.localAddress)
         }
+    }
+
+    fun isCellularInterfaceName(name: String): Boolean {
+        val lower = name.lowercase()
+        return lower.startsWith("rmnet") ||
+            lower.startsWith("ccmni") ||
+            lower.startsWith("pdp") ||
+            lower.startsWith("wwan") ||
+            lower.startsWith("clat") ||
+            lower.startsWith("v4-rmnet") ||
+            lower.startsWith("v4-ccmni")
+    }
+
+    fun computeInterfaceSignature(candidates: List<NetworkInterfaceCandidate>): List<String> {
+        return candidates.map { "${it.name}:${it.localAddress}/${it.prefixLength}" }.sorted()
+    }
+
+    fun isActiveInterfaceStillValid(
+        activeIfName: String?,
+        activeLocalIp: String?,
+        candidates: List<NetworkInterfaceCandidate>,
+    ): Boolean {
+        if (activeIfName.isNullOrEmpty() || activeLocalIp.isNullOrEmpty()) return false
+        return filterEligible(candidates).any { c ->
+            c.name == activeIfName && c.localAddress == activeLocalIp
+        }
+    }
+
+    fun shouldEmitNetworkChanged(
+        previousSig: List<String>?,
+        candidates: List<NetworkInterfaceCandidate>,
+        activeIfName: String? = null,
+        activeLocalIp: String? = null,
+        isCellularEvent: Boolean = false,
+    ): Boolean {
+        if (isCellularEvent && isActiveInterfaceStillValid(activeIfName, activeLocalIp, candidates)) {
+            return false
+        }
+        return previousSig != computeInterfaceSignature(candidates)
     }
 
     fun selectForTarget(

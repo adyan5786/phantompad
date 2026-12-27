@@ -224,8 +224,8 @@ public sealed class SupervisedUdpTransport : ITransport
 
     private void OnDebounceElapsed()
     {
-        ITransport? oldTransport = null;
-        CancellationTokenSource? oldCts = null;
+        ITransport? oldTransport;
+        CancellationTokenSource? oldCts;
 
         lock (_gate)
         {
@@ -237,10 +237,25 @@ public sealed class SupervisedUdpTransport : ITransport
             _backoffTimer = null;
             Volatile.Write(ref _backoffIndex, 0);
 
-            TryRebindLocked("network change", resetBackoffOnSuccess: true, out oldTransport, out oldCts);
+            if (_interfacePolicy is not null && _refreshPolicy is not null)
+            {
+                string previousSignature = _interfacePolicy.Ipv4InterfaceSignature;
+                _refreshPolicy(_interfacePolicy);
+                if (_currentTransport is not null &&
+                    string.Equals(previousSignature, _interfacePolicy.Ipv4InterfaceSignature, StringComparison.Ordinal))
+                {
+                    return;
+                }
+            }
+
+            oldTransport = _currentTransport;
+            Volatile.Write(ref _currentTransport, null);
+            oldCts = _currentRunCts;
+            _currentRunCts = null;
+            SignalStateChangedLocked();
         }
 
-        DisposeTransport(oldTransport, oldCts);
+        RebindAfterClose(oldTransport, oldCts, "network change", resetBackoffOnSuccess: true);
     }
 
     private void HandlePersistentSocketError(ITransport failedTransport, SocketError errorCode)
@@ -269,8 +284,8 @@ public sealed class SupervisedUdpTransport : ITransport
 
     private void OnBackoffElapsed(string reason)
     {
-        ITransport? oldTransport = null;
-        CancellationTokenSource? oldCts = null;
+        ITransport? oldTransport;
+        CancellationTokenSource? oldCts;
 
         lock (_gate)
         {
@@ -278,23 +293,29 @@ public sealed class SupervisedUdpTransport : ITransport
                 return;
 
             _backoffTimer = null;
-            TryRebindLocked(reason, resetBackoffOnSuccess: false, out oldTransport, out oldCts);
+            if (_interfacePolicy is not null && _refreshPolicy is not null)
+                _refreshPolicy(_interfacePolicy);
+
+            oldTransport = _currentTransport;
+            Volatile.Write(ref _currentTransport, null);
+            oldCts = _currentRunCts;
+            _currentRunCts = null;
+            SignalStateChangedLocked();
         }
 
-        DisposeTransport(oldTransport, oldCts);
+        RebindAfterClose(oldTransport, oldCts, reason, resetBackoffOnSuccess: false);
     }
 
-    private void TryRebindLocked(
+    private void RebindAfterClose(
+        ITransport? oldTransport,
+        CancellationTokenSource? oldCts,
         string reason,
-        bool resetBackoffOnSuccess,
-        out ITransport? oldTransport,
-        out CancellationTokenSource? oldCts)
+        bool resetBackoffOnSuccess)
     {
-        oldTransport = null;
-        oldCts = null;
+        DisposeTransport(oldTransport, oldCts);
 
-        if (_interfacePolicy is not null && _refreshPolicy is not null)
-            _refreshPolicy(_interfacePolicy);
+        if (Volatile.Read(ref _disposed))
+            return;
 
         ITransport newTransport;
         try
@@ -303,28 +324,51 @@ public sealed class SupervisedUdpTransport : ITransport
         }
         catch (Exception ex) when (ex is SocketException or InvalidOperationException)
         {
-            oldTransport = _currentTransport;
-            Volatile.Write(ref _currentTransport, null);
-            oldCts = _currentRunCts;
-            _currentRunCts = null;
+            bool shouldLog = false;
+            lock (_gate)
+            {
+                if (!_disposed)
+                {
+                    shouldLog = true;
+                    ScheduleBackoffLocked(reason);
+                    SignalStateChangedLocked();
+                }
+            }
 
-            _log?.Invoke($"UdpTransport rebind failed ({reason}): {ex.Message}");
-            ScheduleBackoffLocked(reason);
-            SignalStateChangedLocked();
+            if (shouldLog)
+                _log?.Invoke($"UdpTransport rebind failed ({reason}): {ex.Message}");
             return;
         }
 
-        oldTransport = _currentTransport;
-        oldCts = _currentRunCts;
-        Volatile.Write(ref _currentTransport, newTransport);
-        _currentRunCts = new CancellationTokenSource();
-        _lastBoundEndPoint = newTransport.LocalEndPoint;
+        bool disposeNew = false;
+        EndPoint? boundEndPoint = null;
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                disposeNew = true;
+            }
+            else
+            {
+                Volatile.Write(ref _currentTransport, newTransport);
+                _currentRunCts = new CancellationTokenSource();
+                _lastBoundEndPoint = newTransport.LocalEndPoint;
+                boundEndPoint = _lastBoundEndPoint;
 
-        if (resetBackoffOnSuccess)
-            Volatile.Write(ref _backoffIndex, 0);
+                if (resetBackoffOnSuccess)
+                    Volatile.Write(ref _backoffIndex, 0);
 
-        SignalStateChangedLocked();
-        _log?.Invoke($"UdpTransport rebound ({reason}) on {_lastBoundEndPoint}");
+                SignalStateChangedLocked();
+            }
+        }
+
+        if (disposeNew)
+        {
+            newTransport.Dispose();
+            return;
+        }
+
+        _log?.Invoke($"UdpTransport rebound ({reason}) on {boundEndPoint}");
     }
 
     private void ScheduleBackoffLocked(string reason)

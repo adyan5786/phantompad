@@ -249,6 +249,89 @@ public sealed class SupervisedUdpTransportTests
         await runTask;
     }
 
+    [Fact]
+    public void UnchangedInterfaceAndSubnet_SkipsRebind()
+    {
+        var clock = new FakeClock();
+        var changeSource = new FakeNetworkChangeSource();
+        var policy = new InterfacePolicy();
+        var created = new List<FakeTransport>();
+        var logs = new List<string>();
+        int refreshCount = 0;
+
+        using var supervisor = new SupervisedUdpTransport(
+            new IPEndPoint(IPAddress.Any, 45821),
+            policy,
+            refreshPolicy: p =>
+            {
+                refreshCount++;
+                p.UpdateAdapters([
+                    new NetworkAdapterInfo(8, "id", "Wi-Fi", "Wi-Fi", "192.168.1.10", NetworkAdapterType.Wifi, NetworkCategory.Private, true, "255.255.255.0"),
+                ]);
+            },
+            networkChangeSource: changeSource,
+            clock: clock,
+            transportFactory: (ep, _) =>
+            {
+                var t = new FakeTransport(ep);
+                created.Add(t);
+                return t;
+            },
+            log: logs.Add);
+
+        Assert.Single(created);
+        Assert.Equal(1, refreshCount);
+
+        changeSource.Raise();
+        clock.Advance(TimeSpan.FromMilliseconds(500));
+
+        Assert.Equal(2, refreshCount);
+        Assert.Single(created);
+        Assert.False(created[0].Disposed);
+        Assert.Empty(logs);
+    }
+
+    [Fact]
+    public void RealUdpTransportRebind_ClosesOldSocketBeforeRebindingSamePort()
+    {
+        var clock = new FakeClock();
+        var changeSource = new FakeNetworkChangeSource();
+        var policy = new InterfacePolicy();
+        int refreshCount = 0;
+        var logs = new List<string>();
+        int boundPort;
+
+        using (var probe = new UdpTransport(new IPEndPoint(IPAddress.Loopback, 0)))
+        {
+            boundPort = ((IPEndPoint)probe.LocalEndPoint).Port;
+        }
+
+        using var supervisor = new SupervisedUdpTransport(
+            new IPEndPoint(IPAddress.Loopback, boundPort),
+            policy,
+            refreshPolicy: p =>
+            {
+                refreshCount++;
+                p.UpdateAdapters([
+                    new NetworkAdapterInfo(7 + refreshCount, "id", "Wi-Fi", "Wi-Fi", "192.168.1.10", NetworkAdapterType.Wifi, NetworkCategory.Private, true, "255.255.255.0"),
+                ]);
+            },
+            networkChangeSource: changeSource,
+            clock: clock,
+            transportFactory: static (ep, pol) => new UdpTransport(ep, pol),
+            log: logs.Add);
+
+        Assert.Equal(boundPort, ((IPEndPoint)supervisor.LocalEndPoint).Port);
+
+        changeSource.Raise();
+        clock.Advance(TimeSpan.FromMilliseconds(500));
+
+        Assert.Equal(boundPort, ((IPEndPoint)supervisor.LocalEndPoint).Port);
+        Assert.Equal(0, clock.PendingCount);
+        string logLine = Assert.Single(logs);
+        Assert.Contains("rebound", logLine, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static async Task SpinWaitUntilAsync(Func<bool> condition, CancellationToken ct)
     {
         while (!condition())
