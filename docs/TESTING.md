@@ -97,10 +97,10 @@
 - **UI & copy:** Dark-themed WPF `ScrollBar` verified across all host pages; Android `Native motion (DSU / PS4)` copy verified with no clipping on `SM-G990B2`.
 - **Emulator & gyro:** *Skyward Sword HD* (Eden) verified with both `Xbox 360` + DSU and native `DualShock 4` SDL gyro.
 - **Network stability:** Mobile-data toggles produce zero `WSAEADDRINUSE` lines and zero duplicate `Connected` toasts; real disconnect/reconnect still emits the `Connected` toast.
+- **Packaged `v1.1.0-beta.1` artifacts:** `PhantomPad-Setup-1.1.0-beta.1.exe` and `app-release.apk` matched `SHA256SUMS.txt`; expected Windows SmartScreen warning appeared on the unsigned installer; both apps report `v1.1.0-beta.1`.
 
 ### Not Tested
 
 - Non-Wi-Fi PC hardware for Issue #1 (unit-tested only).
 - Native-gyro PC games with Steam Input off.
 - Clean Windows 10/11 VM install/upgrade and non-`SM-G990B2` Android phones.
-- Packaged `v1.1.0-beta.1` installer and signed APK check (pending release artifact build).

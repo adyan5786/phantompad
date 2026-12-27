@@ -7,7 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - No unreleased changes yet.
 
-## [1.1.0-beta.1] - 2026-12-27
+## [1.1.0] - 2026-12-27
 
 ### Added
 - DualShock 4 (Native gyro) virtual controller mode using the existing ViGEmBus 1.22.0 driver (`IVirtualPadBackend` seam, zero-allocation 63-byte `Ds4ReportExBuilder`, and `ViGemDs4Pad` with Protocol v1 unchanged).
