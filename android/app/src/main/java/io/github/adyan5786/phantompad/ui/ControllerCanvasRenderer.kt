@@ -18,6 +18,7 @@ import io.github.adyan5786.phantompad.core.input.MultiTouchProcessor
 import io.github.adyan5786.phantompad.core.input.RectZone
 import io.github.adyan5786.phantompad.core.input.StickTarget
 import io.github.adyan5786.phantompad.core.input.StickWidget
+import io.github.adyan5786.phantompad.core.input.TouchpadWidget
 import io.github.adyan5786.phantompad.core.input.TriggerTarget
 import io.github.adyan5786.phantompad.core.input.WidgetColorRole
 import io.github.adyan5786.phantompad.core.input.WidgetVisual
@@ -110,7 +111,8 @@ fun DrawScope.drawControllerWidgets(
 
             WidgetVisualKind.BUTTON_ROUND -> {
                 val c = v.shape as? CircleZone ?: continue
-                val pressed = (buttons and v.buttonMask) != 0
+                val pressed = (v.buttonMask != PadButtons.NONE && (buttons and v.buttonMask) != 0) ||
+                    processor.isWidgetPressed(i)
                 drawFlatRoundButton(c, v.label, v.iconId, v.colorRole, pressed, v.opacity, resources)
             }
 
@@ -512,23 +514,43 @@ private fun DrawScope.drawFlatTouchpad(
         style = if (pressed) res.activeOutlineStroke else res.outlineStroke,
     )
 
-    // Subtle flat corner ticks & center divider line
+    val stripWidth = w * TouchpadWidget.SCROLL_STRIP_WIDTH_FRACTION
+    val stripLeft = rect.right - stripWidth
+    val mainMidX = (rect.left + stripLeft) * 0.5f
+
+    // Subtle flat corner ticks, right-edge scroll strip divider + ticks, and bottom divider
     val inset = min(w, h) * 0.08f
     val tickLen = min(w, h) * 0.12f
     val sw = res.outlineStroke.width
     drawLine(markColor, Offset(rect.left + inset, rect.top + inset), Offset(rect.left + inset + tickLen, rect.top + inset), sw)
     drawLine(markColor, Offset(rect.left + inset, rect.top + inset), Offset(rect.left + inset, rect.top + inset + tickLen), sw)
-    drawLine(markColor, Offset(rect.right - inset, rect.top + inset), Offset(rect.right - inset - tickLen, rect.top + inset), sw)
-    drawLine(markColor, Offset(rect.right - inset, rect.top + inset), Offset(rect.right - inset, rect.top + inset + tickLen), sw)
+    drawLine(markColor, Offset(stripLeft - inset * 0.5f, rect.top + inset), Offset(stripLeft - inset * 0.5f - tickLen, rect.top + inset), sw)
+    drawLine(markColor, Offset(stripLeft - inset * 0.5f, rect.top + inset), Offset(stripLeft - inset * 0.5f, rect.top + inset + tickLen), sw)
     drawLine(markColor, Offset(rect.left + inset, rect.bottom - inset), Offset(rect.left + inset + tickLen, rect.bottom - inset), sw)
     drawLine(markColor, Offset(rect.left + inset, rect.bottom - inset), Offset(rect.left + inset, rect.bottom - inset - tickLen), sw)
-    drawLine(markColor, Offset(rect.right - inset, rect.bottom - inset), Offset(rect.right - inset - tickLen, rect.bottom - inset), sw)
-    drawLine(markColor, Offset(rect.right - inset, rect.bottom - inset), Offset(rect.right - inset, rect.bottom - inset - tickLen), sw)
+    drawLine(markColor, Offset(stripLeft - inset * 0.5f, rect.bottom - inset), Offset(stripLeft - inset * 0.5f - tickLen, rect.bottom - inset), sw)
+    drawLine(markColor, Offset(stripLeft - inset * 0.5f, rect.bottom - inset), Offset(stripLeft - inset * 0.5f, rect.bottom - inset - tickLen), sw)
+
+    // Right-edge vertical scroll strip divider and subtle tick marks
+    drawLine(markColor, Offset(stripLeft, rect.top + inset * 0.5f), Offset(stripLeft, rect.bottom - inset * 0.5f), sw)
+    val stripCenterX = (stripLeft + rect.right) * 0.5f
+    val stripTickHalf = stripWidth * 0.18f
+    val stripTop = rect.top + inset
+    val stripBottom = rect.bottom - inset
+    val stripSpan = stripBottom - stripTop
+    for (t in 0 until 5) {
+        val ty = stripTop + stripSpan * (t + 0.5f) / 5f
+        drawLine(
+            markColor,
+            Offset(stripCenterX - stripTickHalf, ty),
+            Offset(stripCenterX + stripTickHalf, ty),
+            sw,
+        )
+    }
 
     val midY = rect.bottom - h * 0.16f
-    val midX = (rect.left + rect.right) * 0.5f
-    drawLine(markColor, Offset(rect.left + inset, midY), Offset(rect.right - inset, midY), sw)
-    drawLine(markColor, Offset(midX, midY), Offset(midX, rect.bottom - inset * 0.5f), sw)
+    drawLine(markColor, Offset(rect.left + inset, midY), Offset(stripLeft - inset * 0.5f, midY), sw)
+    drawLine(markColor, Offset(mainMidX, midY), Offset(mainMidX, rect.bottom - inset * 0.5f), sw)
 
     if (label.isNotEmpty()) {
         val paint = res.labelPaint
@@ -537,7 +559,7 @@ private fun DrawScope.drawFlatTouchpad(
         val textSize = (min(w, h) * 0.12f).coerceAtLeast(10f)
         drawCenteredLabel(
             text = label,
-            cx = midX,
+            cx = mainMidX,
             cy = (rect.top + midY) * 0.5f,
             textSizePx = textSize,
             alpha = alpha,

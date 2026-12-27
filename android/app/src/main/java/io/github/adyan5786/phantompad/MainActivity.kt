@@ -1056,7 +1056,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val controllerActive = isConnected && !devLinkSelected &&
+        val controllerActive = editingViewModel == null && isConnected && !devLinkSelected &&
             (sessionState == PhoneSessionState.Active || sessionState == PhoneSessionState.Weak)
         val mapped = mapVolumeKeyEvent(
             androidKeyCode = event.keyCode,

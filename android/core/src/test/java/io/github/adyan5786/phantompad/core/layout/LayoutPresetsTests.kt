@@ -393,6 +393,10 @@ class LayoutPresetsTests {
         assertEquals(LayoutAction.Key("VOLUME_MUTE"), mmById["vol_mute"]?.action)
         assertEquals(LayoutAction.Key("ESCAPE"), mmById["esc"]?.action)
         assertEquals(LayoutAction.Key("ENTER"), mmById["enter"]?.action)
+        val mmLeft = mmById["mouse_left"]!!
+        val mmRight = mmById["mouse_right"]!!
+        assertEquals("media_mouse L CLICK and R CLICK must be equal width", mmLeft.w, mmRight.w, 0.001f)
+        assertEquals("media_mouse L CLICK and R CLICK must mirror around x=0.50", 1.0f, (mmLeft.x + mmLeft.w * 0.5f) + (mmRight.x + mmRight.w * 0.5f), 0.001f)
         val mmValidation = LayoutValidator.validate(mediaMouse)
         assertTrue("Media & Mouse should have no warnings: ${mmValidation.warnings}", mmValidation.warnings.isEmpty())
     }

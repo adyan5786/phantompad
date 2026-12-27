@@ -92,7 +92,11 @@ data class TouchpadWidget(
     val tapToClick: Boolean = true,
     val twoFingerScroll: Boolean = true,
     val invertScroll: Boolean = false,
-) : InputWidget()
+) : InputWidget() {
+    companion object {
+        const val SCROLL_STRIP_WIDTH_FRACTION: Float = 0.15f
+    }
+}
 
 fun combineChordMasks(vararg masks: Int): Int {
     var combined = PadButtons.NONE

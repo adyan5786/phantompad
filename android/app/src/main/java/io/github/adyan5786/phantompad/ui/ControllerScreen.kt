@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -332,6 +333,12 @@ fun ControllerScreen(
     var startPressed by remember { mutableStateOf(false) }
     var showStatsOverlay by remember { mutableStateOf(false) }
 
+    val currentPcInputActive by rememberUpdatedState(pcInputActive)
+    val currentIsPausedIdle by rememberUpdatedState(isPausedIdle)
+    val currentOnKeyboardEvent by rememberUpdatedState(onKeyboardEvent)
+    val currentOnMouseDelta by rememberUpdatedState(onMouseDelta)
+    val currentOnMouseTap by rememberUpdatedState(onMouseTap)
+
     if (isDevBuild) {
         LaunchedEffect(startPressed) {
             if (startPressed) {
@@ -401,9 +408,9 @@ fun ControllerScreen(
                                 if (processor.visualStateVersion != prevVisualVersion) {
                                     renderTick++
                                 }
-                                if (pcInputActive && !isPausedIdle) {
+                                if (currentPcInputActive && !currentIsPausedIdle) {
                                     while (pcInputAccumulator.pollKeyEvent(keyScratch)) {
-                                        onKeyboardEvent(
+                                        currentOnKeyboardEvent(
                                             if (keyScratch.isDown) KeyboardAction.DOWN else KeyboardAction.UP,
                                             keyScratch.keyCode,
                                             keyScratch.modifiers,
@@ -415,7 +422,7 @@ fun ControllerScreen(
                                             mouseScratch.scrollX != 0 || mouseScratch.scrollY != 0 ||
                                             tapMask == MouseButtons.NONE
                                         ) {
-                                            onMouseDelta(
+                                            currentOnMouseDelta(
                                                 mouseScratch.dx,
                                                 mouseScratch.dy,
                                                 mouseScratch.scrollX,
@@ -424,13 +431,13 @@ fun ControllerScreen(
                                             )
                                         }
                                         if ((tapMask and MouseButtons.LEFT) != 0) {
-                                            onMouseTap(MouseButtons.LEFT)
+                                            currentOnMouseTap(MouseButtons.LEFT)
                                         }
                                         if ((tapMask and MouseButtons.RIGHT) != 0) {
-                                            onMouseTap(MouseButtons.RIGHT)
+                                            currentOnMouseTap(MouseButtons.RIGHT)
                                         }
                                         if ((tapMask and MouseButtons.MIDDLE) != 0) {
-                                            onMouseTap(MouseButtons.MIDDLE)
+                                            currentOnMouseTap(MouseButtons.MIDDLE)
                                         }
                                     }
                                 } else {

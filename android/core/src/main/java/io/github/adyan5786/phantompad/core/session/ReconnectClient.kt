@@ -69,6 +69,7 @@ class ReconnectClient(
     }
 
     private val gate = Any()
+    private val txEncGate = Any()
     private val rxHeaderRes = MutableHeaderResult()
     private val innerHeaderRes = MutableHeaderResult()
     private val rxPlainBuf = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
@@ -85,6 +86,10 @@ class ReconnectClient(
     private val mousePayload = MutableMousePayload()
     private val heldKeys = LinkedHashSet<Long>()
     private val pendingKeyUps = LinkedHashSet<Long>()
+    private val stateCounterWire = LongArray(STATE_COUNTER_MAP_CAPACITY)
+    private val stateCounterSeq = LongArray(STATE_COUNTER_MAP_CAPACITY)
+    private var stateCounterWriteIdx: Int = 0
+    private var stateCounterCount: Int = 0
 
     private var stage: Stage = Stage.IDLE
     private var session: SecureSession? = null
@@ -527,9 +532,29 @@ class ReconnectClient(
                     val activeSession = synchronized(gate) {
                         if (closed || stage != Stage.ESTABLISHED || !senderRunning) null else session
                     } ?: return@StateFrameSink
-                    if (activeSession.encrypt(plainBuf, 0, plainLen, txEncBuf, 0, txSessionRes)) {
-                        onTransmit(txEncBuf, txSessionRes.bytesWritten)
+                    val stateSeq = readU64LE(plainBuf, 9)
+                    // Zero counter bytes so SecureSession.encrypt assigns the single monotonic wire counter.
+                    plainBuf[9] = 0
+                    plainBuf[10] = 0
+                    plainBuf[11] = 0
+                    plainBuf[12] = 0
+                    plainBuf[13] = 0
+                    plainBuf[14] = 0
+                    plainBuf[15] = 0
+                    plainBuf[16] = 0
+                    val encLen: Int
+                    synchronized(txEncGate) {
+                        if (!activeSession.encrypt(plainBuf, 0, plainLen, txEncBuf, 0, txSessionRes)) {
+                            return@StateFrameSink
+                        }
+                        encLen = txSessionRes.bytesWritten
+                        val wireCounter = readU64LE(txEncBuf, 9)
+                        recordStateCounterLocked(wireCounter, stateSeq)
                     }
+                    onTransmit(txEncBuf, encLen)
+                }
+                synchronized(txEncGate) {
+                    resetStateCounterMapLocked()
                 }
                 val sender = StateSender(clock, s.sessionId, encryptedSink, stateSenderOptions)
                 val cc = ControlChannel(clock, ControlChannelOptions(initialTxMsgId = CONTROL_INITIAL_TX_MSG_ID)).apply {
@@ -617,7 +642,12 @@ class ReconnectClient(
         }
 
         if (ackPayload != null) {
-            sender?.onAck(ackPayload!!.ackCounter)
+            val ackSeq = synchronized(txEncGate) {
+                resolveStateSeqLocked(ackPayload!!.ackCounter)
+            }
+            if (ackSeq > 0L) {
+                sender?.onAck(ackSeq)
+            }
             if (ackPayload!!.ackMsgId != 0) {
                 channel?.receiveAck(ackPayload!!.ackMsgId)
                 flushPendingKeyUps()
@@ -889,6 +919,37 @@ class ReconnectClient(
         session?.close()
         session = null
         probe = null
+        synchronized(txEncGate) {
+            resetStateCounterMapLocked()
+        }
+    }
+
+    private fun recordStateCounterLocked(wireCounter: Long, stateSeq: Long) {
+        if (wireCounter <= 0L || stateSeq <= 0L) return
+        stateCounterWire[stateCounterWriteIdx] = wireCounter
+        stateCounterSeq[stateCounterWriteIdx] = stateSeq
+        stateCounterWriteIdx = (stateCounterWriteIdx + 1) % STATE_COUNTER_MAP_CAPACITY
+        if (stateCounterCount < STATE_COUNTER_MAP_CAPACITY) {
+            stateCounterCount++
+        }
+    }
+
+    private fun resolveStateSeqLocked(wireCounter: Long): Long {
+        if (wireCounter <= 0L || stateCounterCount == 0) return 0L
+        var i = 0
+        while (i < stateCounterCount) {
+            val idx = (stateCounterWriteIdx - 1 - i + STATE_COUNTER_MAP_CAPACITY) % STATE_COUNTER_MAP_CAPACITY
+            if (stateCounterWire[idx] == wireCounter) {
+                return stateCounterSeq[idx]
+            }
+            i++
+        }
+        return 0L
+    }
+
+    private fun resetStateCounterMapLocked() {
+        stateCounterWriteIdx = 0
+        stateCounterCount = 0
     }
 
     private fun nextMsgIdLocked(): Int {
@@ -905,7 +966,8 @@ class ReconnectClient(
         private const val MOUSE_RELEASE_REPEAT_INTERVAL_NS = 10_000_000L
         private const val MOUSE_RELEASE_REPEAT_COUNT = 2
         private const val CONTROL_TICK_INTERVAL_MS = 25L
-        private const val CONTROL_INITIAL_TX_MSG_ID = 100
+        private const val CONTROL_INITIAL_TX_MSG_ID = 1
+        private const val STATE_COUNTER_MAP_CAPACITY = 64
         private const val DEFAULT_RETRY_INTERVAL_MS = 350L
         private const val DEFAULT_MAX_HANDSHAKE_RETRIES = 14
         private const val PROBE_RESENDS = 2
@@ -921,5 +983,15 @@ class ReconnectClient(
                 buf[2] = ((keyCode ushr 8) and 0xFF).toByte()
                 buf[3] = (modifiers and ProtocolConstants.VALID_KEYBOARD_MODIFIERS_MASK).toByte()
             }
+
+        private fun readU64LE(buf: ByteArray, offset: Int): Long =
+            (buf[offset].toLong() and 0xFFL) or
+                ((buf[offset + 1].toLong() and 0xFFL) shl 8) or
+                ((buf[offset + 2].toLong() and 0xFFL) shl 16) or
+                ((buf[offset + 3].toLong() and 0xFFL) shl 24) or
+                ((buf[offset + 4].toLong() and 0xFFL) shl 32) or
+                ((buf[offset + 5].toLong() and 0xFFL) shl 40) or
+                ((buf[offset + 6].toLong() and 0xFFL) shl 48) or
+                ((buf[offset + 7].toLong() and 0xFFL) shl 56)
     }
 }

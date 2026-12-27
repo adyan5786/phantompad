@@ -351,4 +351,126 @@ class DpadAndMultiTouchTests {
             assertTrue("Expected UP for held key $i", drained.any { it.first == i && !it.third })
         }
     }
+
+    @Test
+    fun pcButtons_highlightViaVisualVersionAndPressedStateWithoutSettingPadButtonsOrGuide() {
+        val acc = PcInputAccumulator()
+        val keyBtn = ButtonWidget(
+            id = 1,
+            zOrder = 0,
+            hitShape = RectZone(0f, 0f, 100f, 60f),
+            buttonMask = PadButtons.NONE,
+            pcKeyCode = PcKeyCode.ESCAPE.code,
+        )
+        val mouseBtn = ButtonWidget(
+            id = 2,
+            zOrder = 0,
+            hitShape = RectZone(120f, 0f, 220f, 60f),
+            buttonMask = PadButtons.NONE,
+            mouseButtonMask = MouseButtons.LEFT,
+        )
+        val moveBtn = ButtonWidget(
+            id = 3,
+            zOrder = 0,
+            hitShape = RectZone(240f, 0f, 340f, 60f),
+            buttonMask = PadButtons.NONE,
+            mouseMoveDx = 10f,
+            mouseMoveDy = -5f,
+        )
+        val p = MultiTouchProcessor(arrayOf(keyBtn, mouseBtn, moveBtn), pcInputSink = acc)
+        assertEquals(PadState.NEUTRAL, p.snapshotPadState())
+        assertEquals(0, p.buttons and PadButtons.GUIDE)
+
+        val v0 = p.visualStateVersion
+        p.onPointerDown(1L, 50f, 30f)
+        assertTrue(p.isWidgetPressed(0))
+        assertTrue(p.visualStateVersion > v0)
+        assertEquals(PadButtons.NONE, p.buttons)
+        assertEquals(0, p.buttons and PadButtons.GUIDE)
+
+        val v1 = p.visualStateVersion
+        p.onPointerUp(1L)
+        assertFalse(p.isWidgetPressed(0))
+        assertTrue(p.visualStateVersion > v1)
+
+        val v2 = p.visualStateVersion
+        p.onPointerDown(2L, 170f, 30f)
+        assertTrue(p.isWidgetPressed(1))
+        assertTrue(p.visualStateVersion > v2)
+        assertEquals(PadButtons.NONE, p.buttons)
+        p.onPointerUp(2L)
+        assertFalse(p.isWidgetPressed(1))
+
+        val v3 = p.visualStateVersion
+        p.onPointerDown(3L, 290f, 30f)
+        assertTrue(p.isWidgetPressed(2))
+        assertTrue(p.visualStateVersion > v3)
+        assertEquals(PadButtons.NONE, p.buttons)
+        p.onPointerUp(3L)
+        assertFalse(p.isWidgetPressed(2))
+    }
+
+    @Test
+    fun touchpad_rightEdgeScrollStripEmitsVerticalScrollOnly_andZeroAlloc() {
+        val acc = PcInputAccumulator()
+        val tp = TouchpadWidget(
+            id = 5,
+            zOrder = 0,
+            hitShape = RectZone(0f, 0f, 1000f, 400f),
+            sensitivity = 1f,
+            tapToClick = true,
+            twoFingerScroll = true,
+            invertScroll = false,
+        )
+        val p = MultiTouchProcessor(arrayOf(tp), pcInputSink = acc)
+        val out = MutableMouseState()
+
+        // Touch in right 15% strip (x = 920 >= 850) -> scrollY only, no dx/dy, no tap-to-click
+        p.onPointerDown(1L, 920f, 100f)
+        p.onPointerMove(1L, 940f, 150f)
+        assertTrue(acc.flushMouse(out))
+        assertEquals(0, out.dx)
+        assertEquals(0, out.dy)
+        assertEquals(0, out.scrollX)
+        assertEquals(50, out.scrollY)
+        p.onPointerUp(1L)
+        assertFalse(acc.flushMouse(out))
+
+        // Quick tap on right strip does NOT emit left-click tap
+        p.onPointerDown(2L, 920f, 100f)
+        p.onPointerUp(2L)
+        assertFalse(acc.flushMouse(out))
+
+        // invertScroll = true flips scrollY sign
+        val tpInv = tp.copy(invertScroll = true)
+        val pInv = MultiTouchProcessor(arrayOf(tpInv), pcInputSink = acc)
+        pInv.onPointerDown(3L, 920f, 100f)
+        pInv.onPointerMove(3L, 920f, 140f)
+        assertTrue(acc.flushMouse(out))
+        assertEquals(-40, out.scrollY)
+        pInv.onPointerUp(3L)
+
+        // Two-finger scroll on main area continues to work
+        p.onPointerDown(4L, 200f, 100f)
+        p.onPointerDown(5L, 260f, 100f)
+        p.onPointerMove(4L, 200f, 140f)
+        p.onPointerMove(5L, 260f, 140f)
+        assertTrue(acc.flushMouse(out))
+        assertEquals(0, out.dx)
+        assertEquals(0, out.dy)
+        assertEquals(40, out.scrollY)
+        p.onPointerUp(4L)
+        p.onPointerUp(5L)
+
+        // Zero-allocation check on right-edge scroll strip hot path
+        p.onPointerDown(6L, 920f, 200f)
+        var toggle = false
+        val allocBytes = AllocationProbe.minAllocatedBytes {
+            toggle = !toggle
+            p.onPointerMove(6L, 920f, if (toggle) 225f else 200f)
+            acc.flushMouse(out)
+        }
+        p.onPointerUp(6L)
+        assertEquals("Expected 0-alloc touchpad scroll-strip hot path", 0L, allocBytes)
+    }
 }

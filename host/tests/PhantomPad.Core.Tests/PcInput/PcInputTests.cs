@@ -283,6 +283,66 @@ public sealed class PcInputTests
     }
 
     [Fact]
+    public void SecureLinkHost_InterleavedStateAndMouse_ReportsZeroRxLost_AndNeverSetsGuideOnNeutral()
+    {
+        var clock = new FakeClock();
+        var store = new InMemoryTrustedStore();
+        HostIdentityKeyPair hostId = store.GetOrCreateHostIdentity();
+        using KeyPair phoneKp = SecureSession.GenerateStaticKeyPair();
+        store.SaveDevice(new TrustedDeviceRecord(
+            Convert.ToHexString(phoneKp.PublicKey),
+            "S21 FE",
+            phoneKp.PublicKey,
+            clock.UtcNow,
+            clock.UtcNow));
+
+        var transport = new RecordingTransport();
+        var pad = new FakePad();
+        var sink = new RecordingPcInputSink();
+        using var host = new SecureLinkHost(
+            transport,
+            store,
+            pad,
+            clock,
+            new SecureLinkHostOptions
+            {
+                HostName = "TestPC",
+                AckInterval = TimeSpan.Zero,
+                PcInputSink = sink,
+                PcInputEnabled = true,
+            });
+
+        var phoneEp = new IPEndPoint(IPAddress.Loopback, 52002);
+        using SecureSession phone = SecureSession.CreateReconnectInitiator(
+            phoneKp,
+            hostId.PublicKey,
+            versionRange: ProtocolVersionRange.Current);
+
+        Span<byte> buf = stackalloc byte[ProtocolConstants.MaxFrameSize];
+        Assert.True(phone.TryWriteHandshakeFrame(new ReliablePrefix(1, 0), 1, buf, out int m0Len, out _));
+        host.OnDatagramReceived(buf[..m0Len], phoneEp, 1);
+        Assert.True(phone.TryReadHandshakeFrame(transport.Sent[0].Data, out _, out _));
+
+        SendState(phone, host, phoneEp, counter: 1);
+        Assert.NotEmpty(pad.Submissions);
+        Assert.Equal(0, (int)(pad.Submissions[^1].Buttons & PadButtons.Guide));
+
+        SendMouse(phone, host, phoneEp, counter: 2, new MousePayload(4, 0, 0, 0, MouseButtons.None));
+        SendMouse(phone, host, phoneEp, counter: 3, new MousePayload(4, 0, 0, 0, MouseButtons.None));
+        SendState(phone, host, phoneEp, counter: 4);
+        SendMouse(phone, host, phoneEp, counter: 5, new MousePayload(0, 3, 0, 0, MouseButtons.None));
+        SendKeyboard(phone, host, phoneEp, counter: 6, msgId: 1, new KeyboardPayload(KeyboardAction.Down, PcKeyCode.VolumeUp, KeyboardModifiers.None));
+        SendState(phone, host, phoneEp, counter: 7);
+
+        var stats = host.TakeStatsSample();
+        Assert.Equal(0u, stats.RxLost);
+        Assert.Single(sink.KeyboardEvents);
+        Assert.Equal(PcKeyCode.VolumeUp, sink.KeyboardEvents[0].KeyCode);
+        Assert.Equal(3, sink.MouseEvents.Count);
+        Assert.Equal(0, (int)(pad.Submissions[^1].Buttons & PadButtons.Guide));
+    }
+
+    [Fact]
     public void DiscoveryResponder_AdvertisesCapPcInput()
     {
         var clock = new FakeClock();

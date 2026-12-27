@@ -659,6 +659,125 @@ class ReconnectClientTests {
         }
     }
 
+    @Test
+    fun pcInput_continuous125HzMouseDragWithStateHeartbeats_staysConnectedAndClearsLatches() {
+        val (clock, hostSession, client, sent, sessionId, cleanup) = setupEstablishedPcInputClient()
+        try {
+            val decPlain = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
+            val hdrRes = MutableHeaderResult()
+            val sRes = MutableSessionResult()
+            var mouseCount = 0
+            var stateCount = 0
+            var prevWireCounter = 0L
+            var lastStateWireCounter = 0L
+
+            // Press A briefly to test tap latch clearing via translated wire-counter ACK.
+            client.submitState(PadButtons.A, 0, 0, 0, 0, 0, 0)
+            clock.advanceMs(10L)
+            client.submitState(PadButtons.NONE, 0, 0, 0, 0, 0, 0)
+
+            // 3.2 seconds at 8 ms steps (125 Hz) = 400 mouse deltas alongside ~33 ms STATE heartbeats.
+            for (step in 1..400) {
+                clock.advanceMs(8L)
+                client.submitMouse(dx = 2, dy = -1, scrollX = 0, scrollY = 0, buttons = MouseButtons.NONE)
+            }
+
+            assertTrue("Client must stay established during continuous mouse drag", client.isEstablished)
+            assertTrue("Sender must remain running", client.isSenderRunning)
+
+            for (frame in sent) {
+                assertTrue("Host must decrypt every frame without replay failure", hostSession.tryDecrypt(frame, 0, frame.size, decPlain, 0, sRes))
+                assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadHeader(decPlain, 0, sRes.bytesWritten, hdrRes))
+                assertTrue(
+                    "Wire counter must strictly increase (prev=$prevWireCounter, cur=${hdrRes.header.counter})",
+                    hdrRes.header.counter > prevWireCounter,
+                )
+                prevWireCounter = hdrRes.header.counter
+                when (hdrRes.header.type) {
+                    MessageType.MOUSE -> mouseCount++
+                    MessageType.STATE -> {
+                        stateCount++
+                        lastStateWireCounter = hdrRes.header.counter
+                    }
+                    else -> Unit
+                }
+            }
+
+            assertTrue("Expected ~400 mouse frames, got $mouseCount", mouseCount >= 390)
+            assertTrue("Expected STATE heartbeats alongside mouse drag, got $stateCount", stateCount >= 90)
+            assertTrue(lastStateWireCounter > 0L)
+
+            // Host ACKs the last STATE frame using its wire counter -> client translates back to stateSeq and clears latch.
+            val ackPlain = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
+            val ackEnc = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
+            val ackLen = FrameWriter.tryWriteAck(
+                ackPlain,
+                0,
+                FrameHeader(ProtocolConstants.VERSION_1, MessageType.ACK, FrameFlags.NONE, sessionId, 0L),
+                AckPayload(lastStateWireCounter, 0L, stateCount.toLong(), 0L, 0L, 0, 0, 0),
+            )
+            assertTrue(ackLen > 0)
+            assertTrue(hostSession.encrypt(ackPlain, 0, ackLen, ackEnc, 0, sRes))
+            sent.clear()
+            client.onDatagramReceived(ackEnc, sRes.bytesWritten)
+
+            // Subsequent heartbeat should carry no stuck latch.
+            clock.advanceMs(40L)
+            val nextState = sent.firstOrNull { frame ->
+                hostSession.tryDecrypt(frame, 0, frame.size, decPlain, 0, sRes) &&
+                    FrameReader.tryReadHeader(decPlain, 0, sRes.bytesWritten, hdrRes) == ProtocolErrorCode.NONE &&
+                    hdrRes.header.type == MessageType.STATE
+            }
+            assertNotNull(nextState)
+            val stateHdr = MutableFrameHeader()
+            val statePayload = MutableStatePayload()
+            assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadStateFrame(decPlain, 0, sRes.bytesWritten, stateHdr, statePayload))
+            assertEquals(PadButtons.NONE, statePayload.latch)
+        } finally {
+            cleanup()
+        }
+    }
+
+    @Test
+    fun pcInput_firstKeyboardFramesUseMsgId1AndIncludeVolumeKeys() {
+        val (clock, hostSession, client, sent, sessionId, cleanup) = setupEstablishedPcInputClient()
+        try {
+            assertTrue(client.submitKeyboard(KeyboardAction.DOWN, PcKeyCode.VOLUME_UP.code, 0))
+            assertTrue(client.submitKeyboard(KeyboardAction.UP, PcKeyCode.VOLUME_UP.code, 0))
+            assertTrue(client.submitKeyboard(KeyboardAction.DOWN, PcKeyCode.VOLUME_DOWN.code, 0))
+            assertTrue(client.submitKeyboard(KeyboardAction.UP, PcKeyCode.VOLUME_DOWN.code, 0))
+
+            val decPlain = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
+            val hdrRes = MutableHeaderResult()
+            val sRes = MutableSessionResult()
+            val msgIds = ArrayList<Int>()
+            val keyCodes = ArrayList<Int>()
+
+            for (frame in sent) {
+                if (!hostSession.tryDecrypt(frame, 0, frame.size, decPlain, 0, sRes)) continue
+                if (FrameReader.tryReadHeader(decPlain, 0, sRes.bytesWritten, hdrRes) != ProtocolErrorCode.NONE) continue
+                if (hdrRes.header.type != MessageType.KEYBOARD) continue
+                assertEquals(ProtocolErrorCode.NONE, FrameReader.tryUnwrapReliable(decPlain, hdrRes))
+                msgIds.add(hdrRes.reliable.msgId)
+                val kb = FrameReaderPayloads.tryReadKeyboard(decPlain, hdrRes.bodyOffset, hdrRes.bodyLength)
+                assertTrue(kb.isOk)
+                keyCodes.add(kb.value!!.keyCode)
+            }
+
+            assertEquals(listOf(1, 2, 3, 4), msgIds)
+            assertEquals(
+                listOf(PcKeyCode.VOLUME_UP.code, PcKeyCode.VOLUME_UP.code, PcKeyCode.VOLUME_DOWN.code, PcKeyCode.VOLUME_DOWN.code),
+                keyCodes,
+            )
+
+            // Ack all 4 frames so no retries linger.
+            for (id in msgIds) sendEncryptedAck(client, hostSession, sessionId, id)
+            clock.advanceMs(200L)
+        } finally {
+            cleanup()
+        }
+    }
+
     private data class PcInputFixture(
         val clock: FakeClock,
         val hostSession: SecureSession,

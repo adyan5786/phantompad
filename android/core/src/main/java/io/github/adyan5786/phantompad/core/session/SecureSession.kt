@@ -103,22 +103,22 @@ class SecureSession internal constructor(
     ): Boolean {
         outResult.reset()
 
-        val headerErr = FrameReader.tryReadHeader(plaintextFrame, plainOffset, plainLength, sendHeaderResult)
-        if (headerErr != ProtocolErrorCode.NONE) {
-            outResult.error = headerErr
-            return false
-        }
-
-        val header = sendHeaderResult.header
-        if ((header.flags and FrameFlags.ENCRYPTED) != 0 ||
-            plainLength > ProtocolConstants.MAX_FRAME_SIZE - ProtocolConstants.AEAD_TAG_SIZE ||
-            !hasRange(encryptedFrame, encOffset, plainLength + ProtocolConstants.AEAD_TAG_SIZE)
-        ) {
-            outResult.error = ProtocolErrorCode.MALFORMED_FRAME
-            return false
-        }
-
         synchronized(sendGate) {
+            val headerErr = FrameReader.tryReadHeader(plaintextFrame, plainOffset, plainLength, sendHeaderResult)
+            if (headerErr != ProtocolErrorCode.NONE) {
+                outResult.error = headerErr
+                return false
+            }
+
+            val header = sendHeaderResult.header
+            if ((header.flags and FrameFlags.ENCRYPTED) != 0 ||
+                plainLength > ProtocolConstants.MAX_FRAME_SIZE - ProtocolConstants.AEAD_TAG_SIZE ||
+                !hasRange(encryptedFrame, encOffset, plainLength + ProtocolConstants.AEAD_TAG_SIZE)
+            ) {
+                outResult.error = ProtocolErrorCode.MALFORMED_FRAME
+                return false
+            }
+
             val cipher = sendCipher
             if (disposed || !established || cipher == null) {
                 outResult.error = ProtocolErrorCode.INVALID_SESSION

@@ -522,10 +522,12 @@ public sealed class SecureLinkHost : IDisposable
                 break;
 
             case MessageType.Keyboard when hasReliable && controlChannel is not null:
+                receiver?.NoteNonStateCounter(innerHeader.Counter);
                 controlChannel.Receive(MessageType.Keyboard, in reliable, body);
                 break;
 
             case MessageType.Mouse when !hasReliable && FrameReader.TryReadMouse(body, out MousePayload mouse, out _):
+                receiver?.NoteNonStateCounter(innerHeader.Counter);
                 bool mouseAllowed = false;
                 long mouseEpoch = 0;
                 lock (_gate)
@@ -545,6 +547,7 @@ public sealed class SecureLinkHost : IDisposable
                 break;
 
             case MessageType.Ping when !hasReliable && FrameReader.TryReadPing(body, out PingPayload ping, out _):
+                receiver?.NoteNonStateCounter(innerHeader.Counter);
                 SendEncryptedPong(session, activeSid, ping.SenderTimestampUs, remoteEndPoint);
                 break;
 

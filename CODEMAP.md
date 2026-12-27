@@ -26,9 +26,9 @@ android/core/src/main/java/io/github/adyan5786/phantompad/core/motion/MotionPadP
 android/core/src/main/java/io/github/adyan5786/phantompad/core/input/InputGeometry.kt | Pure 2D hit shapes, non-stick priority, smallest-area-then-zOrder hit-test | HitShape, RectZone, CircleZone, HitTesting | DpadAndMultiTouchTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/input/StickMath.kt | 0-alloc stick math, expo, 1.40x square FIXED hitShape | StickMath, ResponseCurve, StickSpec | StickAndTriggerInputTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/input/DpadAndTriggerMath.kt | Pure 8-way d-pad with radial/angular hysteresis and button/slider triggers | DpadMath, TriggerSpec, TriggerMode, TriggerMath | DpadAndMultiTouchTests, StickAndTriggerInputTests
-android/core/src/main/java/io/github/adyan5786/phantompad/core/input/InputWidget.kt | Widget specs (+TouchpadWidget, PC key/mouse fields), visibleWhen, isToggle | InputWidget, ButtonWidget, StickWidget, TouchpadWidget | ControllerCanvasLayoutTests, LayoutTransformAndBindingTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/input/InputWidget.kt | Widget specs (+TouchpadWidget scroll strip), visibleWhen, isToggle | InputWidget, ButtonWidget, StickWidget, TouchpadWidget | ControllerCanvasLayoutTests, LayoutTransformAndBindingTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/input/PcInputAccumulator.kt | 0-alloc PC keyboard ring & coalesced mouse/tap accumulator | PcInputSink, PcInputAccumulator, MutableKeyEvent, MutableMouseState | DpadAndMultiTouchTests
-android/core/src/main/java/io/github/adyan5786/phantompad/core/input/MultiTouchProcessor.kt | 0-alloc touch+gyro+tilt+PC+touchpad (+2f tap right-click) | MultiTouchProcessor | DpadAndMultiTouchTests, ControllerCanvasLayoutTests, LayoutTransformAndBindingTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/input/MultiTouchProcessor.kt | 0-alloc touch+PC+touchpad (+scroll strip, press vis ver) | MultiTouchProcessor | DpadAndMultiTouchTests, ControllerCanvasLayoutTests, LayoutTransformAndBindingTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/input/CanvasInsets.kt | Pure cutout/gesture-nav safe bounds and accidental edge-touch guard | SafeInsets, EdgeGuard, CanvasInsets | ControllerCanvasLayoutTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/input/ControllerWidgetLayout.kt | LayoutDocument builder (+TOUCHPAD visual kind, opacity, filterVisible) | ControllerWidgetLayout, WidgetVisual | ControllerCanvasLayoutTests, LayoutTransformAndBindingTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutTransform.kt | Pure normalized->px, overlap hint (>85%), PC/touchpad action binding | LayoutTransform | LayoutTransformAndBindingTests
@@ -63,12 +63,12 @@ android/core/src/main/java/io/github/adyan5786/phantompad/core/session/PhoneSess
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/PhoneSession.kt | Pure phone lifecycle state machine with auto-reconnect guard and IClock timers | PhoneSession | PhoneSessionTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/ISession.kt | Session encryption seam and mutable result holder | ISession, MutableSessionResult | SecureSessionTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/ReplayWindow.kt | 64-entry anti-replay sliding window over u64 frame counters | ReplayWindow | SecureSessionTests
-android/core/src/main/java/io/github/adyan5786/phantompad/core/session/SecureSession.kt | Torann Noise AEAD transport (header AAD, 64-entry replay) | SecureSession, PeerStaticValidator | SecureSessionTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/session/SecureSession.kt | Torann Noise AEAD transport (locked header read, header AAD, replay) | SecureSession, PeerStaticValidator | SecureSessionTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/SecureSessionHandshake.kt | Noise XX pairing and version-negotiated Noise IK reconnect over HS_MSG | HandshakeWriteMessageResult, HandshakeFrameReadResult | SecureSessionTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/PairingCodec.kt | Non-throwing pairing op codec over encrypted Layout frames | PairingOp, DecodedPairingOp, PairingCodec | PairingClientTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/PairingClient.kt | Pure Noise XX pairing initiator with IClock retries, hostId/hint save | PairingClient | PairingClientTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/HostIdentityProbe.kt | Companion DISCOVER_REQ probe detecting wrong host static key | HostIdentityProbe | ReconnectClientTests
-android/core/src/main/java/io/github/adyan5786/phantompad/core/session/ReconnectClient.kt | IK reconnect, CONFIG PC_INPUT gating, reliable KEYBOARD/coalesced MOUSE, releaseAll | ReconnectClient | ReconnectClientTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/session/ReconnectClient.kt | IK reconnect, mono wire counter map, msgId=1, PC input | ReconnectClient | ReconnectClientTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/PhoneLinkSession.kt | Wires PhoneSession & ReconnectClient (+CONFIG/PC input/releaseAll) | PhoneLinkSession | PhoneLinkSessionTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/stats/LinkStatsCalculator.kt | Pure EWMA RTT, RFC 3550 jitter, and sliding loss window calculators | LinkStatsCalculator, RttSmoother, JitterCalculator, LossWindowCalculator | LinkStatsCalculatorTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/stats/PhoneStatsCsvLogger.kt | Phone CSV (+traffic_class), 7-file logger, GapTracker | IntervalGapTracker, PhoneStatsCsvLogger, PhoneStatsSample | PhoneStatsCsvLoggerTests
@@ -161,9 +161,9 @@ android/app/src/main/java/io/github/adyan5786/phantompad/ui/HostPickerDialog.kt 
 android/app/src/test/java/io/github/adyan5786/phantompad/net/NetworkSelectorTests.kt | Subnet match, preference, cellular ignore, LinkKind, API 37+ tests | NetworkSelectorTests | NetworkSelectorTests
 android/app/src/test/java/io/github/adyan5786/phantompad/net/UdpPadClientSocketTests.kt | RebindableUdpSocket close/rebind/default EF trafficClass & InputCoalescer tests | UdpPadClientSocketTests | UdpPadClientSocketTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/PairingScreen.kt | Auto-discovering one-tap PC picker, empty manual IP hint, 6-digit verify | PairingScreen, DiscoveredPairingHost | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerScreen.kt | Full-bleed Canvas, PC input drain, hint, gestureExcl, HUD | ControllerScreen, hasPcInputControls | MotionSettingsCardTests, LayoutEditorPropertyTests
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerScreen.kt | Full-bleed Canvas, live updated PC input drain, hint, HUD | ControllerScreen, hasPcInputControls | MotionSettingsCardTests, LayoutEditorPropertyTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerIcons.kt | 0-alloc minimal geometric vector icons (shapes, arrows, letters) | ControllerIcons | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerCanvasRenderer.kt | 0-alloc #000 flat renderer (DesignColors tokens, D-pad, TOUCHPAD) | DesignColors, drawControllerWidgets | DesignColorAuditTests
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerCanvasRenderer.kt | 0-alloc #000 flat renderer (DesignColors, TOUCHPAD strip) | DesignColors, drawControllerWidgets | DesignColorAuditTests
 android/app/src/test/java/io/github/adyan5786/phantompad/ui/DesignColorAuditTests.kt | P12.0 audit scanning :app main Kotlin for hard-coded color literals | DesignColorAuditTests | DesignColorAuditTests
 android/app/src/main/res/drawable/ic_launcher_*.xml | P12.0 adaptive icon (bg #101112, fg #DC2626 gamepad+arc, mono #FFF) | - | -
 android/app/src/main/java/io/github/adyan5786/phantompad/trust/KeyWrapper.kt | AndroidKeyStore AES-GCM key wrapper | KeyWrapper, AndroidKeystoreAesGcmWrapper | -
@@ -186,7 +186,7 @@ host/src/PhantomPad.Core/Pad/SessionEndReason.cs | Session termination reasons f
 host/src/PhantomPad.Core/Pad/PadLifecycleOptions.cs | Configurable grace durations per session end reason | PadLifecycleOptions | PadLifecycleTests
 host/src/PhantomPad.Core/Pad/PadLifecycle.cs | Virtual pad session lifecycle, grace timers, and events | PadLifecycle | PadLifecycleTests
 host/src/PhantomPad.Core/Pad/StateReceiverOptions.cs | Configurable TapHoldMs and WatchdogMs options | StateReceiverOptions | StateReceiverTests
-host/src/PhantomPad.Core/Pad/StateReceiver.cs | 0-alloc STATE receiver with tap latch and watchdog | StateReceiver | StateReceiverTests, ScenarioRunnerTests
+host/src/PhantomPad.Core/Pad/StateReceiver.cs | 0-alloc STATE receiver (+NoteNonStateCounter, tap latch, watchdog) | StateReceiver | StateReceiverTests, ScenarioRunnerTests
 host/src/PhantomPad.Core/Pad/RumbleSender.cs | Pure latest-wins <=30Hz rumble sender with 150ms keepalive and final zero | RumbleSender, RumbleSenderOptions | RumbleSenderTests
 host/src/PhantomPad.Core/Time/IClock.cs | Injectable clock and one-shot timer interface | IClock | FakeClock
 host/src/PhantomPad.Core/Time/SystemClock.cs | System UTC clock and Threading.Timer scheduler | SystemClock | -
