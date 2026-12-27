@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Windows.Forms;
 using PhantomPad.App.Resources;
 using PhantomPad.App.ViewModels;
+using PhantomPad.Core.Pad;
 using PhantomPad.Core.Stats;
 using PhantomPad.Windows.Diagnostics;
 using PhantomPad.Windows.Logging;
@@ -25,6 +26,11 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
     private readonly Dictionary<HostRuntimeState, Icon> _icons;
     private NotifyIcon? _notifyIcon;
     private ToolStripMenuItem? _pauseResumeMenuItem;
+    private ToolStripMenuItem? _controllerMenuItem;
+    private ToolStripMenuItem? _controllerXboxMenuItem;
+    private ToolStripMenuItem? _controllerDs4MenuItem;
+    private ToolStripMenuItem? _pcInputMenuItem;
+    private GlobalHotkeyManager? _hotkeyManager;
 
     private HostSettings _settings;
 #if DEBUG
@@ -49,7 +55,8 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
         bool showTrayIcon = true,
         RollingFileLogger? fileLogger = null,
         Func<bool>? isDriverInstalled = null,
-        NetworkCheckViewModel? networkCheckViewModel = null)
+        NetworkCheckViewModel? networkCheckViewModel = null,
+        IGlobalHotkeyBackend? globalHotkeyBackend = null)
     {
         ArgumentNullException.ThrowIfNull(runtime);
         ArgumentNullException.ThrowIfNull(settingsStore);
@@ -85,11 +92,20 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
         if (showTrayIcon)
         {
             _pauseResumeMenuItem = new ToolStripMenuItem("Pause listening", null, (_, _) => ToggleListening());
+            _controllerXboxMenuItem = new ToolStripMenuItem("Xbox 360", null, (_, _) => SetControllerTypeFromQuickSwitch(VirtualControllerType.Xbox360));
+            _controllerDs4MenuItem = new ToolStripMenuItem("DualShock 4", null, (_, _) => SetControllerTypeFromQuickSwitch(VirtualControllerType.DualShock4));
+            _controllerMenuItem = new ToolStripMenuItem("Virtual controller");
+            _controllerMenuItem.DropDownItems.Add(_controllerXboxMenuItem);
+            _controllerMenuItem.DropDownItems.Add(_controllerDs4MenuItem);
+            _pcInputMenuItem = new ToolStripMenuItem("PC keyboard & mouse input", null, (_, _) => SetPcInputEnabledFromQuickSwitch(!_settings.PcInputEnabled));
 
             var menu = new ContextMenuStrip();
             menu.Items.Add(new ToolStripMenuItem("Open", null, (_, _) => ShowMainWindow()));
             menu.Items.Add(new ToolStripMenuItem("Start pairing", null, (_, _) => PairNewPhone()));
             menu.Items.Add(_pauseResumeMenuItem);
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(_controllerMenuItem);
+            menu.Items.Add(_pcInputMenuItem);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(new ToolStripMenuItem("Quit", null, (_, _) => Quit()));
 
@@ -104,6 +120,9 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
         }
 
         _uiSyncContext = SynchronizationContext.Current;
+        _hotkeyManager = new GlobalHotkeyManager(globalHotkeyBackend);
+        _hotkeyManager.ActionTriggered += OnGlobalHotkeyTriggered;
+        ApplyGlobalHotkeys(_settings.GlobalHotkeysEnabled);
 
         if (_settings.StartListening)
             StartListeningInternal();
@@ -122,8 +141,67 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
     internal ContextMenuStrip? TrayMenu => _notifyIcon?.ContextMenuStrip;
     internal StatusViewModel StatusViewModel => _statusViewModel;
     internal PairViewModel PairViewModel => _pairViewModel;
+    internal SettingsViewModel SettingsViewModel => _settingsViewModel;
+    internal GlobalHotkeyManager? HotkeyManager => _hotkeyManager;
     internal void StartPairingForTest() => OpenPairingWindowOnDemand();
     internal void CancelPairingForTest() => CancelActivePairing();
+    internal void SetControllerTypeFromQuickSwitch(VirtualControllerType controllerType)
+    {
+        if (_disposed)
+            return;
+
+        if (_settings.ControllerType == controllerType)
+        {
+            UpdateTrayAndWindow();
+            return;
+        }
+
+        if (!_runtime.TrySetControllerType(controllerType))
+        {
+            string message = _runtime.LastError ?? $"Failed to switch virtual controller to {controllerType}.";
+            _settingsViewModel.ControllerType = _settings.ControllerType;
+            _settingsViewModel.SetFeedback(message, isError: true);
+            _fileLogger.Error("Settings", message);
+            ShowTrayNotification(message, ToolTipIcon.Warning);
+            UpdateTrayAndWindow();
+            return;
+        }
+
+        _settings = _settings with { ControllerType = controllerType };
+        _settingsStore.TrySave(_settings);
+        _settingsViewModel.ControllerType = controllerType;
+        _settingsViewModel.SetFeedback($"Virtual controller switched to {controllerType}.", isError: false);
+        _fileLogger.Info("Settings", $"Quick-switched controller type to {controllerType}");
+        UpdateTrayAndWindow();
+    }
+
+    internal void SetPcInputEnabledFromQuickSwitch(bool enabled)
+    {
+        if (_disposed)
+            return;
+
+        _runtime.SetPcInputEnabled(enabled);
+        _settings = _settings with { PcInputEnabled = enabled };
+        _settingsStore.TrySave(_settings);
+        _settingsViewModel.PcInputEnabled = enabled;
+        _settingsViewModel.SetFeedback(
+            enabled ? "PC keyboard & mouse input enabled." : "PC keyboard & mouse input disabled.",
+            isError: false);
+        _fileLogger.Info("Settings", $"Quick-switched PC input to {enabled}");
+        UpdateTrayAndWindow();
+    }
+
+    internal void SetGlobalHotkeysEnabled(bool enabled)
+    {
+        if (_disposed)
+            return;
+
+        _settings = _settings with { GlobalHotkeysEnabled = enabled };
+        _settingsStore.TrySave(_settings);
+        _settingsViewModel.GlobalHotkeysEnabled = enabled;
+        ApplyGlobalHotkeys(enabled);
+        UpdateTrayAndWindow();
+    }
 
     public void ToggleListening()
     {
@@ -279,6 +357,22 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
 
             _pauseResumeMenuItem?.Dispose();
             _pauseResumeMenuItem = null;
+            _controllerXboxMenuItem?.Dispose();
+            _controllerXboxMenuItem = null;
+            _controllerDs4MenuItem?.Dispose();
+            _controllerDs4MenuItem = null;
+            _controllerMenuItem?.Dispose();
+            _controllerMenuItem = null;
+            _pcInputMenuItem?.Dispose();
+            _pcInputMenuItem = null;
+
+            GlobalHotkeyManager? hotkeyManager = _hotkeyManager;
+            _hotkeyManager = null;
+            if (hotkeyManager is not null)
+            {
+                hotkeyManager.ActionTriggered -= OnGlobalHotkeyTriggered;
+                hotkeyManager.Dispose();
+            }
 
             foreach (Icon? icon in _icons.Values)
                 icon?.Dispose();
@@ -333,6 +427,12 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
                 isError: true);
             return;
         }
+
+        if (updated.PcInputEnabled != _settings.PcInputEnabled)
+            _runtime.SetPcInputEnabled(updated.PcInputEnabled);
+
+        if (updated.GlobalHotkeysEnabled != _settings.GlobalHotkeysEnabled)
+            ApplyGlobalHotkeys(updated.GlobalHotkeysEnabled);
 
         ApplySettings(updated);
 
@@ -432,6 +532,7 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
         TapHoldMs = _settings.TapHoldMs,
         DsuEnabled = _settings.DsuEnabled,
         DsuPort = _settings.DsuPort,
+        PcInputEnabled = _settings.PcInputEnabled,
         ControllerType = _settings.ControllerType,
         Log = msg => _fileLogger.Info("Runtime", msg),
     };
@@ -554,6 +655,13 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
                 : "Resume listening";
         }
 
+        if (_controllerXboxMenuItem is not null)
+            _controllerXboxMenuItem.Checked = _settings.ControllerType == VirtualControllerType.Xbox360;
+        if (_controllerDs4MenuItem is not null)
+            _controllerDs4MenuItem.Checked = _settings.ControllerType == VirtualControllerType.DualShock4;
+        if (_pcInputMenuItem is not null)
+            _pcInputMenuItem.Checked = _settings.PcInputEnabled;
+
         _statusViewModel.SetPairing(isPairing);
         _statusViewModel.UpdateRuntime(
             state,
@@ -563,6 +671,40 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
             _runtime.ConnectedEndPoint?.ToString());
         _statusViewModel.UpdateDsu(_runtime.IsDsuActive, _runtime.IsDsuStreaming, _runtime.IsDsuMotionValid);
     }
+
+    private void ApplyGlobalHotkeys(bool enabled)
+    {
+        if (_hotkeyManager is null)
+            return;
+
+        _hotkeyManager.SetEnabled(enabled);
+        string? warning = _hotkeyManager.ConflictWarning;
+        _settingsViewModel.SetGlobalHotkeyWarning(warning);
+        if (warning is not null)
+            _fileLogger.Warn("Hotkeys", warning);
+    }
+
+    private void OnGlobalHotkeyTriggered(GlobalHotkeyAction action) => PostToUi(() =>
+    {
+        if (_disposed)
+            return;
+
+        switch (action)
+        {
+            case GlobalHotkeyAction.PauseResume:
+                ToggleListening();
+                break;
+            case GlobalHotkeyAction.SwitchControllerType:
+                VirtualControllerType next = _settings.ControllerType == VirtualControllerType.Xbox360
+                    ? VirtualControllerType.DualShock4
+                    : VirtualControllerType.Xbox360;
+                SetControllerTypeFromQuickSwitch(next);
+                break;
+            case GlobalHotkeyAction.TogglePcInput:
+                SetPcInputEnabledFromQuickSwitch(!_settings.PcInputEnabled);
+                break;
+        }
+    });
 
     private void PostToUi(Action action)
     {

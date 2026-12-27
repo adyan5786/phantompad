@@ -99,6 +99,7 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
 
         SyncStartWithWindows();
         RefreshFeedback();
+        RefreshGlobalHotkeyWarning();
     }
 
     private void SyncInputsFromViewModel()
@@ -110,6 +111,9 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
         try
         {
             StartWithWindowsToggle.IsChecked = _vm.StartWithWindows;
+            PcInputEnabledToggle.IsChecked = _vm.PcInputEnabled;
+            GlobalHotkeysEnabledToggle.IsChecked = _vm.GlobalHotkeysEnabled;
+            GlobalHotkeyList.ItemsSource = _vm.GlobalHotkeyShortcuts;
             PortBox.Text = _vm.PortText;
             SuspendGraceBox.Text = _vm.SuspendGraceSecText;
             IdleGraceBox.Text = _vm.IdleGraceSecText;
@@ -121,6 +125,7 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
             ControllerDs4Radio.IsChecked = _vm.IsDualShock4Selected;
             XboxDsuPanel.Visibility = _vm.ShowDsuPanel ? Visibility.Visible : Visibility.Collapsed;
             PrivacyNoticeText.Text = _vm.PrivacyNotice;
+            RefreshGlobalHotkeyWarning();
         }
         finally
         {
@@ -137,6 +142,8 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
         try
         {
             StartWithWindowsToggle.IsChecked = _vm.StartWithWindows;
+            PcInputEnabledToggle.IsChecked = _vm.PcInputEnabled;
+            GlobalHotkeysEnabledToggle.IsChecked = _vm.GlobalHotkeysEnabled;
             ControllerXboxRadio.IsChecked = _vm.ControllerType == VirtualControllerType.Xbox360;
             ControllerDs4Radio.IsChecked = _vm.IsDualShock4Selected;
             XboxDsuPanel.Visibility = _vm.ShowDsuPanel ? Visibility.Visible : Visibility.Collapsed;
@@ -145,6 +152,21 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
         {
             _isSyncing = false;
         }
+    }
+
+    private void RefreshGlobalHotkeyWarning()
+    {
+        if (_vm is null)
+            return;
+
+        if (string.IsNullOrWhiteSpace(_vm.GlobalHotkeyWarning))
+        {
+            GlobalHotkeyWarningBanner.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        GlobalHotkeyWarningText.Text = _vm.GlobalHotkeyWarning;
+        GlobalHotkeyWarningBanner.Visibility = Visibility.Visible;
     }
 
     private void RefreshFeedback()
@@ -204,6 +226,7 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
         SetButtonIndicator(BtnRB, TxtRB, _visualizer.IsPressed(PadButtons.RB));
         SetButtonIndicator(BtnBack, TxtBack, _visualizer.IsPressed(PadButtons.Back));
         SetButtonIndicator(BtnStart, TxtStart, _visualizer.IsPressed(PadButtons.Start));
+        SetButtonIndicator(BtnGuide, TxtGuide, _visualizer.IsGuidePressed);
         SetButtonIndicator(BtnLS, TxtLS, _visualizer.IsPressed(PadButtons.LStick));
         SetButtonIndicator(BtnRS, TxtRS, _visualizer.IsPressed(PadButtons.RStick));
         SetButtonIndicator(BtnDUp, TxtDUp, _visualizer.IsPressed(PadButtons.DUp));
@@ -253,6 +276,8 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
             return;
 
         _vm.StartWithWindows = StartWithWindowsToggle.IsChecked == true;
+        _vm.PcInputEnabled = PcInputEnabledToggle.IsChecked == true;
+        _vm.GlobalHotkeysEnabled = GlobalHotkeysEnabledToggle.IsChecked == true;
         _vm.PortText = PortBox.Text;
         _vm.SuspendGraceSecText = SuspendGraceBox.Text;
         _vm.IdleGraceSecText = IdleGraceBox.Text;
@@ -276,6 +301,24 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
     }
 
     private void OnStartWithWindowsChanged(object sender, RoutedEventArgs e)
+    {
+        if (_isSyncing || _vm is null)
+            return;
+
+        PushInputsToViewModel();
+        _saveSettings?.Invoke();
+    }
+
+    private void OnPcInputEnabledChanged(object sender, RoutedEventArgs e)
+    {
+        if (_isSyncing || _vm is null)
+            return;
+
+        PushInputsToViewModel();
+        _saveSettings?.Invoke();
+    }
+
+    private void OnGlobalHotkeysEnabledChanged(object sender, RoutedEventArgs e)
     {
         if (_isSyncing || _vm is null)
             return;

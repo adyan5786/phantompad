@@ -911,6 +911,25 @@ public sealed class ViewModelTests
     }
 
     [Fact]
+    public void LiveInputVisualizerViewModel_ReportsGuidePressed()
+    {
+        var snapshot = new LiveTelemetrySnapshot(
+            new PadState(PadButtons.Guide, 0, 0, 0, 0, 0, 0),
+            default,
+            default);
+
+        using var vm = new LiveInputVisualizerViewModel(
+            () => snapshot,
+            () => VirtualControllerType.Xbox360,
+            () => true);
+
+        Assert.False(vm.IsGuidePressed);
+        vm.Sample();
+        Assert.True(vm.IsGuidePressed);
+        Assert.True(vm.IsPressed(PadButtons.Guide));
+    }
+
+    [Fact]
     public void LiveInputVisualizerViewModel_TimerRunsOnlyWhenWindowOpenConnectedAndExpanded()
     {
         var timer = new FakeVisualizerTimer();

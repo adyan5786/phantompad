@@ -65,6 +65,7 @@ internal sealed class LiveInputVisualizerViewModel : IDisposable
 
     public PadButtons Buttons => _snapshot.State.Buttons;
     public bool IsPressed(PadButtons button) => (_snapshot.State.Buttons & button) != 0;
+    public bool IsGuidePressed => IsPressed(PadButtons.Guide);
 
     public bool IsMotionActive => _snapshot.Motion.IsValid;
     public double TiltX { get; private set; }

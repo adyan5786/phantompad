@@ -27,7 +27,9 @@ public sealed record HostSettings
     public int TapHoldMs { get; init; } = PhantomPadDefaults.TapHoldMs;
     public bool DsuEnabled { get; init; }
     public ushort DsuPort { get; init; } = DsuConstants.DefaultPort;
+    public bool PcInputEnabled { get; init; }
     public VirtualControllerType ControllerType { get; init; } = VirtualControllerType.Xbox360;
+    public bool GlobalHotkeysEnabled { get; init; }
 }
 
 public sealed class HostSettingsStore

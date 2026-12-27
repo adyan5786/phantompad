@@ -17,11 +17,16 @@ internal sealed class SettingsViewModel
     public string TapHoldMsText { get; set; } = string.Empty;
     public bool DsuEnabled { get; set; }
     public string DsuPortText { get; set; } = string.Empty;
+    public bool PcInputEnabled { get; set; }
+    public bool GlobalHotkeysEnabled { get; set; }
     public bool StartWithWindows { get; set; }
     public VirtualControllerType ControllerType { get; set; } = VirtualControllerType.Xbox360;
 
     public bool IsDualShock4Selected => ControllerType == VirtualControllerType.DualShock4;
     public bool ShowDsuPanel => ControllerType == VirtualControllerType.Xbox360;
+
+    public IReadOnlyList<GlobalHotkeyBinding> GlobalHotkeyShortcuts => GlobalHotkeyManager.DefaultBindings;
+    public string? GlobalHotkeyWarning { get; private set; }
 
     public string? FeedbackMessage { get; private set; }
     public bool FeedbackIsError { get; private set; }
@@ -40,6 +45,8 @@ internal sealed class SettingsViewModel
         TapHoldMsText = settings.TapHoldMs.ToString(CultureInfo.InvariantCulture);
         DsuEnabled = settings.DsuEnabled;
         DsuPortText = settings.DsuPort.ToString(CultureInfo.InvariantCulture);
+        PcInputEnabled = settings.PcInputEnabled;
+        GlobalHotkeysEnabled = settings.GlobalHotkeysEnabled;
         StartWithWindows = startupEnabled;
         ControllerType = settings.ControllerType;
         FeedbackMessage = null;
@@ -91,6 +98,8 @@ internal sealed class SettingsViewModel
             TapHoldMs = tapHoldMs,
             DsuEnabled = DsuEnabled,
             DsuPort = (ushort)dsuPort,
+            PcInputEnabled = PcInputEnabled,
+            GlobalHotkeysEnabled = GlobalHotkeysEnabled,
             ControllerType = ControllerType,
         };
         error = null;
@@ -101,6 +110,12 @@ internal sealed class SettingsViewModel
     {
         FeedbackMessage = message;
         FeedbackIsError = isError;
+        Changed?.Invoke();
+    }
+
+    public void SetGlobalHotkeyWarning(string? warning)
+    {
+        GlobalHotkeyWarning = string.IsNullOrWhiteSpace(warning) ? null : warning;
         Changed?.Invoke();
     }
 

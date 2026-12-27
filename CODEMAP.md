@@ -200,7 +200,10 @@ host/src/PhantomPad.Core/Protocol/FrameWriter.cs | Span-based non-throwing v1 fr
 host/src/PhantomPad.Core/Protocol/FrameReader.cs | Span-based non-throwing v1 header, stream, STATE decoders | FrameReader | ProtocolVectorTests, FrameFuzzAndRoundTripTests
 host/src/PhantomPad.Core/Protocol/FrameReader.Payloads.cs | Span-based non-throwing v1 payload decoders (+Keyboard/Mouse) | FrameReader | ProtocolVectorTests, FrameFuzzAndRoundTripTests
 host/src/PhantomPad.Core/Protocol/FaultSim.cs | Deterministic seeded loss, duplicate, reorder, delay sim | FaultSim, FaultSimOptions | FaultSimTests, ScenarioRunnerTests
-host/src/PhantomPad.Core/Protocol/ControlChannel.cs | Reliable mini-channel with 50/100/200/400 ms retries, 64-ID window, ordered delivery | ControlChannel, ControlChannelOptions | ControlChannelTests
+host/src/PhantomPad.Core/PcInput/IPcInputSink.cs | PC keyboard/mouse injection sink interface | IPcInputSink | PcInputTests
+host/src/PhantomPad.Core/PcInput/PcInputPolicy.cs | Strict key allowlist blocking dangerous OS combos | PcInputPolicy | PcInputTests
+host/src/PhantomPad.Core/PcInput/PcInputRouter.cs | Tracks held keys/mouse buttons, diffs transitions, ReleaseAll | PcInputRouter | PcInputTests
+host/src/PhantomPad.Core/Protocol/ControlChannel.cs | Reliable mini-channel (+Keyboard), 50/100/200/400 ms retries, 64-ID window | ControlChannel, ControlChannelOptions | ControlChannelTests
 host/src/PhantomPad.Core/Session/HostSessionTypes.cs | HostSession states, events, PadOutput, and transition result types | SessionState, SessionEvent, PadOutput, SessionTransition | HostSessionTests
 host/src/PhantomPad.Core/Session/HostSession.cs | Pure host session state machine with link-loss grace timer & PadLifecycle | HostSession | HostSessionTests
 host/src/PhantomPad.Core/Session/DevLinkHost.cs | Debug dev-link host with ~20 Hz paced ACK, motion sink, stats | DevLinkHost, DevLinkStats | DevLinkHostTests
@@ -209,11 +212,11 @@ host/src/PhantomPad.Core/Session/ReplayWindow.cs | 64-entry anti-replay sliding 
 host/src/PhantomPad.Core/Session/SecureSession.cs | ChaCha20-Poly1305 AEAD transport (counter nonce, header AAD, 64-entry replay) | SecureSession, PeerStaticValidator | SecureSessionTests
 host/src/PhantomPad.Core/Session/SecureSession.Handshake.cs | Noise XX pairing and version-negotiated Noise IK reconnect over HS_MSG | SecureSession | SecureSessionTests
 host/src/PhantomPad.Core/Session/HandshakeRateLimiter.cs | IClock IP-keyed handshake (10/s global, 3/s IP), discovery, and 1-shot version limiter | HandshakeRateLimiter | SecureLinkHostTests
-host/src/PhantomPad.Core/Session/SecureLinkHost.cs | Noise IK host, HostSession grace, DiscoveryArmed, VersionMismatch, motion sink, rumble pulse | SecureLinkHost | SecureLinkHostTests, RumbleSenderTests, DsuServerTests
+host/src/PhantomPad.Core/Session/SecureLinkHost.cs | Noise IK host, grace, discovery, PC input gating/CONFIG/ReleaseAll, motion, rumble | SecureLinkHost | SecureLinkHostTests, PcInputTests
 host/src/PhantomPad.Core/Session/PairingCodec.cs | Non-throwing pairing op codec over encrypted Layout frames | PairingOp, PairingCodec | PairingTests
 host/src/PhantomPad.Core/Session/PairingWindow.cs | 120s pairing window, 3-attempt limit, single active request, RequestReceived | PairingWindow, PairingWindowCloseReason | PairingTests
 host/src/PhantomPad.Core/Session/PairingHost.cs | Rate-limited Noise XX pairing responder + armed discovery while open | PairingHost | PairingTests
-host/src/PhantomPad.Core/Discovery/DiscoveryResponder.cs | Armed-only rate-limited no-amp discovery responder with SHA-256 hostId | DiscoveryResponder | DiscoveryResponderTests
+host/src/PhantomPad.Core/Discovery/DiscoveryResponder.cs | Armed-only rate-limited discovery responder (+CAP_PC_INPUT) with SHA-256 hostId | DiscoveryResponder | DiscoveryResponderTests
 host/src/PhantomPad.Core/Stats/HostLoadMonitor.cs | Pure CPU load calculator and cached Environment.CpuUsage monitor | HostLoadCalculator, IHostLoadMonitor, ProcessHostLoadMonitor | LinkStatsCalculatorTests
 host/src/PhantomPad.Core/Stats/LinkStatsCalculator.cs | Pure EWMA RTT, RFC 3550 jitter, and sliding loss window calculators | LinkStatsCalculator, RttSmoother, JitterCalculator, LossWindowCalculator | LinkStatsCalculatorTests
 host/src/PhantomPad.Core/Stats/RollingStatsCsvLogger.cs | Daily stats CSV formatter, 7-file logger, 0-alloc IntervalGapTracker | IntervalGapTracker, RollingStatsCsvLogger, StatsCsvFormatter, HostStatsSample | RollingStatsCsvLoggerTests
@@ -271,16 +274,20 @@ host/src/PhantomPad.Windows/Trust/DpapiDataProtector.cs | CurrentUser Windows DP
 host/src/PhantomPad.Windows/Trust/TrustedStoreCodec.cs | Non-throwing JSON codec for trusted devices and host identity | TrustedStoreCodec | WindowsTrustedStoreTests
 host/src/PhantomPad.Windows/Trust/WindowsTrustedStore.cs | Atomic DPAPI ITrustedStore with corrupt recovery | WindowsTrustedStore | WindowsTrustedStoreTests
 host/tests/PhantomPad.Windows.Tests/Trust/WindowsTrustedStoreTests.cs | WindowsTrustedStore unit tests | WindowsTrustedStoreTests | WindowsTrustedStoreTests
-host/src/PhantomPad.Windows/Settings/HostSettings.cs | Non-throwing atomic settings.json store (+grace/tapHold/DSU/ControllerType) | HostSettings, HostSettingsStore | HostSettingsStoreTests
+host/src/PhantomPad.Windows/PcInput/WindowsPcInputSink.cs | Unelevated Win32 SendInput keyboard/mouse sink + ReleaseAll | WindowsPcInputSink | WindowsPcInputSinkTests
+host/src/PhantomPad.Windows/Settings/HostSettings.cs | Non-throwing atomic settings.json store (+PcInput, GlobalHotkeysEnabled) | HostSettings, HostSettingsStore | HostSettingsStoreTests
 host/src/PhantomPad.Windows/Logging/RollingFileLogger.cs | Daily rolling %LOCALAPPDATA%/PhantomPad/logs logger (7 files, start/stop markers) | RollingFileLogger | DiagnosticsAndLoggingTests
 host/src/PhantomPad.Windows/Diagnostics/DiagnosticsBundleBuilder.cs | Zips recent logs, stats CSVs, versions, NetworkCheck, driver status (no secrets) | DiagnosticsBundleBuilder, DiagnosticsBundleOptions, DiagnosticsBundleResult | DiagnosticsAndLoggingTests
 host/tests/PhantomPad.Windows.Tests/Diagnostics/DiagnosticsAndLoggingTests.cs | Tests for RollingFileLogger retention, start/stop markers, diagnostics zip | DiagnosticsAndLoggingTests | DiagnosticsAndLoggingTests
 host/src/PhantomPad.Windows/Settings/StartupRegistration.cs | Per-user HKCU Run registry startup registration (no admin) | IStartupRegistration, WindowsStartupRegistration | -
 host/src/PhantomPad.Windows/Runtime/HostRuntimeTelemetry.cs | Seqlock LiveTelemetrySnapshot, ManagedVirtualPad, swappable CompositeMotionSink | LiveTelemetrySnapshot | HostRuntimeTests
-host/src/PhantomPad.Windows/Runtime/HostRuntime.cs | Shared listen/pair runtime (+DSU, dedup connect, telemetry, rumble) | HostRuntime, HostRuntimeOptions | HostRuntimeTests
-host/tests/PhantomPad.Windows.Tests/Settings/HostSettingsStoreTests.cs | Unit tests for HostSettingsStore defaults, round-trip, corrupt/oversize | HostSettingsStoreTests | HostSettingsStoreTests
+host/src/PhantomPad.Windows/Runtime/HostRuntime.cs | Shared listen/pair runtime (+DSU, PcInput, telemetry, rumble) | HostRuntime, HostRuntimeOptions | HostRuntimeTests
+host/tests/PhantomPad.Core.Tests/PcInput/PcInputTests.cs | Allowlist, held-mod block, SecureLinkHost 0x03/0x04/CONFIG/ReleaseAll, Discovery | PcInputTests | PcInputTests
+host/tests/PhantomPad.Windows.Tests/PcInput/WindowsPcInputSinkTests.cs | SendInput VK, mouse button diff, ReleaseAll, disallowed key tests | WindowsPcInputSinkTests | WindowsPcInputSinkTests
+host/tests/PhantomPad.Windows.Tests/Settings/HostSettingsStoreTests.cs | Tests for HostSettingsStore defaults (+PcInput, GlobalHotkeys), round-trip | HostSettingsStoreTests | HostSettingsStoreTests
 host/tests/PhantomPad.Windows.Tests/Runtime/HostRuntimeTests.cs | HostRuntime listen, 0-timer idle, dedup connect, pairing tests | HostRuntimeTests | HostRuntimeTests
-host/tests/PhantomPad.Windows.Tests/Tray/TrayShellTests.cs | SingleInstanceGuard, TrayIconFactory, ICO, dedup log, TrayContext | TrayShellTests | TrayShellTests
+host/tests/PhantomPad.Windows.Tests/Tray/TrayShellTests.cs | SingleInstanceGuard, TrayIconFactory, ICO, quick-switch, hotkeys, TrayContext | TrayShellTests | TrayShellTests
+host/tests/PhantomPad.Windows.Tests/Tray/GlobalHotkeyManagerTests.cs | Fake-backend tests for hotkey register, unregister, conflicts, dispose | GlobalHotkeyManagerTests | GlobalHotkeyManagerTests
 host/tests/PhantomPad.Windows.Tests/Tray/DesignColorAuditTests.cs | P12.0 audit scanning PhantomPad.App for hard-coded color literals | DesignColorAuditTests | DesignColorAuditTests
 host/tests/PhantomPad.Windows.Tests/PhantomPad.Windows.Tests.csproj | Windows xUnit test project referencing Core, Windows, App, Cli, FakePhone, FaultProxy | - | -
 host/tests/PhantomPad.Windows.Tests/Network/NetworkInfoTests.cs | Unit tests for adapter/virtual classification, tether, no-Wi-Fi N/A, warnings | NetworkInfoTests | NetworkInfoTests
@@ -300,7 +307,8 @@ host/src/PhantomPad.App/Program.cs | Single-instance WPF entry (explicit shutdow
 host/src/PhantomPad.App/DesignTokens.cs | DESIGN.md graphite/red tokens, 8px spacing, 6px radius, WPF brush & helpers | DesignTokens | TrayShellTests, DesignColorAuditTests
 host/src/PhantomPad.App/SingleInstanceGuard.cs | Named mutex + focus event single-instance guard | SingleInstanceGuard | TrayShellTests
 host/src/PhantomPad.App/TrayIconFactory.cs | Original gamepad+arc state icons (Idle, Listening, Connected, Error) at 16/20/24/32 px | TrayIconFactory | TrayShellTests
-host/src/PhantomPad.App/TrayApplicationContext.cs | Tray context, menu, settings (+DSU, live ControllerType), driver check, runtime | TrayApplicationContext | TrayShellTests
+host/src/PhantomPad.App/GlobalHotkeyManager.cs | Optional Win32 global hotkeys via NativeWindow + IGlobalHotkeyBackend | GlobalHotkeyManager, IGlobalHotkeyBackend | GlobalHotkeyManagerTests
+host/src/PhantomPad.App/TrayApplicationContext.cs | Tray context, quick-switch menu, hotkeys, settings (+DSU, PcInput), driver check | TrayApplicationContext | TrayShellTests
 host/src/PhantomPad.App/Resources/Strings.resx | Single resource file for tray notifications and driver download URL | - | -
 host/src/PhantomPad.App/Resources/AppStrings.cs | Strongly-typed ResourceManager wrapper over Strings.resx | AppStrings | -
 host/src/PhantomPad.App/Themes/Colors.xaml | WPF DESIGN.md colour tokens as Color and SolidColorBrush | - | -
@@ -312,7 +320,7 @@ host/src/PhantomPad.App/MainWindow.xaml.cs | WPF single window: DWM title bar, l
 host/src/PhantomPad.App/Pages/ConnectPage.xaml(.cs) | Connect page: driver banner, guide, status (+DSU), pairing, adapters | ConnectPage | ViewModelTests
 host/src/PhantomPad.App/Pages/PhonesPage.xaml(.cs) | Phones page: trusted list, last seen, link, inline Rename and Remove confirmation | PhonesPage | ViewModelTests
 host/src/PhantomPad.App/Pages/NetworkPage.xaml(.cs) | Network page: adapters (+2.4 GHz note), Other adapters, firewall card, conditional Wi-Fi power, Allow public | NetworkPage | ViewModelTests
-host/src/PhantomPad.App/Pages/SettingsPage.xaml(.cs) | Settings page: unified Virtual controller+DSU, collapsed Live Visualizer, Advanced | SettingsPage, WpfVisualizerTimer | SettingsViewModelTests
+host/src/PhantomPad.App/Pages/SettingsPage.xaml(.cs) | Settings: PcInput+UIPI, Global hotkeys, Virtual controller+DSU, Visualizer | SettingsPage, WpfVisualizerTimer | SettingsViewModelTests
 host/src/PhantomPad.App/Pages/AboutPage.xaml(.cs) | About page: version, protocol version, GPL-3.0-or-later licence, project link, third-party notices | AboutPage | -
 host/src/PhantomPad.App/TrayApplicationContext.MainWindow.cs | Open/close MainWindow, tray left-click, Pair->Connect, reset PairVM, visualizer dispose | TrayApplicationContext | TrayShellTests
 THIRD_PARTY_NOTICES.md | OFL 1.1, ViGEmBus BSD-3, Torann/BouncyCastle/ViGEm.Client MIT, kotlinx/test notices | - | -
@@ -327,12 +335,12 @@ host/src/PhantomPad.App/ViewModels/StatusViewModel.cs | Pure VM for status tone,
 host/src/PhantomPad.App/ViewModels/PairViewModel.cs | Pure view-model for 120s pairing window, PairFlowState, countdown, 6-digit request, and Reset | PairViewModel, PairFlowState | ViewModelTests
 host/src/PhantomPad.App/ViewModels/ConnectViewModel.cs | Connect page VM: status/tone (5s median delay, 4 DSU states), pairing, adapters, driver, guide | ConnectViewModel, NetworkAdapterRow | ViewModelTests
 host/src/PhantomPad.App/ViewModels/DevicesViewModel.cs | Trusted device VM: last seen, link, Rename, Remove confirm | DevicesViewModel | ViewModelTests
-host/src/PhantomPad.App/ViewModels/SettingsViewModel.cs | Pure VM for Settings validation, bounds, DSU, ShowDsuPanel, ControllerType | SettingsViewModel | SettingsViewModelTests
-host/src/PhantomPad.App/ViewModels/LiveInputVisualizerViewModel.cs | Pure VM for sticks/triggers/buttons/tilt/DS4 lightbar/rumble with 4-way gated timer | LiveInputVisualizerViewModel, IVisualizerTimer | ViewModelTests
+host/src/PhantomPad.App/ViewModels/SettingsViewModel.cs | Pure VM for Settings validation, DSU, PcInput, GlobalHotkeys, ControllerType | SettingsViewModel | SettingsViewModelTests
+host/src/PhantomPad.App/ViewModels/LiveInputVisualizerViewModel.cs | Pure VM for sticks/triggers/buttons (+Guide)/tilt/DS4/rumble | LiveInputVisualizerViewModel, IVisualizerTimer | ViewModelTests
 host/src/PhantomPad.App/ViewModels/DebugCountersViewModel.cs | Pure debug counters VM computing working set, delta CPU %, allocs/s, GC counts | DebugCountersViewModel, DebugCountersSnapshot | ViewModelTests
 host/src/PhantomPad.App/ViewModels/NetworkCheckViewModel.cs | NetworkCheck VM: adapters (+2.4 GHz note), conditional Wi-Fi power advice, firewall check | NetworkCheckViewModel | ViewModelTests
 host/tests/PhantomPad.Windows.Tests/Tray/ViewModelTests.cs | Unit tests for Status, Connect, Pair, Devices, NetworkCheck, Debug, LiveInputVisualizer | ViewModelTests | ViewModelTests
-host/tests/PhantomPad.Windows.Tests/Tray/SettingsViewModelTests.cs | Unit tests for SettingsViewModel bounds, ControllerType, DS4 warning, HostSettings | SettingsViewModelTests | SettingsViewModelTests
+host/tests/PhantomPad.Windows.Tests/Tray/SettingsViewModelTests.cs | Tests for SettingsViewModel bounds, ControllerType, DS4, GlobalHotkeys | SettingsViewModelTests | SettingsViewModelTests
 host/src/PhantomPad.Cli/PhantomPad.Cli.csproj | Console host CLI (net10.0-windows, workstation non-concurrent GC, TieredCompilation=false) | - | ProgramArgsTests
 host/src/PhantomPad.Cli/Program.cs | CLI entry point delegating --listen/--pair to HostRuntime | Program | ProgramArgsTests
 
@@ -340,7 +348,7 @@ host/src/PhantomPad.Cli/Program.cs | CLI entry point delegating --listen/--pair 
 docs/PROTOCOL.md | Normative PhantomPad v1 wire protocol specification | - | -
 docs/LAYOUT_FORMAT.md | Normative PhantomPad v1 JSON controller layout format specification | - | -
 docs/DSU.md | Native motion guide (DS4 gyro + Steam Input + DSU), v1001 spec, axis/pose tables | - | -
-docs/THREAT_MODEL.md | Assets, attackers, defended vs non-defended scope, and section 5 test map | - | -
+docs/THREAT_MODEL.md | Assets (+opt-in PC input), allowlist, ReleaseAll, UIPI, section 5 test map | - | -
 protocol/vectors/input.json | Golden hex vector for STATE input frame | - | -
 protocol/vectors/link.json | Golden hex vectors for ACK, PING, PONG, BYE, ERROR | - | -
 protocol/vectors/handshake.json | Golden hex vectors for dev-link HELLO, HELLO_ACK, and HS_MSG | - | -
