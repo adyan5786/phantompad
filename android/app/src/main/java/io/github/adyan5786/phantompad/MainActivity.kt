@@ -411,11 +411,16 @@ class MainActivity : ComponentActivity() {
                         },
                         motionConfig = motionCoordinator.motionConfig,
                         activeLayoutName = motionCoordinator.activeLayout.name,
+                        activeLayoutOrientation = motionCoordinator.activeLayout.orientation,
                         savedBias = motionCoordinator.savedBias,
                         calibrationResult = motionCoordinator.calibrationResult,
                         driftCheckResult = motionCoordinator.driftCheckResult,
                         hasGyroSensor = motionCoordinator.hasGyroSensor,
                         hasTiltSensor = motionCoordinator.hasTiltSensor,
+                        onMotionOff = {
+                            motionCoordinator.selectMotionOff()
+                            udpClient.setMotionConfig(motionCoordinator.motionConfig)
+                        },
                         onMotionOutputChange = { output ->
                             motionCoordinator.updateMotionOutput(output)
                             udpClient.setMotionConfig(motionCoordinator.motionConfig)

@@ -190,6 +190,11 @@ public sealed class HostRuntime : IDisposable
         get { lock (_gate) return _connectedDeviceName; }
     }
 
+    public string? ConnectedDeviceId
+    {
+        get { lock (_gate) return _connectedDeviceId; }
+    }
+
     public string? LastError
     {
         get { lock (_gate) return _lastError; }

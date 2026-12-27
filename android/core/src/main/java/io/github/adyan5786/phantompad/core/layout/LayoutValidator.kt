@@ -2,6 +2,8 @@ package io.github.adyan5786.phantompad.core.layout
 
 import io.github.adyan5786.phantompad.core.input.ResponseCurve
 import io.github.adyan5786.phantompad.core.input.StickTarget
+import io.github.adyan5786.phantompad.core.motion.GyroMode
+import io.github.adyan5786.phantompad.core.motion.MotionOutput
 
 data class ValidationResult(
     val errors: List<String>,
@@ -61,6 +63,12 @@ object LayoutValidator {
         val macroIds = validateMacros(doc.macros, errors)
         validateWidgets(doc.widgets, macroIds, errors, warnings)
         validateMotion(doc.motion, errors)
+        if (doc.orientation == LayoutOrientation.PORTRAIT &&
+            doc.motion.motionOutput == MotionOutput.DSU &&
+            doc.motion.gyroMode != GyroMode.OFF
+        ) {
+            warnings += "Portrait DSU motion is deferred to v1.5.0; landscape orientation will be locked while DSU is active."
+        }
 
         return ValidationResult(errors = errors, warnings = warnings)
     }

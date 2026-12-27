@@ -25,6 +25,13 @@ object ControllerIcons {
     const val ARROW_LEFT: String = "arrow_left"
     const val ARROW_RIGHT: String = "arrow_right"
 
+    const val MEDIA_PREV: String = "media_prev"
+    const val MEDIA_PLAY_PAUSE: String = "media_play_pause"
+    const val MEDIA_NEXT: String = "media_next"
+    const val VOL_DOWN: String = "vol_down"
+    const val VOL_MUTE: String = "vol_mute"
+    const val VOL_UP: String = "vol_up"
+
     const val LETTER_A: String = "letter_a"
     const val LETTER_B: String = "letter_b"
     const val LETTER_X: String = "letter_x"
@@ -39,6 +46,12 @@ object ControllerIcons {
         ARROW_DOWN,
         ARROW_LEFT,
         ARROW_RIGHT,
+        MEDIA_PREV,
+        MEDIA_PLAY_PAUSE,
+        MEDIA_NEXT,
+        VOL_DOWN,
+        VOL_MUTE,
+        VOL_UP,
         -> true
         else -> false
     }
@@ -115,6 +128,77 @@ object ControllerIcons {
                 reusablePath.close()
                 scope.drawPath(path = reusablePath, color = color)
             }
+            MEDIA_PREV -> {
+                val r = radiusPx
+                scope.drawLine(color, Offset(cx - r * 0.75f, cy - r * 0.7f), Offset(cx - r * 0.75f, cy + r * 0.7f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                reusablePath.reset()
+                reusablePath.moveTo(cx - r * 0.3f, cy)
+                reusablePath.lineTo(cx + r * 0.65f, cy - r * 0.65f)
+                reusablePath.lineTo(cx + r * 0.65f, cy + r * 0.65f)
+                reusablePath.close()
+                scope.drawPath(path = reusablePath, color = color, style = stroke)
+            }
+            MEDIA_PLAY_PAUSE -> {
+                val r = radiusPx
+                reusablePath.reset()
+                reusablePath.moveTo(cx - r * 0.85f, cy - r * 0.65f)
+                reusablePath.lineTo(cx + r * 0.05f, cy)
+                reusablePath.lineTo(cx - r * 0.85f, cy + r * 0.65f)
+                reusablePath.close()
+                scope.drawPath(path = reusablePath, color = color, style = stroke)
+                scope.drawLine(color, Offset(cx + r * 0.42f, cy - r * 0.6f), Offset(cx + r * 0.42f, cy + r * 0.6f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                scope.drawLine(color, Offset(cx + r * 0.82f, cy - r * 0.6f), Offset(cx + r * 0.82f, cy + r * 0.6f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+            }
+            MEDIA_NEXT -> {
+                val r = radiusPx
+                reusablePath.reset()
+                reusablePath.moveTo(cx + r * 0.3f, cy)
+                reusablePath.lineTo(cx - r * 0.65f, cy - r * 0.65f)
+                reusablePath.lineTo(cx - r * 0.65f, cy + r * 0.65f)
+                reusablePath.close()
+                scope.drawPath(path = reusablePath, color = color, style = stroke)
+                scope.drawLine(color, Offset(cx + r * 0.75f, cy - r * 0.7f), Offset(cx + r * 0.75f, cy + r * 0.7f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+            }
+            VOL_DOWN -> {
+                drawSpeakerBody(scope, cx - radiusPx * 0.25f, cy, radiusPx, color, stroke, reusablePath)
+                scope.drawLine(color, Offset(cx + radiusPx * 0.4f, cy), Offset(cx + radiusPx * 0.9f, cy), strokeWidth = stroke.width, cap = StrokeCap.Round)
+            }
+            VOL_MUTE -> {
+                drawSpeakerBody(scope, cx - radiusPx * 0.25f, cy, radiusPx, color, stroke, reusablePath)
+                val xL = cx + radiusPx * 0.38f
+                val xR = cx + radiusPx * 0.9f
+                val yHalf = radiusPx * 0.28f
+                scope.drawLine(color, Offset(xL, cy - yHalf), Offset(xR, cy + yHalf), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                scope.drawLine(color, Offset(xR, cy - yHalf), Offset(xL, cy + yHalf), strokeWidth = stroke.width, cap = StrokeCap.Round)
+            }
+            VOL_UP -> {
+                drawSpeakerBody(scope, cx - radiusPx * 0.25f, cy, radiusPx, color, stroke, reusablePath)
+                val pCx = cx + radiusPx * 0.65f
+                val pR = radiusPx * 0.26f
+                scope.drawLine(color, Offset(pCx - pR, cy), Offset(pCx + pR, cy), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                scope.drawLine(color, Offset(pCx, cy - pR), Offset(pCx, cy + pR), strokeWidth = stroke.width, cap = StrokeCap.Round)
+            }
         }
+    }
+
+    private fun drawSpeakerBody(
+        scope: DrawScope,
+        cx: Float,
+        cy: Float,
+        radiusPx: Float,
+        color: Color,
+        stroke: Stroke,
+        reusablePath: Path,
+    ) {
+        val r = radiusPx
+        reusablePath.reset()
+        reusablePath.moveTo(cx - r * 0.55f, cy - r * 0.3f)
+        reusablePath.lineTo(cx - r * 0.2f, cy - r * 0.3f)
+        reusablePath.lineTo(cx + r * 0.25f, cy - r * 0.65f)
+        reusablePath.lineTo(cx + r * 0.25f, cy + r * 0.65f)
+        reusablePath.lineTo(cx - r * 0.2f, cy + r * 0.3f)
+        reusablePath.lineTo(cx - r * 0.55f, cy + r * 0.3f)
+        reusablePath.close()
+        scope.drawPath(path = reusablePath, color = color, style = stroke)
     }
 }

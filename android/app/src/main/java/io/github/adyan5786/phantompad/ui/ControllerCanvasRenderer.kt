@@ -548,10 +548,6 @@ private fun DrawScope.drawFlatTouchpad(
         )
     }
 
-    val midY = rect.bottom - h * 0.16f
-    drawLine(markColor, Offset(rect.left + inset, midY), Offset(stripLeft - inset * 0.5f, midY), sw)
-    drawLine(markColor, Offset(mainMidX, midY), Offset(mainMidX, rect.bottom - inset * 0.5f), sw)
-
     if (label.isNotEmpty()) {
         val paint = res.labelPaint
         val prevColor = paint.color
@@ -560,7 +556,7 @@ private fun DrawScope.drawFlatTouchpad(
         drawCenteredLabel(
             text = label,
             cx = mainMidX,
-            cy = (rect.top + midY) * 0.5f,
+            cy = (rect.top + rect.bottom) * 0.5f,
             textSizePx = textSize,
             alpha = alpha,
             paint = paint,

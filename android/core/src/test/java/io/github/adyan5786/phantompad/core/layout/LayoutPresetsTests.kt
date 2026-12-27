@@ -25,19 +25,29 @@ class LayoutPresetsTests {
         Triple("20:9", 2000f, 900f),
         Triple("21:9", 2100f, 900f),
     )
+    private val portraitAspectRatios = listOf(
+        Triple("9:16", 900f, 1600f),
+        Triple("9:19.5", 900f, 1950f),
+        Triple("9:20", 900f, 2000f),
+        Triple("9:21", 900f, 2100f),
+    )
 
     @Test
     fun loadsAndValidatesEveryBuiltInPreset() {
+        val expectedOrder = listOf(
+            LayoutPresets.SWITCH_ID,
+            LayoutPresets.XBOX_ID,
+            LayoutPresets.DUALSENSE_ID,
+            LayoutPresets.GAMECUBE_ID,
+            LayoutPresets.MEDIA_MOUSE_ID,
+            LayoutPresets.FPS_ID,
+            LayoutPresets.RACING_ID,
+            LayoutPresets.MINIMAL_ID,
+        )
         assertEquals(8, LayoutPresets.PRESET_IDS.size)
         assertEquals(LayoutPresets.SWITCH_ID, LayoutPresets.DEFAULT_ID)
-        assertEquals(
-            listOf(LayoutPresets.XBOX_ID, LayoutPresets.SWITCH_ID, LayoutPresets.DUALSENSE_ID),
-            LayoutPresets.PRESET_IDS.take(3),
-        )
-        assertEquals(
-            listOf(LayoutPresets.XBOX_ID, LayoutPresets.SWITCH_ID, LayoutPresets.DUALSENSE_ID),
-            BuiltinLayouts.ALL.take(3).map { it.id },
-        )
+        assertEquals(expectedOrder, LayoutPresets.PRESET_IDS)
+        assertEquals(expectedOrder, BuiltinLayouts.ALL.map { it.id })
         assertEquals(8, BuiltinLayouts.ALL.size)
         assertTrue(LayoutPresets.isReadOnly(LayoutPresets.GAMECUBE_ID))
         assertTrue(LayoutPresets.isReadOnly(LayoutPresets.MEDIA_MOUSE_ID))
@@ -63,10 +73,16 @@ class LayoutPresetsTests {
     @Test
     fun allPresetsRespectSafeEdgeMarginsAndPositiveGapsAcrossAspectRatios() {
         for (doc in LayoutPresets.ALL) {
-            for ((arName, width, height) in aspectRatios) {
+            val isPortrait = doc.orientation == LayoutOrientation.PORTRAIT
+            val ratios = if (isPortrait) portraitAspectRatios else aspectRatios
+            for ((arName, width, height) in ratios) {
                 val bounds = RectZone(0f, 0f, width, height)
                 val built = ControllerWidgetLayout.fromDocument(doc, bounds)
-                val exitZone = RectZone(0.43f * width, 0.84f * height, 0.57f * width, height)
+                val exitZone = if (isPortrait) {
+                    RectZone(0.35f * width, 0.925f * height, 0.65f * width, height)
+                } else {
+                    RectZone(0.43f * width, 0.84f * height, 0.57f * width, height)
+                }
                 val minDim = min(width, height)
                 val minGapPx = 0.008f * minDim
 
@@ -124,8 +140,8 @@ class LayoutPresetsTests {
                     maxRightNorm >= 0.95f,
                 )
                 assertTrue(
-                    "${doc.id} ($arName) maxBottom=$maxBottomNorm should use bottom area (>= 0.92)",
-                    maxBottomNorm >= 0.92f,
+                    "${doc.id} ($arName) maxBottom=$maxBottomNorm should use bottom area",
+                    maxBottomNorm >= if (isPortrait) 0.88f else 0.92f,
                 )
 
                 // Pairwise visual gap for ALL widgets (including STICK vs non-STICK)
@@ -172,7 +188,7 @@ class LayoutPresetsTests {
         val byId = doc.widgets.associateBy { it.id }
 
         assertEquals(MotionOutput.DSU, doc.motion.motionOutput)
-        assertEquals(GyroMode.ALWAYS, doc.motion.gyroMode)
+        assertEquals(GyroMode.TOGGLE, doc.motion.gyroMode)
 
         // Mirrored top shoulder/trigger row, -/+, and LS/RS
         for ((leftId, rightId) in listOf("lt" to "rt", "lb" to "rb", "back" to "start", "ls_click" to "rs_click")) {
@@ -244,6 +260,8 @@ class LayoutPresetsTests {
     fun xboxPresetHasAsymmetricLayoutGuideAndProportionalDpad() {
         val doc = LayoutPresets.XBOX
         val byId = doc.widgets.associateBy { it.id }
+        assertEquals(GyroMode.OFF, doc.motion.gyroMode)
+        assertEquals(false, doc.motion.tiltEnabled)
 
         assertEquals(LayoutAction.GamepadButton(GamepadButtonId.BACK), byId["back"]!!.action)
         assertEquals(LayoutAction.GamepadButton(GamepadButtonId.GUIDE), byId["guide"]!!.action)
@@ -282,7 +300,10 @@ class LayoutPresetsTests {
 
     @Test
     fun dualsenseGamecubeFpsRacingAndMinimalPresetsHaveExpectedFeatures() {
-        val ds = LayoutPresets.DUALSENSE.widgets.associateBy { it.id }
+        val dsDoc = LayoutPresets.DUALSENSE
+        assertEquals(MotionOutput.DSU, dsDoc.motion.motionOutput)
+        assertEquals(GyroMode.ALWAYS, dsDoc.motion.gyroMode)
+        val ds = dsDoc.widgets.associateBy { it.id }
         assertEquals("shape_cross", ds["cross"]?.iconId)
         assertEquals("shape_circle", ds["circle"]?.iconId)
         assertEquals("shape_square", ds["square"]?.iconId)
@@ -380,9 +401,18 @@ class LayoutPresetsTests {
         assertTrue(minimal.widgets.size < LayoutPresets.XBOX.widgets.size)
 
         val mediaMouse = LayoutPresets.MEDIA_MOUSE
+        assertEquals(LayoutOrientation.PORTRAIT, mediaMouse.orientation)
+        assertEquals(GyroMode.OFF, mediaMouse.motion.gyroMode)
+        assertEquals(false, mediaMouse.motion.tiltEnabled)
         val mmById = mediaMouse.widgets.associateBy { it.id }
         assertEquals(WidgetType.TOUCHPAD, mmById["touchpad"]?.type)
         assertEquals(null, mmById["touchpad"]?.action)
+        assertEquals("media_prev", mmById["media_prev"]?.iconId)
+        assertEquals("media_play_pause", mmById["media_play_pause"]?.iconId)
+        assertEquals("media_next", mmById["media_next"]?.iconId)
+        assertEquals("vol_down", mmById["vol_down"]?.iconId)
+        assertEquals("vol_mute", mmById["vol_mute"]?.iconId)
+        assertEquals("vol_up", mmById["vol_up"]?.iconId)
         assertEquals(LayoutAction.MouseButton("LEFT"), mmById["mouse_left"]?.action)
         assertEquals(LayoutAction.MouseButton("RIGHT"), mmById["mouse_right"]?.action)
         assertEquals(LayoutAction.Key("MEDIA_PLAY_PAUSE"), mmById["media_play_pause"]?.action)
@@ -395,6 +425,9 @@ class LayoutPresetsTests {
         assertEquals(LayoutAction.Key("ENTER"), mmById["enter"]?.action)
         val mmLeft = mmById["mouse_left"]!!
         val mmRight = mmById["mouse_right"]!!
+        val mmTp = mmById["touchpad"]!!
+        assertEquals("media_mouse click row left edge aligns with touchpad", mmTp.x, mmLeft.x, 0.001f)
+        assertEquals("media_mouse click row right edge aligns with touchpad", mmTp.x + mmTp.w, mmRight.x + mmRight.w, 0.001f)
         assertEquals("media_mouse L CLICK and R CLICK must be equal width", mmLeft.w, mmRight.w, 0.001f)
         assertEquals("media_mouse L CLICK and R CLICK must mirror around x=0.50", 1.0f, (mmLeft.x + mmLeft.w * 0.5f) + (mmRight.x + mmRight.w * 0.5f), 0.001f)
         val mmValidation = LayoutValidator.validate(mediaMouse)

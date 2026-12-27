@@ -24,14 +24,14 @@ Implementation lives in `android/core/src/main/java/io/github/adyan5786/phantomp
 | `name` | string | yes | — | Non-blank, `1..64` chars after trimming; rejects `Character.isISOControl` and `Character.FORMAT` (zero-width/bidi) characters. |
 | `description` | string | no | `""` | `0..200` chars. |
 | `author` | string | no | `""` | `0..64` chars. |
-| `orientation` | enum string | no | `"LANDSCAPE"` | Currently `"LANDSCAPE"`. |
+| `orientation` | enum string | no | `"LANDSCAPE"` | `"LANDSCAPE"` or `"PORTRAIT"`. Portrait DSU motion is deferred to v1.5.0 (per D-047); active DSU locks landscape at runtime. |
 | `widgets` | array | yes | `[]` | `0..80` items. |
 | `macros` | array | no | `[]` | `0..32` items. |
 | `motion` | object | no | default `LayoutMotionConfig` | Layout-level motion configuration (Section 6). |
 
 ## 3. Coordinates & Visibility
 
-All widget geometry is expressed in **normalized coordinates `[0.0, 1.0]`** relative to the usable landscape canvas area (after display cutout / gesture-nav safe insets):
+All widget geometry is expressed in **normalized coordinates `[0.0, 1.0]`** relative to the usable canvas area (after display cutout / gesture-nav safe insets):
 - `(x, y)` is the top-left corner of the widget's visual bounding box (`0.0 <= x < 1.0`, `0.0 <= y < 1.0`).
 - `(w, h)` are width and height (`0.02 <= w <= 1.0`, `0.02 <= h <= 1.0`), and `x + w <= 1.0`, `y + h <= 1.0`.
 - `hitPadding` (optional float, default `0.0`): extra normalized hit-test padding around the widget (`0.0 <= hitPadding <= 0.15`).
@@ -54,6 +54,7 @@ Common fields on every widget:
 - `iconId`: string?, optional (max `64` chars if non-null). Defined IDs in `ControllerIcons.kt`:
   - Shapes: `"shape_cross"`, `"shape_circle"`, `"shape_square"`, `"shape_triangle"`.
   - Arrows: `"arrow_up"`, `"arrow_down"`, `"arrow_left"`, `"arrow_right"`.
+  - Media/volume: `"media_prev"`, `"media_play_pause"`, `"media_next"`, `"vol_down"`, `"vol_mute"`, `"vol_up"`.
   - Letters (rendered as text): `"letter_a"`, `"letter_b"`, `"letter_x"`, `"letter_y"`.
   - Unknown values render with the default (text label / no icon) and are never errors.
   - A `BUTTON` is rendered as circular (`isCircularButton`) when `iconId` is `"circle"` or `"round"`, starts with `"shape_"` or `"letter_"`, or `colorToken` starts with `"abxy_"`.

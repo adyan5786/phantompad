@@ -63,6 +63,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import io.github.adyan5786.phantompad.core.layout.BuiltinLayouts
 import io.github.adyan5786.phantompad.core.layout.LayoutDocument
+import io.github.adyan5786.phantompad.core.layout.LayoutOrientation
 import io.github.adyan5786.phantompad.core.motion.GyroBias
 import io.github.adyan5786.phantompad.core.motion.GyroCalibrationResult
 import io.github.adyan5786.phantompad.core.motion.GyroDriftCheckResult
@@ -110,11 +111,13 @@ fun HomeScreen(
     onVolumeKeysForPcMediaChange: (Boolean) -> Unit = {},
     motionConfig: MotionConfig = MotionConfig.OFF,
     activeLayoutName: String = (userLayouts.firstOrNull { it.id == selectedLayoutId } ?: BuiltinLayouts.byId(selectedLayoutId)).name,
+    activeLayoutOrientation: LayoutOrientation = (userLayouts.firstOrNull { it.id == selectedLayoutId } ?: BuiltinLayouts.byId(selectedLayoutId)).orientation,
     savedBias: GyroBias? = null,
     calibrationResult: GyroCalibrationResult = GyroCalibrationResult.Idle,
     driftCheckResult: GyroDriftCheckResult = GyroDriftCheckResult.Idle,
     hasGyroSensor: Boolean = false,
     hasTiltSensor: Boolean = false,
+    onMotionOff: () -> Unit = {},
     onMotionOutputChange: (MotionOutput) -> Unit = {},
     onGyroModeChange: (GyroMode) -> Unit = {},
     onSensitivityChange: (Float) -> Unit = {},
@@ -289,11 +292,13 @@ fun HomeScreen(
                 onVolumeKeysForPcMediaChange = onVolumeKeysForPcMediaChange,
                 motionConfig = motionConfig,
                 activeLayoutName = activeLayoutName,
+                activeLayoutOrientation = activeLayoutOrientation,
                 savedBias = savedBias,
                 calibrationResult = calibrationResult,
                 driftCheckResult = driftCheckResult,
                 hasGyroSensor = hasGyroSensor,
                 hasTiltSensor = hasTiltSensor,
+                onMotionOff = onMotionOff,
                 onMotionOutputChange = onMotionOutputChange,
                 onGyroModeChange = onGyroModeChange,
                 onSensitivityChange = onSensitivityChange,

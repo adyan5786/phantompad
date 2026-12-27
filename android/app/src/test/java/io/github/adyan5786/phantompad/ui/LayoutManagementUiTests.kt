@@ -101,4 +101,14 @@ class LayoutManagementUiTests {
         val line = formatLastUsedOnHosts(mapped[BuiltinLayouts.MINIMAL_ID].orEmpty())
         assertEquals("Last used on PC", line)
     }
+
+    @Test
+    fun starterTemplatesForNewLayoutReturnsAllPresetsInCanonicalOrder() {
+        val templates = starterTemplatesForNewLayout(BuiltinLayouts.ALL)
+        assertEquals(8, templates.size)
+        assertEquals(
+            listOf("switch", "xbox", "dualsense", "gamecube", "media_mouse", "fps", "racing", "minimal"),
+            templates.map { it.id },
+        )
+    }
 }

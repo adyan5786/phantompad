@@ -28,18 +28,18 @@ android/core/src/main/java/io/github/adyan5786/phantompad/core/input/StickMath.k
 android/core/src/main/java/io/github/adyan5786/phantompad/core/input/DpadAndTriggerMath.kt | Pure 8-way d-pad with radial/angular hysteresis and button/slider triggers | DpadMath, TriggerSpec, TriggerMode, TriggerMath | DpadAndMultiTouchTests, StickAndTriggerInputTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/input/InputWidget.kt | Widget specs (+TouchpadWidget scroll strip), visibleWhen, isToggle | InputWidget, ButtonWidget, StickWidget, TouchpadWidget | ControllerCanvasLayoutTests, LayoutTransformAndBindingTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/input/PcInputAccumulator.kt | 0-alloc PC keyboard ring & coalesced mouse/tap accumulator | PcInputSink, PcInputAccumulator, MutableKeyEvent, MutableMouseState | DpadAndMultiTouchTests
-android/core/src/main/java/io/github/adyan5786/phantompad/core/input/MultiTouchProcessor.kt | 0-alloc touch+PC+touchpad (+scroll strip, press vis ver) | MultiTouchProcessor | DpadAndMultiTouchTests, ControllerCanvasLayoutTests, LayoutTransformAndBindingTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/input/MultiTouchProcessor.kt | 0-alloc touch+PC+touchpad (+scroll strip, dbl-tap drag) | MultiTouchProcessor | DpadAndMultiTouchTests, ControllerCanvasLayoutTests, LayoutTransformAndBindingTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/input/CanvasInsets.kt | Pure cutout/gesture-nav safe bounds and accidental edge-touch guard | SafeInsets, EdgeGuard, CanvasInsets | ControllerCanvasLayoutTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/input/ControllerWidgetLayout.kt | LayoutDocument builder (+TOUCHPAD visual kind, opacity, filterVisible) | ControllerWidgetLayout, WidgetVisual | ControllerCanvasLayoutTests, LayoutTransformAndBindingTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutTransform.kt | Pure normalized->px, overlap hint (>85%), PC/touchpad action binding | LayoutTransform | LayoutTransformAndBindingTests
-android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutPresets.kt | Loader for 8 read-only built-in JSON layout presets (+media_mouse) | LayoutPresets | LayoutPresetsTests
-android/core/src/main/resources/layouts/*.json | 8 read-only presets (+media_mouse with touchpad/media/mouse) | - | LayoutPresetsTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutPresets.kt | Loader for 8 read-only presets (Switch..Minimal, media_mouse #5) | LayoutPresets | LayoutPresetsTests
+android/core/src/main/resources/layouts/*.json | 8 read-only presets (portrait media_mouse, preset motion defaults) | - | LayoutPresetsTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/BuiltinLayouts.kt | Built-in preset facade backed by LayoutPresets (+MEDIA_MOUSE) | BuiltinLayouts | LayoutTransformAndBindingTests, ControllerCanvasLayoutTests, LayoutPresetsTests
-android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutModels.kt | Serializable v1 layout document (+TOUCHPAD, TouchpadOptions) | LayoutDocument, LayoutWidget, StickOptions, DpadOptions, TouchpadOptions | LayoutCodecAndValidationTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutModels.kt | Serializable v1 layout doc (+PORTRAIT, TOUCHPAD, TouchpadOptions) | LayoutDocument, LayoutOrientation, LayoutWidget, TouchpadOptions | LayoutCodecAndValidationTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutActionAndMacro.kt | Polymorphic actions (+active Key/MouseButton/MouseMove, allowlist) | LayoutAction, PcActionAllowlist, MacroDefinition | LayoutCodecAndValidationTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutMotionSpec.kt | 17-field MotionConfig serialization (+JSON encode/decode) | LayoutMotionConfig | LayoutCodecAndValidationTests, MotionSettingsCardTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutMigration.kt | Non-throwing JSON layout schema migration pipeline (empty for v1) | LayoutMigration, LayoutMigrator, MigrationResult | LayoutMigrationTests
-android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutValidator.kt | Pure validator (+TOUCHPAD null action, active PC allowlist) | LayoutValidator, ValidationResult | LayoutCodecAndValidationTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutValidator.kt | Pure validator (+PORTRAIT DSU warning, TOUCHPAD, PC allowlist) | LayoutValidator, ValidationResult | LayoutCodecAndValidationTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutCodec.kt | Non-throwing 256 KiB-bounded strict-UTF8 JSON codec (+depth<=64, BOM) | LayoutCodec, LayoutDecodeResult, LayoutEncodeResult | LayoutCodecAndValidationTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutStore.kt | Atomic .phantomlayout store (+100 cap, LayoutCreationHelper) | ILayoutStore, FileLayoutStore, LayoutCreationHelper | LayoutStorageAndTransferTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/LayoutTransfer.kt | Export/import (+userMessage, 100 cap) | LayoutTransfer, ImportConflictStrategy, LayoutImportResult | LayoutStorageAndTransferTests, LayoutImportFuzzTests
@@ -105,7 +105,7 @@ android/core/src/test/java/io/github/adyan5786/phantompad/core/input/ControllerC
 android/core/src/test/java/io/github/adyan5786/phantompad/core/layout/LayoutCodecAndValidationTests.kt | Round-trip, TOUCHPAD, active PC actions, validation rules | LayoutCodecAndValidationTests | LayoutCodecAndValidationTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/layout/LayoutStorageAndTransferTests.kt | Atomic, rename, dup, blank/template, 100-cap, export/import tests | LayoutStorageAndTransferTests | LayoutStorageAndTransferTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/layout/LayoutMigrationTests.kt | Unit tests for v1 migration pass-through, chaining, and failure | LayoutMigrationTests | LayoutMigrationTests
-android/core/src/test/java/io/github/adyan5786/phantompad/core/layout/LayoutPresetsTests.kt | 8 presets (+media_mouse), parity, margins, gaps (4 ARs) | LayoutPresetsTests | LayoutPresetsTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/layout/LayoutPresetsTests.kt | 8 presets (portrait+landscape ARs), order, defaults, margins | LayoutPresetsTests | LayoutPresetsTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/layout/LayoutTransformAndBindingTests.kt | Transform, overlap hint, PC/touchpad binding tests | LayoutTransformAndBindingTests | LayoutTransformAndBindingTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/layout/LayoutDraftAndErrorsTests.kt | Draft store, gen-guard race, batching, plain errors | LayoutDraftAndErrorsTests | LayoutDraftAndErrorsTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/layout/LayoutImportFuzzTests.kt | Seeded mutated preset & adversarial import fuzz tests | LayoutImportFuzzTests | LayoutImportFuzzTests
@@ -143,27 +143,27 @@ android/app/src/main/res/font/geist*.ttf | Bundled Geist and Geist Mono Regular 
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/PhoneUiState.kt | Pure UI state: Connect, last-used hosts, dev lock, HUD | PhoneTab, ConnectTabUiState, buildLastUsedHostsByLayoutId | PhoneUiStateTests, LayoutManagementUiTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/DesignComponents.kt | 24 dp 2 dp-stroke line icons, up/down chevron, FlatCard, StatusBanner | FlatCard, StatusBanner, ChevronLineIcon | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/HomeScreen.kt | 3-tab shell & Connect tab (+New/Dup/last-used/volume-key hooks) | HomeScreen | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutsTab.kt | Layouts tab: New/Dup/Edit/More menu, X/100, saveable rename | LayoutsTab, validateRenameInput | LayoutManagementUiTests
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutsTab.kt | Layouts tab: all 8 presets in New dialog, More menu, rename | LayoutsTab, starterTemplatesForNewLayout, validateRenameInput | LayoutManagementUiTests
 android/app/src/test/java/io/github/adyan5786/phantompad/ui/LayoutManagementUiTests.kt | JVM tests for rename validation & last-used host tags | LayoutManagementUiTests | LayoutManagementUiTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorIcons.kt | Extracted 2 dp-stroke line icons for editor top bar | - | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorOverlays.kt | Grid (token alpha), handles, hitboxes, overlap outline | ResizeHandle, buildEditorWidgetLayout | LayoutEditorViewModelTests, LayoutEditorPropertyTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorViewModel.kt | Editor VM (+setTouchpadOptions), recovery gate, orphan cap, snackbar dedupe | LayoutEditorViewModel, ButtonPaletteChoice | LayoutEditorViewModelTests, LayoutEditorPropertyTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorPropertySheet.kt | Property sheet (+Touchpad, Key/Mouse/Guide actions, Motion, overlap) | LayoutEditorPropertySheet, EDITOR_COLOR_TOKENS | LayoutEditorPropertyTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorDialogs.kt | Add palette (+Touchpad), exit/discard/recover/details dialogs | AddWidgetPaletteDialog, RecoverDraftDialog, LayoutDetailsDialog | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorScreen.kt | Landscape editor bar (+Touchpad add, Test reset, recover) | LayoutEditorScreen | -
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorScreen.kt | Landscape/portrait editor bar (+Touchpad add, Test, recover) | LayoutEditorScreen | -
 android/app/src/test/java/io/github/adyan5786/phantompad/ui/LayoutEditorViewModelTests.kt | Editor VM, recovery clear/orphan, dedupe & task reuse tests | LayoutEditorViewModelTests | LayoutEditorViewModelTests
 android/app/src/test/java/io/github/adyan5786/phantompad/ui/LayoutEditorPropertyTests.kt | JVM tests for props, TOUCHPAD, Key/Mouse/Guide, volume-key, hitbox parity | LayoutEditorPropertyTests | LayoutEditorPropertyTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/SettingsTab.kt | Settings tab: haptics, rumble, refresh, volume-key PC media, Motion, paired PCs, dev | SettingsTab | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/MotionSettingsCard.kt | Motion settings card: 1x2 output (DSU/PS4 copy), 2x2 streaming/gyro, cal | MotionSettingsCard, motionOutputLabel | MotionSettingsCardTests
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/MotionSettingsCard.kt | Motion card: Off/Sticks/Native (DSU/PS4), 3 DSU modes, cal | MotionSettingsCard, MotionUiMode, motionUiModeFor | MotionSettingsCardTests
 android/app/src/test/java/io/github/adyan5786/phantompad/ui/MotionSettingsCardTests.kt | MotionSettingsCard (+labels/copy), rotation cache, overrides, cancel-pointer | MotionSettingsCardTests | MotionSettingsCardTests
 android/app/src/test/java/io/github/adyan5786/phantompad/ui/PhoneUiStateTests.kt | Unit tests for Connect status/last-connected, primary PC, dev unlock, HUD | PhoneUiStateTests | PhoneUiStateTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/HostPickerDialog.kt | Material3 dialog to choose among multiple paired hosts by name/id | HostPickerDialog | -
 android/app/src/test/java/io/github/adyan5786/phantompad/net/NetworkSelectorTests.kt | Subnet match, preference, cellular ignore, LinkKind, API 37+ tests | NetworkSelectorTests | NetworkSelectorTests
 android/app/src/test/java/io/github/adyan5786/phantompad/net/UdpPadClientSocketTests.kt | RebindableUdpSocket close/rebind/default EF trafficClass & InputCoalescer tests | UdpPadClientSocketTests | UdpPadClientSocketTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/PairingScreen.kt | Auto-discovering one-tap PC picker, empty manual IP hint, 6-digit verify | PairingScreen, DiscoveredPairingHost | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerScreen.kt | Full-bleed Canvas, live updated PC input drain, hint, HUD | ControllerScreen, hasPcInputControls | MotionSettingsCardTests, LayoutEditorPropertyTests
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerIcons.kt | 0-alloc minimal geometric vector icons (shapes, arrows, letters) | ControllerIcons | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerCanvasRenderer.kt | 0-alloc #000 flat renderer (DesignColors, TOUCHPAD strip) | DesignColors, drawControllerWidgets | DesignColorAuditTests
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerScreen.kt | Full-bleed Canvas, portrait/DSU orient, dbl-tap clock, PC input | ControllerScreen, controllerOrientationFor | MotionSettingsCardTests, LayoutEditorPropertyTests
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerIcons.kt | 0-alloc geometric vector icons (+media_*/vol_* 2dp stroke) | ControllerIcons | -
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerCanvasRenderer.kt | 0-alloc #000 flat renderer (clean TOUCHPAD + scroll strip) | DesignColors, drawControllerWidgets | DesignColorAuditTests
 android/app/src/test/java/io/github/adyan5786/phantompad/ui/DesignColorAuditTests.kt | P12.0 audit scanning :app main Kotlin for hard-coded color literals | DesignColorAuditTests | DesignColorAuditTests
 android/app/src/main/res/drawable/ic_launcher_*.xml | P12.0 adaptive icon (bg #101112, fg #DC2626 gamepad+arc, mono #FFF) | - | -
 android/app/src/main/java/io/github/adyan5786/phantompad/trust/KeyWrapper.kt | AndroidKeyStore AES-GCM key wrapper | KeyWrapper, AndroidKeystoreAesGcmWrapper | -
@@ -282,7 +282,7 @@ host/src/PhantomPad.Windows/Diagnostics/DiagnosticsBundleBuilder.cs | Zips recen
 host/tests/PhantomPad.Windows.Tests/Diagnostics/DiagnosticsAndLoggingTests.cs | Tests for RollingFileLogger retention, start/stop markers, diagnostics zip | DiagnosticsAndLoggingTests | DiagnosticsAndLoggingTests
 host/src/PhantomPad.Windows/Settings/StartupRegistration.cs | Per-user HKCU Run registry startup registration (no admin) | IStartupRegistration, WindowsStartupRegistration | -
 host/src/PhantomPad.Windows/Runtime/HostRuntimeTelemetry.cs | Seqlock LiveTelemetrySnapshot, ManagedVirtualPad, swappable CompositeMotionSink | LiveTelemetrySnapshot | HostRuntimeTests
-host/src/PhantomPad.Windows/Runtime/HostRuntime.cs | Shared listen/pair runtime (+DSU, PcInput, telemetry, rumble) | HostRuntime, HostRuntimeOptions | HostRuntimeTests
+host/src/PhantomPad.Windows/Runtime/HostRuntime.cs | Shared listen/pair runtime (+ConnectedDeviceId, DSU, PcInput) | HostRuntime, HostRuntimeOptions | HostRuntimeTests
 host/tests/PhantomPad.Core.Tests/PcInput/PcInputTests.cs | Allowlist, held-mod block, SecureLinkHost 0x03/0x04/CONFIG/ReleaseAll, Discovery | PcInputTests | PcInputTests
 host/tests/PhantomPad.Windows.Tests/PcInput/WindowsPcInputSinkTests.cs | SendInput VK, mouse button diff, ReleaseAll, disallowed key tests | WindowsPcInputSinkTests | WindowsPcInputSinkTests
 host/tests/PhantomPad.Windows.Tests/Settings/HostSettingsStoreTests.cs | Tests for HostSettingsStore defaults (+PcInput, GlobalHotkeys), round-trip | HostSettingsStoreTests | HostSettingsStoreTests
@@ -309,7 +309,7 @@ host/src/PhantomPad.App/DesignTokens.cs | DESIGN.md graphite/red tokens, 8px spa
 host/src/PhantomPad.App/SingleInstanceGuard.cs | Named mutex + focus event single-instance guard | SingleInstanceGuard | TrayShellTests
 host/src/PhantomPad.App/TrayIconFactory.cs | Original gamepad+arc state icons (Idle, Listening, Connected, Error) at 16/20/24/32 px | TrayIconFactory | TrayShellTests
 host/src/PhantomPad.App/GlobalHotkeyManager.cs | Optional Win32 global hotkeys via NativeWindow + IGlobalHotkeyBackend | GlobalHotkeyManager, IGlobalHotkeyBackend | GlobalHotkeyManagerTests
-host/src/PhantomPad.App/TrayApplicationContext.cs | Tray context, quick-switch menu, hotkeys, settings (+DSU, PcInput), driver check | TrayApplicationContext | TrayShellTests
+host/src/PhantomPad.App/TrayApplicationContext.cs | Tray context (&& escape, DeviceId link), quick-switch, hotkeys | TrayApplicationContext | TrayShellTests
 host/src/PhantomPad.App/Resources/Strings.resx | Single resource file for tray notifications and driver download URL | - | -
 host/src/PhantomPad.App/Resources/AppStrings.cs | Strongly-typed ResourceManager wrapper over Strings.resx | AppStrings | -
 host/src/PhantomPad.App/Themes/Colors.xaml | WPF DESIGN.md colour tokens as Color and SolidColorBrush | - | -
@@ -335,7 +335,7 @@ CHANGELOG.md | Keep a Changelog entries matching release.yml parser ([1.0.0] to 
 host/src/PhantomPad.App/ViewModels/StatusViewModel.cs | Pure VM for status tone, device, transport, 5s median delay, loss, pad state, DSU (+motion-valid) | StatusTone, StatusViewModel | ViewModelTests
 host/src/PhantomPad.App/ViewModels/PairViewModel.cs | Pure view-model for 120s pairing window, PairFlowState, countdown, 6-digit request, and Reset | PairViewModel, PairFlowState | ViewModelTests
 host/src/PhantomPad.App/ViewModels/ConnectViewModel.cs | Connect page VM: status/tone (5s median delay, 4 DSU states), pairing, adapters, driver, guide | ConnectViewModel, NetworkAdapterRow | ViewModelTests
-host/src/PhantomPad.App/ViewModels/DevicesViewModel.cs | Trusted device VM: last seen, link, Rename, Remove confirm | DevicesViewModel | ViewModelTests
+host/src/PhantomPad.App/ViewModels/DevicesViewModel.cs | Trusted device VM (DeviceId-strict link), Rename, Remove | DevicesViewModel | ViewModelTests
 host/src/PhantomPad.App/ViewModels/SettingsViewModel.cs | Pure VM for Settings validation, DSU, PcInput, GlobalHotkeys, ControllerType | SettingsViewModel | SettingsViewModelTests
 host/src/PhantomPad.App/ViewModels/LiveInputVisualizerViewModel.cs | Pure VM for sticks/triggers/buttons (+Guide)/tilt/DS4/rumble | LiveInputVisualizerViewModel, IVisualizerTimer | ViewModelTests
 host/src/PhantomPad.App/ViewModels/DebugCountersViewModel.cs | Pure debug counters VM computing working set, delta CPU %, allocs/s, GC counts | DebugCountersViewModel, DebugCountersSnapshot | ViewModelTests

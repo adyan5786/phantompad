@@ -5,6 +5,10 @@
   "description": "Geometric shape icons, L1 R1 L2 R2, Create, Options, Guide",
   "author": "PhantomPad",
   "orientation": "LANDSCAPE",
+  "motion": {
+    "gyroMode": "ALWAYS",
+    "motionOutput": "DSU"
+  },
   "widgets": [
     { "id": "l2", "type": "TRIGGER", "x": 0.02, "y": 0.02, "w": 0.165, "h": 0.14, "label": "L2", "action": { "kind": "Trigger", "target": "LEFT" } },
     { "id": "l1", "type": "BUTTON", "x": 0.205, "y": 0.02, "w": 0.165, "h": 0.14, "label": "L1", "action": { "kind": "GamepadButton", "button": "LB" } },

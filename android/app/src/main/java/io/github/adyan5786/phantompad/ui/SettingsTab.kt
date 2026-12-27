@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.adyan5786.phantompad.BuildConfig
+import io.github.adyan5786.phantompad.core.layout.LayoutOrientation
 import io.github.adyan5786.phantompad.core.motion.GyroBias
 import io.github.adyan5786.phantompad.core.motion.GyroCalibrationResult
 import io.github.adyan5786.phantompad.core.motion.GyroDriftCheckResult
@@ -61,11 +62,13 @@ fun SettingsTab(
     onVolumeKeysForPcMediaChange: (Boolean) -> Unit = {},
     motionConfig: MotionConfig = MotionConfig.OFF,
     activeLayoutName: String = "",
+    activeLayoutOrientation: LayoutOrientation = LayoutOrientation.LANDSCAPE,
     savedBias: GyroBias? = null,
     calibrationResult: GyroCalibrationResult = GyroCalibrationResult.Idle,
     driftCheckResult: GyroDriftCheckResult = GyroDriftCheckResult.Idle,
     hasGyroSensor: Boolean = false,
     hasTiltSensor: Boolean = false,
+    onMotionOff: () -> Unit = {},
     onMotionOutputChange: (MotionOutput) -> Unit = {},
     onGyroModeChange: (GyroMode) -> Unit = {},
     onSensitivityChange: (Float) -> Unit = {},
@@ -189,11 +192,13 @@ fun SettingsTab(
         MotionSettingsCard(
             motionConfig = motionConfig,
             activeLayoutName = activeLayoutName,
+            activeLayoutOrientation = activeLayoutOrientation,
             savedBias = savedBias,
             calibrationResult = calibrationResult,
             driftCheckResult = driftCheckResult,
             hasGyroSensor = hasGyroSensor,
             hasTiltSensor = hasTiltSensor,
+            onMotionOff = onMotionOff,
             onMotionOutputChange = onMotionOutputChange,
             onGyroModeChange = onGyroModeChange,
             onSensitivityChange = onSensitivityChange,

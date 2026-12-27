@@ -64,6 +64,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import io.github.adyan5786.phantompad.core.input.MultiTouchProcessor
 import io.github.adyan5786.phantompad.core.input.RectZone
+import io.github.adyan5786.phantompad.core.layout.LayoutOrientation
 import io.github.adyan5786.phantompad.core.layout.LayoutTransform
 import io.github.adyan5786.phantompad.core.layout.WidgetType
 import kotlin.math.hypot
@@ -92,10 +93,15 @@ fun LayoutEditorScreen(
         }
     }
 
-    DisposableEffect(activity, view) {
+    val isPortrait = viewModel.document.orientation == LayoutOrientation.PORTRAIT
+    DisposableEffect(activity, view, isPortrait) {
         val window = activity?.window
         val prevOrientation = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        activity?.requestedOrientation = if (isPortrait) {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
         val insetsController = window?.let { WindowCompat.getInsetsController(it, view) }
         if (window != null && insetsController != null) {
             WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -120,10 +126,10 @@ fun LayoutEditorScreen(
         }
     }
 
-    val deviceAspect = remember(configuration.screenWidthDp, configuration.screenHeightDp) {
-        val w = max(configuration.screenWidthDp, configuration.screenHeightDp).toFloat()
-        val h = min(configuration.screenWidthDp, configuration.screenHeightDp).toFloat().coerceAtLeast(1f)
-        (w / h).coerceIn(1.33f, 2.4f)
+    val deviceAspect = remember(configuration.screenWidthDp, configuration.screenHeightDp, isPortrait) {
+        val hi = max(configuration.screenWidthDp, configuration.screenHeightDp).toFloat()
+        val lo = min(configuration.screenWidthDp, configuration.screenHeightDp).toFloat().coerceAtLeast(1f)
+        if (isPortrait) (lo / hi).coerceIn(0.40f, 0.75f) else (hi / lo).coerceIn(1.33f, 2.4f)
     }
 
     Scaffold(

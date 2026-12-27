@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,12 +44,7 @@ import io.github.adyan5786.phantompad.core.layout.LayoutCreationHelper
 import io.github.adyan5786.phantompad.core.layout.LayoutDocument
 import io.github.adyan5786.phantompad.core.layout.LayoutValidator
 
-private val STARTER_TEMPLATE_IDS = listOf(
-    BuiltinLayouts.MINIMAL_ID,
-    BuiltinLayouts.XBOX_ID,
-    BuiltinLayouts.SWITCH_ID,
-    BuiltinLayouts.RACING_ID,
-)
+internal fun starterTemplatesForNewLayout(presets: List<LayoutDocument>): List<LayoutDocument> = presets
 
 @Composable
 fun LayoutsTab(
@@ -80,7 +76,7 @@ fun LayoutsTab(
     }
 
     val starterTemplates = remember(presets) {
-        STARTER_TEMPLATE_IDS.mapNotNull { id -> presets.firstOrNull { it.id == id } }
+        starterTemplatesForNewLayout(presets)
     }
 
     Column(
@@ -338,7 +334,6 @@ private fun NewLayoutDialog(
         title = { Text("New layout") },
         text = {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 OutlinedTextField(
@@ -367,25 +362,32 @@ private fun NewLayoutDialog(
                     style = MaterialTheme.typography.labelLarge,
                     color = DesignColors.TextPrimary,
                 )
-                TemplateOptionRow(
-                    title = "Blank layout",
-                    subtitle = "Empty canvas",
-                    selected = selectedTemplateId == null,
-                    onClick = {
-                        selectedTemplateId = null
-                        nameError = null
-                    },
-                )
-                for (template in templates) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 300.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
                     TemplateOptionRow(
-                        title = template.name,
-                        subtitle = template.description,
-                        selected = selectedTemplateId == template.id,
+                        title = "Blank layout",
+                        subtitle = "Empty canvas",
+                        selected = selectedTemplateId == null,
                         onClick = {
-                            selectedTemplateId = template.id
+                            selectedTemplateId = null
                             nameError = null
                         },
                     )
+                    for (template in templates) {
+                        TemplateOptionRow(
+                            title = template.name,
+                            subtitle = template.description,
+                            selected = selectedTemplateId == template.id,
+                            onClick = {
+                                selectedTemplateId = template.id
+                                nameError = null
+                            },
+                        )
+                    }
                 }
             }
         },

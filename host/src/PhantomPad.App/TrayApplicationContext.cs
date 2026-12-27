@@ -97,7 +97,7 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
             _controllerMenuItem = new ToolStripMenuItem("Virtual controller");
             _controllerMenuItem.DropDownItems.Add(_controllerXboxMenuItem);
             _controllerMenuItem.DropDownItems.Add(_controllerDs4MenuItem);
-            _pcInputMenuItem = new ToolStripMenuItem("PC keyboard & mouse input", null, (_, _) => SetPcInputEnabledFromQuickSwitch(!_settings.PcInputEnabled));
+            _pcInputMenuItem = new ToolStripMenuItem("PC keyboard && mouse input", null, (_, _) => SetPcInputEnabledFromQuickSwitch(!_settings.PcInputEnabled));
 
             var menu = new ContextMenuStrip();
             menu.Items.Add(new ToolStripMenuItem("Open", null, (_, _) => ShowMainWindow()));
@@ -569,18 +569,10 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
         });
     }
 
-    private string ResolveDeviceLink(string deviceId)
-    {
-        if (_runtime.State == HostRuntimeState.Connected &&
-            _runtime.Store.TryGetDevice(deviceId, out Core.Trust.TrustedDeviceRecord? record) &&
-            record is not null &&
-            string.Equals(record.Name, _runtime.ConnectedDeviceName, StringComparison.Ordinal))
-        {
-            return "Connected";
-        }
-
-        return "Paired";
-    }
+    private string ResolveDeviceLink(string deviceId) =>
+        DevicesViewModel.ResolveLinkByDeviceId(
+            deviceId,
+            _runtime.State == HostRuntimeState.Connected ? _runtime.ConnectedDeviceId : null);
 
     private void ShowTrayNotification(string message, ToolTipIcon icon)
     {

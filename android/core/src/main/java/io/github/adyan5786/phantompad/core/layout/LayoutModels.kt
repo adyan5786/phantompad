@@ -13,6 +13,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 enum class LayoutOrientation {
     LANDSCAPE,
+    PORTRAIT,
 }
 
 @Serializable

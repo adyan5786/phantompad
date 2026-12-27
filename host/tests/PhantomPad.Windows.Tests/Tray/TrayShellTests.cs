@@ -259,7 +259,7 @@ public sealed class TrayShellTests : IDisposable
             .Select(static item => item.Text ?? string.Empty)
             .ToArray();
 
-        Assert.Equal(["Open", "Start pairing", "Pause listening", "Virtual controller", "PC keyboard & mouse input", "Quit"], itemTexts);
+        Assert.Equal(["Open", "Start pairing", "Pause listening", "Virtual controller", "PC keyboard && mouse input", "Quit"], itemTexts);
 
         ToolStripMenuItem controllerMenu = Assert.Single(
             menu.Items.OfType<ToolStripMenuItem>(),
@@ -271,7 +271,7 @@ public sealed class TrayShellTests : IDisposable
 
         ToolStripMenuItem pcInputItem = Assert.Single(
             menu.Items.OfType<ToolStripMenuItem>(),
-            static item => item.Text == "PC keyboard & mouse input");
+            static item => item.Text == "PC keyboard && mouse input");
         Assert.False(pcInputItem.Checked);
     }
 
@@ -310,7 +310,7 @@ public sealed class TrayShellTests : IDisposable
             static item => item.Text == "DualShock 4");
         ToolStripMenuItem pcInputItem = Assert.Single(
             menu.Items.OfType<ToolStripMenuItem>(),
-            static item => item.Text == "PC keyboard & mouse input");
+            static item => item.Text == "PC keyboard && mouse input");
 
         // Switch to DS4 via tray menu while MainWindow is closed.
         ds4Item.PerformClick();

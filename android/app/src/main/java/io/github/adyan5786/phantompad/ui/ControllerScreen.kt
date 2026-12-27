@@ -70,9 +70,13 @@ import io.github.adyan5786.phantompad.core.input.SafeInsets
 import io.github.adyan5786.phantompad.core.layout.BuiltinLayouts
 import io.github.adyan5786.phantompad.core.layout.LayoutAction
 import io.github.adyan5786.phantompad.core.layout.LayoutDocument
+import io.github.adyan5786.phantompad.core.layout.LayoutOrientation
 import io.github.adyan5786.phantompad.core.layout.WidgetType
+import io.github.adyan5786.phantompad.core.motion.GyroMode
 import io.github.adyan5786.phantompad.core.protocol.KeyboardAction
 import io.github.adyan5786.phantompad.core.protocol.MouseButtons
+import io.github.adyan5786.phantompad.core.time.IClock
+import io.github.adyan5786.phantompad.core.time.ScheduledTask
 import io.github.adyan5786.phantompad.core.motion.LandscapeRotation
 import io.github.adyan5786.phantompad.core.motion.MotionConfig
 import io.github.adyan5786.phantompad.core.motion.MotionOutput
@@ -168,10 +172,15 @@ fun ControllerScreen(
         }
     }
 
-    DisposableEffect(activity, view, motionOutput) {
+    val dsuActive = motionOutput == MotionOutput.DSU && motionConfig.gyroMode != GyroMode.OFF
+    DisposableEffect(activity, view, motionOutput, layoutDocument.orientation, dsuActive) {
         val window = activity?.window
         val prevOrientation = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        activity?.requestedOrientation = controllerOrientationFor(motionOutput)
+        activity?.requestedOrientation = controllerOrientationFor(
+            motionOutput = motionOutput,
+            layoutOrientation = layoutDocument.orientation,
+            isDsuActive = dsuActive,
+        )
         val insetsController = window?.let { WindowCompat.getInsetsController(it, view) }
         if (window != null && insetsController != null) {
             WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -283,12 +292,19 @@ fun ControllerScreen(
     val pcInputAccumulator = remember(widgetLayout) { PcInputAccumulator() }
     val keyScratch = remember { MutableKeyEvent() }
     val mouseScratch = remember { MutableMouseState() }
-    val processor = remember(widgetLayout, motionPipeline, pcInputAccumulator) {
+    val monoClock = remember {
+        object : IClock {
+            override fun nowNs(): Long = System.nanoTime()
+            override fun schedule(delayNs: Long, callback: Runnable): ScheduledTask = ScheduledTask {}
+        }
+    }
+    val processor = remember(widgetLayout, motionPipeline, pcInputAccumulator, monoClock) {
         MultiTouchProcessor(
             widgets = widgetLayout.widgets,
             gyroMapper = motionPipeline?.gyroMapper,
             tiltMapper = motionPipeline?.tiltMapper,
             pcInputSink = pcInputAccumulator,
+            clock = monoClock,
         )
     }
     val drawResources = remember(density.density) { CanvasDrawResources(density.density) }
@@ -759,9 +775,14 @@ internal fun hasPcInputControls(document: LayoutDocument): Boolean =
             w.action is LayoutAction.MouseMove
     }
 
-internal fun controllerOrientationFor(motionOutput: MotionOutput): Int = when (motionOutput) {
-    MotionOutput.DSU -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-    MotionOutput.STICK -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+internal fun controllerOrientationFor(
+    motionOutput: MotionOutput,
+    layoutOrientation: LayoutOrientation = LayoutOrientation.LANDSCAPE,
+    isDsuActive: Boolean = motionOutput == MotionOutput.DSU,
+): Int = when {
+    isDsuActive -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+    layoutOrientation == LayoutOrientation.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+    else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
 }
 
 internal class DisplayRotationCache(

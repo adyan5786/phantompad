@@ -157,6 +157,10 @@ class PhoneMotionCoordinator(
         }
     }
 
+    fun selectMotionOff() {
+        updateConfig(motionConfig.copy(gyroMode = GyroMode.OFF, tiltEnabled = false))
+    }
+
     fun updateGyroMode(mode: GyroMode) {
         updateConfig(motionConfig.copy(gyroMode = mode))
     }

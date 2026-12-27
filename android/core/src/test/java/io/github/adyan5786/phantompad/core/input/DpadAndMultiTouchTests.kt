@@ -473,4 +473,84 @@ class DpadAndMultiTouchTests {
         p.onPointerUp(6L)
         assertEquals("Expected 0-alloc touchpad scroll-strip hot path", 0L, allocBytes)
     }
+
+    @Test
+    fun touchpadDoubleTapAndDragLatchesReleasesCancelsAndTimesOutWithZeroAlloc() {
+        val fakeClock = io.github.adyan5786.phantompad.core.time.FakeClock()
+        fakeClock.advanceMs(1_000L)
+        val acc = PcInputAccumulator()
+        val out = MutableMouseState()
+        val tp = TouchpadWidget(
+            id = 1,
+            hitShape = RectZone(0f, 0f, 1000f, 500f),
+            sensitivity = 1.0f,
+            tapToClick = true,
+            twoFingerScroll = true,
+            invertScroll = false,
+        )
+        val p = MultiTouchProcessor(arrayOf(tp), pcInputSink = acc, clock = fakeClock)
+
+        // Tap 1 -> emits LEFT tap
+        p.onPointerDown(1L, 300f, 200f)
+        p.onPointerUp(1L)
+        assertTrue(acc.flushMouse(out))
+        assertEquals(io.github.adyan5786.phantompad.core.protocol.MouseButtons.LEFT, out.tapMask)
+        assertEquals(0, p.heldMouseButtons)
+
+        // Second touch within 250ms latches LEFT DOWN for drag
+        fakeClock.advanceMs(150L)
+        p.onPointerDown(2L, 300f, 200f)
+        assertEquals(io.github.adyan5786.phantompad.core.protocol.MouseButtons.LEFT, p.heldMouseButtons)
+        p.onPointerMove(2L, 340f, 210f)
+        assertTrue(acc.flushMouse(out))
+        assertEquals(40, out.dx)
+        assertEquals(10, out.dy)
+        assertEquals(io.github.adyan5786.phantompad.core.protocol.MouseButtons.LEFT, out.buttons)
+
+        // Lifting releases LEFT cleanly without emitting a duplicate tap
+        p.onPointerUp(2L)
+        assertEquals(0, p.heldMouseButtons)
+        assertTrue(acc.flushMouse(out))
+        assertEquals(0, out.buttons)
+        assertEquals(0, out.tapMask)
+
+        // resetAll clears latched drag
+        fakeClock.advanceMs(500L)
+        p.onPointerDown(3L, 300f, 200f)
+        p.onPointerUp(3L)
+        acc.flushMouse(out)
+        fakeClock.advanceMs(100L)
+        p.onPointerDown(4L, 300f, 200f)
+        assertEquals(io.github.adyan5786.phantompad.core.protocol.MouseButtons.LEFT, p.heldMouseButtons)
+        p.resetAll()
+        assertEquals(0, p.heldMouseButtons)
+        acc.reset()
+
+        // Second touch after >250ms does NOT latch drag
+        fakeClock.advanceMs(500L)
+        p.onPointerDown(5L, 300f, 200f)
+        p.onPointerUp(5L)
+        acc.flushMouse(out)
+        fakeClock.advanceMs(300L)
+        p.onPointerDown(6L, 300f, 200f)
+        assertEquals(0, p.heldMouseButtons)
+        p.onPointerUp(6L)
+        acc.flushMouse(out)
+
+        // 0-alloc check for double-tap-and-drag sequence
+        var step = 0
+        val allocBytes = AllocationProbe.minAllocatedBytes {
+            step++
+            val baseId = step * 10L
+            fakeClock.advanceMs(500L)
+            p.onPointerDown(baseId, 300f, 200f)
+            p.onPointerUp(baseId)
+            fakeClock.advanceMs(100L)
+            p.onPointerDown(baseId + 1L, 300f, 200f)
+            p.onPointerMove(baseId + 1L, 320f, 205f)
+            p.onPointerUp(baseId + 1L)
+            acc.flushMouse(out)
+        }
+        assertEquals("Expected 0-alloc touchpad double-tap-and-drag hot path", 0L, allocBytes)
+    }
 }

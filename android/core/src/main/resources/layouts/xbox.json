@@ -5,6 +5,11 @@
   "description": "Xbox labels, LT RT LB RB, Back, Guide, and Start",
   "author": "PhantomPad",
   "orientation": "LANDSCAPE",
+  "motion": {
+    "gyroMode": "OFF",
+    "tiltEnabled": false,
+    "motionOutput": "STICK"
+  },
   "widgets": [
     { "id": "lt", "type": "TRIGGER", "x": 0.02, "y": 0.02, "w": 0.165, "h": 0.14, "label": "LT", "action": { "kind": "Trigger", "target": "LEFT" } },
     { "id": "lb", "type": "BUTTON", "x": 0.205, "y": 0.02, "w": 0.165, "h": 0.14, "label": "LB", "action": { "kind": "GamepadButton", "button": "LB" } },
