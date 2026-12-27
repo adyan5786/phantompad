@@ -1,7 +1,7 @@
 package io.github.adyan5786.phantompad.core.layout
 
 /**
- * Loads and caches the seven read-only built-in layout presets from bundled JSON resources.
+ * Loads and caches the eight read-only built-in layout presets from bundled JSON resources.
  */
 object LayoutPresets {
     const val SWITCH_ID: String = "switch"
@@ -11,6 +11,7 @@ object LayoutPresets {
     const val FPS_ID: String = "fps"
     const val RACING_ID: String = "racing"
     const val MINIMAL_ID: String = "minimal"
+    const val MEDIA_MOUSE_ID: String = "media_mouse"
 
     const val DEFAULT_ID: String = SWITCH_ID
 
@@ -22,6 +23,7 @@ object LayoutPresets {
         FPS_ID,
         RACING_ID,
         MINIMAL_ID,
+        MEDIA_MOUSE_ID,
     )
 
     private val PRESET_ID_SET: Set<String> = PRESET_IDS.toSet()
@@ -35,9 +37,10 @@ object LayoutPresets {
     val FPS: LayoutDocument by lazy { loadRequired(FPS_ID) }
     val RACING: LayoutDocument by lazy { loadRequired(RACING_ID) }
     val MINIMAL: LayoutDocument by lazy { loadRequired(MINIMAL_ID) }
+    val MEDIA_MOUSE: LayoutDocument by lazy { loadRequired(MEDIA_MOUSE_ID) }
 
     val ALL: List<LayoutDocument> by lazy {
-        listOf(XBOX, SWITCH, DUALSENSE, GAMECUBE, FPS, RACING, MINIMAL)
+        listOf(XBOX, SWITCH, DUALSENSE, GAMECUBE, FPS, RACING, MINIMAL, MEDIA_MOUSE)
     }
 
     val DEFAULT: LayoutDocument get() = SWITCH
@@ -52,6 +55,7 @@ object LayoutPresets {
         FPS_ID -> FPS
         RACING_ID -> RACING
         MINIMAL_ID -> MINIMAL
+        MEDIA_MOUSE_ID -> MEDIA_MOUSE
         else -> null
     }
 

@@ -21,6 +21,7 @@ enum class WidgetType {
     TRIGGER,
     BUTTON,
     DPAD,
+    TOUCHPAD,
 }
 
 @Serializable
@@ -92,6 +93,19 @@ data class DpadOptions(
 }
 
 @Serializable
+data class TouchpadOptions(
+    val sensitivity: Float = DEFAULT_SENSITIVITY,
+    val tapToClick: Boolean = true,
+    val twoFingerScroll: Boolean = true,
+    val invertScroll: Boolean = false,
+) {
+    companion object {
+        const val DEFAULT_SENSITIVITY: Float = 1.0f
+        const val MAX_SENSITIVITY: Float = 10.0f
+    }
+}
+
+@Serializable
 data class LayoutWidget(
     val id: String,
     val type: WidgetType,
@@ -110,6 +124,7 @@ data class LayoutWidget(
     val triggerOptions: TriggerOptions? = null,
     val buttonOptions: ButtonOptions? = null,
     val dpadOptions: DpadOptions? = null,
+    val touchpadOptions: TouchpadOptions? = null,
 )
 
 @Serializable

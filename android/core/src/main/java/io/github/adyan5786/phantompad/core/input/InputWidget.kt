@@ -37,6 +37,11 @@ data class ButtonWidget(
     val isRecenterControl: Boolean = false,
     val isToggle: Boolean = false,
     override val visibleWhen: WidgetVisibilityCondition? = null,
+    val pcKeyCode: Int = 0,
+    val pcKeyModifiers: Int = 0,
+    val mouseButtonMask: Int = 0,
+    val mouseMoveDx: Float = 0f,
+    val mouseMoveDy: Float = 0f,
 ) : InputWidget() {
     companion object {
         fun chord(
@@ -77,6 +82,16 @@ data class TriggerWidget(
     override val zOrder: Int = 0,
     override val hitShape: RectZone,
     val spec: TriggerSpec,
+) : InputWidget()
+
+data class TouchpadWidget(
+    override val id: Int,
+    override val zOrder: Int = 0,
+    override val hitShape: RectZone,
+    val sensitivity: Float = 1.0f,
+    val tapToClick: Boolean = true,
+    val twoFingerScroll: Boolean = true,
+    val invertScroll: Boolean = false,
 ) : InputWidget()
 
 fun combineChordMasks(vararg masks: Int): Int {

@@ -48,7 +48,7 @@ Controls conditional visibility based on the active `MotionConfig`:
 
 Common fields on every widget:
 - `id`: string, required, non-blank, `1..64` chars, unique across all widgets in the layout.
-- `type`: `"STICK"` | `"TRIGGER"` | `"BUTTON"` | `"DPAD"`.
+- `type`: `"STICK"` | `"TRIGGER"` | `"BUTTON"` | `"DPAD"` | `"TOUCHPAD"`.
 - `x`, `y`, `w`, `h`: finite floats in normalized `[0.0, 1.0]` space.
 - `label`: string, optional (default `""`, max `32` chars).
 - `iconId`: string?, optional (max `64` chars if non-null). Defined IDs in `ControllerIcons.kt`:
@@ -65,7 +65,8 @@ Common fields on every widget:
   - `TRIGGER`: **must** have a `Trigger` action (validation error otherwise).
   - `BUTTON`: missing action emits a validation warning.
   - `STICK`: uses `stickOptions.target`; no `action` required.
-  - `DPAD`: no `action` required.
+  - `DPAD`: must have `action == null`.
+  - `TOUCHPAD`: must have `action == null`.
 
 Per-type option blocks (only the matching option block for `type` should be set):
 
@@ -93,6 +94,12 @@ Per-type option blocks (only the matching option block for `type` should be set)
    - `angularHysteresisDeg`: float, default `6.0`, range `[0.0, 22.0]`.
    - `radialHysteresisRatio`: float, default `0.15`, range `[0.0, 0.9]`.
 
+5. **`TOUCHPAD` (`touchpadOptions`)**:
+   - `sensitivity`: float, default `1.0`, range `(0.0, 10.0]`.
+   - `tapToClick`: boolean, default `true`.
+   - `twoFingerScroll`: boolean, default `true`.
+   - `invertScroll`: boolean, default `false`.
+
 ## 5. Actions & Macros
 
 ### `LayoutAction` (polymorphic `"kind"` discriminator)
@@ -105,10 +112,9 @@ Supported in v1:
 - `MotionSwitch`: `{ "kind": "MotionSwitch" }` (the `GYRO` or `MOTION` widget; its behaviour comes from `motion.gyroMode`).
 - `Recenter`: `{ "kind": "Recenter" }` (recenters gyro/tilt reference).
 
-Reserved for future phases (v1 **ignores** at runtime with a non-fatal decode warning and **preserves** verbatim on save):
-- `Key`: `{ "kind": "Key", "keyCode": <string>, "modifiers": [<string>] }`
-- `MouseButton`: `{ "kind": "MouseButton", "button": <string> }`
-- `MouseMove`: `{ "kind": "MouseMove", "dx": <float>, "dy": <float> }`
+- `Key`: `{ "kind": "Key", "keyCode": <string>, "modifiers": [<string>] }` (active allowlisted `PcKeyCode` name; optional `KEY_` prefix accepted; modifiers: `CTRL`, `SHIFT`, `ALT`, `WIN`; unknown names emit a non-fatal warning).
+- `MouseButton`: `{ "kind": "MouseButton", "button": <string> }` (active allowlisted `LEFT`, `RIGHT`, `MIDDLE`, `BACK`, `FORWARD`; unknown names emit a non-fatal warning).
+- `MouseMove`: `{ "kind": "MouseMove", "dx": <float>, "dy": <float> }` (active relative mouse delta emitted while pressed; values must be finite).
 
 ### `macros[]` (`MacroDefinition`)
 

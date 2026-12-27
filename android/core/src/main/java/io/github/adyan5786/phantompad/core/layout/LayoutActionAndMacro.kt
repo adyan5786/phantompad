@@ -3,6 +3,9 @@ package io.github.adyan5786.phantompad.core.layout
 import io.github.adyan5786.phantompad.core.input.TriggerTarget
 import io.github.adyan5786.phantompad.core.motion.TiltOutputAxis
 import io.github.adyan5786.phantompad.core.pad.PadButtons
+import io.github.adyan5786.phantompad.core.protocol.KeyboardModifiers
+import io.github.adyan5786.phantompad.core.protocol.MouseButtons
+import io.github.adyan5786.phantompad.core.protocol.PcKeyCode
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -27,8 +30,8 @@ enum class GamepadButtonId(val mask: Int) {
 
 /**
  * Polymorphic widget action.
- * Key, MouseButton, and MouseMove are reserved for future phases: v1 ignores them
- * at runtime with a decode warning and preserves them verbatim on save.
+ * Key, MouseButton, and MouseMove are active PC input actions mapped to allowlisted
+ * protocol codes; unknown names warn cleanly during validation.
  */
 @Serializable
 sealed interface LayoutAction {
@@ -73,25 +76,61 @@ sealed interface LayoutAction {
     data class Key(
         val keyCode: String,
         val modifiers: List<String> = emptyList(),
-    ) : LayoutAction {
-        override val isReserved: Boolean get() = true
-    }
+    ) : LayoutAction
 
     @Serializable
     @SerialName("MouseButton")
     data class MouseButton(
         val button: String,
-    ) : LayoutAction {
-        override val isReserved: Boolean get() = true
-    }
+    ) : LayoutAction
 
     @Serializable
     @SerialName("MouseMove")
     data class MouseMove(
         val dx: Float,
         val dy: Float,
-    ) : LayoutAction {
-        override val isReserved: Boolean get() = true
+    ) : LayoutAction
+}
+
+object PcActionAllowlist {
+    private val keysByName: Map<String, PcKeyCode> = buildMap(PcKeyCode.entries.size) {
+        for (entry in PcKeyCode.entries) {
+            if (entry != PcKeyCode.NONE) {
+                put(entry.name, entry)
+            }
+        }
+    }
+
+    fun resolveKeyCode(raw: String): PcKeyCode? {
+        val normalized = raw.trim().uppercase()
+        if (normalized.isEmpty()) return null
+        val stripped = if (normalized.startsWith("KEY_")) normalized.substring(4) else normalized
+        return keysByName[stripped]
+    }
+
+    fun resolveModifierMask(raw: String): Int = when (raw.trim().uppercase()) {
+        "CTRL", "CONTROL" -> KeyboardModifiers.CTRL
+        "SHIFT" -> KeyboardModifiers.SHIFT
+        "ALT" -> KeyboardModifiers.ALT
+        "WIN", "META", "SUPER" -> KeyboardModifiers.WIN
+        else -> KeyboardModifiers.NONE
+    }
+
+    fun resolveModifiersMask(modifiers: List<String>): Int {
+        var mask = KeyboardModifiers.NONE
+        for (i in modifiers.indices) {
+            mask = mask or resolveModifierMask(modifiers[i])
+        }
+        return mask
+    }
+
+    fun resolveMouseButtonMask(raw: String): Int = when (raw.trim().uppercase()) {
+        "LEFT" -> MouseButtons.LEFT
+        "RIGHT" -> MouseButtons.RIGHT
+        "MIDDLE" -> MouseButtons.MIDDLE
+        "BACK" -> MouseButtons.BACK
+        "FORWARD" -> MouseButtons.FORWARD
+        else -> MouseButtons.NONE
     }
 }
 

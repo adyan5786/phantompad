@@ -28,7 +28,7 @@ class LayoutPresetsTests {
 
     @Test
     fun loadsAndValidatesEveryBuiltInPreset() {
-        assertEquals(7, LayoutPresets.PRESET_IDS.size)
+        assertEquals(8, LayoutPresets.PRESET_IDS.size)
         assertEquals(LayoutPresets.SWITCH_ID, LayoutPresets.DEFAULT_ID)
         assertEquals(
             listOf(LayoutPresets.XBOX_ID, LayoutPresets.SWITCH_ID, LayoutPresets.DUALSENSE_ID),
@@ -38,8 +38,9 @@ class LayoutPresetsTests {
             listOf(LayoutPresets.XBOX_ID, LayoutPresets.SWITCH_ID, LayoutPresets.DUALSENSE_ID),
             BuiltinLayouts.ALL.take(3).map { it.id },
         )
-        assertEquals(7, BuiltinLayouts.ALL.size)
+        assertEquals(8, BuiltinLayouts.ALL.size)
         assertTrue(LayoutPresets.isReadOnly(LayoutPresets.GAMECUBE_ID))
+        assertTrue(LayoutPresets.isReadOnly(LayoutPresets.MEDIA_MOUSE_ID))
 
         for (id in LayoutPresets.PRESET_IDS) {
             assertTrue("Preset '$id' should be read-only", LayoutPresets.isReadOnly(id))
@@ -377,6 +378,23 @@ class LayoutPresetsTests {
 
         val minimal = LayoutPresets.MINIMAL
         assertTrue(minimal.widgets.size < LayoutPresets.XBOX.widgets.size)
+
+        val mediaMouse = LayoutPresets.MEDIA_MOUSE
+        val mmById = mediaMouse.widgets.associateBy { it.id }
+        assertEquals(WidgetType.TOUCHPAD, mmById["touchpad"]?.type)
+        assertEquals(null, mmById["touchpad"]?.action)
+        assertEquals(LayoutAction.MouseButton("LEFT"), mmById["mouse_left"]?.action)
+        assertEquals(LayoutAction.MouseButton("RIGHT"), mmById["mouse_right"]?.action)
+        assertEquals(LayoutAction.Key("MEDIA_PLAY_PAUSE"), mmById["media_play_pause"]?.action)
+        assertEquals(LayoutAction.Key("MEDIA_NEXT"), mmById["media_next"]?.action)
+        assertEquals(LayoutAction.Key("MEDIA_PREV"), mmById["media_prev"]?.action)
+        assertEquals(LayoutAction.Key("VOLUME_UP"), mmById["vol_up"]?.action)
+        assertEquals(LayoutAction.Key("VOLUME_DOWN"), mmById["vol_down"]?.action)
+        assertEquals(LayoutAction.Key("VOLUME_MUTE"), mmById["vol_mute"]?.action)
+        assertEquals(LayoutAction.Key("ESCAPE"), mmById["esc"]?.action)
+        assertEquals(LayoutAction.Key("ENTER"), mmById["enter"]?.action)
+        val mmValidation = LayoutValidator.validate(mediaMouse)
+        assertTrue("Media & Mouse should have no warnings: ${mmValidation.warnings}", mmValidation.warnings.isEmpty())
     }
 
     private fun renderedBounds(shape: HitShape): FloatArray = when (shape) {

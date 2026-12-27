@@ -216,12 +216,12 @@ class LayoutCodecAndValidationTests {
     }
 
     @Test
-    fun reservedActionsEmitWarningsAndArePreservedOnSave() {
+    fun activePcActionsEncodeCleanlyAndUnknownNamesWarn() {
         val doc = sampleDocument().let { base ->
             base.copy(
                 widgets = base.widgets + listOf(
                     LayoutWidget(
-                        id = "res_key",
+                        id = "act_key",
                         type = WidgetType.BUTTON,
                         x = 0.40f,
                         y = 0.80f,
@@ -230,7 +230,7 @@ class LayoutCodecAndValidationTests {
                         action = LayoutAction.Key("KEY_SPACE", modifiers = listOf("SHIFT")),
                     ),
                     LayoutWidget(
-                        id = "res_mb",
+                        id = "act_mb",
                         type = WidgetType.BUTTON,
                         x = 0.50f,
                         y = 0.80f,
@@ -239,7 +239,7 @@ class LayoutCodecAndValidationTests {
                         action = LayoutAction.MouseButton("LEFT"),
                     ),
                     LayoutWidget(
-                        id = "res_mm",
+                        id = "act_mm",
                         type = WidgetType.BUTTON,
                         x = 0.60f,
                         y = 0.80f,
@@ -252,15 +252,118 @@ class LayoutCodecAndValidationTests {
         }
 
         val encoded = codec.encode(doc) as LayoutEncodeResult.Success
-        assertEquals(3, encoded.warnings.size)
+        assertTrue("Expected no warnings for valid PC actions: ${encoded.warnings}", encoded.warnings.isEmpty())
 
         val decoded = codec.decode(encoded.json) as LayoutDecodeResult.Success
-        assertEquals(3, decoded.warnings.size)
+        assertTrue("Expected no warnings on decode: ${decoded.warnings}", decoded.warnings.isEmpty())
         assertEquals(doc, decoded.document)
 
-        val reEncoded = codec.encode(decoded.document) as LayoutEncodeResult.Success
-        val reDecoded = codec.decode(reEncoded.json) as LayoutDecodeResult.Success
-        assertEquals(doc, reDecoded.document)
+        val badNames = sampleDocument().let { base ->
+            base.copy(
+                widgets = base.widgets + listOf(
+                    LayoutWidget(
+                        id = "bad_key",
+                        type = WidgetType.BUTTON,
+                        x = 0.40f,
+                        y = 0.80f,
+                        w = 0.08f,
+                        h = 0.10f,
+                        action = LayoutAction.Key("NOT_A_REAL_KEY", modifiers = listOf("HYPER")),
+                    ),
+                    LayoutWidget(
+                        id = "bad_mb",
+                        type = WidgetType.BUTTON,
+                        x = 0.50f,
+                        y = 0.80f,
+                        w = 0.08f,
+                        h = 0.10f,
+                        action = LayoutAction.MouseButton("SIDE_99"),
+                    ),
+                ),
+            )
+        }
+        val badValidation = LayoutValidator.validate(badNames)
+        assertTrue(badValidation.isValid)
+        assertEquals(3, badValidation.warnings.size)
+    }
+
+    @Test
+    fun touchpadWidgetRoundTripsAndValidatesOptionsAndNullAction() {
+        val doc = sampleDocument().let { base ->
+            base.copy(
+                widgets = base.widgets + LayoutWidget(
+                    id = "pad",
+                    type = WidgetType.TOUCHPAD,
+                    x = 0.25f,
+                    y = 0.25f,
+                    w = 0.40f,
+                    h = 0.40f,
+                    label = "PAD",
+                    touchpadOptions = TouchpadOptions(
+                        sensitivity = 1.75f,
+                        tapToClick = true,
+                        twoFingerScroll = true,
+                        invertScroll = true,
+                    ),
+                ),
+            )
+        }
+        val encoded = codec.encode(doc) as LayoutEncodeResult.Success
+        assertTrue(encoded.warnings.isEmpty())
+        val decoded = codec.decode(encoded.json) as LayoutDecodeResult.Success
+        assertEquals(doc, decoded.document)
+
+        // TOUCHPAD with non-null action rejected
+        assertInvalid(
+            sampleDocument().copy(
+                widgets = listOf(
+                    LayoutWidget(
+                        id = "bad_pad",
+                        type = WidgetType.TOUCHPAD,
+                        x = 0.1f,
+                        y = 0.1f,
+                        w = 0.3f,
+                        h = 0.3f,
+                        action = LayoutAction.MouseButton("LEFT"),
+                    ),
+                ),
+            ),
+            "TOUCHPAD",
+        )
+        // touchpadOptions on wrong widget type rejected
+        assertInvalid(
+            sampleDocument().copy(
+                widgets = listOf(
+                    LayoutWidget(
+                        id = "bad_opts",
+                        type = WidgetType.BUTTON,
+                        x = 0.1f,
+                        y = 0.1f,
+                        w = 0.2f,
+                        h = 0.2f,
+                        touchpadOptions = TouchpadOptions(),
+                    ),
+                ),
+            ),
+            "touchpadOptions",
+        )
+        // invalid sensitivity rejected
+        assertInvalid(
+            sampleDocument().copy(
+                widgets = listOf(
+                    LayoutWidget(
+                        id = "bad_sens",
+                        type = WidgetType.TOUCHPAD,
+                        x = 0.1f,
+                        y = 0.1f,
+                        w = 0.3f,
+                        h = 0.3f,
+                        touchpadOptions = TouchpadOptions(sensitivity = 0f),
+                    ),
+                ),
+            ),
+            "sensitivity",
+        )
     }
 
     @Test

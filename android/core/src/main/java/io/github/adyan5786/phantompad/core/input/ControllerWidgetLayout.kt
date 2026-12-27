@@ -13,6 +13,7 @@ enum class WidgetVisualKind {
     TRIGGER,
     STICK,
     DPAD_CROSS,
+    TOUCHPAD,
 }
 
 enum class WidgetColorRole {

@@ -3,6 +3,9 @@ package io.github.adyan5786.phantompad.core.input
 import io.github.adyan5786.phantompad.core.AllocationProbe
 import io.github.adyan5786.phantompad.core.pad.PadButtons
 import io.github.adyan5786.phantompad.core.pad.PadState
+import io.github.adyan5786.phantompad.core.protocol.KeyboardModifiers
+import io.github.adyan5786.phantompad.core.protocol.MouseButtons
+import io.github.adyan5786.phantompad.core.protocol.PcKeyCode
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -206,5 +209,78 @@ class DpadAndMultiTouchTests {
             processor.onPointerMove(2L, 435f, if (toggle) 495f else 505f)
         }
         assertEquals("Expected 0-alloc multi-touch hot path", 0L, bytes)
+    }
+
+    @Test
+    fun touchpadAndPcInputEmitExpectedEventsAndAllocateZeroBytes() {
+        val acc = PcInputAccumulator()
+        val keyOut = MutableKeyEvent()
+        val mouseOut = MutableMouseState()
+        val widgets = arrayOf<InputWidget>(
+            TouchpadWidget(1, 0, RectZone(100f, 100f, 700f, 500f), sensitivity = 1.5f, tapToClick = true, twoFingerScroll = true, invertScroll = true),
+            ButtonWidget(2, 0, RectZone(750f, 100f, 850f, 200f), PadButtons.NONE, pcKeyCode = PcKeyCode.ENTER.code, pcKeyModifiers = KeyboardModifiers.CTRL),
+            ButtonWidget(3, 0, RectZone(750f, 250f, 850f, 350f), PadButtons.NONE, mouseButtonMask = MouseButtons.LEFT),
+            ButtonWidget(4, 0, RectZone(750f, 400f, 850f, 500f), PadButtons.NONE, mouseMoveDx = 10f, mouseMoveDy = -5f),
+        )
+        val p = MultiTouchProcessor(widgets, pcInputSink = acc)
+
+        // 1-finger tap -> left tap click
+        p.onPointerDown(1L, 300f, 300f)
+        p.onPointerUp(1L)
+        assertTrue(acc.flushMouse(mouseOut))
+        assertEquals(MouseButtons.LEFT, mouseOut.tapMask)
+
+        // 1-finger fractional move accumulation
+        p.onPointerDown(2L, 300f, 300f)
+        p.onPointerMove(2L, 300.5f, 300f) // 0.75 px -> accumulated
+        assertFalse(acc.hasMouseUpdate)
+        p.onPointerMove(2L, 301.0f, 300f) // +0.75 = 1.5 px -> emit 1, keep 0.5
+        assertTrue(acc.flushMouse(mouseOut))
+        assertEquals(1, mouseOut.dx)
+        assertEquals(0, mouseOut.dy)
+        p.onPointerUp(2L)
+
+        // 2-finger scroll (invertScroll=true)
+        p.onPointerDown(3L, 300f, 300f)
+        p.onPointerDown(4L, 340f, 300f)
+        p.onPointerMove(3L, 300f, 310f)
+        p.onPointerMove(4L, 340f, 310f)
+        assertTrue(acc.flushMouse(mouseOut))
+        assertEquals(0, mouseOut.dx)
+        assertEquals(0, mouseOut.dy)
+        assertTrue(mouseOut.scrollY < 0)
+        p.onPointerUp(3L)
+        p.onPointerUp(4L)
+
+        // Key down + mouse button down + releaseAll on cancel/reset
+        p.onPointerDown(5L, 800f, 150f)
+        p.onPointerDown(6L, 800f, 300f)
+        p.onPointerDown(7L, 800f, 450f)
+        assertTrue(acc.pollKeyEvent(keyOut))
+        assertEquals(PcKeyCode.ENTER.code, keyOut.keyCode)
+        assertEquals(KeyboardModifiers.CTRL, keyOut.modifiers)
+        assertTrue(keyOut.isDown)
+        assertTrue(acc.flushMouse(mouseOut))
+        assertEquals(10, mouseOut.dx)
+        assertEquals(-5, mouseOut.dy)
+        assertEquals(MouseButtons.LEFT, mouseOut.buttons)
+
+        p.resetAll()
+        assertTrue(acc.pollKeyEvent(keyOut))
+        assertEquals(PcKeyCode.ENTER.code, keyOut.keyCode)
+        assertFalse(keyOut.isDown)
+        assertTrue(acc.flushMouse(mouseOut))
+        assertEquals(MouseButtons.NONE, mouseOut.buttons)
+
+        // 0-alloc check on touchpad move + flush hot path
+        acc.reset()
+        p.onPointerDown(10L, 300f, 300f)
+        var toggle = false
+        val allocBytes = AllocationProbe.minAllocatedBytes {
+            toggle = !toggle
+            p.onPointerMove(10L, if (toggle) 320f else 300f, if (toggle) 315f else 300f)
+            acc.flushMouse(mouseOut)
+        }
+        assertEquals("Expected 0-alloc touchpad delta hot path", 0L, allocBytes)
     }
 }

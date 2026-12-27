@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "id": "media_mouse",
+  "name": "Media & Mouse",
+  "description": "Touchpad with left/right click, media transport, volume, Escape, and Enter",
+  "author": "PhantomPad",
+  "orientation": "LANDSCAPE",
+  "widgets": [
+    { "id": "esc", "type": "BUTTON", "x": 0.03, "y": 0.03, "w": 0.12, "h": 0.14, "label": "ESC", "action": { "kind": "Key", "keyCode": "ESCAPE" } },
+    { "id": "vol_down", "type": "BUTTON", "x": 0.19, "y": 0.03, "w": 0.12, "h": 0.14, "label": "VOL-", "action": { "kind": "Key", "keyCode": "VOLUME_DOWN" } },
+    { "id": "vol_mute", "type": "BUTTON", "x": 0.35, "y": 0.03, "w": 0.12, "h": 0.14, "label": "MUTE", "action": { "kind": "Key", "keyCode": "VOLUME_MUTE" } },
+    { "id": "vol_up", "type": "BUTTON", "x": 0.51, "y": 0.03, "w": 0.12, "h": 0.14, "label": "VOL+", "action": { "kind": "Key", "keyCode": "VOLUME_UP" } },
+    { "id": "enter", "type": "BUTTON", "x": 0.85, "y": 0.03, "w": 0.12, "h": 0.14, "label": "ENTER", "colorToken": "accent", "action": { "kind": "Key", "keyCode": "ENTER" } },
+    { "id": "media_prev", "type": "BUTTON", "x": 0.03, "y": 0.25, "w": 0.14, "h": 0.18, "label": "PREV", "action": { "kind": "Key", "keyCode": "MEDIA_PREV" } },
+    { "id": "media_play_pause", "type": "BUTTON", "x": 0.03, "y": 0.49, "w": 0.14, "h": 0.20, "label": "PLAY", "colorToken": "accent", "action": { "kind": "Key", "keyCode": "MEDIA_PLAY_PAUSE" } },
+    { "id": "media_next", "type": "BUTTON", "x": 0.03, "y": 0.75, "w": 0.14, "h": 0.18, "label": "NEXT", "action": { "kind": "Key", "keyCode": "MEDIA_NEXT" } },
+    {
+      "id": "touchpad",
+      "type": "TOUCHPAD",
+      "x": 0.21,
+      "y": 0.22,
+      "w": 0.76,
+      "h": 0.54,
+      "label": "TOUCHPAD",
+      "touchpadOptions": {
+        "sensitivity": 1.0,
+        "tapToClick": true,
+        "twoFingerScroll": true,
+        "invertScroll": false
+      }
+    },
+    { "id": "mouse_left", "type": "BUTTON", "x": 0.21, "y": 0.80, "w": 0.18, "h": 0.15, "label": "L CLICK", "action": { "kind": "MouseButton", "button": "LEFT" } },
+    { "id": "mouse_right", "type": "BUTTON", "x": 0.61, "y": 0.80, "w": 0.36, "h": 0.15, "label": "R CLICK", "action": { "kind": "MouseButton", "button": "RIGHT" } }
+  ]
+}
