@@ -1,5 +1,6 @@
 package io.github.adyan5786.phantompad.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -68,6 +69,8 @@ fun PairingScreen(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    BackHandler(onBack = onCancel)
+
     if (!pairingActive) {
         val bringIntoViewRequester = remember { BringIntoViewRequester() }
         val coroutineScope = rememberCoroutineScope()

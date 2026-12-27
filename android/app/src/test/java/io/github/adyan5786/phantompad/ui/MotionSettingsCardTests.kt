@@ -27,6 +27,7 @@ import io.github.adyan5786.phantompad.core.pad.PadButtons
 import io.github.adyan5786.phantompad.hostLayoutPrefKeysMatching
 import io.github.adyan5786.phantompad.motion.LayoutMotionStore
 import io.github.adyan5786.phantompad.motion.MotionPrefStore
+import io.github.adyan5786.phantompad.motion.effectiveMotionConfigForLayout
 import io.github.adyan5786.phantompad.motion.motionConfigForOutputChange
 import java.time.Instant
 import java.time.ZoneOffset
@@ -75,13 +76,13 @@ class MotionSettingsCardTests {
     }
 
     @Test
-    fun controllerOrientationFor_locksUsbRightInDsuAndRespectsPortraitOtherwise() {
+    fun controllerOrientationFor_locksUsbRightInDsuAndAlwaysKeepsPortraitForPortraitLayouts() {
         assertEquals(
             ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
             controllerOrientationFor(MotionOutput.DSU, LayoutOrientation.LANDSCAPE, isDsuActive = true),
         )
         assertEquals(
-            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
             controllerOrientationFor(MotionOutput.DSU, LayoutOrientation.PORTRAIT, isDsuActive = true),
         )
         assertEquals(
@@ -96,6 +97,30 @@ class MotionSettingsCardTests {
             ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
             controllerOrientationFor(MotionOutput.STICK, LayoutOrientation.LANDSCAPE, isDsuActive = false),
         )
+        assertFalse(isNativeDsuAllowed(LayoutOrientation.PORTRAIT))
+        assertTrue(isNativeDsuAllowed(LayoutOrientation.LANDSCAPE))
+        assertEquals(
+            MotionUiMode.OFF,
+            motionUiModeFor(
+                MotionConfig(motionOutput = MotionOutput.DSU, gyroMode = GyroMode.ALWAYS, tiltEnabled = false),
+                LayoutOrientation.PORTRAIT,
+            ),
+        )
+        val clamped = effectiveMotionConfigForLayout(
+            MotionConfig(motionOutput = MotionOutput.DSU, gyroMode = GyroMode.ALWAYS),
+            LayoutOrientation.PORTRAIT,
+        )
+        assertEquals(MotionOutput.STICK, clamped.motionOutput)
+        assertEquals(GyroMode.OFF, clamped.gyroMode)
+        assertEquals(
+            "Native motion (DSU / PS4) requires a landscape layout. Portrait motion is planned for v1.5.0.",
+            PORTRAIT_DSU_NOTE,
+        )
+        val mm = BuiltinLayouts.MEDIA_MOUSE
+        val mouseLeft = mm.widgets.first { it.id == "mouse_left" }
+        val mouseRight = mm.widgets.first { it.id == "mouse_right" }
+        assertTrue("mouse_left bottom must clear portrait Exit pill", mouseLeft.y + mouseLeft.h < 0.925f)
+        assertTrue("mouse_right bottom must clear portrait Exit pill", mouseRight.y + mouseRight.h < 0.925f)
     }
 
     @Test

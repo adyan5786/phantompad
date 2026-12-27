@@ -92,12 +92,13 @@ fun MotionSettingsCard(
     val isCheckingDrift = driftCheckResult is GyroDriftCheckResult.Running
     var showResetConfirm by remember { mutableStateOf(false) }
     var sticksExpandedWhenIdle by remember(activeLayoutName) { mutableStateOf(false) }
-    val derivedMode = motionUiModeFor(motionConfig)
+    val derivedMode = motionUiModeFor(motionConfig, activeLayoutOrientation)
     val uiMode = if (derivedMode == MotionUiMode.OFF && sticksExpandedWhenIdle) {
         MotionUiMode.STICKS
     } else {
         derivedMode
     }
+    val nativeDsuAllowed = isNativeDsuAllowed(activeLayoutOrientation)
 
     FlatCard {
         Row(
@@ -162,7 +163,7 @@ fun MotionSettingsCard(
                             }
                         }
                     },
-                    enabled = enabled && (mode != MotionUiMode.NATIVE_DSU || hasGyroSensor),
+                    enabled = enabled && (mode != MotionUiMode.NATIVE_DSU || (hasGyroSensor && nativeDsuAllowed)),
                     colors = chipsColors,
                     modifier = Modifier
                         .weight(if (mode == MotionUiMode.NATIVE_DSU) 1.35f else 1f)
@@ -181,6 +182,15 @@ fun MotionSettingsCard(
         }
         Spacer(modifier = Modifier.height(6.dp))
 
+        if (!nativeDsuAllowed) {
+            Text(
+                text = PORTRAIT_DSU_NOTE,
+                style = MaterialTheme.typography.bodySmall,
+                color = DesignColors.TextSecondary,
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+        }
+
         if (uiMode == MotionUiMode.OFF) {
             Text(
                 text = "Motion sensors are off for this layout.",
@@ -194,14 +204,6 @@ fun MotionSettingsCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = DesignColors.TextSecondary,
             )
-            if (uiMode == MotionUiMode.NATIVE_DSU && activeLayoutOrientation == LayoutOrientation.PORTRAIT) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Native motion locks landscape while active (portrait DSU is planned for v1.5.0).",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = DesignColors.Warning,
-                )
-            }
             Spacer(modifier = Modifier.height(12.dp))
 
             Text(
@@ -583,7 +585,18 @@ internal fun gyroSectionTitle(motionOutput: MotionOutput): String = when (motion
     MotionOutput.DSU -> "Motion streaming"
 }
 
-internal fun motionUiModeFor(motionConfig: MotionConfig): MotionUiMode = when {
+internal const val PORTRAIT_DSU_NOTE: String =
+    "Native motion (DSU / PS4) requires a landscape layout. Portrait motion is planned for v1.5.0."
+
+internal fun isNativeDsuAllowed(orientation: LayoutOrientation): Boolean =
+    orientation != LayoutOrientation.PORTRAIT
+
+internal fun motionUiModeFor(
+    motionConfig: MotionConfig,
+    activeLayoutOrientation: LayoutOrientation = LayoutOrientation.LANDSCAPE,
+): MotionUiMode = when {
+    motionConfig.motionOutput == MotionOutput.DSU && !isNativeDsuAllowed(activeLayoutOrientation) ->
+        if (motionConfig.tiltEnabled) MotionUiMode.STICKS else MotionUiMode.OFF
     motionConfig.motionOutput == MotionOutput.DSU && motionConfig.gyroMode != GyroMode.OFF ->
         MotionUiMode.NATIVE_DSU
     motionConfig.gyroMode == GyroMode.OFF && !motionConfig.tiltEnabled ->

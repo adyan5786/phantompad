@@ -490,22 +490,24 @@ class DpadAndMultiTouchTests {
         )
         val p = MultiTouchProcessor(arrayOf(tp), pcInputSink = acc, clock = fakeClock)
 
-        // Tap 1 -> emits LEFT tap
+        // Tap 1 -> deferred (no immediate LEFT tap so double-tap-drag won't maximize title bar)
         p.onPointerDown(1L, 300f, 200f)
         p.onPointerUp(1L)
-        assertTrue(acc.flushMouse(out))
-        assertEquals(io.github.adyan5786.phantompad.core.protocol.MouseButtons.LEFT, out.tapMask)
+        assertTrue(p.hasPendingTap)
+        assertFalse(acc.flushMouse(out))
         assertEquals(0, p.heldMouseButtons)
 
-        // Second touch within 250ms latches LEFT DOWN for drag
+        // Second touch within 220ms cancels pending tap and latches ONE LEFT DOWN for drag
         fakeClock.advanceMs(150L)
         p.onPointerDown(2L, 300f, 200f)
+        assertFalse(p.hasPendingTap)
         assertEquals(io.github.adyan5786.phantompad.core.protocol.MouseButtons.LEFT, p.heldMouseButtons)
         p.onPointerMove(2L, 340f, 210f)
         assertTrue(acc.flushMouse(out))
         assertEquals(40, out.dx)
         assertEquals(10, out.dy)
         assertEquals(io.github.adyan5786.phantompad.core.protocol.MouseButtons.LEFT, out.buttons)
+        assertEquals(0, out.tapMask)
 
         // Lifting releases LEFT cleanly without emitting a duplicate tap
         p.onPointerUp(2L)
@@ -514,28 +516,44 @@ class DpadAndMultiTouchTests {
         assertEquals(0, out.buttons)
         assertEquals(0, out.tapMask)
 
-        // resetAll clears latched drag
+        // Single tap emits LEFT after DOUBLE_TAP_WINDOW_NS via flushPendingTaps
         fakeClock.advanceMs(500L)
         p.onPointerDown(3L, 300f, 200f)
         p.onPointerUp(3L)
-        acc.flushMouse(out)
-        fakeClock.advanceMs(100L)
+        assertTrue(p.hasPendingTap)
+        assertFalse(p.flushPendingTaps())
+        fakeClock.advanceMs(220L)
+        assertTrue(p.flushPendingTaps())
+        assertFalse(p.hasPendingTap)
+        assertTrue(acc.flushMouse(out))
+        assertEquals(io.github.adyan5786.phantompad.core.protocol.MouseButtons.LEFT, out.tapMask)
+
+        // resetAll clears latched drag and pending tap
+        fakeClock.advanceMs(500L)
         p.onPointerDown(4L, 300f, 200f)
+        p.onPointerUp(4L)
+        assertTrue(p.hasPendingTap)
+        fakeClock.advanceMs(100L)
+        p.onPointerDown(5L, 300f, 200f)
         assertEquals(io.github.adyan5786.phantompad.core.protocol.MouseButtons.LEFT, p.heldMouseButtons)
         p.resetAll()
+        assertFalse(p.hasPendingTap)
         assertEquals(0, p.heldMouseButtons)
         acc.reset()
 
-        // Second touch after >250ms does NOT latch drag
+        // Second touch after >220ms flushes the expired first tap and does NOT latch drag
         fakeClock.advanceMs(500L)
-        p.onPointerDown(5L, 300f, 200f)
-        p.onPointerUp(5L)
-        acc.flushMouse(out)
-        fakeClock.advanceMs(300L)
         p.onPointerDown(6L, 300f, 200f)
-        assertEquals(0, p.heldMouseButtons)
         p.onPointerUp(6L)
-        acc.flushMouse(out)
+        assertTrue(p.hasPendingTap)
+        fakeClock.advanceMs(300L)
+        p.onPointerDown(7L, 300f, 200f)
+        assertEquals(0, p.heldMouseButtons)
+        assertTrue(acc.flushMouse(out))
+        assertEquals(io.github.adyan5786.phantompad.core.protocol.MouseButtons.LEFT, out.tapMask)
+        p.onPointerUp(7L)
+        p.resetAll()
+        acc.reset()
 
         // 0-alloc check for double-tap-and-drag sequence
         var step = 0

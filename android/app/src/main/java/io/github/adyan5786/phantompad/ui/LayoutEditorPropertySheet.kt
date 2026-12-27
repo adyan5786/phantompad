@@ -1,5 +1,6 @@
 package io.github.adyan5786.phantompad.ui
 
+import io.github.adyan5786.phantompad.core.layout.LayoutOrientation
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -243,6 +244,7 @@ fun LayoutEditorPropertySheet(
                     PropertySheetTab.MOTION -> {
                         LayoutMotionSection(
                             motion = viewModel.document.motion,
+                            layoutOrientation = viewModel.document.orientation,
                             onMotionChange = { next, key -> viewModel.setMotionConfig(next, key) },
                             nextKey = { viewModel.nextSliderCoalesceKey(it) },
                         )
@@ -915,9 +917,11 @@ private fun VisibilitySection(
 @Composable
 private fun LayoutMotionSection(
     motion: LayoutMotionConfig,
+    layoutOrientation: LayoutOrientation,
     onMotionChange: (LayoutMotionConfig, String?) -> Unit,
     nextKey: (String) -> String,
 ) {
+    val nativeDsuAllowed = isNativeDsuAllowed(layoutOrientation)
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -944,10 +948,19 @@ private fun LayoutMotionSection(
             selected = motion.motionOutput == MotionOutput.STICK,
             onClick = { onMotionChange(motion.copy(motionOutput = MotionOutput.STICK), null) },
         )
-        PropertyChip(
-            label = "DSU stream",
-            selected = motion.motionOutput == MotionOutput.DSU,
-            onClick = { onMotionChange(motion.copy(motionOutput = MotionOutput.DSU), null) },
+        if (nativeDsuAllowed) {
+            PropertyChip(
+                label = "DSU stream",
+                selected = motion.motionOutput == MotionOutput.DSU,
+                onClick = { onMotionChange(motion.copy(motionOutput = MotionOutput.DSU), null) },
+            )
+        }
+    }
+    if (!nativeDsuAllowed) {
+        Text(
+            text = PORTRAIT_DSU_NOTE,
+            style = MaterialTheme.typography.bodySmall,
+            color = DesignColors.TextSecondary,
         )
     }
 

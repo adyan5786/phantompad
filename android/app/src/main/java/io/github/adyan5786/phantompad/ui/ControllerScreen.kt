@@ -173,7 +173,9 @@ fun ControllerScreen(
         }
     }
 
-    val dsuActive = motionOutput == MotionOutput.DSU && motionConfig.gyroMode != GyroMode.OFF
+    val dsuActive = layoutDocument.orientation != LayoutOrientation.PORTRAIT &&
+        motionOutput == MotionOutput.DSU &&
+        motionConfig.gyroMode != GyroMode.OFF
     DisposableEffect(activity, view, motionOutput, layoutDocument.orientation, dsuActive) {
         val window = activity?.window
         val prevOrientation = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -348,6 +350,7 @@ fun ControllerScreen(
     }
 
     var renderTick by remember { mutableIntStateOf(0) }
+    var pendingTapVersion by remember { mutableIntStateOf(0) }
     var startPressed by remember { mutableStateOf(false) }
     var showStatsOverlay by remember { mutableStateOf(false) }
 
@@ -356,6 +359,24 @@ fun ControllerScreen(
     val currentOnKeyboardEvent by rememberUpdatedState(onKeyboardEvent)
     val currentOnMouseDelta by rememberUpdatedState(onMouseDelta)
     val currentOnMouseTap by rememberUpdatedState(onMouseTap)
+
+    LaunchedEffect(pendingTapVersion, processor, pcInputAccumulator) {
+        if (pendingTapVersion == 0) return@LaunchedEffect
+        delay(225L)
+        val flushed = if (motionPipeline != null) {
+            motionPipeline.withLock { processor.flushPendingTaps() }
+        } else {
+            processor.flushPendingTaps()
+        }
+        if (flushed && currentPcInputActive && !currentIsPausedIdle) {
+            if (pcInputAccumulator.flushMouse(mouseScratch)) {
+                val tapMask = mouseScratch.tapMask
+                if ((tapMask and MouseButtons.LEFT) != 0) currentOnMouseTap(MouseButtons.LEFT)
+                if ((tapMask and MouseButtons.RIGHT) != 0) currentOnMouseTap(MouseButtons.RIGHT)
+                if ((tapMask and MouseButtons.MIDDLE) != 0) currentOnMouseTap(MouseButtons.MIDDLE)
+            }
+        }
+    }
 
     DisposableEffect(processor, motionPipeline, isActive, isPausedIdle, pcInputAccumulator, onRegisterHardwareKeyHandler) {
         val handler: (Int, Boolean) -> Boolean = { keyCode, isDown ->
@@ -492,6 +513,9 @@ fun ControllerScreen(
                                 }
                                 if (processor.visualStateVersion != prevVisualVersion) {
                                     renderTick++
+                                }
+                                if (processor.hasPendingTap) {
+                                    pendingTapVersion++
                                 }
                                 if (currentPcInputActive && !currentIsPausedIdle) {
                                     while (pcInputAccumulator.pollKeyEvent(keyScratch)) {
@@ -851,8 +875,8 @@ internal fun controllerOrientationFor(
     layoutOrientation: LayoutOrientation = LayoutOrientation.LANDSCAPE,
     isDsuActive: Boolean = motionOutput == MotionOutput.DSU,
 ): Int = when {
-    isDsuActive -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
     layoutOrientation == LayoutOrientation.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+    isDsuActive -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
     else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
 }
 

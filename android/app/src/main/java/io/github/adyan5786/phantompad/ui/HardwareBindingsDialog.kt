@@ -103,29 +103,18 @@ fun HardwareBindingsDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = when (step) {
-                            HardwareDialogStep.LIST -> "Physical buttons"
-                            HardwareDialogStep.CAPTURE -> "Add physical button"
-                            HardwareDialogStep.ASSIGN -> "Assign action"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        color = DesignColors.TextPrimary,
-                    )
-                    if (step != HardwareDialogStep.LIST) {
-                        TextButton(onClick = { step = HardwareDialogStep.LIST }) {
-                            Text("Back", color = DesignColors.TextSecondary)
-                        }
-                    }
-                }
+                Text(
+                    text = when (step) {
+                        HardwareDialogStep.LIST -> "Physical buttons"
+                        HardwareDialogStep.CAPTURE -> "Add physical button"
+                        HardwareDialogStep.ASSIGN -> "Assign action"
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    color = DesignColors.TextPrimary,
+                )
 
                 HorizontalDivider(thickness = 1.dp, color = DesignColors.Outline)
 
@@ -221,59 +210,66 @@ fun HardwareBindingsDialog(
                     }
 
                     HardwareDialogStep.CAPTURE -> {
-                        Surface(
-                            color = DesignColors.SurfaceRaised,
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, DesignColors.Accent),
+                        Column(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(focusRequester)
-                                .focusable()
-                                .onPreviewKeyEvent { keyEvent ->
-                                    val native = keyEvent.nativeKeyEvent
-                                    if (native.action == KeyEvent.ACTION_DOWN) {
-                                        val code = native.keyCode
-                                        if (HardwareKeyAllowlist.isAllowed(code)) {
-                                            val existing = bindings.firstOrNull { it.keyCode == code }
-                                            capturedKeyCode = code
-                                            labelDraft = existing?.label ?: HardwareKeyAllowlist.defaultLabelFor(code)
-                                            selectedAction = existing?.action ?: LayoutAction.GamepadButton(GamepadButtonId.LB)
-                                            captureError = null
-                                            step = HardwareDialogStep.ASSIGN
-                                            true
-                                        } else if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {
-                                            false
-                                        } else {
-                                            captureError = "System keys like Power, Home, and Back can't be bound."
-                                            true
-                                        }
-                                    } else {
-                                        HardwareKeyAllowlist.isAllowed(native.keyCode)
-                                    }
-                                }
-                                .padding(horizontal = 16.dp, vertical = 24.dp),
+                                .weight(1f, fill = false)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.fillMaxWidth(),
+                            Surface(
+                                color = DesignColors.SurfaceRaised,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, DesignColors.Accent),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(focusRequester)
+                                    .focusable()
+                                    .onPreviewKeyEvent { keyEvent ->
+                                        val native = keyEvent.nativeKeyEvent
+                                        if (native.action == KeyEvent.ACTION_DOWN) {
+                                            val code = native.keyCode
+                                            if (HardwareKeyAllowlist.isAllowed(code)) {
+                                                val existing = bindings.firstOrNull { it.keyCode == code }
+                                                capturedKeyCode = code
+                                                labelDraft = existing?.label ?: HardwareKeyAllowlist.defaultLabelFor(code)
+                                                selectedAction = existing?.action ?: LayoutAction.GamepadButton(GamepadButtonId.LB)
+                                                captureError = null
+                                                step = HardwareDialogStep.ASSIGN
+                                                true
+                                            } else if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {
+                                                false
+                                            } else {
+                                                captureError = "System keys like Power, Home, and Back can't be bound."
+                                                true
+                                            }
+                                        } else {
+                                            HardwareKeyAllowlist.isAllowed(native.keyCode)
+                                        }
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 18.dp),
                             ) {
-                                Text(
-                                    text = "Press a physical button on your phone...",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = DesignColors.TextPrimary,
-                                )
-                                Text(
-                                    text = "Supported: Volume Up/Down, shoulder L/R triggers, media & camera keys.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = DesignColors.TextSecondary,
-                                )
-                                captureError?.let { msg ->
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
                                     Text(
-                                        text = msg,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = DesignColors.ErrorText,
+                                        text = "Press a physical button on your phone...",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = DesignColors.TextPrimary,
                                     )
+                                    Text(
+                                        text = "Supported: Volume Up/Down, shoulder L/R triggers, media & camera keys.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = DesignColors.TextSecondary,
+                                    )
+                                    captureError?.let { msg ->
+                                        Text(
+                                            text = msg,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = DesignColors.ErrorText,
+                                        )
+                                    }
                                 }
                             }
                         }

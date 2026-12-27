@@ -35,9 +35,9 @@ class LayoutPresetsTests {
     @Test
     fun loadsAndValidatesEveryBuiltInPreset() {
         val expectedOrder = listOf(
-            LayoutPresets.SWITCH_ID,
             LayoutPresets.XBOX_ID,
             LayoutPresets.DUALSENSE_ID,
+            LayoutPresets.SWITCH_ID,
             LayoutPresets.GAMECUBE_ID,
             LayoutPresets.MEDIA_MOUSE_ID,
             LayoutPresets.FPS_ID,
@@ -67,6 +67,7 @@ class LayoutPresetsTests {
             assertTrue("Preset '$id' should have widgets", doc.widgets.isNotEmpty())
             val validation = LayoutValidator.validate(doc)
             assertTrue("Preset '$id' validation errors: ${validation.errors}", validation.isValid)
+            assertTrue("Preset '$id' must leave hardwareBindings unbound", doc.hardwareBindings.isEmpty())
         }
     }
 

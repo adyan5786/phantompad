@@ -72,7 +72,31 @@ class MultiTouchProcessor(
     private val tpTwoFingerMoved = BooleanArray(widgets.size)
     private val tpScrollStripActive = BooleanArray(widgets.size)
     private val tpLastTapUpNs = LongArray(widgets.size)
+    private val tpPendingSingleTap = BooleanArray(widgets.size)
     private val tpDragLatched = BooleanArray(widgets.size)
+
+    val hasPendingTap: Boolean
+        get() {
+            for (i in tpPendingSingleTap.indices) {
+                if (tpPendingSingleTap[i]) return true
+            }
+            return false
+        }
+
+    fun flushPendingTaps(nowNs: Long = clock?.nowNs() ?: 0L): Boolean {
+        if (clock == null && nowNs == 0L) return false
+        var emitted = false
+        for (i in tpPendingSingleTap.indices) {
+            if (!tpPendingSingleTap[i]) continue
+            if (nowNs - tpLastTapUpNs[i] >= DOUBLE_TAP_WINDOW_NS) {
+                tpPendingSingleTap[i] = false
+                tpLastTapUpNs[i] = 0L
+                pcInputSink?.onMouseTap(MouseButtons.LEFT)
+                emitted = true
+            }
+        }
+        return emitted
+    }
 
     var heldMouseButtons: Int = MouseButtons.NONE
         private set
@@ -309,6 +333,7 @@ class MultiTouchProcessor(
             tpTwoFingerMoved[i] = false
             tpScrollStripActive[i] = false
             tpLastTapUpNs[i] = 0L
+            tpPendingSingleTap[i] = false
             if (tpDragLatched[i]) {
                 tpDragLatched[i] = false
                 anyActive = true
@@ -440,10 +465,15 @@ class MultiTouchProcessor(
                 nowNs - lastTapNs in 0L..DOUBLE_TAP_WINDOW_NS
             ) {
                 tpLastTapUpNs[widgetIdx] = 0L
+                tpPendingSingleTap[widgetIdx] = false
                 tpDragLatched[widgetIdx] = true
                 recomputeState()
             } else {
                 if (nowNs != 0L && nowNs - lastTapNs > DOUBLE_TAP_WINDOW_NS) {
+                    if (tpPendingSingleTap[widgetIdx]) {
+                        tpPendingSingleTap[widgetIdx] = false
+                        pcInputSink?.onMouseTap(MouseButtons.LEFT)
+                    }
                     tpLastTapUpNs[widgetIdx] = 0L
                 }
                 prevWidgetPressed[widgetIdx] = true
@@ -557,15 +587,25 @@ class MultiTouchProcessor(
         if (wasDragLatched) {
             tpDragLatched[widgetIdx] = false
             tpLastTapUpNs[widgetIdx] = 0L
+            tpPendingSingleTap[widgetIdx] = false
             recomputeState()
         } else if (tp.tapToClick && tpWasTwoFinger[widgetIdx] && !tpTwoFingerMoved[widgetIdx]) {
             tpLastTapUpNs[widgetIdx] = 0L
+            tpPendingSingleTap[widgetIdx] = false
             pcInputSink?.onMouseTap(MouseButtons.RIGHT)
         } else if (tp.tapToClick && !tpScrollStripActive[widgetIdx] && !tpMoved[widgetIdx] && !tpWasTwoFinger[widgetIdx]) {
-            tpLastTapUpNs[widgetIdx] = clock?.nowNs() ?: 0L
-            pcInputSink?.onMouseTap(MouseButtons.LEFT)
+            val c = clock
+            if (c != null) {
+                tpLastTapUpNs[widgetIdx] = c.nowNs()
+                tpPendingSingleTap[widgetIdx] = true
+            } else {
+                tpLastTapUpNs[widgetIdx] = 0L
+                tpPendingSingleTap[widgetIdx] = false
+                pcInputSink?.onMouseTap(MouseButtons.LEFT)
+            }
         } else {
             tpLastTapUpNs[widgetIdx] = 0L
+            tpPendingSingleTap[widgetIdx] = false
         }
         tpFracX[widgetIdx] = 0f
         tpFracY[widgetIdx] = 0f
@@ -791,7 +831,7 @@ class MultiTouchProcessor(
         const val MAX_POINTERS: Int = 32
         const val NO_WIDGET: Int = -1
         const val TAP_SLOP_PX: Float = 8f
-        const val DOUBLE_TAP_WINDOW_NS: Long = 250_000_000L
+        const val DOUBLE_TAP_WINDOW_NS: Long = 220_000_000L
 
         fun evaluateEvents(widgets: Array<InputWidget>, events: Iterable<PointerEvent>): PadState {
             val processor = MultiTouchProcessor(widgets)

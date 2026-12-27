@@ -368,26 +368,10 @@ class LayoutEditorPropertyTests {
         val edLayout = buildEditorWidgetLayout(vm.document, bounds)
         val playLayout = LayoutTransform.buildFromDocument(vm.document, bounds, defaultHitPadPx = 0f)
         assertEquals(edLayout.widgets.last().hitShape, playLayout.widgets.last().hitShape)
-
-        // Volume key mapping defaults off and gates on connected + active + pcInputActive
-        val volUp = 24
-        val volDown = 25
-        val actionDown = 0
-        assertNull(io.github.adyan5786.phantompad.mapVolumeKeyEvent(volUp, actionDown, prefEnabled = false, isConnected = true, isControllerActive = true, isPcInputActive = true))
-        assertNull(io.github.adyan5786.phantompad.mapVolumeKeyEvent(volUp, actionDown, prefEnabled = true, isConnected = true, isControllerActive = true, isPcInputActive = false))
-        assertNull(io.github.adyan5786.phantompad.mapVolumeKeyEvent(volUp, actionDown, prefEnabled = true, isConnected = false, isControllerActive = true, isPcInputActive = true))
-        assertEquals(
-            KeyboardAction.DOWN to PcKeyCode.VOLUME_UP,
-            io.github.adyan5786.phantompad.mapVolumeKeyEvent(volUp, actionDown, prefEnabled = true, isConnected = true, isControllerActive = true, isPcInputActive = true),
-        )
-        assertEquals(
-            KeyboardAction.DOWN to PcKeyCode.VOLUME_DOWN,
-            io.github.adyan5786.phantompad.mapVolumeKeyEvent(volDown, actionDown, prefEnabled = true, isConnected = true, isControllerActive = true, isPcInputActive = true),
-        )
     }
 
     @Test
-    fun hardwareBindingsEditorUndoRedoAndVolumePrecedence() {
+    fun hardwareBindingsEditorUndoRedoAndUnboundVolumePassThrough() {
         val doc = sampleDoc()
         val vm = LayoutEditorViewModel(doc, FakeLayoutStore(listOf(doc)))
         val volUpBinding = io.github.adyan5786.phantompad.core.layout.HardwareKeyBinding(
@@ -411,16 +395,14 @@ class LayoutEditorPropertyTests {
         assertTrue(vm.removeHardwareBinding(24))
         assertTrue(vm.document.hardwareBindings.isEmpty())
 
-        // Precedence: layout binding on Volume Up wins over global volume-key toggle
+        // Bound Volume Up is dispatched as LayoutBinding
         val layoutDecision = io.github.adyan5786.phantompad.resolveControllerKeyDispatch(
             androidKeyCode = 24,
             androidAction = 0,
             repeatCount = 0,
             activeBindings = listOf(volUpBinding),
-            volumePrefEnabled = true,
             isConnected = true,
             isControllerActive = true,
-            isPcInputActive = true,
         )
         assertEquals(io.github.adyan5786.phantompad.ControllerKeyDispatch.LayoutBinding(24, isDown = true), layoutDecision)
 
@@ -430,28 +412,21 @@ class LayoutEditorPropertyTests {
             androidAction = 0,
             repeatCount = 1,
             activeBindings = listOf(volUpBinding),
-            volumePrefEnabled = true,
             isConnected = true,
             isControllerActive = true,
-            isPcInputActive = true,
         )
         assertEquals(io.github.adyan5786.phantompad.ControllerKeyDispatch.ConsumeRepeat, repeatDecision)
 
-        // Volume Down (unbound in layout) falls back to global volume-key toggle
-        val fallbackDecision = io.github.adyan5786.phantompad.resolveControllerKeyDispatch(
+        // Unbound Volume Down passes through to Android volume (no global override)
+        val unboundVolumeDecision = io.github.adyan5786.phantompad.resolveControllerKeyDispatch(
             androidKeyCode = 25,
             androidAction = 0,
             repeatCount = 0,
             activeBindings = listOf(volUpBinding),
-            volumePrefEnabled = true,
             isConnected = true,
             isControllerActive = true,
-            isPcInputActive = true,
         )
-        assertEquals(
-            io.github.adyan5786.phantompad.ControllerKeyDispatch.VolumePcMedia(KeyboardAction.DOWN, PcKeyCode.VOLUME_DOWN),
-            fallbackDecision,
-        )
+        assertEquals(io.github.adyan5786.phantompad.ControllerKeyDispatch.PassThrough, unboundVolumeDecision)
 
         // Unbound non-volume key or inactive controller passes through
         assertEquals(
@@ -461,10 +436,8 @@ class LayoutEditorPropertyTests {
                 androidAction = 0,
                 repeatCount = 0,
                 activeBindings = listOf(volUpBinding),
-                volumePrefEnabled = true,
                 isConnected = true,
                 isControllerActive = true,
-                isPcInputActive = true,
             ),
         )
         assertEquals(
@@ -474,11 +447,15 @@ class LayoutEditorPropertyTests {
                 androidAction = 0,
                 repeatCount = 0,
                 activeBindings = listOf(volUpBinding),
-                volumePrefEnabled = true,
                 isConnected = false,
                 isControllerActive = false,
-                isPcInputActive = true,
             ),
         )
+
+        // Narrow portrait editor uses 2-row top bar; landscape stays single row
+        assertTrue(useTwoRowEditorTopBar(360))
+        assertTrue(useTwoRowEditorTopBar(412))
+        assertFalse(useTwoRowEditorTopBar(600))
+        assertFalse(useTwoRowEditorTopBar(840))
     }
 }

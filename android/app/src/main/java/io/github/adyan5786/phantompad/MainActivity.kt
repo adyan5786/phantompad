@@ -167,7 +167,6 @@ class MainActivity : ComponentActivity() {
     private var pressHapticsStrength by mutableIntStateOf(50)
     private var rumbleStrength by mutableIntStateOf(70)
     private var refreshRateCapHz by mutableIntStateOf(60)
-    private var volumeKeysForPcMedia by mutableStateOf(false)
     private var pcInputActive by mutableStateOf(false)
     private var controllerHardwareKeyHandler: ((keyCode: Int, isDown: Boolean) -> Boolean)? = null
     private var selectedTab by mutableStateOf(PhoneTab.CONNECT)
@@ -181,7 +180,6 @@ class MainActivity : ComponentActivity() {
         rumbleStrength = normalizeRumbleStrength(prefs.getInt("rumble_strength", 70))
         rumbleStrengthAtomic = rumbleStrength
         refreshRateCapHz = if (prefs.getInt("refresh_rate_cap_hz", 60) == 0) 0 else 60
-        volumeKeysForPcMedia = prefs.getBoolean(PREF_VOLUME_KEYS_FOR_PC_MEDIA, false)
         devOptionsUnlocked = false
         showHitboxes = false
         networkLayer.startMonitoring()
@@ -407,11 +405,6 @@ class MainActivity : ComponentActivity() {
                             val normalized = if (capHz == 0) 0 else 60
                             refreshRateCapHz = normalized
                             prefs.edit().putInt("refresh_rate_cap_hz", normalized).apply()
-                        },
-                        volumeKeysForPcMedia = volumeKeysForPcMedia,
-                        onVolumeKeysForPcMediaChange = { enabled ->
-                            volumeKeysForPcMedia = enabled
-                            prefs.edit().putBoolean(PREF_VOLUME_KEYS_FOR_PC_MEDIA, enabled).apply()
                         },
                         motionConfig = motionCoordinator.motionConfig,
                         activeLayoutName = motionCoordinator.activeLayout.name,
@@ -900,10 +893,8 @@ class MainActivity : ComponentActivity() {
             isRecoveredNewLayout = isRecoveredNewLayout,
             onSaved = { saved ->
                 refreshUserLayouts()
-                if (selectedLayoutId == saved.id) {
-                    motionCoordinator.selectActiveLayout(saved)
-                    udpClient.setMotionConfig(motionCoordinator.motionConfig)
-                }
+                val primaryHostId = resolvePrimaryPc(pairedHosts, hostInput, discoveredHostId).hostId
+                applyLayoutId(saved.id, persistHostId = primaryHostId)
                 layoutErrorMessage = null
                 layoutStatusMessage = "Saved \"${saved.name}\"."
             },
@@ -1073,20 +1064,14 @@ class MainActivity : ComponentActivity() {
             androidAction = event.action,
             repeatCount = event.repeatCount,
             activeBindings = activeDoc?.hardwareBindings ?: emptyList(),
-            volumePrefEnabled = volumeKeysForPcMedia,
             isConnected = isConnected,
             isControllerActive = controllerActive,
-            isPcInputActive = !devLinkSelected && pcInputActive,
         )) {
             ControllerKeyDispatch.PassThrough -> return super.dispatchKeyEvent(event)
             ControllerKeyDispatch.ConsumeRepeat -> return true
             is ControllerKeyDispatch.LayoutBinding -> {
                 val handled = controllerHardwareKeyHandler?.invoke(decision.keyCode, decision.isDown) == true
                 return if (handled) true else super.dispatchKeyEvent(event)
-            }
-            is ControllerKeyDispatch.VolumePcMedia -> {
-                udpClient.submitKeyboard(decision.kbAction, decision.pcKey.code, KeyboardModifiers.NONE)
-                return true
             }
         }
     }
@@ -1095,13 +1080,10 @@ class MainActivity : ComponentActivity() {
         if (value <= 0) 0 else value.coerceIn(10, 100)
 }
 
-internal const val PREF_VOLUME_KEYS_FOR_PC_MEDIA: String = "volume_keys_for_pc_media"
-
 internal sealed interface ControllerKeyDispatch {
     data object PassThrough : ControllerKeyDispatch
     data object ConsumeRepeat : ControllerKeyDispatch
     data class LayoutBinding(val keyCode: Int, val isDown: Boolean) : ControllerKeyDispatch
-    data class VolumePcMedia(val kbAction: Int, val pcKey: PcKeyCode) : ControllerKeyDispatch
 }
 
 internal fun resolveControllerKeyDispatch(
@@ -1109,54 +1091,20 @@ internal fun resolveControllerKeyDispatch(
     androidAction: Int,
     repeatCount: Int,
     activeBindings: List<io.github.adyan5786.phantompad.core.layout.HardwareKeyBinding>,
-    volumePrefEnabled: Boolean,
     isConnected: Boolean,
     isControllerActive: Boolean,
-    isPcInputActive: Boolean,
 ): ControllerKeyDispatch {
     if (!isConnected || !isControllerActive) return ControllerKeyDispatch.PassThrough
     val isBoundInLayout = activeBindings.any { it.keyCode == androidKeyCode }
-    if (isBoundInLayout) {
-        if (androidAction != KeyEvent.ACTION_DOWN && androidAction != KeyEvent.ACTION_UP) {
-            return ControllerKeyDispatch.PassThrough
-        }
-        if (repeatCount > 0) return ControllerKeyDispatch.ConsumeRepeat
-        return ControllerKeyDispatch.LayoutBinding(
-            keyCode = androidKeyCode,
-            isDown = androidAction == KeyEvent.ACTION_DOWN,
-        )
+    if (!isBoundInLayout) return ControllerKeyDispatch.PassThrough
+    if (androidAction != KeyEvent.ACTION_DOWN && androidAction != KeyEvent.ACTION_UP) {
+        return ControllerKeyDispatch.PassThrough
     }
-    val mapped = mapVolumeKeyEvent(
-        androidKeyCode = androidKeyCode,
-        androidAction = androidAction,
-        prefEnabled = volumePrefEnabled,
-        isConnected = isConnected,
-        isControllerActive = isControllerActive,
-        isPcInputActive = isPcInputActive,
-    ) ?: return ControllerKeyDispatch.PassThrough
-    return ControllerKeyDispatch.VolumePcMedia(mapped.first, mapped.second)
-}
-
-internal fun mapVolumeKeyEvent(
-    androidKeyCode: Int,
-    androidAction: Int,
-    prefEnabled: Boolean,
-    isConnected: Boolean,
-    isControllerActive: Boolean,
-    isPcInputActive: Boolean,
-): Pair<Int, PcKeyCode>? {
-    if (!prefEnabled || !isConnected || !isControllerActive || !isPcInputActive) return null
-    val pcKey = when (androidKeyCode) {
-        KeyEvent.KEYCODE_VOLUME_UP -> PcKeyCode.VOLUME_UP
-        KeyEvent.KEYCODE_VOLUME_DOWN -> PcKeyCode.VOLUME_DOWN
-        else -> return null
-    }
-    val kbAction = when (androidAction) {
-        KeyEvent.ACTION_DOWN -> KeyboardAction.DOWN
-        KeyEvent.ACTION_UP -> KeyboardAction.UP
-        else -> return null
-    }
-    return kbAction to pcKey
+    if (repeatCount > 0) return ControllerKeyDispatch.ConsumeRepeat
+    return ControllerKeyDispatch.LayoutBinding(
+        keyCode = androidKeyCode,
+        isDown = androidAction == KeyEvent.ACTION_DOWN,
+    )
 }
 
 internal const val LAST_LAYOUT_HOST_PREFIX: String = "last_layout_host_"

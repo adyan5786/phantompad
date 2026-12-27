@@ -8,7 +8,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +21,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -45,6 +47,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -107,8 +110,6 @@ fun HomeScreen(
     onRumbleStrengthChange: (Int) -> Unit = {},
     refreshRateCapHz: Int = 60,
     onRefreshRateCapChange: (Int) -> Unit = {},
-    volumeKeysForPcMedia: Boolean = false,
-    onVolumeKeysForPcMediaChange: (Boolean) -> Unit = {},
     motionConfig: MotionConfig = MotionConfig.OFF,
     activeLayoutName: String = (userLayouts.firstOrNull { it.id == selectedLayoutId } ?: BuiltinLayouts.byId(selectedLayoutId)).name,
     activeLayoutOrientation: LayoutOrientation = (userLayouts.firstOrNull { it.id == selectedLayoutId } ?: BuiltinLayouts.byId(selectedLayoutId)).orientation,
@@ -288,8 +289,6 @@ fun HomeScreen(
                 onRumbleStrengthChange = onRumbleStrengthChange,
                 refreshRateCapHz = refreshRateCapHz,
                 onRefreshRateCapChange = onRefreshRateCapChange,
-                volumeKeysForPcMedia = volumeKeysForPcMedia,
-                onVolumeKeysForPcMediaChange = onVolumeKeysForPcMediaChange,
                 motionConfig = motionConfig,
                 activeLayoutName = activeLayoutName,
                 activeLayoutOrientation = activeLayoutOrientation,
@@ -574,13 +573,19 @@ private fun ConnectTabContent(
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+            val layoutListState = rememberLazyListState()
+            LaunchedEffect(selectedLayoutId, allLayouts) {
+                val targetIndex = selectedLayoutScrollIndex(allLayouts, selectedLayoutId)
+                if (targetIndex >= 0) {
+                    layoutListState.animateScrollToItem(targetIndex)
+                }
+            }
+            LazyRow(
+                state = layoutListState,
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                for (preset in allLayouts) {
+                items(items = allLayouts, key = { it.id }) { preset ->
                     val active = preset.id == selectedLayoutId
                     Surface(
                         color = if (active) DesignColors.Accent else DesignColors.SurfaceRaised,
@@ -658,3 +663,6 @@ private fun ConnectTabContent(
         }
     }
 }
+
+internal fun selectedLayoutScrollIndex(layouts: List<LayoutDocument>, selectedLayoutId: String): Int =
+    layouts.indexOfFirst { it.id == selectedLayoutId }
