@@ -28,6 +28,7 @@ Implementation lives in `android/core/src/main/java/io/github/adyan5786/phantomp
 | `widgets` | array | yes | `[]` | `0..80` items. |
 | `macros` | array | no | `[]` | `0..32` items. |
 | `motion` | object | no | default `LayoutMotionConfig` | Layout-level motion configuration (Section 6). |
+| `hardwareBindings` | array | no | `[]` | `0..16` items (Section 7). |
 
 ## 3. Coordinates & Visibility
 
@@ -157,3 +158,16 @@ Serializes **only** the 17 user-facing `MotionConfig` fields. Derived filter fie
 | `tiltSmoothing` | float? | `null` | finite, `[0.0, 1.0]` if non-null |
 | `fullScaleRadPerSec` | float | `2.5` | finite, `> 0.0` |
 | `motionOutput` | `"STICK" \| "DSU"` | `"STICK"` | — |
+
+## 7. Hardware Button Bindings (`hardwareBindings[]`)
+
+Optional array mapping physical Android `KeyEvent.keyCode` integers to controller or PC actions. Missing field defaults to `[]` (backward compatible with `schemaVersion = 1`).
+
+| Field | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `keyCode` | integer | yes | Must be in `HardwareKeyAllowlist` (safe physical buttons; never Power/Home/Back/AppSwitch/system keys). Unique within `hardwareBindings[]`. |
+| `label` | string | yes | Non-blank, `1..32` chars. |
+| `action` | `LayoutAction` | yes | `GamepadButton`, `Trigger`, `Key`, or `MouseButton` only. |
+
+- **Hard limit**: at most `16` bindings per layout.
+- **Runtime precedence**: when the active layout defines a binding for Volume Up (`24`) or Volume Down (`25`), that binding takes precedence over the global "Use volume buttons for PC media volume" setting. Unbound keys pass through normally to Android.

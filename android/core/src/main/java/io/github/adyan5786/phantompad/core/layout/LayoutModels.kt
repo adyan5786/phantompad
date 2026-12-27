@@ -129,6 +129,99 @@ data class LayoutWidget(
 )
 
 @Serializable
+data class HardwareKeyBinding(
+    val keyCode: Int,
+    val label: String,
+    val action: LayoutAction,
+)
+
+/**
+ * Pure JVM allowlist of safe Android [KeyEvent] keyCodes that may be bound to layout actions.
+ * Explicitly excludes system/navigation keys such as HOME (3), BACK (4), POWER (26),
+ * APP_SWITCH (187), MENU (82), VOICE_ASSIST (231), ASSIST (219), etc.
+ */
+object HardwareKeyAllowlist {
+    const val KEYCODE_VOLUME_UP: Int = 24
+    const val KEYCODE_VOLUME_DOWN: Int = 25
+    const val KEYCODE_CAMERA: Int = 27
+    const val KEYCODE_HEADSETHOOK: Int = 79
+    const val KEYCODE_FOCUS: Int = 80
+    const val KEYCODE_MEDIA_PLAY_PAUSE: Int = 85
+    const val KEYCODE_MEDIA_NEXT: Int = 87
+    const val KEYCODE_MEDIA_PREVIOUS: Int = 88
+    const val KEYCODE_VOLUME_MUTE: Int = 164
+    const val KEYCODE_BUTTON_A: Int = 96
+    const val KEYCODE_BUTTON_B: Int = 97
+    const val KEYCODE_BUTTON_C: Int = 98
+    const val KEYCODE_BUTTON_X: Int = 99
+    const val KEYCODE_BUTTON_Y: Int = 100
+    const val KEYCODE_BUTTON_Z: Int = 101
+    const val KEYCODE_BUTTON_L1: Int = 102
+    const val KEYCODE_BUTTON_R1: Int = 103
+    const val KEYCODE_BUTTON_L2: Int = 104
+    const val KEYCODE_BUTTON_R2: Int = 105
+    const val KEYCODE_BUTTON_THUMBL: Int = 106
+    const val KEYCODE_BUTTON_THUMBR: Int = 107
+    const val KEYCODE_BUTTON_START: Int = 108
+    const val KEYCODE_BUTTON_SELECT: Int = 109
+    const val KEYCODE_BUTTON_MODE: Int = 110
+    const val KEYCODE_BUTTON_1: Int = 188
+    const val KEYCODE_BUTTON_16: Int = 203
+    const val KEYCODE_DPAD_UP: Int = 19
+    const val KEYCODE_DPAD_DOWN: Int = 20
+    const val KEYCODE_DPAD_LEFT: Int = 21
+    const val KEYCODE_DPAD_RIGHT: Int = 22
+    const val KEYCODE_DPAD_CENTER: Int = 23
+
+    private val defaultLabels: Map<Int, String> = buildMap {
+        put(KEYCODE_VOLUME_UP, "Volume Up")
+        put(KEYCODE_VOLUME_DOWN, "Volume Down")
+        put(KEYCODE_VOLUME_MUTE, "Volume Mute")
+        put(KEYCODE_CAMERA, "Camera")
+        put(KEYCODE_FOCUS, "Focus")
+        put(KEYCODE_HEADSETHOOK, "Headset")
+        put(KEYCODE_MEDIA_PLAY_PAUSE, "Play/Pause")
+        put(KEYCODE_MEDIA_NEXT, "Next Track")
+        put(KEYCODE_MEDIA_PREVIOUS, "Prev Track")
+        put(KEYCODE_DPAD_UP, "D-pad Up")
+        put(KEYCODE_DPAD_DOWN, "D-pad Down")
+        put(KEYCODE_DPAD_LEFT, "D-pad Left")
+        put(KEYCODE_DPAD_RIGHT, "D-pad Right")
+        put(KEYCODE_DPAD_CENTER, "D-pad Center")
+        put(KEYCODE_BUTTON_A, "Button A")
+        put(KEYCODE_BUTTON_B, "Button B")
+        put(KEYCODE_BUTTON_C, "Button C")
+        put(KEYCODE_BUTTON_X, "Button X")
+        put(KEYCODE_BUTTON_Y, "Button Y")
+        put(KEYCODE_BUTTON_Z, "Button Z")
+        put(KEYCODE_BUTTON_L1, "Shoulder L1")
+        put(KEYCODE_BUTTON_R1, "Shoulder R1")
+        put(KEYCODE_BUTTON_L2, "Trigger L2")
+        put(KEYCODE_BUTTON_R2, "Trigger R2")
+        put(KEYCODE_BUTTON_THUMBL, "Stick L3")
+        put(KEYCODE_BUTTON_THUMBR, "Stick R3")
+        put(KEYCODE_BUTTON_START, "Start")
+        put(KEYCODE_BUTTON_SELECT, "Select")
+        put(KEYCODE_BUTTON_MODE, "Mode")
+        for (i in 0..(KEYCODE_BUTTON_16 - KEYCODE_BUTTON_1)) {
+            put(KEYCODE_BUTTON_1 + i, "Button ${i + 1}")
+        }
+    }
+
+    fun isAllowed(keyCode: Int): Boolean = defaultLabels.containsKey(keyCode)
+
+    fun defaultLabelFor(keyCode: Int): String = defaultLabels[keyCode] ?: "Key $keyCode"
+
+    fun isSupportedAction(action: LayoutAction): Boolean = when (action) {
+        is LayoutAction.GamepadButton,
+        is LayoutAction.Trigger,
+        is LayoutAction.Key,
+        is LayoutAction.MouseButton -> true
+        else -> false
+    }
+}
+
+@Serializable
 data class LayoutDocument(
     val schemaVersion: Int = CURRENT_SCHEMA_VERSION,
     val id: String,
@@ -139,6 +232,7 @@ data class LayoutDocument(
     val widgets: List<LayoutWidget> = emptyList(),
     val macros: List<MacroDefinition> = emptyList(),
     val motion: LayoutMotionConfig = LayoutMotionConfig(),
+    val hardwareBindings: List<HardwareKeyBinding> = emptyList(),
 ) {
     companion object {
         const val CURRENT_SCHEMA_VERSION: Int = 1

@@ -169,6 +169,7 @@ class MainActivity : ComponentActivity() {
     private var refreshRateCapHz by mutableIntStateOf(60)
     private var volumeKeysForPcMedia by mutableStateOf(false)
     private var pcInputActive by mutableStateOf(false)
+    private var controllerHardwareKeyHandler: ((keyCode: Int, isDown: Boolean) -> Boolean)? = null
     private var selectedTab by mutableStateOf(PhoneTab.CONNECT)
     private var pairedHosts by mutableStateOf<List<PairedHostRecord>>(emptyList())
     private var devOptionsUnlocked by mutableStateOf(false)
@@ -261,6 +262,9 @@ class MainActivity : ComponentActivity() {
                         },
                         onReleaseAllPcInput = {
                             udpClient.releaseAllPcInput()
+                        },
+                        onRegisterHardwareKeyHandler = { handler ->
+                            controllerHardwareKeyHandler = handler
                         },
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -1061,23 +1065,30 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val controllerActive = editingViewModel == null && isConnected && !devLinkSelected &&
-            (sessionState == PhoneSessionState.Active || sessionState == PhoneSessionState.Weak)
-        val mapped = mapVolumeKeyEvent(
+        val controllerActive = editingViewModel == null && isConnected &&
+            (devLinkSelected || sessionState == PhoneSessionState.Active || sessionState == PhoneSessionState.Weak)
+        val activeDoc = if (controllerActive) resolveLayoutById(selectedLayoutId) else null
+        when (val decision = resolveControllerKeyDispatch(
             androidKeyCode = event.keyCode,
             androidAction = event.action,
-            prefEnabled = volumeKeysForPcMedia,
+            repeatCount = event.repeatCount,
+            activeBindings = activeDoc?.hardwareBindings ?: emptyList(),
+            volumePrefEnabled = volumeKeysForPcMedia,
             isConnected = isConnected,
             isControllerActive = controllerActive,
-            isPcInputActive = pcInputActive,
-        )
-        if (mapped != null) {
-            if (event.repeatCount == 0 || mapped.first == KeyboardAction.DOWN) {
-                udpClient.submitKeyboard(mapped.first, mapped.second.code, KeyboardModifiers.NONE)
+            isPcInputActive = !devLinkSelected && pcInputActive,
+        )) {
+            ControllerKeyDispatch.PassThrough -> return super.dispatchKeyEvent(event)
+            ControllerKeyDispatch.ConsumeRepeat -> return true
+            is ControllerKeyDispatch.LayoutBinding -> {
+                val handled = controllerHardwareKeyHandler?.invoke(decision.keyCode, decision.isDown) == true
+                return if (handled) true else super.dispatchKeyEvent(event)
             }
-            return true
+            is ControllerKeyDispatch.VolumePcMedia -> {
+                udpClient.submitKeyboard(decision.kbAction, decision.pcKey.code, KeyboardModifiers.NONE)
+                return true
+            }
         }
-        return super.dispatchKeyEvent(event)
     }
 
     private fun normalizeRumbleStrength(value: Int): Int =
@@ -1085,6 +1096,46 @@ class MainActivity : ComponentActivity() {
 }
 
 internal const val PREF_VOLUME_KEYS_FOR_PC_MEDIA: String = "volume_keys_for_pc_media"
+
+internal sealed interface ControllerKeyDispatch {
+    data object PassThrough : ControllerKeyDispatch
+    data object ConsumeRepeat : ControllerKeyDispatch
+    data class LayoutBinding(val keyCode: Int, val isDown: Boolean) : ControllerKeyDispatch
+    data class VolumePcMedia(val kbAction: Int, val pcKey: PcKeyCode) : ControllerKeyDispatch
+}
+
+internal fun resolveControllerKeyDispatch(
+    androidKeyCode: Int,
+    androidAction: Int,
+    repeatCount: Int,
+    activeBindings: List<io.github.adyan5786.phantompad.core.layout.HardwareKeyBinding>,
+    volumePrefEnabled: Boolean,
+    isConnected: Boolean,
+    isControllerActive: Boolean,
+    isPcInputActive: Boolean,
+): ControllerKeyDispatch {
+    if (!isConnected || !isControllerActive) return ControllerKeyDispatch.PassThrough
+    val isBoundInLayout = activeBindings.any { it.keyCode == androidKeyCode }
+    if (isBoundInLayout) {
+        if (androidAction != KeyEvent.ACTION_DOWN && androidAction != KeyEvent.ACTION_UP) {
+            return ControllerKeyDispatch.PassThrough
+        }
+        if (repeatCount > 0) return ControllerKeyDispatch.ConsumeRepeat
+        return ControllerKeyDispatch.LayoutBinding(
+            keyCode = androidKeyCode,
+            isDown = androidAction == KeyEvent.ACTION_DOWN,
+        )
+    }
+    val mapped = mapVolumeKeyEvent(
+        androidKeyCode = androidKeyCode,
+        androidAction = androidAction,
+        prefEnabled = volumePrefEnabled,
+        isConnected = isConnected,
+        isControllerActive = isControllerActive,
+        isPcInputActive = isPcInputActive,
+    ) ?: return ControllerKeyDispatch.PassThrough
+    return ControllerKeyDispatch.VolumePcMedia(mapped.first, mapped.second)
+}
 
 internal fun mapVolumeKeyEvent(
     androidKeyCode: Int,

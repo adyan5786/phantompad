@@ -15,6 +15,7 @@ data class ValidationResult(
 object LayoutValidator {
     const val MAX_WIDGETS: Int = 80
     const val MAX_MACROS: Int = 32
+    const val MAX_HARDWARE_BINDINGS: Int = 16
     const val MAX_MACRO_STEPS: Int = 32
     const val MAX_MACRO_STEP_DURATION_MS: Int = 5_000
     const val MAX_MACRO_TOTAL_DURATION_MS: Int = 10_000
@@ -62,6 +63,7 @@ object LayoutValidator {
 
         val macroIds = validateMacros(doc.macros, errors)
         validateWidgets(doc.widgets, macroIds, errors, warnings)
+        validateHardwareBindings(doc.hardwareBindings, errors, warnings)
         validateMotion(doc.motion, errors)
         if (doc.orientation == LayoutOrientation.PORTRAIT &&
             doc.motion.motionOutput == MotionOutput.DSU &&
@@ -295,6 +297,33 @@ object LayoutValidator {
             }
             is LayoutAction.MouseMove -> {
                 if (!action.dx.isFinite() || !action.dy.isFinite()) errors += "$prefix.action MouseMove must be finite."
+            }
+        }
+    }
+
+    private fun validateHardwareBindings(
+        bindings: List<HardwareKeyBinding>,
+        errors: MutableList<String>,
+        warnings: MutableList<String>,
+    ) {
+        if (bindings.size > MAX_HARDWARE_BINDINGS) {
+            errors += "Too many hardware bindings (${bindings.size}); maximum is $MAX_HARDWARE_BINDINGS."
+        }
+        val seenKeys = HashSet<Int>(bindings.size)
+        for ((index, binding) in bindings.withIndex()) {
+            val prefix = "hardwareBindings[$index]"
+            if (!HardwareKeyAllowlist.isAllowed(binding.keyCode)) {
+                errors += "$prefix.keyCode ${binding.keyCode} is not an allowed physical button."
+            } else if (!seenKeys.add(binding.keyCode)) {
+                errors += "Duplicate hardware binding keyCode ${binding.keyCode}."
+            }
+            if (binding.label.isBlank() || binding.label.length > MAX_LABEL_LENGTH) {
+                errors += "$prefix.label must be 1..$MAX_LABEL_LENGTH non-blank characters."
+            }
+            if (!HardwareKeyAllowlist.isSupportedAction(binding.action)) {
+                errors += "$prefix.action must be GamepadButton, Trigger, Key, or MouseButton."
+            } else {
+                validateAction(prefix, binding.label.ifBlank { "hw_$index" }, binding.action, emptySet(), errors, warnings)
             }
         }
     }

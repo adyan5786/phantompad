@@ -13,6 +13,7 @@ import io.github.adyan5786.phantompad.core.layout.DpadOptions
 import io.github.adyan5786.phantompad.core.layout.DraftAutosaver
 import io.github.adyan5786.phantompad.core.layout.FileLayoutStore
 import io.github.adyan5786.phantompad.core.layout.GamepadButtonId
+import io.github.adyan5786.phantompad.core.layout.HardwareKeyBinding
 import io.github.adyan5786.phantompad.core.layout.ILayoutStore
 import io.github.adyan5786.phantompad.core.layout.LayoutAction
 import io.github.adyan5786.phantompad.core.layout.LayoutDocument
@@ -119,6 +120,9 @@ class LayoutEditorViewModel(
         private set
 
     var showDetailsDialog by mutableStateOf(false)
+        private set
+
+    var showHardwareBindingsDialog by mutableStateOf(false)
         private set
 
     var detailsErrorMessage by mutableStateOf<String?>(null)
@@ -251,6 +255,35 @@ class LayoutEditorViewModel(
     fun closeDetailsDialog() {
         detailsErrorMessage = null
         showDetailsDialog = false
+    }
+
+    fun openHardwareBindingsDialog() {
+        if (isTestMode) return
+        showHardwareBindingsDialog = true
+    }
+
+    fun closeHardwareBindingsDialog() {
+        showHardwareBindingsDialog = false
+    }
+
+    fun upsertHardwareBinding(binding: HardwareKeyBinding): Boolean {
+        endGesture()
+        val current = state.document.hardwareBindings
+        val idx = current.indexOfFirst { it.keyCode == binding.keyCode }
+        val next = if (idx >= 0) {
+            current.toMutableList().apply { this[idx] = binding }
+        } else {
+            current + binding
+        }
+        return applyCommand(EditorCommand.SetHardwareBindings(next))
+    }
+
+    fun removeHardwareBinding(keyCode: Int): Boolean {
+        endGesture()
+        val current = state.document.hardwareBindings
+        val next = current.filterNot { it.keyCode == keyCode }
+        if (next.size == current.size) return false
+        return applyCommand(EditorCommand.SetHardwareBindings(next))
     }
 
     fun requestDiscard() {

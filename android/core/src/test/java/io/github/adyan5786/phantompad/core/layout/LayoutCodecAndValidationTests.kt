@@ -648,6 +648,71 @@ class LayoutCodecAndValidationTests {
         )
     }
 
+    @Test
+    fun hardwareBindingsRoundTripDefaultEmptyAndValidation() {
+        // Missing hardwareBindings defaults to empty list (schemaVersion = 1 backward compat)
+        val legacyJson = """{"schemaVersion":1,"id":"legacy_hw","name":"Legacy","widgets":[]}"""
+        val decodedLegacy = codec.decode(legacyJson) as LayoutDecodeResult.Success
+        assertTrue(decodedLegacy.document.hardwareBindings.isEmpty())
+
+        val docWithHw = sampleDocument().copy(
+            hardwareBindings = listOf(
+                HardwareKeyBinding(HardwareKeyAllowlist.KEYCODE_VOLUME_UP, "Vol Up", LayoutAction.GamepadButton(GamepadButtonId.LB)),
+                HardwareKeyBinding(HardwareKeyAllowlist.KEYCODE_VOLUME_DOWN, "Vol Down", LayoutAction.Trigger(TriggerTarget.RIGHT)),
+                HardwareKeyBinding(HardwareKeyAllowlist.KEYCODE_BUTTON_L1, "Shoulder L1", LayoutAction.Key("SPACE", listOf("CTRL"))),
+                HardwareKeyBinding(HardwareKeyAllowlist.KEYCODE_BUTTON_R1, "Shoulder R1", LayoutAction.MouseButton("LEFT")),
+            ),
+        )
+        val encoded = codec.encode(docWithHw) as LayoutEncodeResult.Success
+        val decoded = codec.decode(encoded.json) as LayoutDecodeResult.Success
+        assertEquals(docWithHw.hardwareBindings, decoded.document.hardwareBindings)
+
+        // System keys rejected (Home=3, Back=4, Power=26, AppSwitch=187)
+        for (badKey in listOf(3, 4, 26, 187)) {
+            assertInvalid(
+                sampleDocument().copy(
+                    hardwareBindings = listOf(
+                        HardwareKeyBinding(badKey, "Bad", LayoutAction.GamepadButton(GamepadButtonId.A)),
+                    ),
+                ),
+                "not an allowed physical button",
+            )
+        }
+        // Duplicate keyCode rejected
+        assertInvalid(
+            sampleDocument().copy(
+                hardwareBindings = listOf(
+                    HardwareKeyBinding(HardwareKeyAllowlist.KEYCODE_VOLUME_UP, "V1", LayoutAction.GamepadButton(GamepadButtonId.A)),
+                    HardwareKeyBinding(HardwareKeyAllowlist.KEYCODE_VOLUME_UP, "V2", LayoutAction.GamepadButton(GamepadButtonId.B)),
+                ),
+            ),
+            "Duplicate hardware binding",
+        )
+        // Blank label rejected
+        assertInvalid(
+            sampleDocument().copy(
+                hardwareBindings = listOf(
+                    HardwareKeyBinding(HardwareKeyAllowlist.KEYCODE_VOLUME_UP, "  ", LayoutAction.GamepadButton(GamepadButtonId.A)),
+                ),
+            ),
+            "label",
+        )
+        // >16 bindings rejected
+        val seventeen = (0 until 17).map { i ->
+            HardwareKeyBinding(HardwareKeyAllowlist.KEYCODE_BUTTON_1 + (i % 16), "B$i", LayoutAction.GamepadButton(GamepadButtonId.A))
+        }
+        assertInvalid(sampleDocument().copy(hardwareBindings = seventeen), "16")
+        // Unsupported action rejected
+        assertInvalid(
+            sampleDocument().copy(
+                hardwareBindings = listOf(
+                    HardwareKeyBinding(HardwareKeyAllowlist.KEYCODE_VOLUME_UP, "Vol", LayoutAction.Recenter),
+                ),
+            ),
+            "action must be",
+        )
+    }
+
     private fun assertInvalid(doc: LayoutDocument, expectedSubstring: String) {
         val result = LayoutValidator.validate(doc)
         assertFalse("Expected validation failure for $expectedSubstring", result.isValid)

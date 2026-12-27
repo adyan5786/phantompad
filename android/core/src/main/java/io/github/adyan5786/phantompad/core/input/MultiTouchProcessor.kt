@@ -1,5 +1,6 @@
 package io.github.adyan5786.phantompad.core.input
 
+import io.github.adyan5786.phantompad.core.layout.HardwareKeyBinding
 import io.github.adyan5786.phantompad.core.motion.GyroMode
 import io.github.adyan5786.phantompad.core.motion.GyroStickMapper
 import io.github.adyan5786.phantompad.core.motion.MotionOutput
@@ -40,7 +41,9 @@ class MultiTouchProcessor(
     private val tiltMapper: TiltSteerMapper? = null,
     private val pcInputSink: PcInputSink? = null,
     private val clock: IClock? = null,
+    hardwareBindings: List<HardwareKeyBinding> = emptyList(),
 ) {
+    private val hardwareKeyMapper = HardwareKeyMapper(hardwareBindings)
     private val pointerIds = LongArray(MAX_POINTERS)
     private val pointerActive = BooleanArray(MAX_POINTERS)
     private val pointerWidgetIdx = IntArray(MAX_POINTERS) { NO_WIDGET }
@@ -271,6 +274,19 @@ class MultiTouchProcessor(
         return recomputeState()
     }
 
+    fun hasHardwareBinding(androidKeyCode: Int): Boolean =
+        hardwareKeyMapper.hasBinding(androidKeyCode)
+
+    fun onHardwareKeyDown(androidKeyCode: Int): Boolean {
+        if (!hardwareKeyMapper.onKeyDown(androidKeyCode, pcInputSink)) return false
+        return recomputeState()
+    }
+
+    fun onHardwareKeyUp(androidKeyCode: Int): Boolean {
+        if (!hardwareKeyMapper.onKeyUp(androidKeyCode, pcInputSink)) return false
+        return recomputeState()
+    }
+
     fun resetAll(): Boolean {
         var anyActive = false
         for (i in 0 until MAX_POINTERS) {
@@ -308,6 +324,13 @@ class MultiTouchProcessor(
                 toggleStates[i] = false
                 anyPcHeld = true
             }
+        }
+        val hwResetFlags = hardwareKeyMapper.resetAll()
+        if ((hwResetFlags and HardwareKeyMapper.RESET_ANY_HELD) != 0) {
+            anyActive = true
+        }
+        if ((hwResetFlags and HardwareKeyMapper.RESET_ANY_PC_HELD) != 0) {
+            anyPcHeld = true
         }
         if (anyPcHeld) {
             heldMouseButtons = MouseButtons.NONE
@@ -655,6 +678,13 @@ class MultiTouchProcessor(
                     }
                 }
             }
+        }
+
+        if (!hardwareKeyMapper.isEmpty) {
+            newButtons = newButtons or hardwareKeyMapper.heldGamepadButtons()
+            newMouseButtons = newMouseButtons or hardwareKeyMapper.heldMouseButtons()
+            newLt = max(newLt, hardwareKeyMapper.heldLeftTrigger())
+            newRt = max(newRt, hardwareKeyMapper.heldRightTrigger())
         }
 
         val rawTouchLX = StickMath.unpackX(newLeftPacked)

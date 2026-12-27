@@ -2,6 +2,7 @@ package io.github.adyan5786.phantompad.core.layout.editor
 
 import io.github.adyan5786.phantompad.core.layout.ButtonOptions
 import io.github.adyan5786.phantompad.core.layout.DpadOptions
+import io.github.adyan5786.phantompad.core.layout.HardwareKeyBinding
 import io.github.adyan5786.phantompad.core.layout.LayoutAction
 import io.github.adyan5786.phantompad.core.layout.LayoutMotionConfig
 import io.github.adyan5786.phantompad.core.layout.LayoutWidget
@@ -106,6 +107,7 @@ sealed interface EditorCommand {
     data class SetTouchpadOptions(val widgetId: String, val options: TouchpadOptions) : EditorCommand
     data class SetVisibleWhen(val widgetId: String, val visibleWhen: WidgetVisibilitySpec?) : EditorCommand
     data class SetMotionConfig(val motion: LayoutMotionConfig) : EditorCommand
+    data class SetHardwareBindings(val bindings: List<HardwareKeyBinding>) : EditorCommand
     data class SetMeta(val name: String, val description: String, val author: String? = null) : EditorCommand
     data class Batch(val commands: List<EditorCommand>) : EditorCommand
 }

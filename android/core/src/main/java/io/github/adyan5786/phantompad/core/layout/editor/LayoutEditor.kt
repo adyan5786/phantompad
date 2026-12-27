@@ -155,6 +155,7 @@ object LayoutEditor {
             it.copy(visibleWhen = command.visibleWhen)
         }
         is EditorCommand.SetMotionConfig -> DocResult.Success(doc.copy(motion = command.motion))
+        is EditorCommand.SetHardwareBindings -> DocResult.Success(doc.copy(hardwareBindings = command.bindings))
         is EditorCommand.SetMeta -> {
             // Trim only ASCII space so leading/trailing control or invisible format chars still fail validation.
             val trimmedName = command.name.trim { it == ' ' }

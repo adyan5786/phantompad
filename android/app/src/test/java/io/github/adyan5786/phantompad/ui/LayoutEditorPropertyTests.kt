@@ -385,4 +385,100 @@ class LayoutEditorPropertyTests {
             io.github.adyan5786.phantompad.mapVolumeKeyEvent(volDown, actionDown, prefEnabled = true, isConnected = true, isControllerActive = true, isPcInputActive = true),
         )
     }
+
+    @Test
+    fun hardwareBindingsEditorUndoRedoAndVolumePrecedence() {
+        val doc = sampleDoc()
+        val vm = LayoutEditorViewModel(doc, FakeLayoutStore(listOf(doc)))
+        val volUpBinding = io.github.adyan5786.phantompad.core.layout.HardwareKeyBinding(
+            keyCode = 24,
+            label = "Volume Up",
+            action = LayoutAction.GamepadButton(GamepadButtonId.RB),
+        )
+        assertTrue(vm.upsertHardwareBinding(volUpBinding))
+        assertEquals(listOf(volUpBinding), vm.document.hardwareBindings)
+        assertTrue(vm.canUndo)
+
+        // Update existing binding
+        val updated = volUpBinding.copy(action = LayoutAction.Key("SPACE"))
+        assertTrue(vm.upsertHardwareBinding(updated))
+        assertEquals(listOf(updated), vm.document.hardwareBindings)
+        assertTrue(hasPcInputControls(vm.document))
+
+        // Undo & remove
+        vm.undo()
+        assertEquals(listOf(volUpBinding), vm.document.hardwareBindings)
+        assertTrue(vm.removeHardwareBinding(24))
+        assertTrue(vm.document.hardwareBindings.isEmpty())
+
+        // Precedence: layout binding on Volume Up wins over global volume-key toggle
+        val layoutDecision = io.github.adyan5786.phantompad.resolveControllerKeyDispatch(
+            androidKeyCode = 24,
+            androidAction = 0,
+            repeatCount = 0,
+            activeBindings = listOf(volUpBinding),
+            volumePrefEnabled = true,
+            isConnected = true,
+            isControllerActive = true,
+            isPcInputActive = true,
+        )
+        assertEquals(io.github.adyan5786.phantompad.ControllerKeyDispatch.LayoutBinding(24, isDown = true), layoutDecision)
+
+        // Repeat on bound key is consumed
+        val repeatDecision = io.github.adyan5786.phantompad.resolveControllerKeyDispatch(
+            androidKeyCode = 24,
+            androidAction = 0,
+            repeatCount = 1,
+            activeBindings = listOf(volUpBinding),
+            volumePrefEnabled = true,
+            isConnected = true,
+            isControllerActive = true,
+            isPcInputActive = true,
+        )
+        assertEquals(io.github.adyan5786.phantompad.ControllerKeyDispatch.ConsumeRepeat, repeatDecision)
+
+        // Volume Down (unbound in layout) falls back to global volume-key toggle
+        val fallbackDecision = io.github.adyan5786.phantompad.resolveControllerKeyDispatch(
+            androidKeyCode = 25,
+            androidAction = 0,
+            repeatCount = 0,
+            activeBindings = listOf(volUpBinding),
+            volumePrefEnabled = true,
+            isConnected = true,
+            isControllerActive = true,
+            isPcInputActive = true,
+        )
+        assertEquals(
+            io.github.adyan5786.phantompad.ControllerKeyDispatch.VolumePcMedia(KeyboardAction.DOWN, PcKeyCode.VOLUME_DOWN),
+            fallbackDecision,
+        )
+
+        // Unbound non-volume key or inactive controller passes through
+        assertEquals(
+            io.github.adyan5786.phantompad.ControllerKeyDispatch.PassThrough,
+            io.github.adyan5786.phantompad.resolveControllerKeyDispatch(
+                androidKeyCode = 102,
+                androidAction = 0,
+                repeatCount = 0,
+                activeBindings = listOf(volUpBinding),
+                volumePrefEnabled = true,
+                isConnected = true,
+                isControllerActive = true,
+                isPcInputActive = true,
+            ),
+        )
+        assertEquals(
+            io.github.adyan5786.phantompad.ControllerKeyDispatch.PassThrough,
+            io.github.adyan5786.phantompad.resolveControllerKeyDispatch(
+                androidKeyCode = 24,
+                androidAction = 0,
+                repeatCount = 0,
+                activeBindings = listOf(volUpBinding),
+                volumePrefEnabled = true,
+                isConnected = false,
+                isControllerActive = false,
+                isPcInputActive = true,
+            ),
+        )
+    }
 }

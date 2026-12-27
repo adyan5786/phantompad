@@ -553,4 +553,96 @@ class DpadAndMultiTouchTests {
         }
         assertEquals("Expected 0-alloc touchpad double-tap-and-drag hot path", 0L, allocBytes)
     }
+
+    @Test
+    fun hardwareKeyBindingsMergeWithTouchEmitPcEventsResetAllAndAreZeroAlloc() {
+        val acc = PcInputAccumulator()
+        val keyOut = MutableKeyEvent()
+        val mouseOut = MutableMouseState()
+        val touchA = ButtonWidget(
+            id = 1,
+            zOrder = 0,
+            hitShape = RectZone(0f, 0f, 100f, 100f),
+            buttonMask = PadButtons.A,
+        )
+        val bindings = listOf(
+            io.github.adyan5786.phantompad.core.layout.HardwareKeyBinding(
+                keyCode = io.github.adyan5786.phantompad.core.layout.HardwareKeyAllowlist.KEYCODE_VOLUME_UP,
+                label = "Vol Up",
+                action = io.github.adyan5786.phantompad.core.layout.LayoutAction.GamepadButton(
+                    io.github.adyan5786.phantompad.core.layout.GamepadButtonId.RB,
+                ),
+            ),
+            io.github.adyan5786.phantompad.core.layout.HardwareKeyBinding(
+                keyCode = io.github.adyan5786.phantompad.core.layout.HardwareKeyAllowlist.KEYCODE_VOLUME_DOWN,
+                label = "Vol Down",
+                action = io.github.adyan5786.phantompad.core.layout.LayoutAction.Trigger(TriggerTarget.RIGHT),
+            ),
+            io.github.adyan5786.phantompad.core.layout.HardwareKeyBinding(
+                keyCode = io.github.adyan5786.phantompad.core.layout.HardwareKeyAllowlist.KEYCODE_BUTTON_L1,
+                label = "L1",
+                action = io.github.adyan5786.phantompad.core.layout.LayoutAction.Key("SPACE", listOf("SHIFT")),
+            ),
+            io.github.adyan5786.phantompad.core.layout.HardwareKeyBinding(
+                keyCode = io.github.adyan5786.phantompad.core.layout.HardwareKeyAllowlist.KEYCODE_BUTTON_R1,
+                label = "R1",
+                action = io.github.adyan5786.phantompad.core.layout.LayoutAction.MouseButton("LEFT"),
+            ),
+        )
+        val p = MultiTouchProcessor(arrayOf(touchA), pcInputSink = acc, hardwareBindings = bindings)
+
+        assertTrue(p.hasHardwareBinding(24))
+        assertFalse(p.hasHardwareBinding(26))
+
+        // Touch A + hardware RB + hardware RT merge cleanly
+        p.onPointerDown(1L, 50f, 50f)
+        assertTrue(p.onHardwareKeyDown(24))
+        assertTrue(p.onHardwareKeyDown(25))
+        assertEquals(PadButtons.A or PadButtons.RB, p.buttons)
+        assertEquals(255, p.rightTrigger)
+
+        // Repeat down is ignored
+        assertFalse(p.onHardwareKeyDown(24))
+
+        // Release hardware RB keeps touch A held
+        assertTrue(p.onHardwareKeyUp(24))
+        assertEquals(PadButtons.A, p.buttons)
+        assertEquals(255, p.rightTrigger)
+
+        // Hardware PC key & mouse button events (PadState unchanged, so return value is false)
+        assertFalse(p.onHardwareKeyDown(102))
+        assertTrue(acc.pollKeyEvent(keyOut))
+        assertEquals(PcKeyCode.SPACE.code, keyOut.keyCode)
+        assertEquals(io.github.adyan5786.phantompad.core.protocol.KeyboardModifiers.SHIFT, keyOut.modifiers)
+        assertTrue(keyOut.isDown)
+
+        assertFalse(p.onHardwareKeyDown(103))
+        assertEquals(MouseButtons.LEFT, p.heldMouseButtons)
+        assertTrue(acc.flushMouse(mouseOut))
+        assertEquals(MouseButtons.LEFT, mouseOut.buttons)
+
+        // resetAll releases held hardware pad, trigger, PC key, and mouse button
+        assertTrue(p.resetAll())
+        assertEquals(PadButtons.NONE, p.buttons)
+        assertEquals(0, p.rightTrigger)
+        assertEquals(MouseButtons.NONE, p.heldMouseButtons)
+        assertTrue(acc.consumePendingReleaseAll())
+        assertTrue(acc.pollKeyEvent(keyOut))
+        assertFalse(keyOut.isDown)
+        assertEquals(PcKeyCode.SPACE.code, keyOut.keyCode)
+        acc.flushMouse(mouseOut)
+
+        // 0-alloc hot path check
+        val allocBytes = AllocationProbe.minAllocatedBytes {
+            p.onHardwareKeyDown(24)
+            p.onHardwareKeyUp(24)
+            p.onHardwareKeyDown(25)
+            p.onHardwareKeyUp(25)
+            p.onHardwareKeyDown(102)
+            p.onHardwareKeyUp(102)
+            acc.pollKeyEvent(keyOut)
+            acc.pollKeyEvent(keyOut)
+        }
+        assertEquals("Expected 0-alloc hardware key down/up hot path", 0L, allocBytes)
+    }
 }

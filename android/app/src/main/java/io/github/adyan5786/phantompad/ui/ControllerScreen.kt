@@ -131,6 +131,7 @@ fun ControllerScreen(
     onMouseDelta: (dx: Int, dy: Int, scrollX: Int, scrollY: Int, buttons: Int) -> Unit = { _, _, _, _, _ -> },
     onMouseTap: (button: Int) -> Unit = {},
     onReleaseAllPcInput: () -> Unit = {},
+    onRegisterHardwareKeyHandler: (((keyCode: Int, isDown: Boolean) -> Boolean)?) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -298,13 +299,14 @@ fun ControllerScreen(
             override fun schedule(delayNs: Long, callback: Runnable): ScheduledTask = ScheduledTask {}
         }
     }
-    val processor = remember(widgetLayout, motionPipeline, pcInputAccumulator, monoClock) {
+    val processor = remember(widgetLayout, motionPipeline, pcInputAccumulator, monoClock, layoutDocument.hardwareBindings) {
         MultiTouchProcessor(
             widgets = widgetLayout.widgets,
             gyroMapper = motionPipeline?.gyroMapper,
             tiltMapper = motionPipeline?.tiltMapper,
             pcInputSink = pcInputAccumulator,
             clock = monoClock,
+            hardwareBindings = layoutDocument.hardwareBindings,
         )
     }
     val drawResources = remember(density.density) { CanvasDrawResources(density.density) }
@@ -354,6 +356,73 @@ fun ControllerScreen(
     val currentOnKeyboardEvent by rememberUpdatedState(onKeyboardEvent)
     val currentOnMouseDelta by rememberUpdatedState(onMouseDelta)
     val currentOnMouseTap by rememberUpdatedState(onMouseTap)
+
+    DisposableEffect(processor, motionPipeline, isActive, isPausedIdle, pcInputAccumulator, onRegisterHardwareKeyHandler) {
+        val handler: (Int, Boolean) -> Boolean = { keyCode, isDown ->
+            if (!isActive || isPausedIdle || !processor.hasHardwareBinding(keyCode)) {
+                false
+            } else {
+                var padChanged = false
+                var pipelineChanged = false
+                val applyKey = {
+                    padChanged = if (isDown) {
+                        processor.onHardwareKeyDown(keyCode)
+                    } else {
+                        processor.onHardwareKeyUp(keyCode)
+                    }
+                    if (padChanged && motionPipeline != null) {
+                        pipelineChanged = motionPipeline.syncFromProcessorLocked(processor)
+                    }
+                }
+                if (motionPipeline != null) {
+                    motionPipeline.withLock { applyKey() }
+                } else {
+                    applyKey()
+                }
+                if (currentPcInputActive && !currentIsPausedIdle) {
+                    while (pcInputAccumulator.pollKeyEvent(keyScratch)) {
+                        currentOnKeyboardEvent(
+                            if (keyScratch.isDown) KeyboardAction.DOWN else KeyboardAction.UP,
+                            keyScratch.keyCode,
+                            keyScratch.modifiers,
+                        )
+                    }
+                    if (pcInputAccumulator.flushMouse(mouseScratch)) {
+                        currentOnMouseDelta(
+                            mouseScratch.dx,
+                            mouseScratch.dy,
+                            mouseScratch.scrollX,
+                            mouseScratch.scrollY,
+                            mouseScratch.buttons,
+                        )
+                    }
+                } else {
+                    pcInputAccumulator.reset()
+                }
+                if (padChanged || pipelineChanged) {
+                    if (motionPipeline != null) {
+                        motionPipeline.emitSnapshotIfChanged(pipelineChanged)
+                    } else if (padChanged) {
+                        onPadStateChanged(
+                            processor.buttons,
+                            processor.leftX,
+                            processor.leftY,
+                            processor.rightX,
+                            processor.rightY,
+                            processor.leftTrigger,
+                            processor.rightTrigger,
+                            0, 0, 0, 0, 0, 0, 0,
+                        )
+                    }
+                }
+                true
+            }
+        }
+        onRegisterHardwareKeyHandler(handler)
+        onDispose {
+            onRegisterHardwareKeyHandler(null)
+        }
+    }
 
     if (isDevBuild) {
         LaunchedEffect(startPressed) {
@@ -773,6 +842,8 @@ internal fun hasPcInputControls(document: LayoutDocument): Boolean =
             w.action is LayoutAction.Key ||
             w.action is LayoutAction.MouseButton ||
             w.action is LayoutAction.MouseMove
+    } || document.hardwareBindings.any { b ->
+        b.action is LayoutAction.Key || b.action is LayoutAction.MouseButton
     }
 
 internal fun controllerOrientationFor(

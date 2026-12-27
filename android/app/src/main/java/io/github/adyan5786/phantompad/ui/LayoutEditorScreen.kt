@@ -222,6 +222,15 @@ fun LayoutEditorScreen(
             onDismiss = { viewModel.closeDetailsDialog() },
         )
     }
+
+    if (viewModel.showHardwareBindingsDialog && !viewModel.isTestMode) {
+        HardwareBindingsDialog(
+            bindings = viewModel.document.hardwareBindings,
+            onUpsert = { binding -> viewModel.upsertHardwareBinding(binding) },
+            onRemove = { keyCode -> viewModel.removeHardwareBinding(keyCode) },
+            onDismiss = { viewModel.closeHardwareBindingsDialog() },
+        )
+    }
 }
 
 @Composable
@@ -438,6 +447,13 @@ private fun EditorTopBar(
                         onClick = {
                             onOverflowExpandedChange(false)
                             viewModel.openPropertySheet()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Physical buttons", color = DesignColors.TextPrimary) },
+                        onClick = {
+                            onOverflowExpandedChange(false)
+                            viewModel.openHardwareBindingsDialog()
                         },
                     )
                     DropdownMenuItem(

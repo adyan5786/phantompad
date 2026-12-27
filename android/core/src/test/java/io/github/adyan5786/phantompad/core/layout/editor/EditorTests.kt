@@ -428,4 +428,29 @@ class EditorTests {
             reject(full, EditorCommand.AddWidget(WidgetType.BUTTON)).message,
         )
     }
+
+    @Test
+    fun setHardwareBindingsSupportsUndoRedoAndRejectsInvalid() {
+        val initial = createInitialState(baseDoc())
+        val binding = io.github.adyan5786.phantompad.core.layout.HardwareKeyBinding(
+            keyCode = io.github.adyan5786.phantompad.core.layout.HardwareKeyAllowlist.KEYCODE_VOLUME_UP,
+            label = "Vol Up",
+            action = LayoutAction.GamepadButton(GamepadButtonId.RB),
+        )
+        val updated = accept(initial, EditorCommand.SetHardwareBindings(listOf(binding)))
+        assertEquals(listOf(binding), updated.document.hardwareBindings)
+        assertTrue(updated.canUndo)
+
+        val undone = undo(updated)
+        assertTrue(undone.document.hardwareBindings.isEmpty())
+        val redone = redo(undone)
+        assertEquals(listOf(binding), redone.document.hardwareBindings)
+
+        // Rejects system key
+        val bad = binding.copy(keyCode = 26)
+        assertEquals(
+            "That system button can't be bound.",
+            reject(initial, EditorCommand.SetHardwareBindings(listOf(bad))).message,
+        )
+    }
 }

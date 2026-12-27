@@ -70,6 +70,14 @@ object LayoutErrorMessages {
                 "This layout has too many controls (max ${LayoutValidator.MAX_WIDGETS})."
             lower.contains("too many macros") ->
                 "This layout has too many macros (max ${LayoutValidator.MAX_MACROS})."
+            lower.contains("too many hardware bindings") ->
+                "This layout has too many physical button bindings (max ${LayoutValidator.MAX_HARDWARE_BINDINGS})."
+            lower.contains("duplicate hardware binding") ->
+                "That physical button is already bound in this layout."
+            lower.contains("is not an allowed physical button") ->
+                "That system button can't be bound."
+            lower.contains("hardwarebindings[") && lower.contains(".action must be") ->
+                "Physical buttons can only be bound to a gamepad button, trigger, key, or mouse button."
             lower.contains("duplicate widget id") || lower.contains("duplicate macro id") ->
                 "Another control already uses that ID."
             lower.contains("already exists") -> {

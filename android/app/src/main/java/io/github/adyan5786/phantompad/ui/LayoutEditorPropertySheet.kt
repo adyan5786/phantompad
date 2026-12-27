@@ -1175,7 +1175,7 @@ private fun formatGyroMode(mode: GyroMode): String = when (mode) {
     GyroMode.ALWAYS -> "Always on"
 }
 
-private fun formatButtonName(button: GamepadButtonId): String = when (button) {
+internal fun formatButtonName(button: GamepadButtonId): String = when (button) {
     GamepadButtonId.L_STICK -> "LS"
     GamepadButtonId.R_STICK -> "RS"
     GamepadButtonId.D_UP -> "D-Up"
@@ -1188,7 +1188,7 @@ private fun formatButtonName(button: GamepadButtonId): String = when (button) {
     else -> button.name
 }
 
-private fun formatPcKeyLabel(key: PcKeyCode): String = when (key) {
+internal fun formatPcKeyLabel(key: PcKeyCode): String = when (key) {
     PcKeyCode.MEDIA_PLAY_PAUSE -> "Play/Pause"
     PcKeyCode.MEDIA_PREV -> "Prev"
     PcKeyCode.MEDIA_NEXT -> "Next"
