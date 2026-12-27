@@ -161,12 +161,17 @@ internal sealed class ManagedVirtualPad : IVirtualPad
 /// </summary>
 internal sealed class CompositeMotionSink(IMotionSink? dsuSink, IVirtualPad pad) : IMotionSink
 {
+    private IMotionSink? _dsuSink = dsuSink;
+
+    public void SetDsuSink(IMotionSink? dsuSink) =>
+        Volatile.Write(ref _dsuSink, dsuSink);
+
     public void OnSessionStateChanged(bool isActive) =>
-        dsuSink?.OnSessionStateChanged(isActive);
+        Volatile.Read(ref _dsuSink)?.OnSessionStateChanged(isActive);
 
     public void OnMotionSample(in MotionSample sample)
     {
-        dsuSink?.OnMotionSample(in sample);
+        Volatile.Read(ref _dsuSink)?.OnMotionSample(in sample);
         pad.SubmitMotion(in sample);
     }
 }

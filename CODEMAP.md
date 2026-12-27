@@ -275,8 +275,8 @@ host/src/PhantomPad.Windows/Logging/RollingFileLogger.cs | Daily rolling %LOCALA
 host/src/PhantomPad.Windows/Diagnostics/DiagnosticsBundleBuilder.cs | Zips recent logs, stats CSVs, versions, NetworkCheck, driver status (no secrets) | DiagnosticsBundleBuilder, DiagnosticsBundleOptions, DiagnosticsBundleResult | DiagnosticsAndLoggingTests
 host/tests/PhantomPad.Windows.Tests/Diagnostics/DiagnosticsAndLoggingTests.cs | Tests for RollingFileLogger retention, start/stop markers, diagnostics zip | DiagnosticsAndLoggingTests | DiagnosticsAndLoggingTests
 host/src/PhantomPad.Windows/Settings/StartupRegistration.cs | Per-user HKCU Run registry startup registration (no admin) | IStartupRegistration, WindowsStartupRegistration | -
-host/src/PhantomPad.Windows/Runtime/HostRuntimeTelemetry.cs | Seqlock LiveTelemetrySnapshot, ManagedVirtualPad, CompositeMotionSink | LiveTelemetrySnapshot | HostRuntimeTests
-host/src/PhantomPad.Windows/Runtime/HostRuntime.cs | Shared listen/pair runtime (+backend, switch, motion, telemetry, test rumble) | HostRuntime, HostRuntimeOptions | HostRuntimeTests
+host/src/PhantomPad.Windows/Runtime/HostRuntimeTelemetry.cs | Seqlock LiveTelemetrySnapshot, ManagedVirtualPad, swappable CompositeMotionSink | LiveTelemetrySnapshot | HostRuntimeTests
+host/src/PhantomPad.Windows/Runtime/HostRuntime.cs | Shared listen/pair runtime (+DSU auto-pause on DS4, IsDsuActive, switch, telemetry, test rumble) | HostRuntime, HostRuntimeOptions | HostRuntimeTests
 host/tests/PhantomPad.Windows.Tests/Settings/HostSettingsStoreTests.cs | Unit tests for HostSettingsStore defaults, round-trip, corrupt/oversize | HostSettingsStoreTests | HostSettingsStoreTests
 host/tests/PhantomPad.Windows.Tests/Runtime/HostRuntimeTests.cs | Unit tests for HostRuntime listen, 0-timer idle, error, and pairing lifecycle | HostRuntimeTests | HostRuntimeTests
 host/tests/PhantomPad.Windows.Tests/Tray/TrayShellTests.cs | Unit tests for SingleInstanceGuard, TrayIconFactory, ICO sizes, TrayContext | TrayShellTests | TrayShellTests
@@ -306,11 +306,11 @@ host/src/PhantomPad.App/Themes/Spacing.xaml | WPF 8 px spacing, 6 px radius, out
 host/src/PhantomPad.App/Themes/Type.xaml | WPF Geist/Geist Mono families, 9/10/12/16 pt sizes, text styles | - | -
 host/src/PhantomPad.App/Themes/Controls.xaml | WPF styles: Primary/SecondaryButton, Tag, NavItem, ListRow, Toggle, TextInput, OptionRadio | - | -
 host/src/PhantomPad.App/Fonts/*.ttf | Geist and Geist Mono Regular, embedded WPF Resource (OFL, see THIRD_PARTY_NOTICES.md) | - | -
-host/src/PhantomPad.App/MainWindow.xaml(.cs) | WPF single window: Win11 DWM title bar, left rail, status footer, page host, visualizer visibility | MainWindow | TrayShellTests
-host/src/PhantomPad.App/Pages/ConnectPage.xaml(.cs) | Connect page: driver banner, guide, status (+DSU), live input/motion visualizer, pairing, adapters | ConnectPage, WpfVisualizerTimer | ViewModelTests
+host/src/PhantomPad.App/MainWindow.xaml.cs | WPF single window: DWM title bar, left rail, status footer, page host, visualizer gate | MainWindow | TrayShellTests
+host/src/PhantomPad.App/Pages/ConnectPage.xaml(.cs) | Connect page: driver banner, guide, status (+DSU), pairing, adapters | ConnectPage | ViewModelTests
 host/src/PhantomPad.App/Pages/PhonesPage.xaml(.cs) | Phones page: trusted list, last seen, link, inline Rename and Remove confirmation | PhonesPage | ViewModelTests
 host/src/PhantomPad.App/Pages/NetworkPage.xaml(.cs) | Network page: adapters (+2.4 GHz note), Other adapters, firewall card, conditional Wi-Fi power, Allow public | NetworkPage | ViewModelTests
-host/src/PhantomPad.App/Pages/SettingsPage.xaml(.cs) | Settings page: Start with Windows, Virtual controller (Xbox/DS4), DSU, Advanced | SettingsPage | SettingsViewModelTests
+host/src/PhantomPad.App/Pages/SettingsPage.xaml(.cs) | Settings page: unified Virtual controller+DSU, collapsed Live Visualizer, Advanced | SettingsPage, WpfVisualizerTimer | SettingsViewModelTests
 host/src/PhantomPad.App/Pages/AboutPage.xaml(.cs) | About page: version, protocol version, GPL-3.0-or-later licence, project link, third-party notices | AboutPage | -
 host/src/PhantomPad.App/TrayApplicationContext.MainWindow.cs | Open/close MainWindow, tray left-click, Pair->Connect, reset PairVM, visualizer dispose | TrayApplicationContext | TrayShellTests
 THIRD_PARTY_NOTICES.md | OFL 1.1, ViGEmBus BSD-3, Torann/BouncyCastle/ViGEm.Client MIT, kotlinx/test notices | - | -
@@ -325,8 +325,8 @@ host/src/PhantomPad.App/ViewModels/StatusViewModel.cs | Pure VM for status tone,
 host/src/PhantomPad.App/ViewModels/PairViewModel.cs | Pure view-model for 120s pairing window, PairFlowState, countdown, 6-digit request, and Reset | PairViewModel, PairFlowState | ViewModelTests
 host/src/PhantomPad.App/ViewModels/ConnectViewModel.cs | Connect page VM: status/tone (5s median delay, 4 DSU states), pairing, adapters, driver, guide | ConnectViewModel, NetworkAdapterRow | ViewModelTests
 host/src/PhantomPad.App/ViewModels/DevicesViewModel.cs | Trusted device VM: last seen, link, Rename, Remove confirm | DevicesViewModel | ViewModelTests
-host/src/PhantomPad.App/ViewModels/SettingsViewModel.cs | Pure view-model for Settings validation, bounds, DSU, ControllerType, feedback | SettingsViewModel | SettingsViewModelTests
-host/src/PhantomPad.App/ViewModels/LiveInputVisualizerViewModel.cs | Pure VM for sticks/triggers/buttons/tilt/DS4 lightbar/rumble with gated timer | LiveInputVisualizerViewModel, IVisualizerTimer | ViewModelTests
+host/src/PhantomPad.App/ViewModels/SettingsViewModel.cs | Pure VM for Settings validation, bounds, DSU, ShowDsuPanel, ControllerType | SettingsViewModel | SettingsViewModelTests
+host/src/PhantomPad.App/ViewModels/LiveInputVisualizerViewModel.cs | Pure VM for sticks/triggers/buttons/tilt/DS4 lightbar/rumble with 4-way gated timer | LiveInputVisualizerViewModel, IVisualizerTimer | ViewModelTests
 host/src/PhantomPad.App/ViewModels/DebugCountersViewModel.cs | Pure debug counters VM computing working set, delta CPU %, allocs/s, GC counts | DebugCountersViewModel, DebugCountersSnapshot | ViewModelTests
 host/src/PhantomPad.App/ViewModels/NetworkCheckViewModel.cs | NetworkCheck VM: adapters (+2.4 GHz note), conditional Wi-Fi power advice, firewall check | NetworkCheckViewModel | ViewModelTests
 host/tests/PhantomPad.Windows.Tests/Tray/ViewModelTests.cs | Unit tests for Status, Connect, Pair, Devices, NetworkCheck, Debug, LiveInputVisualizer | ViewModelTests | ViewModelTests

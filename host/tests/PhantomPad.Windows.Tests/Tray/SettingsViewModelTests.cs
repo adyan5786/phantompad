@@ -59,32 +59,34 @@ public sealed class SettingsViewModelTests
     }
 
     [Fact]
-    public void SettingsViewModel_TracksControllerTypeAndDualShock4EmulatorWarning()
+    public void SettingsViewModel_TracksControllerTypeAndDsuPanelVisibility_PreservingDsuEnabled()
     {
         var vm = new SettingsViewModel();
-        var current = new HostSettings();
+        var current = new HostSettings { DsuEnabled = true };
         vm.Load(current, startupEnabled: false);
 
         Assert.Equal(VirtualControllerType.Xbox360, vm.ControllerType);
         Assert.False(vm.IsDualShock4Selected);
-        Assert.False(vm.ShowDualShock4Note);
+        Assert.True(vm.ShowDsuPanel);
+        Assert.True(vm.DsuEnabled);
 
         vm.ControllerType = VirtualControllerType.DualShock4;
         Assert.True(vm.IsDualShock4Selected);
-        Assert.True(vm.ShowDualShock4Note);
-        Assert.Equal(
-            "Exposes native gyro to PC games and Steam Input. In emulators, use either DualShock 4 gyro or DSU, not both at once.",
-            vm.DualShock4NoteText);
+        Assert.False(vm.ShowDsuPanel);
+        Assert.True(vm.DsuEnabled);
 
         Assert.True(vm.TryValidateAndBuild(current, out HostSettings updated, out string? error));
         Assert.Null(error);
         Assert.Equal(VirtualControllerType.DualShock4, updated.ControllerType);
+        Assert.True(updated.DsuEnabled);
 
         vm.Load(updated, startupEnabled: false);
         Assert.Equal(VirtualControllerType.DualShock4, vm.ControllerType);
-        Assert.True(vm.ShowDualShock4Note);
+        Assert.False(vm.ShowDsuPanel);
+        Assert.True(vm.DsuEnabled);
 
         vm.ControllerType = VirtualControllerType.Xbox360;
-        Assert.False(vm.ShowDualShock4Note);
+        Assert.True(vm.ShowDsuPanel);
+        Assert.True(vm.DsuEnabled);
     }
 }

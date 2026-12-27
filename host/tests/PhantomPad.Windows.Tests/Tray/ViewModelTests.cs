@@ -928,7 +928,7 @@ public sealed class ViewModelTests
 
         Assert.False(timer.IsRunning);
 
-        // Only all three true starts the timer.
+        // Only all four true starts the timer.
         vm.SetWindowVisible(true);
         Assert.False(timer.IsRunning);
 
@@ -936,6 +936,9 @@ public sealed class ViewModelTests
         Assert.False(timer.IsRunning);
 
         vm.SetExpanded(true);
+        Assert.False(timer.IsRunning);
+
+        vm.SetOnSettingsPage(true);
         Assert.True(timer.IsRunning);
         Assert.Equal(1, timer.StartCount);
         Assert.Equal(1, samples);
@@ -943,15 +946,25 @@ public sealed class ViewModelTests
         timer.RaiseTick();
         Assert.Equal(2, samples);
 
+        // Leaving Settings page stops the timer immediately.
+        vm.SetOnSettingsPage(false);
+        Assert.False(timer.IsRunning);
+        Assert.Equal(1, timer.StopCount);
+
+        // Returning to Settings page restarts it.
+        vm.SetOnSettingsPage(true);
+        Assert.True(timer.IsRunning);
+        Assert.Equal(2, timer.StartCount);
+
         // Hiding the window stops the timer immediately.
         vm.SetWindowVisible(false);
         Assert.False(timer.IsRunning);
-        Assert.Equal(1, timer.StopCount);
+        Assert.Equal(2, timer.StopCount);
 
         // Showing again restarts it.
         vm.SetWindowVisible(true);
         Assert.True(timer.IsRunning);
-        Assert.Equal(2, timer.StartCount);
+        Assert.Equal(3, timer.StartCount);
 
         // Disconnecting stops it immediately.
         vm.SetConnected(false);

@@ -492,14 +492,14 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
     private void OnStatsSampled(HostStatsSample sample) => PostToUi(() =>
     {
         _statusViewModel.UpdateStats(sample);
-        _statusViewModel.UpdateDsu(_settings.DsuEnabled, _runtime.IsDsuStreaming, _runtime.IsDsuMotionValid);
+        _statusViewModel.UpdateDsu(_runtime.IsDsuActive, _runtime.IsDsuStreaming, _runtime.IsDsuMotionValid);
     });
 
     private void OnDsuStreamingChanged(bool streaming) =>
-        PostToUi(() => _statusViewModel.UpdateDsu(_settings.DsuEnabled, streaming, _runtime.IsDsuMotionValid));
+        PostToUi(() => _statusViewModel.UpdateDsu(_runtime.IsDsuActive, streaming, _runtime.IsDsuMotionValid));
 
     private void OnDsuMotionValidChanged(bool? motionValid) =>
-        PostToUi(() => _statusViewModel.UpdateDsu(_settings.DsuEnabled, _runtime.IsDsuStreaming, motionValid));
+        PostToUi(() => _statusViewModel.UpdateDsu(_runtime.IsDsuActive, _runtime.IsDsuStreaming, motionValid));
 
     private void OnErrorOccurred(string error)
     {
@@ -561,7 +561,7 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
             _runtime.ConnectedDeviceName,
             _runtime.LastError,
             _runtime.ConnectedEndPoint?.ToString());
-        _statusViewModel.UpdateDsu(_settings.DsuEnabled, _runtime.IsDsuStreaming, _runtime.IsDsuMotionValid);
+        _statusViewModel.UpdateDsu(_runtime.IsDsuActive, _runtime.IsDsuStreaming, _runtime.IsDsuMotionValid);
     }
 
     private void PostToUi(Action action)

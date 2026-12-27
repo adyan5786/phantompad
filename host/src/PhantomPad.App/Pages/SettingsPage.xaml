@@ -26,46 +26,184 @@
                 </StackPanel>
             </Border>
 
-            <!-- Virtual controller -->
+            <!-- Virtual controller (unified Option 3) -->
             <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}"
                     BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}"
                     Padding="{StaticResource Pad2}" Margin="0,16,0,0">
                 <StackPanel>
                     <TextBlock Style="{StaticResource SubheadingText}" Text="Virtual controller" />
+                    <TextBlock Style="{StaticResource SmallText}" Margin="0,4,0,0" TextWrapping="Wrap"
+                               Text="Choose how Windows and games recognize your phone. Switching briefly reconnects the virtual controller." />
+
+                    <!-- Option 1: Xbox 360 -->
                     <RadioButton x:Name="ControllerXboxRadio" GroupName="ControllerType"
-                                 Style="{StaticResource OptionRadio}" Margin="0,8,0,0"
-                                 Content="Xbox 360 (default)"
+                                 Style="{StaticResource OptionRadio}" Margin="0,12,0,0"
+                                 Content="Xbox 360 (Recommended)"
                                  Checked="OnControllerTypeChanged" />
+                    <TextBlock Style="{StaticResource SmallText}" Margin="28,2,0,0" TextWrapping="Wrap"
+                               Text="Best compatibility with Windows games, especially older and non-Steam titles. No built-in gyro." />
+
+                    <!-- Indented DSU panel (visible only when Xbox 360 is selected) -->
+                    <Border x:Name="XboxDsuPanel" Background="{StaticResource SurfaceRaisedBrush}"
+                            BorderBrush="{StaticResource LineBrush}" BorderThickness="{StaticResource Outline}"
+                            CornerRadius="{StaticResource Radius}" Padding="{StaticResource Pad2}"
+                            Margin="28,12,0,0">
+                        <StackPanel>
+                            <CheckBox x:Name="DsuEnabledToggle" Style="{StaticResource Toggle}"
+                                      Content="Emulator motion server (DSU)"
+                                      Checked="OnDsuEnabledChanged" Unchecked="OnDsuEnabledChanged" />
+                            <TextBlock Style="{StaticResource SmallText}" Margin="48,4,0,0" TextWrapping="Wrap"
+                                       Text="Optional local feed (127.0.0.1) for emulators that use Cemuhook/DSU motion. Requires &quot;Native motion (DSU / PS4)&quot; enabled in the phone app." />
+                            <Grid Margin="48,12,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="160" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Style="{StaticResource TextBase}"
+                                           Text="DSU port" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                <TextBox x:Name="DsuPortBox" Grid.Column="1"
+                                         Style="{StaticResource TextInput}"
+                                         LostFocus="OnDsuPortLostFocus" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Option 2: DualShock 4 -->
                     <RadioButton x:Name="ControllerDs4Radio" GroupName="ControllerType"
-                                 Style="{StaticResource OptionRadio}" Margin="0,2,0,0"
-                                 Content="DualShock 4 (native gyro)"
+                                 Style="{StaticResource OptionRadio}" Margin="0,16,0,0"
+                                 Content="DualShock 4 (Native gyro)"
                                  Checked="OnControllerTypeChanged" />
-                    <TextBlock x:Name="DualShock4NoteText" Style="{StaticResource SmallText}"
-                               Margin="28,2,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
+                    <TextBlock Style="{StaticResource SmallText}" Margin="28,2,0,0" TextWrapping="Wrap"
+                               Text="Built-in gyro for Steam Input, native-gyro PC games, and emulators that support PS4 controllers. Requires &quot;Native motion (DSU / PS4)&quot; enabled in the phone app. Some older Windows games may not recognize it without Steam Input. The DSU server pauses automatically in this mode." />
                 </StackPanel>
             </Border>
 
-            <!-- Motion for emulators (DSU) -->
-            <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}"
+            <!-- Live input & motion visualizer (collapsed by default) -->
+            <Border x:Name="VisualizerCard" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}"
                     BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}"
                     Padding="{StaticResource Pad2}" Margin="0,16,0,0">
                 <StackPanel>
-                    <CheckBox x:Name="DsuEnabledToggle" Style="{StaticResource Toggle}"
-                              Content="Motion for emulators (DSU)"
-                              Checked="OnDsuEnabledChanged" Unchecked="OnDsuEnabledChanged" />
-                    <TextBlock Style="{StaticResource SmallText}" Margin="48,4,0,0" TextWrapping="Wrap"
-                               Text="Send phone motion to emulators on 127.0.0.1. Also choose Emulators (DSU) in the phone's Motion settings." />
-                    <Grid Margin="48,12,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="160" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Style="{StaticResource TextBase}"
-                                   Text="DSU port" VerticalAlignment="Center" Margin="0,0,12,0" />
-                        <TextBox x:Name="DsuPortBox" Grid.Column="1"
-                                 Style="{StaticResource TextInput}"
-                                 LostFocus="OnDsuPortLostFocus" />
-                    </Grid>
+                    <DockPanel LastChildFill="True">
+                        <Button x:Name="VisualizerToggleButton" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}"
+                                Content="Show" Click="OnToggleVisualizerClick" VerticalAlignment="Center" Margin="16,0,0,0" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Style="{StaticResource SubheadingText}" Text="Live input &amp; motion" />
+                            <TextBlock Style="{StaticResource SmallText}" Margin="0,2,0,0"
+                                       Text="Check sticks, triggers, buttons, gyro tilt, DS4 lightbar, and rumble." />
+                        </StackPanel>
+                    </DockPanel>
+
+                    <StackPanel x:Name="VisualizerBody" Visibility="Collapsed" Margin="0,16,0,0">
+                        <StackPanel Orientation="Horizontal">
+                            <!-- Left stick -->
+                            <StackPanel Margin="0,0,16,0">
+                                <TextBlock Style="{StaticResource SmallText}" Text="Left stick" Margin="0,0,0,4" />
+                                <Border Width="72" Height="72" Background="{StaticResource BgBrush}"
+                                        BorderBrush="{StaticResource LineBrush}" BorderThickness="{StaticResource Outline}"
+                                        CornerRadius="{StaticResource Radius}">
+                                    <Canvas Width="70" Height="70">
+                                        <Line X1="35" Y1="0" X2="35" Y2="70" Stroke="{StaticResource LineBrush}" StrokeThickness="1" />
+                                        <Line X1="0" Y1="35" X2="70" Y2="35" Stroke="{StaticResource LineBrush}" StrokeThickness="1" />
+                                        <Ellipse x:Name="LeftStickDot" Width="12" Height="12"
+                                                 Fill="{StaticResource AccentBrush}" Canvas.Left="29" Canvas.Top="29" />
+                                    </Canvas>
+                                </Border>
+                            </StackPanel>
+
+                            <!-- Right stick -->
+                            <StackPanel Margin="0,0,16,0">
+                                <TextBlock Style="{StaticResource SmallText}" Text="Right stick" Margin="0,0,0,4" />
+                                <Border Width="72" Height="72" Background="{StaticResource BgBrush}"
+                                        BorderBrush="{StaticResource LineBrush}" BorderThickness="{StaticResource Outline}"
+                                        CornerRadius="{StaticResource Radius}">
+                                    <Canvas Width="70" Height="70">
+                                        <Line X1="35" Y1="0" X2="35" Y2="70" Stroke="{StaticResource LineBrush}" StrokeThickness="1" />
+                                        <Line X1="0" Y1="35" X2="70" Y2="35" Stroke="{StaticResource LineBrush}" StrokeThickness="1" />
+                                        <Ellipse x:Name="RightStickDot" Width="12" Height="12"
+                                                 Fill="{StaticResource AccentBrush}" Canvas.Left="29" Canvas.Top="29" />
+                                    </Canvas>
+                                </Border>
+                            </StackPanel>
+
+                            <!-- LT / RT bars -->
+                            <StackPanel Margin="0,0,16,0" Width="112" VerticalAlignment="Center">
+                                <DockPanel>
+                                    <TextBlock Style="{StaticResource SmallText}" Text="LT" />
+                                    <TextBlock x:Name="LeftTriggerText" Style="{StaticResource MonoText}" FontSize="9"
+                                               HorizontalAlignment="Right" Text="0" />
+                                </DockPanel>
+                                <Border Height="8" Background="{StaticResource BgBrush}"
+                                        BorderBrush="{StaticResource LineBrush}" BorderThickness="{StaticResource Outline}"
+                                        CornerRadius="4" Margin="0,4,0,12">
+                                    <Border x:Name="LeftTriggerFill" Background="{StaticResource AccentBrush}"
+                                            CornerRadius="3" HorizontalAlignment="Left" Width="0" />
+                                </Border>
+                                <DockPanel>
+                                    <TextBlock Style="{StaticResource SmallText}" Text="RT" />
+                                    <TextBlock x:Name="RightTriggerText" Style="{StaticResource MonoText}" FontSize="9"
+                                               HorizontalAlignment="Right" Text="0" />
+                                </DockPanel>
+                                <Border Height="8" Background="{StaticResource BgBrush}"
+                                        BorderBrush="{StaticResource LineBrush}" BorderThickness="{StaticResource Outline}"
+                                        CornerRadius="4" Margin="0,4,0,0">
+                                    <Border x:Name="RightTriggerFill" Background="{StaticResource AccentBrush}"
+                                            CornerRadius="3" HorizontalAlignment="Left" Width="0" />
+                                </Border>
+                            </StackPanel>
+
+                            <!-- 2D tilt/gyro indicator (only when motion is active) -->
+                            <StackPanel x:Name="MotionPanel" Visibility="Collapsed">
+                                <TextBlock Style="{StaticResource SmallText}" Text="Tilt / gyro" Margin="0,0,0,4" />
+                                <Border Width="72" Height="72" Background="{StaticResource BgBrush}"
+                                        BorderBrush="{StaticResource LineBrush}" BorderThickness="{StaticResource Outline}"
+                                        CornerRadius="{StaticResource Radius}">
+                                    <Canvas Width="70" Height="70">
+                                        <Line X1="35" Y1="0" X2="35" Y2="70" Stroke="{StaticResource LineBrush}" StrokeThickness="1" />
+                                        <Line X1="0" Y1="35" X2="70" Y2="35" Stroke="{StaticResource LineBrush}" StrokeThickness="1" />
+                                        <Ellipse x:Name="TiltDot" Width="10" Height="10"
+                                                 Fill="{StaticResource SuccessBrush}" Canvas.Left="30" Canvas.Top="30" />
+                                    </Canvas>
+                                </Border>
+                            </StackPanel>
+                        </StackPanel>
+
+                        <!-- Face / Shoulder / D-pad indicators -->
+                        <WrapPanel Margin="0,12,0,0">
+                            <Border x:Name="BtnA" Background="{StaticResource SurfaceRaisedBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}" Padding="8,4" Margin="0,0,6,6"><TextBlock x:Name="TxtA" Style="{StaticResource MonoText}" FontSize="9" Text="A" /></Border>
+                            <Border x:Name="BtnB" Background="{StaticResource SurfaceRaisedBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}" Padding="8,4" Margin="0,0,6,6"><TextBlock x:Name="TxtB" Style="{StaticResource MonoText}" FontSize="9" Text="B" /></Border>
+                            <Border x:Name="BtnX" Background="{StaticResource SurfaceRaisedBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}" Padding="8,4" Margin="0,0,6,6"><TextBlock x:Name="TxtX" Style="{StaticResource MonoText}" FontSize="9" Text="X" /></Border>
+                            <Border x:Name="BtnY" Background="{StaticResource SurfaceRaisedBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}" Padding="8,4" Margin="0,0,6,6"><TextBlock x:Name="TxtY" Style="{StaticResource MonoText}" FontSize="9" Text="Y" /></Border>
+                            <Border x:Name="BtnLB" Background="{StaticResource SurfaceRaisedBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}" Padding="8,4" Margin="0,0,6,6"><TextBlock x:Name="TxtLB" Style="{StaticResource MonoText}" FontSize="9" Text="LB" /></Border>
+                            <Border x:Name="BtnRB" Background="{StaticResource SurfaceRaisedBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}" Padding="8,4" Margin="0,0,6,6"><TextBlock x:Name="TxtRB" Style="{StaticResource MonoText}" FontSize="9" Text="RB" /></Border>
+                            <Border x:Name="BtnBack" Background="{StaticResource SurfaceRaisedBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}" Padding="8,4" Margin="0,0,6,6"><TextBlock x:Name="TxtBack" Style="{StaticResource MonoText}" FontSize="9" Text="Back" /></Border>
+                            <Border x:Name="BtnStart" Background="{StaticResource SurfaceRaisedBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}" Padding="8,4" Margin="0,0,6,6"><TextBlock x:Name="TxtStart" Style="{StaticResource MonoText}" FontSize="9" Text="Start" /></Border>
+                            <Border x:Name="BtnLS" Background="{StaticResource SurfaceRaisedBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}" Padding="8,4" Margin="0,0,6,6"><TextBlock x:Name="TxtLS" Style="{StaticResource MonoText}" FontSize="9" Text="LS" /></Border>
+                            <Border x:Name="BtnRS" Background="{StaticResource SurfaceRaisedBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}" Padding="8,4" Margin="0,0,6,6"><TextBlock x:Name="TxtRS" Style="{StaticResource MonoText}" FontSize="9" Text="RS" /></Border>
+                            <Border x:Name="BtnDUp" Background="{StaticResource SurfaceRaisedBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}" Padding="8,4" Margin="0,0,6,6"><TextBlock x:Name="TxtDUp" Style="{StaticResource MonoText}" FontSize="9" Text="Up" /></Border>
+                            <Border x:Name="BtnDDown" Background="{StaticResource SurfaceRaisedBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}" Padding="8,4" Margin="0,0,6,6"><TextBlock x:Name="TxtDDown" Style="{StaticResource MonoText}" FontSize="9" Text="Down" /></Border>
+                            <Border x:Name="BtnDLeft" Background="{StaticResource SurfaceRaisedBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}" Padding="8,4" Margin="0,0,6,6"><TextBlock x:Name="TxtDLeft" Style="{StaticResource MonoText}" FontSize="9" Text="Left" /></Border>
+                            <Border x:Name="BtnDRight" Background="{StaticResource SurfaceRaisedBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}" Padding="8,4" Margin="0,0,6,6"><TextBlock x:Name="TxtDRight" Style="{StaticResource MonoText}" FontSize="9" Text="Right" /></Border>
+                        </WrapPanel>
+
+                        <!-- DS4 lightbar swatch & Test rumble -->
+                        <DockPanel Margin="0,8,0,0" LastChildFill="True">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock x:Name="RumbleStatusText" Style="{StaticResource SmallText}"
+                                           VerticalAlignment="Center" Margin="0,0,12,0" Visibility="Collapsed" />
+                                <Button x:Name="TestRumbleButton" Style="{StaticResource SecondaryButton}"
+                                        Content="Test rumble" Click="OnTestRumbleClick" />
+                            </StackPanel>
+                            <StackPanel x:Name="LightbarPanel" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+                                <TextBlock Style="{StaticResource SmallText}" Text="DS4 lightbar" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <Border x:Name="LightbarSwatch" Width="18" Height="18"
+                                        Background="{StaticResource SurfaceRaisedBrush}"
+                                        BorderBrush="{StaticResource LineBrush}" BorderThickness="{StaticResource Outline}"
+                                        CornerRadius="4" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <TextBlock x:Name="LightbarHexText" Style="{StaticResource MonoText}" FontSize="9"
+                                           VerticalAlignment="Center" Text="RGB(default)" />
+                            </StackPanel>
+                        </DockPanel>
+                    </StackPanel>
                 </StackPanel>
             </Border>
 

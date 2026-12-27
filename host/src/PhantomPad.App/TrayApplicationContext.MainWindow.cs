@@ -38,6 +38,7 @@ internal sealed partial class TrayApplicationContext
                 () => _runtime.ControllerType,
                 () => _runtime.TrySendTestRumble(200),
                 dispatcherTimer);
+            _visualizerViewModel.SetConnected(_runtime.State == PhantomPad.Windows.Runtime.HostRuntimeState.Connected);
 
             _mainWindow = new MainWindow(
                 _statusViewModel,

@@ -4,42 +4,13 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using PhantomPad.App.Resources;
 using PhantomPad.App.ViewModels;
-using PhantomPad.Core.Pad;
 using Brush = System.Windows.Media.Brush;
 
 namespace PhantomPad.App.Pages;
 
-internal sealed class WpfVisualizerTimer : IVisualizerTimer
-{
-    private readonly DispatcherTimer _timer;
-
-    public WpfVisualizerTimer(Dispatcher dispatcher)
-    {
-        _timer = new DispatcherTimer(DispatcherPriority.Render, dispatcher)
-        {
-            Interval = TimeSpan.FromMilliseconds(33),
-        };
-        _timer.Tick += OnTick;
-    }
-
-    public event EventHandler? Tick;
-    public bool IsRunning => _timer.IsEnabled;
-    public void Start() => _timer.Start();
-    public void Stop() => _timer.Stop();
-
-    public void Dispose()
-    {
-        _timer.Stop();
-        _timer.Tick -= OnTick;
-    }
-
-    private void OnTick(object? sender, EventArgs e) => Tick?.Invoke(this, e);
-}
-
 public partial class ConnectPage : System.Windows.Controls.UserControl
 {
     private readonly ConnectViewModel? _vm;
-    private readonly LiveInputVisualizerViewModel? _visualizer;
     private readonly Action? _startPairing;
     private readonly Action? _confirmPairing;
     private readonly Action? _cancelPairing;
@@ -55,8 +26,7 @@ public partial class ConnectPage : System.Windows.Controls.UserControl
         Action confirmPairing,
         Action cancelPairing,
         Func<TimeSpan> getRemainingTime,
-        Action? toggleListening = null,
-        LiveInputVisualizerViewModel? visualizer = null)
+        Action? toggleListening = null)
     {
         _vm = vm ?? throw new ArgumentNullException(nameof(vm));
         _startPairing = startPairing ?? throw new ArgumentNullException(nameof(startPairing));
@@ -64,7 +34,6 @@ public partial class ConnectPage : System.Windows.Controls.UserControl
         _cancelPairing = cancelPairing ?? throw new ArgumentNullException(nameof(cancelPairing));
         _getRemainingTime = getRemainingTime ?? throw new ArgumentNullException(nameof(getRemainingTime));
         _toggleListening = toggleListening;
-        _visualizer = visualizer;
 
         InitializeComponent();
         Loaded += OnLoaded;
@@ -77,22 +46,14 @@ public partial class ConnectPage : System.Windows.Controls.UserControl
             return;
 
         _vm.Changed += Refresh;
-        if (_visualizer is not null)
-            _visualizer.Changed += RefreshVisualizer;
         _vm.Refresh();
         Refresh();
-        RefreshVisualizer();
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         if (_vm is not null)
             _vm.Changed -= Refresh;
-        if (_visualizer is not null)
-        {
-            _visualizer.Changed -= RefreshVisualizer;
-            _visualizer.SetExpanded(false);
-        }
 
         StopCountdownTimer();
     }
@@ -162,101 +123,7 @@ public partial class ConnectPage : System.Windows.Controls.UserControl
         NetworksList.ItemsSource = _vm.NetworkRows;
         NoNetworksText.Visibility = _vm.NetworkRows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         LastConnectedText.Text = _vm.LastConnectedText;
-
-        if (_visualizer is not null)
-        {
-            _visualizer.SetConnected(_vm.IsConnected);
-            VisualizerCard.Visibility = _vm.IsConnected ? Visibility.Visible : Visibility.Collapsed;
-        }
-        else
-        {
-            VisualizerCard.Visibility = Visibility.Collapsed;
-        }
     }
-
-    private void RefreshVisualizer()
-    {
-        if (_visualizer is null)
-            return;
-
-        if (!Dispatcher.CheckAccess())
-        {
-            Dispatcher.BeginInvoke(RefreshVisualizer);
-            return;
-        }
-
-        VisualizerBody.Visibility = _visualizer.IsExpanded ? Visibility.Visible : Visibility.Collapsed;
-        VisualizerToggleButton.Content = _visualizer.IsExpanded ? "Hide" : "Show";
-        if (!_visualizer.IsExpanded)
-            return;
-
-        Canvas.SetLeft(LeftStickDot, 29 + (_visualizer.LeftStickX * 26));
-        Canvas.SetTop(LeftStickDot, 29 - (_visualizer.LeftStickY * 26));
-        Canvas.SetLeft(RightStickDot, 29 + (_visualizer.RightStickX * 26));
-        Canvas.SetTop(RightStickDot, 29 - (_visualizer.RightStickY * 26));
-
-        LeftTriggerText.Text = _visualizer.LeftTriggerByte.ToString();
-        RightTriggerText.Text = _visualizer.RightTriggerByte.ToString();
-        LeftTriggerFill.Width = _visualizer.LeftTriggerFraction * 110;
-        RightTriggerFill.Width = _visualizer.RightTriggerFraction * 110;
-
-        MotionPanel.Visibility = _visualizer.IsMotionActive ? Visibility.Visible : Visibility.Collapsed;
-        if (_visualizer.IsMotionActive)
-        {
-            Canvas.SetLeft(TiltDot, 30 + (_visualizer.TiltX * 26));
-            Canvas.SetTop(TiltDot, 30 - (_visualizer.TiltY * 26));
-        }
-
-        SetButtonIndicator(BtnA, TxtA, _visualizer.IsPressed(PadButtons.A));
-        SetButtonIndicator(BtnB, TxtB, _visualizer.IsPressed(PadButtons.B));
-        SetButtonIndicator(BtnX, TxtX, _visualizer.IsPressed(PadButtons.X));
-        SetButtonIndicator(BtnY, TxtY, _visualizer.IsPressed(PadButtons.Y));
-        SetButtonIndicator(BtnLB, TxtLB, _visualizer.IsPressed(PadButtons.LB));
-        SetButtonIndicator(BtnRB, TxtRB, _visualizer.IsPressed(PadButtons.RB));
-        SetButtonIndicator(BtnBack, TxtBack, _visualizer.IsPressed(PadButtons.Back));
-        SetButtonIndicator(BtnStart, TxtStart, _visualizer.IsPressed(PadButtons.Start));
-        SetButtonIndicator(BtnLS, TxtLS, _visualizer.IsPressed(PadButtons.LStick));
-        SetButtonIndicator(BtnRS, TxtRS, _visualizer.IsPressed(PadButtons.RStick));
-        SetButtonIndicator(BtnDUp, TxtDUp, _visualizer.IsPressed(PadButtons.DUp));
-        SetButtonIndicator(BtnDDown, TxtDDown, _visualizer.IsPressed(PadButtons.DDown));
-        SetButtonIndicator(BtnDLeft, TxtDLeft, _visualizer.IsPressed(PadButtons.DLeft));
-        SetButtonIndicator(BtnDRight, TxtDRight, _visualizer.IsPressed(PadButtons.DRight));
-
-        LightbarPanel.Visibility = _visualizer.ShowLightbarSwatch ? Visibility.Visible : Visibility.Collapsed;
-        if (_visualizer.ShowLightbarSwatch)
-        {
-            LightbarHexText.Text = _visualizer.LightbarHexText;
-            LightbarSwatch.Background = _visualizer.HasLightbarColor
-                ? DesignTokens.CreateWpfBrush(_visualizer.LightbarR, _visualizer.LightbarG, _visualizer.LightbarB)
-                : (Brush)FindResource("SurfaceRaisedBrush");
-        }
-
-        if (string.IsNullOrWhiteSpace(_visualizer.RumbleStatusText))
-        {
-            RumbleStatusText.Visibility = Visibility.Collapsed;
-        }
-        else
-        {
-            RumbleStatusText.Text = _visualizer.RumbleStatusText;
-            RumbleStatusText.Visibility = Visibility.Visible;
-        }
-    }
-
-    private void SetButtonIndicator(Border border, TextBlock label, bool pressed)
-    {
-        border.Background = (Brush)FindResource(pressed ? "AccentBrush" : "SurfaceRaisedBrush");
-        border.BorderBrush = (Brush)FindResource(pressed ? "AccentBrush" : "LineBrush");
-        label.Foreground = (Brush)FindResource(pressed ? "OnAccentBrush" : "TextSecondaryBrush");
-    }
-
-    private void OnToggleVisualizerClick(object sender, RoutedEventArgs e)
-    {
-        if (_visualizer is null)
-            return;
-        _visualizer.SetExpanded(!_visualizer.IsExpanded);
-    }
-
-    private void OnTestRumbleClick(object sender, RoutedEventArgs e) => _visualizer?.TriggerTestRumble();
 
     private void EnsureCountdownTimer()
     {

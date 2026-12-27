@@ -22,6 +22,7 @@ internal sealed class LiveInputVisualizerViewModel : IDisposable
     private bool _isWindowVisible;
     private bool _isConnected;
     private bool _isExpanded;
+    private bool _isOnSettingsPage;
     private bool _disposed;
 
     private LiveTelemetrySnapshot _snapshot;
@@ -50,6 +51,7 @@ internal sealed class LiveInputVisualizerViewModel : IDisposable
     public bool IsWindowVisible => _isWindowVisible;
     public bool IsConnected => _isConnected;
     public bool IsExpanded => _isExpanded;
+    public bool IsOnSettingsPage => _isOnSettingsPage;
     public bool IsTimerRunning => _timer?.IsRunning == true;
 
     public double LeftStickX => NormalizeAxis(_snapshot.State.LeftX);
@@ -87,7 +89,7 @@ internal sealed class LiveInputVisualizerViewModel : IDisposable
 
         _isWindowVisible = visible;
         UpdateTimerState();
-        if (visible && _isConnected && _isExpanded)
+        if (visible && _isConnected && _isExpanded && _isOnSettingsPage)
             Sample();
     }
 
@@ -105,7 +107,7 @@ internal sealed class LiveInputVisualizerViewModel : IDisposable
             _rumbleStatusText = null;
         }
         UpdateTimerState();
-        if (connected && _isWindowVisible && _isExpanded)
+        if (connected && _isWindowVisible && _isExpanded && _isOnSettingsPage)
             Sample();
         else
             Changed?.Invoke();
@@ -118,7 +120,20 @@ internal sealed class LiveInputVisualizerViewModel : IDisposable
 
         _isExpanded = expanded;
         UpdateTimerState();
-        if (expanded && _isWindowVisible && _isConnected)
+        if (expanded && _isWindowVisible && _isConnected && _isOnSettingsPage)
+            Sample();
+        else
+            Changed?.Invoke();
+    }
+
+    public void SetOnSettingsPage(bool isOnSettingsPage)
+    {
+        if (_disposed || _isOnSettingsPage == isOnSettingsPage)
+            return;
+
+        _isOnSettingsPage = isOnSettingsPage;
+        UpdateTimerState();
+        if (isOnSettingsPage && _isWindowVisible && _isConnected && _isExpanded)
             Sample();
         else
             Changed?.Invoke();
@@ -180,7 +195,7 @@ internal sealed class LiveInputVisualizerViewModel : IDisposable
         if (_timer is null)
             return;
 
-        bool shouldRun = !_disposed && _isWindowVisible && _isConnected && _isExpanded;
+        bool shouldRun = !_disposed && _isWindowVisible && _isConnected && _isExpanded && _isOnSettingsPage;
         if (shouldRun)
         {
             if (!_timer.IsRunning)

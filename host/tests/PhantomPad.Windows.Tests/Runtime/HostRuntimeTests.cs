@@ -277,7 +277,9 @@ public sealed class HostRuntimeTests
         Assert.Equal((short)-240, receivedMotion.GyroY);
         Assert.Equal((short)360, receivedMotion.GyroZ);
         Assert.Equal((short)4096, receivedMotion.AccelZ);
-        Assert.Equal(true, runtime.IsDsuMotionValid);
+        Assert.False(runtime.IsDsuActive);
+        Assert.Null(runtime.DsuLocalEndPoint);
+        Assert.Null(runtime.IsDsuMotionValid);
 
         var feedback = new PadFeedback(LargeMotor: 180, SmallMotor: 90, LightbarR: 10, LightbarG: 140, LightbarB: 255, HasLightbar: true);
         ds4Pad.RaiseFeedback(feedback);
@@ -286,6 +288,75 @@ public sealed class HostRuntimeTests
         Assert.Equal(PadButtons.X, snapshot.State.Buttons);
         Assert.Equal(receivedMotion, snapshot.Motion);
         Assert.Equal(feedback, snapshot.Feedback);
+    }
+
+    [Fact]
+    public void DsuAutoPause_PausesInDualShock4Mode_AndResumesInXbox360Mode()
+    {
+        var store = new InMemoryTrustedStore();
+        HostIdentityKeyPair hostIdentity = store.GetOrCreateHostIdentity();
+        using Torann.KeyPair phoneKeyPair = SecureSession.GenerateStaticKeyPair();
+        store.SaveDevice(new TrustedDeviceRecord(
+            "dev-1",
+            "Pixel 8",
+            phoneKeyPair.PublicKey.ToArray(),
+            DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow));
+
+        var backend = new FakePadBackend();
+        FakeTransport? transport = null;
+
+        using var runtime = new HostRuntime(
+            store,
+            SystemClock.Instance,
+            transportFactory: (ep, _, _) => transport = new FakeTransport(ep),
+            dsuTransportFactory: static ep => new FakeTransport(ep),
+            padBackend: backend);
+
+        Assert.True(runtime.TryStartListening(new HostRuntimeOptions
+        {
+            EnableStatsCsv = false,
+            DsuEnabled = true,
+            DsuPort = 26767,
+            ControllerType = VirtualControllerType.Xbox360,
+        }));
+        Assert.True(runtime.IsDsuActive);
+        Assert.NotNull(runtime.DsuLocalEndPoint);
+
+        var streamingEvents = new List<bool>();
+        var motionValidEvents = new List<bool?>();
+        runtime.DsuStreamingChanged += streamingEvents.Add;
+        runtime.DsuMotionValidChanged += motionValidEvents.Add;
+
+        Assert.True(runtime.TrySetControllerType(VirtualControllerType.DualShock4));
+        Assert.False(runtime.IsDsuActive);
+        Assert.Null(runtime.DsuLocalEndPoint);
+        Assert.Contains(false, streamingEvents);
+        Assert.Contains(null, motionValidEvents);
+
+        Assert.True(runtime.TrySetControllerType(VirtualControllerType.Xbox360));
+        Assert.True(runtime.IsDsuActive);
+        var dsuEp = Assert.IsType<IPEndPoint>(runtime.DsuLocalEndPoint);
+        Assert.Equal(IPAddress.Loopback, dsuEp.Address);
+        Assert.Equal(26767, dsuEp.Port);
+
+        // Starting directly in DualShock4 mode keeps DSU paused until switching back to Xbox360.
+        Assert.True(runtime.TryStartListening(new HostRuntimeOptions
+        {
+            EnableStatsCsv = false,
+            DsuEnabled = true,
+            DsuPort = 26768,
+            ControllerType = VirtualControllerType.DualShock4,
+        }));
+        Assert.False(runtime.IsDsuActive);
+        Assert.Null(runtime.DsuLocalEndPoint);
+
+        Assert.True(runtime.TrySetControllerType(VirtualControllerType.Xbox360));
+        Assert.True(runtime.IsDsuActive);
+        Assert.Equal(26768, Assert.IsType<IPEndPoint>(runtime.DsuLocalEndPoint).Port);
+
+        runtime.StopListening();
+        Assert.False(runtime.IsDsuActive);
     }
 
     private static void SendHandshakeAndState(

@@ -85,6 +85,7 @@ public partial class MainWindow : Window
 
     private void OnClosed(object? sender, EventArgs e)
     {
+        _visualizer?.SetOnSettingsPage(false);
         _visualizer?.SetWindowVisible(false);
         _status.Changed -= RefreshStatus;
         _connect.Changed -= RefreshStatus;
@@ -118,14 +119,18 @@ public partial class MainWindow : Window
         }
     }
 
-    private System.Windows.Controls.UserControl CreatePage(string key) => key switch
+    private System.Windows.Controls.UserControl CreatePage(string key)
     {
-        "Phones" => new PhonesPage(_devices),
-        "Network" => new NetworkPage(_network),
-        "Settings" => new SettingsPage(_settings, _saveSettings, _copyDiagnostics, _refreshSettings),
-        "About" => new AboutPage(),
-        _ => new ConnectPage(_connect, _startPairing, _confirmPairing, _cancelPairing, _getRemainingPairingTime, _toggleListening, _visualizer),
-    };
+        _visualizer?.SetOnSettingsPage(string.Equals(key, "Settings", StringComparison.Ordinal));
+        return key switch
+        {
+            "Phones" => new PhonesPage(_devices),
+            "Network" => new NetworkPage(_network),
+            "Settings" => new SettingsPage(_settings, _saveSettings, _copyDiagnostics, _refreshSettings, _visualizer),
+            "About" => new AboutPage(),
+            _ => new ConnectPage(_connect, _startPairing, _confirmPairing, _cancelPairing, _getRemainingPairingTime, _toggleListening),
+        };
+    }
 
     private void RefreshStatus()
     {
@@ -135,6 +140,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        _visualizer?.SetConnected(_status.State == HostRuntimeState.Connected);
         StatusText.Text = _status.StateText;
         StatusDot.Fill = (Brush)FindResource(StatusViewModel.GetBrushKey(_status.GetStatusTone(_connect.IsDriverMissing)));
     }
