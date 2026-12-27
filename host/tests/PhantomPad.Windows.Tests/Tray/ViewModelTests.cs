@@ -1,5 +1,7 @@
 using PhantomPad.App.ViewModels;
+using PhantomPad.Core.Motion;
 using PhantomPad.Core.Pad;
+using PhantomPad.Core.Protocol;
 using PhantomPad.Core.Session;
 using PhantomPad.Core.Stats;
 using PhantomPad.Core.Time;
@@ -835,6 +837,169 @@ public sealed class ViewModelTests
         Assert.Equal("44.0 MB", vm.WorkingSetText);
         Assert.Equal("10.00 %", vm.CpuText);
         Assert.Equal("10.0 KB/s", vm.AllocationsPerSecText);
+    }
+
+    [Fact]
+    public void LiveInputVisualizerViewModel_ReadsSnapshotsLightbarAndRumble()
+    {
+        var snapshot = new LiveTelemetrySnapshot(
+            new PadState(PadButtons.A | PadButtons.RB | PadButtons.DUp, 16383, -16384, -32768, 32767, 128, 255),
+            new MotionSample(0, 0, 0, 4096, 0, 0, ProtocolConstants.MotionFlagValid, 1234),
+            new PadFeedback(200, 100, 12, 34, 255, HasLightbar: true));
+        VirtualControllerType controllerType = VirtualControllerType.Xbox360;
+        int rumbleCalls = 0;
+        bool rumbleResult = true;
+        var timer = new FakeVisualizerTimer();
+
+        using var vm = new LiveInputVisualizerViewModel(
+            () => snapshot,
+            () => controllerType,
+            () =>
+            {
+                rumbleCalls++;
+                return rumbleResult;
+            },
+            timer);
+
+        vm.Sample();
+
+        Assert.InRange(vm.LeftStickX, 0.49, 0.51);
+        Assert.InRange(vm.LeftStickY, -0.51, -0.49);
+        Assert.Equal(-1.0, vm.RightStickX, 3);
+        Assert.Equal(1.0, vm.RightStickY, 3);
+        Assert.Equal(128, vm.LeftTriggerByte);
+        Assert.Equal(255, vm.RightTriggerByte);
+        Assert.InRange(vm.LeftTriggerFraction, 0.50, 0.51);
+        Assert.Equal(1.0, vm.RightTriggerFraction, 3);
+
+        Assert.True(vm.IsPressed(PadButtons.A));
+        Assert.True(vm.IsPressed(PadButtons.RB));
+        Assert.True(vm.IsPressed(PadButtons.DUp));
+        Assert.False(vm.IsPressed(PadButtons.B));
+
+        Assert.True(vm.IsMotionActive);
+        Assert.Equal(1.0, vm.TiltY, 3);
+
+        // Xbox 360 hides lightbar swatch.
+        Assert.False(vm.ShowLightbarSwatch);
+
+        // DualShock 4 shows lightbar swatch with RGB values.
+        controllerType = VirtualControllerType.DualShock4;
+        vm.Sample();
+        Assert.True(vm.ShowLightbarSwatch);
+        Assert.True(vm.HasLightbarColor);
+        Assert.Equal(12, vm.LightbarR);
+        Assert.Equal(34, vm.LightbarG);
+        Assert.Equal(255, vm.LightbarB);
+        Assert.Equal("RGB(12, 34, 255)", vm.LightbarHexText);
+
+        // Clearing motion valid flag hides tilt activity.
+        snapshot = snapshot with { Motion = default };
+        vm.Sample();
+        Assert.False(vm.IsMotionActive);
+        Assert.Equal(0.0, vm.TiltX);
+        Assert.Equal(0.0, vm.TiltY);
+
+        Assert.True(vm.TriggerTestRumble());
+        Assert.Equal(1, rumbleCalls);
+        Assert.Contains("200 ms", vm.RumbleStatusText);
+
+        rumbleResult = false;
+        Assert.False(vm.TriggerTestRumble());
+        Assert.Equal(2, rumbleCalls);
+        Assert.Contains("not connected", vm.RumbleStatusText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void LiveInputVisualizerViewModel_TimerRunsOnlyWhenWindowOpenConnectedAndExpanded()
+    {
+        var timer = new FakeVisualizerTimer();
+        int samples = 0;
+
+        using var vm = new LiveInputVisualizerViewModel(
+            () =>
+            {
+                samples++;
+                return default;
+            },
+            () => VirtualControllerType.Xbox360,
+            () => true,
+            timer);
+
+        Assert.False(timer.IsRunning);
+
+        // Only all three true starts the timer.
+        vm.SetWindowVisible(true);
+        Assert.False(timer.IsRunning);
+
+        vm.SetConnected(true);
+        Assert.False(timer.IsRunning);
+
+        vm.SetExpanded(true);
+        Assert.True(timer.IsRunning);
+        Assert.Equal(1, timer.StartCount);
+        Assert.Equal(1, samples);
+
+        timer.RaiseTick();
+        Assert.Equal(2, samples);
+
+        // Hiding the window stops the timer immediately.
+        vm.SetWindowVisible(false);
+        Assert.False(timer.IsRunning);
+        Assert.Equal(1, timer.StopCount);
+
+        // Showing again restarts it.
+        vm.SetWindowVisible(true);
+        Assert.True(timer.IsRunning);
+        Assert.Equal(2, timer.StartCount);
+
+        // Disconnecting stops it immediately.
+        vm.SetConnected(false);
+        Assert.False(timer.IsRunning);
+
+        vm.SetConnected(true);
+        Assert.True(timer.IsRunning);
+
+        // Collapsing stops it immediately.
+        vm.SetExpanded(false);
+        Assert.False(timer.IsRunning);
+
+        vm.SetExpanded(true);
+        Assert.True(timer.IsRunning);
+
+        // Disposing (window closed) stops and disposes the timer.
+        vm.Dispose();
+        Assert.False(timer.IsRunning);
+        Assert.True(timer.IsDisposed);
+    }
+
+    private sealed class FakeVisualizerTimer : IVisualizerTimer
+    {
+        public event EventHandler? Tick;
+        public bool IsRunning { get; private set; }
+        public bool IsDisposed { get; private set; }
+        public int StartCount { get; private set; }
+        public int StopCount { get; private set; }
+
+        public void Start()
+        {
+            IsRunning = true;
+            StartCount++;
+        }
+
+        public void Stop()
+        {
+            IsRunning = false;
+            StopCount++;
+        }
+
+        public void RaiseTick() => Tick?.Invoke(this, EventArgs.Empty);
+
+        public void Dispose()
+        {
+            Stop();
+            IsDisposed = true;
+        }
     }
 
     private sealed class StepClock(DateTimeOffset initial) : IClock

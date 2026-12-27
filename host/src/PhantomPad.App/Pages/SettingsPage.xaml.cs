@@ -1,5 +1,6 @@
 using System.Windows;
 using PhantomPad.App.ViewModels;
+using PhantomPad.Core.Pad;
 using Brush = System.Windows.Media.Brush;
 
 namespace PhantomPad.App.Pages;
@@ -72,6 +73,10 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
             TapHoldBox.Text = _vm.TapHoldMsText;
             DsuEnabledToggle.IsChecked = _vm.DsuEnabled;
             DsuPortBox.Text = _vm.DsuPortText;
+            ControllerXboxRadio.IsChecked = _vm.ControllerType == VirtualControllerType.Xbox360;
+            ControllerDs4Radio.IsChecked = _vm.IsDualShock4Selected;
+            DualShock4NoteText.Text = _vm.DualShock4NoteText;
+            DualShock4NoteText.Visibility = _vm.ShowDualShock4Note ? Visibility.Visible : Visibility.Collapsed;
             PrivacyNoticeText.Text = _vm.PrivacyNotice;
         }
         finally
@@ -89,6 +94,9 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
         try
         {
             StartWithWindowsToggle.IsChecked = _vm.StartWithWindows;
+            ControllerXboxRadio.IsChecked = _vm.ControllerType == VirtualControllerType.Xbox360;
+            ControllerDs4Radio.IsChecked = _vm.IsDualShock4Selected;
+            DualShock4NoteText.Visibility = _vm.ShowDualShock4Note ? Visibility.Visible : Visibility.Collapsed;
         }
         finally
         {
@@ -125,6 +133,19 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
         _vm.TapHoldMsText = TapHoldBox.Text;
         _vm.DsuEnabled = DsuEnabledToggle.IsChecked == true;
         _vm.DsuPortText = DsuPortBox.Text;
+        _vm.ControllerType = ControllerDs4Radio.IsChecked == true
+            ? VirtualControllerType.DualShock4
+            : VirtualControllerType.Xbox360;
+    }
+
+    private void OnControllerTypeChanged(object sender, RoutedEventArgs e)
+    {
+        if (_isSyncing || _vm is null)
+            return;
+
+        PushInputsToViewModel();
+        DualShock4NoteText.Visibility = _vm.ShowDualShock4Note ? Visibility.Visible : Visibility.Collapsed;
+        _saveSettings?.Invoke();
     }
 
     private void OnStartWithWindowsChanged(object sender, RoutedEventArgs e)

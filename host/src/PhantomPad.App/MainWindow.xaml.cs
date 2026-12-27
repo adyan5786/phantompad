@@ -27,6 +27,7 @@ public partial class MainWindow : Window
     private readonly Action _saveSettings;
     private readonly Action _copyDiagnostics;
     private readonly Action _refreshSettings;
+    private readonly LiveInputVisualizerViewModel? _visualizer;
 
     internal MainWindow(
         StatusViewModel status,
@@ -42,7 +43,8 @@ public partial class MainWindow : Window
         Action saveSettings,
         Action copyDiagnostics,
         Action refreshSettings,
-        Action? toggleListening = null)
+        Action? toggleListening = null,
+        LiveInputVisualizerViewModel? visualizer = null)
     {
         _status = status;
         _getState = getState;
@@ -58,9 +60,11 @@ public partial class MainWindow : Window
         _saveSettings = saveSettings;
         _copyDiagnostics = copyDiagnostics;
         _refreshSettings = refreshSettings;
+        _visualizer = visualizer;
         InitializeComponent();
         Nav.AddHandler(RadioButton.CheckedEvent, new RoutedEventHandler(OnNavChecked));
         SourceInitialized += OnSourceInitialized;
+        IsVisibleChanged += OnWindowIsVisibleChanged;
         Loaded += OnLoaded;
         Closed += OnClosed;
     }
@@ -69,16 +73,24 @@ public partial class MainWindow : Window
     {
         _status.Changed += RefreshStatus;
         _connect.Changed += RefreshStatus;
+        _visualizer?.SetWindowVisible(IsVisible);
         RefreshStatus();
         PageHost.Content = CreatePage("Connect");
     }
 
+    private void OnWindowIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        _visualizer?.SetWindowVisible(IsVisible);
+    }
+
     private void OnClosed(object? sender, EventArgs e)
     {
+        _visualizer?.SetWindowVisible(false);
         _status.Changed -= RefreshStatus;
         _connect.Changed -= RefreshStatus;
         Nav.RemoveHandler(RadioButton.CheckedEvent, new RoutedEventHandler(OnNavChecked));
         SourceInitialized -= OnSourceInitialized;
+        IsVisibleChanged -= OnWindowIsVisibleChanged;
         Loaded -= OnLoaded;
         Closed -= OnClosed;
         PageHost.Content = null;
@@ -112,7 +124,7 @@ public partial class MainWindow : Window
         "Network" => new NetworkPage(_network),
         "Settings" => new SettingsPage(_settings, _saveSettings, _copyDiagnostics, _refreshSettings),
         "About" => new AboutPage(),
-        _ => new ConnectPage(_connect, _startPairing, _confirmPairing, _cancelPairing, _getRemainingPairingTime, _toggleListening),
+        _ => new ConnectPage(_connect, _startPairing, _confirmPairing, _cancelPairing, _getRemainingPairingTime, _toggleListening, _visualizer),
     };
 
     private void RefreshStatus()

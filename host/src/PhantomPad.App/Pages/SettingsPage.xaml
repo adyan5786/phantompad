@@ -26,6 +26,25 @@
                 </StackPanel>
             </Border>
 
+            <!-- Virtual controller -->
+            <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}"
+                    BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}"
+                    Padding="{StaticResource Pad2}" Margin="0,16,0,0">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource SubheadingText}" Text="Virtual controller" />
+                    <RadioButton x:Name="ControllerXboxRadio" GroupName="ControllerType"
+                                 Style="{StaticResource OptionRadio}" Margin="0,8,0,0"
+                                 Content="Xbox 360 (default)"
+                                 Checked="OnControllerTypeChanged" />
+                    <RadioButton x:Name="ControllerDs4Radio" GroupName="ControllerType"
+                                 Style="{StaticResource OptionRadio}" Margin="0,2,0,0"
+                                 Content="DualShock 4 (native gyro)"
+                                 Checked="OnControllerTypeChanged" />
+                    <TextBlock x:Name="DualShock4NoteText" Style="{StaticResource SmallText}"
+                               Margin="28,2,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
+                </StackPanel>
+            </Border>
+
             <!-- Motion for emulators (DSU) -->
             <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}"
                     BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}"

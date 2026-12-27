@@ -551,6 +551,28 @@ public sealed class SecureLinkHost : IDisposable
         _rumbleSender.Update(largeMotor, smallMotor);
     }
 
+    public bool TrySendRumblePulse(byte largeMotor, byte smallMotor, ushort durationMs = 200)
+    {
+        lock (_gate)
+        {
+            if (_disposed ||
+                _session is null ||
+                !_session.IsEstablished ||
+                _hostSession.State != SessionState.Active ||
+                _activeEndPoint is null)
+            {
+                return false;
+            }
+        }
+
+        var payload = new RumblePayload(
+            RumbleSender.ScaleMotorByteToUShort(largeMotor),
+            RumbleSender.ScaleMotorByteToUShort(smallMotor),
+            durationMs);
+        SendEncryptedRumble(in payload);
+        return true;
+    }
+
     private void SendEncryptedRumble(in RumblePayload payload)
     {
         SecureSession? session;

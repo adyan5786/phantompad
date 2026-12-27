@@ -6,6 +6,7 @@ internal sealed partial class TrayApplicationContext
 {
     private MainWindow? _mainWindow;
     private ViewModels.ConnectViewModel? _connectViewModel;
+    private ViewModels.LiveInputVisualizerViewModel? _visualizerViewModel;
     private int _trustedDeviceCount;
 
     public event Action? QuitRequested;
@@ -30,6 +31,14 @@ internal sealed partial class TrayApplicationContext
                 getAllowPublic: () => _settings.AllowPublic,
                 isDriverInstalled: _isDriverInstalled);
 
+            _visualizerViewModel?.Dispose();
+            var dispatcherTimer = new Pages.WpfVisualizerTimer(System.Windows.Application.Current?.Dispatcher ?? System.Windows.Threading.Dispatcher.CurrentDispatcher);
+            _visualizerViewModel = new ViewModels.LiveInputVisualizerViewModel(
+                _runtime.GetLiveTelemetry,
+                () => _runtime.ControllerType,
+                () => _runtime.TrySendTestRumble(200),
+                dispatcherTimer);
+
             _mainWindow = new MainWindow(
                 _statusViewModel,
                 () => _runtime.State,
@@ -44,7 +53,8 @@ internal sealed partial class TrayApplicationContext
                 OnSettingsSaveRequested,
                 OnCopyDiagnosticsRequested,
                 () => _settingsViewModel.Load(_settings, _startupRegistration.IsEnabled()),
-                ToggleListening);
+                ToggleListening,
+                _visualizerViewModel);
             _mainWindow.Closed += OnMainWindowClosed;
             _mainWindow.Show();
         }
@@ -80,6 +90,9 @@ internal sealed partial class TrayApplicationContext
             window.Closed -= OnMainWindowClosed;
         _devicesViewModel.Changed -= OnDevicesViewModelChanged;
         _mainWindow = null;
+        _visualizerViewModel?.SetWindowVisible(false);
+        _visualizerViewModel?.Dispose();
+        _visualizerViewModel = null;
         _connectViewModel?.Dispose();
         _connectViewModel = null;
         ReleaseWindowMemory();
@@ -90,6 +103,9 @@ internal sealed partial class TrayApplicationContext
         _devicesViewModel.Changed -= OnDevicesViewModelChanged;
         MainWindow? window = _mainWindow;
         _mainWindow = null;
+        _visualizerViewModel?.SetWindowVisible(false);
+        _visualizerViewModel?.Dispose();
+        _visualizerViewModel = null;
         _connectViewModel?.Dispose();
         _connectViewModel = null;
         if (window is null)

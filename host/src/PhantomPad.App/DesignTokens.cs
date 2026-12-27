@@ -35,6 +35,13 @@ internal static class DesignTokens
     public static Font CreateFont(float sizePt, FontStyle style = FontStyle.Regular) =>
         new(FontFamilyName, sizePt, style, GraphicsUnit.Point);
 
+    public static System.Windows.Media.SolidColorBrush CreateWpfBrush(byte r, byte g, byte b)
+    {
+        var brush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(r, g, b));
+        brush.Freeze();
+        return brush;
+    }
+
     public static void ApplyFormTheme(Form form)
     {
         form.BackColor = Bg;

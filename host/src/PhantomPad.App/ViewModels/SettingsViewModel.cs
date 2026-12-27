@@ -1,4 +1,5 @@
 using System.Globalization;
+using PhantomPad.Core.Pad;
 using PhantomPad.Windows.Diagnostics;
 using PhantomPad.Windows.Settings;
 
@@ -6,6 +7,9 @@ namespace PhantomPad.App.ViewModels;
 
 internal sealed class SettingsViewModel
 {
+    public const string DualShock4EmulatorWarning =
+        "Exposes native gyro to PC games and Steam Input. In emulators, use either DualShock 4 gyro or DSU, not both at once.";
+
     public event Action? Changed;
 
     public string PortText { get; set; } = string.Empty;
@@ -17,6 +21,11 @@ internal sealed class SettingsViewModel
     public bool DsuEnabled { get; set; }
     public string DsuPortText { get; set; } = string.Empty;
     public bool StartWithWindows { get; set; }
+    public VirtualControllerType ControllerType { get; set; } = VirtualControllerType.Xbox360;
+
+    public bool IsDualShock4Selected => ControllerType == VirtualControllerType.DualShock4;
+    public bool ShowDualShock4Note => ControllerType == VirtualControllerType.DualShock4;
+    public string DualShock4NoteText => DualShock4EmulatorWarning;
 
     public string? FeedbackMessage { get; private set; }
     public bool FeedbackIsError { get; private set; }
@@ -36,6 +45,7 @@ internal sealed class SettingsViewModel
         DsuEnabled = settings.DsuEnabled;
         DsuPortText = settings.DsuPort.ToString(CultureInfo.InvariantCulture);
         StartWithWindows = startupEnabled;
+        ControllerType = settings.ControllerType;
         FeedbackMessage = null;
         FeedbackIsError = false;
         Changed?.Invoke();
@@ -85,6 +95,7 @@ internal sealed class SettingsViewModel
             TapHoldMs = tapHoldMs,
             DsuEnabled = DsuEnabled,
             DsuPort = (ushort)dsuPort,
+            ControllerType = ControllerType,
         };
         error = null;
         return true;

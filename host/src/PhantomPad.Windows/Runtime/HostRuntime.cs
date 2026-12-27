@@ -238,6 +238,15 @@ public sealed class HostRuntime : IDisposable
 
     public LiveTelemetrySnapshot GetLiveTelemetry() => _telemetry.Read();
 
+    public bool TrySendTestRumble(ushort durationMs = 200)
+    {
+        SecureLinkHost? host;
+        lock (_gate)
+            host = _secureHost;
+
+        return host is not null && host.TrySendRumblePulse(200, 128, durationMs);
+    }
+
     public bool TrySetControllerType(VirtualControllerType controllerType)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);

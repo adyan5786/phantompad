@@ -324,6 +324,16 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
             || updated.DsuPort != _settings.DsuPort;
 
         bool deferred = linkSettingsChanged && _runtime.State == HostRuntimeState.Connected;
+        bool controllerChanged = updated.ControllerType != _settings.ControllerType;
+        if (controllerChanged && !_runtime.TrySetControllerType(updated.ControllerType))
+        {
+            _settingsViewModel.ControllerType = _settings.ControllerType;
+            _settingsViewModel.SetFeedback(
+                _runtime.LastError ?? $"Failed to switch virtual controller to {updated.ControllerType}.",
+                isError: true);
+            return;
+        }
+
         ApplySettings(updated);
 
         _settingsViewModel.SetFeedback(
@@ -422,6 +432,7 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
         TapHoldMs = _settings.TapHoldMs,
         DsuEnabled = _settings.DsuEnabled,
         DsuPort = _settings.DsuPort,
+        ControllerType = _settings.ControllerType,
         Log = msg => _fileLogger.Info("Runtime", msg),
     };
 
