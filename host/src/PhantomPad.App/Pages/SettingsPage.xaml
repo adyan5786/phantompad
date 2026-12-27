@@ -3,12 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <ScrollViewer x:Name="SettingsScrollViewer"
                   VerticalScrollBarVisibility="Auto"
-                  HorizontalScrollBarVisibility="Disabled"
-                  PreviewMouseDown="OnScrollViewerPreviewMouseDown"
-                  PreviewMouseMove="OnScrollViewerPreviewMouseMove"
-                  MouseLeave="OnScrollViewerMouseLeave"
-                  LostMouseCapture="OnScrollViewerLostMouseCapture"
-                  PreviewKeyDown="OnScrollViewerPreviewKeyDown">
+                  HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="{StaticResource Pad3}">
             <TextBlock Style="{StaticResource HeadingText}" Text="Settings" />
 

@@ -150,7 +150,7 @@ android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorIcons.kt
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorOverlays.kt | Grid (token alpha), handles, hitboxes, overlap outline | ResizeHandle, buildEditorWidgetLayout | LayoutEditorViewModelTests, LayoutEditorPropertyTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorViewModel.kt | Editor VM (+hardwareBindings, touchpad), recovery, dedupe | LayoutEditorViewModel, ButtonPaletteChoice | LayoutEditorViewModelTests, LayoutEditorPropertyTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorPropertySheet.kt | Property sheet (+Touchpad, Key/Mouse/Guide actions, Motion, overlap) | LayoutEditorPropertySheet, EDITOR_COLOR_TOKENS | LayoutEditorPropertyTests
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/HardwareBindingsDialog.kt | Physical button capture/assign dialog (pad/trig/key/mouse) | HardwareBindingsDialog | -
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/HardwareBindingsDialog.kt | Physical button capture/assign dialog (flat capture box) | HardwareBindingsDialog | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorDialogs.kt | Add palette (+Touchpad), exit/discard/recover/details dialogs | AddWidgetPaletteDialog, RecoverDraftDialog, LayoutDetailsDialog | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorScreen.kt | 2-row portrait / 1-row landscape editor bar, Test, recover | LayoutEditorScreen, useTwoRowEditorTopBar | LayoutEditorPropertyTests
 android/app/src/test/java/io/github/adyan5786/phantompad/ui/LayoutEditorViewModelTests.kt | Editor VM, recovery clear/orphan, dedupe & task reuse tests | LayoutEditorViewModelTests | LayoutEditorViewModelTests
@@ -323,8 +323,7 @@ host/src/PhantomPad.App/MainWindow.xaml.cs | WPF single window: DWM title bar, l
 host/src/PhantomPad.App/Pages/ConnectPage.xaml(.cs) | Connect page: driver banner, guide, status (+DSU), pairing, adapters | ConnectPage | ViewModelTests
 host/src/PhantomPad.App/Pages/PhonesPage.xaml(.cs) | Phones page: trusted list, last seen, link, inline Rename and Remove confirmation | PhonesPage | ViewModelTests
 host/src/PhantomPad.App/Pages/NetworkPage.xaml(.cs) | Network page: adapters (+2.4 GHz note), Other adapters, firewall card, conditional Wi-Fi power, Allow public | NetworkPage | ViewModelTests
-host/src/PhantomPad.App/Pages/MiddleClickAutoScrollController.cs | Pure middle-click auto-scroll state/velocity controller | MiddleClickAutoScrollController | SettingsViewModelTests
-host/src/PhantomPad.App/Pages/SettingsPage.xaml(.cs) | Settings: auto-scroll, PcInput+UIPI, hotkeys, VC+DSU, Visualizer | SettingsPage, WpfVisualizerTimer | SettingsViewModelTests
+host/src/PhantomPad.App/Pages/SettingsPage.xaml(.cs) | Settings: PcInput+UIPI, hotkeys, VC+DSU, Visualizer | SettingsPage, WpfVisualizerTimer | SettingsViewModelTests
 host/src/PhantomPad.App/Pages/AboutPage.xaml(.cs) | About page: version, protocol version, GPL-3.0-or-later licence, project link, third-party notices | AboutPage | -
 host/src/PhantomPad.App/TrayApplicationContext.MainWindow.cs | Open/close MainWindow, tray left-click, Pair->Connect, reset PairVM, visualizer dispose | TrayApplicationContext | TrayShellTests
 THIRD_PARTY_NOTICES.md | OFL 1.1, ViGEmBus BSD-3, Torann/BouncyCastle/ViGEm.Client MIT, kotlinx/test notices | - | -

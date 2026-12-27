@@ -1,4 +1,3 @@
-using PhantomPad.App.Pages;
 using PhantomPad.App.ViewModels;
 using PhantomPad.Core.Motion;
 using PhantomPad.Core.Pad;
@@ -121,49 +120,5 @@ public sealed class SettingsViewModelTests
         vm.SetGlobalHotkeyWarning(null);
         Assert.Equal(2, changedCount);
         Assert.Null(vm.GlobalHotkeyWarning);
-    }
-
-    [Fact]
-    public void MiddleClickAutoScrollController_TogglesDeadzoneVelocityAndCancel()
-    {
-        var controller = new MiddleClickAutoScrollController(deadzonePx: 8.0, speedFactor: 0.25);
-        Assert.False(controller.IsActive);
-        Assert.Equal(0.0, controller.ComputeTickDelta());
-
-        // Toggle on at Y=100
-        Assert.True(controller.Toggle(100.0));
-        Assert.True(controller.IsActive);
-        Assert.Equal(100.0, controller.AnchorY);
-
-        // Inside deadzone -> 0
-        controller.UpdatePointer(107.0);
-        Assert.Equal(0.0, controller.ComputeTickDelta());
-        controller.UpdatePointer(93.0);
-        Assert.Equal(0.0, controller.ComputeTickDelta());
-
-        // Move down beyond deadzone -> positive scroll delta
-        controller.UpdatePointer(128.0); // offset 28, magnitude 20, delta 5
-        Assert.Equal(5.0, controller.ComputeTickDelta(), precision: 6);
-
-        // Move up beyond deadzone -> negative scroll delta
-        controller.UpdatePointer(60.0); // offset -40, magnitude 32, delta -8
-        Assert.Equal(-8.0, controller.ComputeTickDelta(), precision: 6);
-
-        // Extreme offset clamps to MaxDeltaPerTick
-        controller.UpdatePointer(500.0);
-        Assert.Equal(MiddleClickAutoScrollController.MaxDeltaPerTick, controller.ComputeTickDelta());
-
-        // Second middle-click toggles off
-        Assert.False(controller.Toggle(120.0));
-        Assert.False(controller.IsActive);
-        Assert.Equal(0.0, controller.ComputeTickDelta());
-
-        // Cancel also exits cleanly
-        Assert.True(controller.Toggle(200.0));
-        controller.UpdatePointer(240.0);
-        Assert.True(controller.ComputeTickDelta() > 0.0);
-        controller.Cancel();
-        Assert.False(controller.IsActive);
-        Assert.Equal(0.0, controller.ComputeTickDelta());
     }
 }

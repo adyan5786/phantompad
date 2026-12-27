@@ -219,7 +219,6 @@ fun HardwareBindingsDialog(
                             Surface(
                                 color = DesignColors.SurfaceRaised,
                                 shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.dp, DesignColors.Accent),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .focusRequester(focusRequester)
@@ -245,13 +244,14 @@ fun HardwareBindingsDialog(
                                         } else {
                                             HardwareKeyAllowlist.isAllowed(native.keyCode)
                                         }
-                                    }
-                                    .padding(horizontal = 16.dp, vertical = 18.dp),
+                                    },
                             ) {
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 20.dp, vertical = 20.dp),
                                 ) {
                                     Text(
                                         text = "Press a physical button on your phone...",

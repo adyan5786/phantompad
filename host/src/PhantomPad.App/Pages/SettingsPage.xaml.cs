@@ -1,14 +1,9 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
 using System.Windows.Threading;
 using PhantomPad.App.ViewModels;
 using PhantomPad.Core.Pad;
 using Brush = System.Windows.Media.Brush;
-using Cursor = System.Windows.Input.Cursor;
-using Cursors = System.Windows.Input.Cursors;
-using KeyEventArgs = System.Windows.Input.KeyEventArgs;
-using MouseEventArgs = System.Windows.Input.MouseEventArgs;
 
 namespace PhantomPad.App.Pages;
 
@@ -46,9 +41,6 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
     private readonly Action? _saveSettings;
     private readonly Action? _copyDiagnostics;
     private readonly Action? _refreshSettings;
-    private readonly MiddleClickAutoScrollController _autoScroll = new();
-    private DispatcherTimer? _autoScrollTimer;
-    private Cursor? _previousCursor;
     private bool _isSyncing;
 
     public SettingsPage() => InitializeComponent();
@@ -90,7 +82,6 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
-        StopAutoScroll();
         if (_vm is not null)
             _vm.Changed -= OnViewModelChanged;
         if (_visualizer is not null)
@@ -98,97 +89,6 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
             _visualizer.Changed -= RefreshVisualizer;
             _visualizer.SetOnSettingsPage(false);
             _visualizer.SetExpanded(false);
-        }
-    }
-
-    private void OnScrollViewerPreviewMouseDown(object sender, MouseButtonEventArgs e)
-    {
-        if (e.ChangedButton == MouseButton.Middle)
-        {
-            double y = e.GetPosition(SettingsScrollViewer).Y;
-            if (_autoScroll.Toggle(y))
-            {
-                _previousCursor = SettingsScrollViewer.Cursor;
-                SettingsScrollViewer.Cursor = Cursors.ScrollNS;
-                SettingsScrollViewer.CaptureMouse();
-                StartAutoScrollTimer();
-            }
-            else
-            {
-                StopAutoScroll();
-            }
-            e.Handled = true;
-            return;
-        }
-
-        if (_autoScroll.IsActive)
-        {
-            StopAutoScroll();
-            e.Handled = true;
-        }
-    }
-
-    private void OnScrollViewerPreviewMouseMove(object sender, MouseEventArgs e)
-    {
-        if (!_autoScroll.IsActive)
-            return;
-
-        _autoScroll.UpdatePointer(e.GetPosition(SettingsScrollViewer).Y);
-    }
-
-    private void OnScrollViewerMouseLeave(object sender, MouseEventArgs e)
-    {
-        if (_autoScroll.IsActive)
-            StopAutoScroll();
-    }
-
-    private void OnScrollViewerLostMouseCapture(object sender, MouseEventArgs e)
-    {
-        if (_autoScroll.IsActive)
-            StopAutoScroll();
-    }
-
-    private void OnScrollViewerPreviewKeyDown(object sender, KeyEventArgs e)
-    {
-        if (_autoScroll.IsActive && e.Key == Key.Escape)
-        {
-            StopAutoScroll();
-            e.Handled = true;
-        }
-    }
-
-    private void StartAutoScrollTimer()
-    {
-        if (_autoScrollTimer is null)
-        {
-            _autoScrollTimer = new DispatcherTimer(DispatcherPriority.Render, Dispatcher)
-            {
-                Interval = TimeSpan.FromMilliseconds(16),
-            };
-            _autoScrollTimer.Tick += OnAutoScrollTick;
-        }
-        _autoScrollTimer.Start();
-    }
-
-    private void OnAutoScrollTick(object? sender, EventArgs e)
-    {
-        double delta = _autoScroll.ComputeTickDelta();
-        if (delta == 0.0)
-            return;
-
-        SettingsScrollViewer.ScrollToVerticalOffset(SettingsScrollViewer.VerticalOffset + delta);
-    }
-
-    private void StopAutoScroll()
-    {
-        bool wasActive = _autoScroll.IsActive;
-        _autoScroll.Cancel();
-        _autoScrollTimer?.Stop();
-        if (wasActive)
-        {
-            SettingsScrollViewer.Cursor = _previousCursor;
-            if (SettingsScrollViewer.IsMouseCaptured)
-                SettingsScrollViewer.ReleaseMouseCapture();
         }
     }
 
