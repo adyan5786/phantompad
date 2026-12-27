@@ -207,4 +207,5 @@ Current release: **`v1.0.0`** (`GATE 12`). Strikethrough items were skipped or c
 - [x] V11.4-2
 - [x] V11.5
 - [x] V11.5-1
+- [x] V11.6
 - [ ] **GATE V11** (tags `v1.1.0-beta.1` -> `v1.1.0`)

@@ -332,6 +332,179 @@ public sealed class SupervisedUdpTransportTests
         Assert.Contains("rebound", logLine, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public async Task OverlappingDebounceAndBackoff_SerializeFactoryCallsAndDisposeOldTransport()
+    {
+        var clock = new FakeClock();
+        var changeSource = new FakeNetworkChangeSource();
+        var created = new List<FakeTransport>();
+        int activeFactoryCalls = 0;
+        int maxConcurrentFactoryCalls = 0;
+        var secondFactoryEntered = new ManualResetEventSlim(false);
+        var allowSecondFactoryExit = new ManualResetEventSlim(false);
+        int factoryCallCount = 0;
+
+        using var supervisor = new SupervisedUdpTransport(
+            new IPEndPoint(IPAddress.Any, 45821),
+            networkChangeSource: changeSource,
+            clock: clock,
+            transportFactory: (ep, _) =>
+            {
+                int call = Interlocked.Increment(ref factoryCallCount);
+                int concurrent = Interlocked.Increment(ref activeFactoryCalls);
+                while (true)
+                {
+                    int observed = Volatile.Read(ref maxConcurrentFactoryCalls);
+                    if (concurrent <= observed || Interlocked.CompareExchange(ref maxConcurrentFactoryCalls, concurrent, observed) == observed)
+                        break;
+                }
+
+                try
+                {
+                    if (call == 2)
+                    {
+                        secondFactoryEntered.Set();
+                        allowSecondFactoryExit.Wait(TimeSpan.FromSeconds(5));
+                    }
+
+                    var t = new FakeTransport(ep);
+                    lock (created)
+                        created.Add(t);
+                    return t;
+                }
+                finally
+                {
+                    Interlocked.Decrement(ref activeFactoryCalls);
+                }
+            });
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        Task runTask = supervisor.RunAsync((_, _, _) => { }, cts.Token);
+        await created[0].RunStarted.WaitAsync(cts.Token);
+
+        // Trigger backoff timer first.
+        created[0].FailWith(SocketError.NetworkDown);
+        await SpinWaitUntilAsync(() => clock.PendingCount == 1, cts.Token);
+
+        // Start a debounce rebind on a background thread and block inside _transportFactory.
+        changeSource.Raise();
+        Task advanceDebounce = Task.Run(() => clock.Advance(TimeSpan.FromMilliseconds(500)));
+        Assert.True(secondFactoryEntered.Wait(TimeSpan.FromSeconds(5)));
+
+        // Concurrently fire another network change while the first rebind is in _transportFactory.
+        changeSource.Raise();
+        Task advanceOverlap = Task.Run(() => clock.Advance(TimeSpan.FromMilliseconds(500)));
+
+        // Give overlap task a moment to attempt entering _rebindGate.
+        await Task.Delay(30, cts.Token);
+        Assert.Equal(1, Volatile.Read(ref maxConcurrentFactoryCalls));
+
+        allowSecondFactoryExit.Set();
+        await Task.WhenAll(advanceDebounce, advanceOverlap);
+
+        Assert.Equal(1, Volatile.Read(ref maxConcurrentFactoryCalls));
+        Assert.True(created.Count >= 2);
+        for (int i = 0; i < created.Count - 1; i++)
+            Assert.True(created[i].Disposed);
+        Assert.False(created[^1].Disposed);
+
+        cts.Cancel();
+        await runTask;
+    }
+
+    [Fact]
+    public async Task RefreshPolicyThrows_LogsErrorWithoutCrashingOrBlockingDispose()
+    {
+        var clock = new FakeClock();
+        var changeSource = new FakeNetworkChangeSource();
+        var policy = new InterfacePolicy();
+        var logs = new List<string>();
+        var created = new List<FakeTransport>();
+        int refreshCount = 0;
+
+        var supervisor = new SupervisedUdpTransport(
+            new IPEndPoint(IPAddress.Any, 45821),
+            policy,
+            refreshPolicy: p =>
+            {
+                refreshCount++;
+                if (refreshCount == 2)
+                    throw new InvalidOperationException("boom");
+                p.UpdateAdapters([
+                    new NetworkAdapterInfo(8, "id", "Wi-Fi", "Wi-Fi", "192.168.1.10", NetworkAdapterType.Wifi, NetworkCategory.Private, true, "255.255.255.0"),
+                ]);
+            },
+            networkChangeSource: changeSource,
+            clock: clock,
+            transportFactory: (ep, _) =>
+            {
+                var t = new FakeTransport(ep);
+                created.Add(t);
+                return t;
+            },
+            log: logs.Add);
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        Task runTask = supervisor.RunAsync((_, _, _) => { }, cts.Token);
+        await created[0].RunStarted.WaitAsync(cts.Token);
+
+        changeSource.Raise();
+        clock.Advance(TimeSpan.FromMilliseconds(500));
+
+        Assert.Equal(2, refreshCount);
+        Assert.Contains(logs, l => l.Contains("boom", StringComparison.Ordinal));
+
+        supervisor.Dispose();
+        await runTask;
+    }
+
+    [Fact]
+    public void BoundSignature_DetectsExternalPolicyRefreshAndCategoryChange()
+    {
+        var clock = new FakeClock();
+        var changeSource = new FakeNetworkChangeSource();
+        var policy = new InterfacePolicy();
+        var created = new List<FakeTransport>();
+        var currentCategory = NetworkCategory.Private;
+        var currentIfIndex = 8;
+
+        using var supervisor = new SupervisedUdpTransport(
+            new IPEndPoint(IPAddress.Any, 45821),
+            policy,
+            refreshPolicy: p =>
+            {
+                p.UpdateAdapters([
+                    new NetworkAdapterInfo(currentIfIndex, "id", "Wi-Fi", "Wi-Fi", "192.168.1.10", NetworkAdapterType.Wifi, currentCategory, true, "255.255.255.0"),
+                ]);
+            },
+            networkChangeSource: changeSource,
+            clock: clock,
+            transportFactory: (ep, _) =>
+            {
+                var t = new FakeTransport(ep);
+                created.Add(t);
+                return t;
+            });
+
+        Assert.Single(created);
+
+        // External caller refreshes the shared policy before debounce runs.
+        currentIfIndex = 9;
+        policy.UpdateAdapters([
+            new NetworkAdapterInfo(currentIfIndex, "id", "Wi-Fi", "Wi-Fi", "192.168.1.10", NetworkAdapterType.Wifi, currentCategory, true, "255.255.255.0"),
+        ]);
+
+        changeSource.Raise();
+        clock.Advance(TimeSpan.FromMilliseconds(500));
+        Assert.Equal(2, created.Count);
+
+        // Same IP/mask/ifIndex, but adapter category changed Private -> Public.
+        currentCategory = NetworkCategory.Public;
+        changeSource.Raise();
+        clock.Advance(TimeSpan.FromMilliseconds(500));
+        Assert.Equal(3, created.Count);
+    }
+
     private static async Task SpinWaitUntilAsync(Func<bool> condition, CancellationToken ct)
     {
         while (!condition())

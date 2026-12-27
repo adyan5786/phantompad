@@ -94,7 +94,7 @@ public sealed class InterfacePolicy
             if (!a.IsUp || a.InterfaceIndex <= 0 || string.IsNullOrEmpty(a.IPv4Address))
                 continue;
 
-            entries.Add($"{a.InterfaceIndex}:{a.IPv4Address}/{a.IPv4Mask}");
+            entries.Add($"{a.InterfaceIndex}:{a.IPv4Address}/{a.IPv4Mask}:{a.Type}:{a.Category}");
         }
 
         if (entries.Count == 0)

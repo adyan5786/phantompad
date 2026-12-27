@@ -271,8 +271,8 @@ class NetworkSelectorTests {
             )
         )
 
-        // Even if signature differs due to unrelated adapter churn, cellular event is ignored while active LAN is valid
-        assertFalse(
+        // If signature changed due to adapter churn, emit even on a cellular event
+        assertTrue(
             NetworkSelector.shouldEmitNetworkChanged(
                 previousSig = prevSig,
                 candidates = listOf(wifi, usb),
@@ -302,6 +302,68 @@ class NetworkSelectorTests {
                 activeIfName = "wlan0",
                 activeLocalIp = "192.168.1.10",
                 isCellularEvent = false,
+            )
+        )
+    }
+
+    @Test
+    fun computeInterfaceSignature_detectsSameIpWifiSwitchViaHandleGatewayClassAndWifiHandles() {
+        val baseWifi = NetworkInterfaceCandidate(
+            name = "wlan0",
+            localAddress = "192.168.1.10",
+            prefixLength = 24,
+            isWifiClient = true,
+            networkHandle = 1001L,
+            gatewayAddress = "192.168.1.1",
+        )
+        val baseSig = NetworkSelector.computeInterfaceSignature(listOf(baseWifi), setOf(1001L))
+
+        // Same IP/prefix, different network handle -> must emit
+        val diffHandle = baseWifi.copy(networkHandle = 2002L)
+        assertTrue(
+            NetworkSelector.shouldEmitNetworkChanged(
+                previousSig = baseSig,
+                candidates = listOf(diffHandle),
+                wifiNetworkHandles = setOf(2002L),
+            )
+        )
+
+        // Same IP/prefix/handle, different gateway -> must emit
+        val diffGateway = baseWifi.copy(gatewayAddress = "192.168.1.254")
+        assertTrue(
+            NetworkSelector.shouldEmitNetworkChanged(
+                previousSig = baseSig,
+                candidates = listOf(diffGateway),
+                wifiNetworkHandles = setOf(1001L),
+            )
+        )
+
+        // Same IP/prefix/handle/gateway, wifi -> hotspot classification change -> must emit
+        val asHotspot = baseWifi.copy(isWifiClient = false, isHotspot = true)
+        assertTrue(
+            NetworkSelector.shouldEmitNetworkChanged(
+                previousSig = baseSig,
+                candidates = listOf(asHotspot),
+                wifiNetworkHandles = setOf(1001L),
+            )
+        )
+
+        // Same candidate fields, different wifiNetworkHandles set -> must emit
+        assertTrue(
+            NetworkSelector.shouldEmitNetworkChanged(
+                previousSig = baseSig,
+                candidates = listOf(baseWifi),
+                wifiNetworkHandles = setOf(1001L, 3003L),
+            )
+        )
+
+        // Identical candidate + wifiNetworkHandles -> cellular event suppressed
+        assertFalse(
+            NetworkSelector.shouldEmitNetworkChanged(
+                previousSig = baseSig,
+                candidates = listOf(baseWifi),
+                isCellularEvent = true,
+                wifiNetworkHandles = setOf(1001L),
             )
         )
     }

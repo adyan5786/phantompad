@@ -422,6 +422,208 @@ public sealed class HostRuntimeTests
         Assert.Equal(["Pixel 8", "Pixel 8"], connectedNames);
     }
 
+    [Fact]
+    public void TrySetControllerType_WhenPlugFailsAfterSwap_RollsBackTypePadAndDsu()
+    {
+        var store = new InMemoryTrustedStore();
+        HostIdentityKeyPair hostIdentity = store.GetOrCreateHostIdentity();
+        using Torann.KeyPair phoneKeyPair = SecureSession.GenerateStaticKeyPair();
+        store.SaveDevice(new TrustedDeviceRecord(
+            "dev-1",
+            "Pixel 8",
+            phoneKeyPair.PublicKey.ToArray(),
+            DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow));
+
+        var backend = new FailSecondPlugBackend();
+        FakeTransport? transport = null;
+        string? lastError = null;
+
+        using var runtime = new HostRuntime(
+            store,
+            SystemClock.Instance,
+            transportFactory: (ep, _, _) => transport = new FakeTransport(ep),
+            dsuTransportFactory: static ep => new FakeTransport(ep),
+            padBackend: backend);
+        runtime.ErrorOccurred += msg => lastError = msg;
+
+        Assert.True(runtime.TryStartListening(new HostRuntimeOptions
+        {
+            EnableStatsCsv = false,
+            DsuEnabled = true,
+            DsuPort = 26771,
+            ControllerType = VirtualControllerType.Xbox360,
+        }));
+        Assert.True(runtime.IsDsuActive);
+
+        using SecureSession phoneSession = SecureSession.CreateReconnectInitiator(
+            phoneKeyPair,
+            hostIdentity.PublicKey,
+            versionRange: ProtocolVersionRange.Current);
+        SendHandshakeAndState(phoneSession, transport!, new IPEndPoint(IPAddress.Parse("10.70.86.12"), 51234), PadButtons.A);
+
+        Assert.False(runtime.TrySetControllerType(VirtualControllerType.DualShock4));
+        Assert.NotNull(lastError);
+        Assert.Equal(VirtualControllerType.Xbox360, runtime.ControllerType);
+        Assert.True(runtime.IsDsuActive);
+        Assert.True(backend.CreatedPads[0].IsPlugged);
+        Assert.False(backend.CreatedPads[0].Disposed);
+        Assert.True(backend.CreatedPads[1].Disposed);
+    }
+
+    [Fact]
+    public async Task StopAll_DuringDsuResume_DisposesUnpublishedDsuTransport()
+    {
+        var store = new InMemoryTrustedStore();
+        var backend = new FakePadBackend();
+        var dsuCreateEntered = new ManualResetEventSlim(false);
+        var allowDsuCreateExit = new ManualResetEventSlim(false);
+        var dsuTransports = new List<TrackingFakeTransport>();
+        int dsuCreateCount = 0;
+
+        using var runtime = new HostRuntime(
+            store,
+            SystemClock.Instance,
+            transportFactory: static (ep, _, _) => new FakeTransport(ep),
+            dsuTransportFactory: ep =>
+            {
+                int call = Interlocked.Increment(ref dsuCreateCount);
+                if (call == 2)
+                {
+                    dsuCreateEntered.Set();
+                    allowDsuCreateExit.Wait(TimeSpan.FromSeconds(5));
+                }
+
+                var t = new TrackingFakeTransport(ep);
+                lock (dsuTransports)
+                    dsuTransports.Add(t);
+                return t;
+            },
+            padBackend: backend);
+
+        Assert.True(runtime.TryStartListening(new HostRuntimeOptions
+        {
+            EnableStatsCsv = false,
+            DsuEnabled = true,
+            DsuPort = 26772,
+            ControllerType = VirtualControllerType.Xbox360,
+        }));
+        Assert.True(runtime.TrySetControllerType(VirtualControllerType.DualShock4));
+        Assert.False(runtime.IsDsuActive);
+
+        Task switchBack = Task.Run(() => runtime.TrySetControllerType(VirtualControllerType.Xbox360));
+        Assert.True(dsuCreateEntered.Wait(TimeSpan.FromSeconds(5)));
+
+        // StopListening waits on _lifecycleLock while switchBack finishes, then tears down cleanly.
+        Task stopTask = Task.Run(() => runtime.StopListening());
+        await Task.Delay(30);
+        allowDsuCreateExit.Set();
+
+        await Task.WhenAll(switchBack, stopTask);
+        Assert.False(runtime.IsDsuActive);
+        Assert.Null(runtime.DsuLocalEndPoint);
+        Assert.Equal(2, dsuTransports.Count);
+        Assert.All(dsuTransports, t => Assert.True(t.Disposed));
+    }
+
+    [Fact]
+    public void DeviceConnected_DedupesByDeviceId_AndResetsOnByeDuringGrace()
+    {
+        var store = new InMemoryTrustedStore();
+        HostIdentityKeyPair hostIdentity = store.GetOrCreateHostIdentity();
+        using Torann.KeyPair phoneKey1 = SecureSession.GenerateStaticKeyPair();
+        using Torann.KeyPair phoneKey2 = SecureSession.GenerateStaticKeyPair();
+        store.SaveDevice(new TrustedDeviceRecord(
+            "dev-1",
+            "Pixel 8",
+            phoneKey1.PublicKey.ToArray(),
+            DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow));
+        store.SaveDevice(new TrustedDeviceRecord(
+            "dev-2",
+            "Pixel 8",
+            phoneKey2.PublicKey.ToArray(),
+            DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow));
+
+        FakeTransport? transport = null;
+        using var runtime = new HostRuntime(
+            store,
+            SystemClock.Instance,
+            static () => new FakePad(),
+            (ep, _, _) => transport = new FakeTransport(ep));
+
+        var connectedNames = new List<string>();
+        runtime.DeviceConnected += connectedNames.Add;
+
+        Assert.True(runtime.TryStartListening(new HostRuntimeOptions
+        {
+            EnableStatsCsv = false,
+            SuspendGrace = TimeSpan.FromSeconds(10),
+        }));
+
+        var peer1 = new IPEndPoint(IPAddress.Parse("10.70.86.12"), 51234);
+        using (SecureSession phone1 = SecureSession.CreateReconnectInitiator(
+            phoneKey1,
+            hostIdentity.PublicKey,
+            versionRange: ProtocolVersionRange.Current))
+        {
+            SendHandshakeAndState(phone1, transport!, peer1, PadButtons.A);
+
+            // Send BYE while in Connected (starts grace; pad still plugged).
+            byte[] plainBye = new byte[ProtocolConstants.MaxFrameSize];
+            byte[] encBye = new byte[plainBye.Length + ProtocolConstants.AeadTagSize];
+            var byeHeader = new FrameHeader(ProtocolConstants.Version1, MessageType.Bye, FrameFlags.None, phone1.SessionId, 2);
+            var byePayload = new ByePayload(ByeReason.Suspend, default);
+            ReliablePrefix? noPrefix = null;
+            Assert.True(FrameWriter.TryWriteBye(plainBye, in byeHeader, in byePayload, in noPrefix, out int byeLen));
+            Assert.True(phone1.Encrypt(plainBye.AsSpan(0, byeLen), encBye, out int encByeLen, out _));
+            transport!.Deliver(encBye.AsSpan(0, encByeLen), peer1);
+        }
+
+        Assert.Equal(["Pixel 8"], connectedNames);
+
+        // Same-named different device (dev-2) immediately after BYE must fire DeviceConnected.
+        var peer2 = new IPEndPoint(IPAddress.Parse("10.70.86.13"), 51235);
+        using (SecureSession phone2 = SecureSession.CreateReconnectInitiator(
+            phoneKey2,
+            hostIdentity.PublicKey,
+            versionRange: ProtocolVersionRange.Current))
+        {
+            SendHandshakeAndState(phone2, transport!, peer2, PadButtons.B);
+        }
+
+        Assert.Equal(["Pixel 8", "Pixel 8"], connectedNames);
+    }
+
+    private sealed class FailSecondPlugBackend : IVirtualPadBackend
+    {
+        public string Name => "FailSecondPlug";
+        public List<FakePad> CreatedPads { get; } = [];
+        public PadResult CheckDriverAvailable() => PadResult.Ok();
+        public PadResult<IVirtualPad> CreatePad(VirtualControllerType type)
+        {
+            var pad = new FakePad();
+            if (CreatedPads.Count == 1)
+                pad.FailPlug = true;
+            CreatedPads.Add(pad);
+            return PadResult<IVirtualPad>.Ok(pad);
+        }
+    }
+
+    private sealed class TrackingFakeTransport(EndPoint localEndPoint) : ITransport, IDisposable
+    {
+        public bool Disposed { get; private set; }
+        public EndPoint LocalEndPoint { get; } = localEndPoint;
+        public int Send(ReadOnlySpan<byte> frame, EndPoint remoteEndPoint) => frame.Length;
+        public async Task RunAsync(DatagramReceiveHandler onReceive, CancellationToken ct)
+        {
+            try { await Task.Delay(Timeout.Infinite, ct).ConfigureAwait(false); }
+            catch (OperationCanceledException) { }
+        }
+        public void Dispose() => Disposed = true;
+    }
+
     private static void SendHandshakeAndState(
         SecureSession phoneSession,
         FakeTransport transport,
@@ -506,11 +708,18 @@ public sealed class HostRuntimeTests
     {
         public bool IsPlugged { get; private set; }
         public bool Disposed { get; private set; }
+        public bool FailPlug { get; set; }
         public List<PadState> Submissions { get; } = [];
         public List<MotionSample> MotionSubmissions { get; } = [];
         public event Action<byte, byte>? Rumble { add { } remove { } }
         public event Action<PadFeedback>? Feedback;
-        public PadResult Plug() { IsPlugged = true; return PadResult.Ok(); }
+        public PadResult Plug()
+        {
+            if (FailPlug)
+                return PadResult.Fail(PadError.PlugFailed);
+            IsPlugged = true;
+            return PadResult.Ok();
+        }
         public PadResult Submit(in PadState state) { Submissions.Add(state); return PadResult.Ok(); }
         public void SubmitMotion(in MotionSample sample) => MotionSubmissions.Add(sample);
         public void RaiseFeedback(PadFeedback feedback) => Feedback?.Invoke(feedback);

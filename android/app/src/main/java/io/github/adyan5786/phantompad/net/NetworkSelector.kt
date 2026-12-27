@@ -27,6 +27,8 @@ data class NetworkInterfaceCandidate(
     val isUsbTether: Boolean = false,
     val isBtPan: Boolean = false,
     val isCellular: Boolean = false,
+    val networkHandle: Long? = null,
+    val gatewayAddress: String? = null,
 )
 
 data class SelectedInterface(
@@ -62,8 +64,22 @@ object NetworkSelector {
             lower.startsWith("v4-ccmni")
     }
 
-    fun computeInterfaceSignature(candidates: List<NetworkInterfaceCandidate>): List<String> {
-        return candidates.map { "${it.name}:${it.localAddress}/${it.prefixLength}" }.sorted()
+    fun computeInterfaceSignature(
+        candidates: List<NetworkInterfaceCandidate>,
+        wifiNetworkHandles: Set<Long> = emptySet(),
+    ): List<String> {
+        val entries = candidates.map { c ->
+            val label = labelForDisplay(c).name
+            val kindFlags = "w=${if (c.isWifiClient) 1 else 0},h=${if (c.isHotspot) 1 else 0}"
+            val handle = c.networkHandle?.toString() ?: ""
+            val gw = c.gatewayAddress ?: ""
+            "${c.name}:${c.localAddress}/${c.prefixLength}:$label:$kindFlags:nh=$handle:gw=$gw"
+        }.toMutableList()
+        if (wifiNetworkHandles.isNotEmpty()) {
+            val handles = wifiNetworkHandles.sorted().joinToString(",")
+            entries.add("wifiHandles:$handles")
+        }
+        return entries.sorted()
     }
 
     fun isActiveInterfaceStillValid(
@@ -83,11 +99,16 @@ object NetworkSelector {
         activeIfName: String? = null,
         activeLocalIp: String? = null,
         isCellularEvent: Boolean = false,
+        wifiNetworkHandles: Set<Long> = emptySet(),
     ): Boolean {
-        if (isCellularEvent && isActiveInterfaceStillValid(activeIfName, activeLocalIp, candidates)) {
+        val currentSig = computeInterfaceSignature(candidates, wifiNetworkHandles)
+        if (previousSig == currentSig) {
             return false
         }
-        return previousSig != computeInterfaceSignature(candidates)
+        if (isCellularEvent && currentSig == previousSig) {
+            return false
+        }
+        return true
     }
 
     fun selectForTarget(

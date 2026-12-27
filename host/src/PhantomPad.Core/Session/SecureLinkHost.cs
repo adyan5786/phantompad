@@ -114,11 +114,13 @@ public sealed class SecureLinkHost : IDisposable
     }
 
     public event Action<string>? DeviceConnected;
+    public event Action? SessionEnded;
     public event Action<string>? VersionMismatch;
 
     public PadLifecycle PadLifecycle => _padLifecycle;
     public SessionState SessionState => _hostSession.State;
     public uint SessionId { get { lock (_gate) return _sessionId; } }
+    public string? ActiveDeviceId { get { lock (_gate) return _activeDeviceId; } }
     public EndPoint? ActiveEndPoint { get { lock (_gate) return _activeEndPoint; } }
     public byte NegotiatedVersion { get { lock (_gate) return _session?.NegotiatedVersion ?? 0; } }
     public bool IsPlugged => _padLifecycle.IsPlugged;
@@ -501,6 +503,7 @@ public sealed class SecureLinkHost : IDisposable
         receiverToDispose?.Dispose();
         sessionToDispose?.Dispose();
         hostSession.OnByeReceived(reason);
+        SessionEnded?.Invoke();
     }
 
     private void OnStateReady(long generation, HostSession session, string deviceId, in PadState state)

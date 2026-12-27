@@ -100,11 +100,14 @@ public sealed class HostRuntime : IDisposable
     private readonly string _hostVersion;
     private readonly int _processId;
     private readonly LiveTelemetryBuffer _telemetry = new();
+    private readonly Lock _lifecycleLock = new();
     private readonly Lock _gate = new();
 
     private HostRuntimeState _state = HostRuntimeState.Idle;
     private VirtualControllerType _controllerType = VirtualControllerType.Xbox360;
     private string? _connectedDeviceName;
+    private string? _connectedDeviceId;
+    private uint _connectedSessionId;
     private string? _lastError;
     private bool _startMarkerWritten;
     private int _switchingController;
@@ -262,223 +265,256 @@ public sealed class HostRuntime : IDisposable
 
     public bool TrySetControllerType(VirtualControllerType controllerType)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-
-        SecureLinkHost? host;
-        ManagedVirtualPad? managedPad;
-        VirtualControllerType currentType;
-
-        lock (_gate)
+        lock (_lifecycleLock)
         {
-            currentType = _controllerType;
-            host = _secureHost;
-            managedPad = _pad;
-        }
+            ObjectDisposedException.ThrowIf(_disposed, this);
 
-        if (host is null || managedPad is null)
-        {
-            lock (_gate)
-                _controllerType = controllerType;
-            return true;
-        }
-
-        if (currentType == controllerType)
-            return true;
-
-        PadResult<IVirtualPad> created = _padBackend.CreatePad(controllerType);
-        if (!created.IsSuccess || created.Value is null)
-        {
-            string msg = $"Failed to create {controllerType} virtual controller: {created.Error}.";
-            lock (_gate)
-                _lastError = msg;
-            ErrorOccurred?.Invoke(msg);
-            return false;
-        }
-
-        IVirtualPad newPad = created.Value;
-        string? activeDeviceId = host.PadLifecycle.ActiveDeviceId;
-        bool wasPlugged = host.PadLifecycle.IsPlugged;
-
-        Interlocked.Exchange(ref _switchingController, 1);
-        IVirtualPad? oldPad = null;
-        try
-        {
-            if (activeDeviceId is not null || wasPlugged)
-                host.PadLifecycle.OnSessionEnded(SessionEndReason.User);
-
-            oldPad = managedPad.Swap(newPad);
+            SecureLinkHost? host;
+            ManagedVirtualPad? managedPad;
+            VirtualControllerType currentType;
 
             lock (_gate)
-                _controllerType = controllerType;
-
-            if (activeDeviceId is not null)
             {
-                PadResult plugResult = host.PadLifecycle.OnSessionStarted(activeDeviceId);
-                if (!plugResult.IsSuccess)
+                currentType = _controllerType;
+                host = _secureHost;
+                managedPad = _pad;
+            }
+
+            if (host is null || managedPad is null)
+            {
+                lock (_gate)
+                    _controllerType = controllerType;
+                return true;
+            }
+
+            if (currentType == controllerType)
+                return true;
+
+            PadResult<IVirtualPad> created = _padBackend.CreatePad(controllerType);
+            if (!created.IsSuccess || created.Value is null)
+            {
+                string msg = $"Failed to create {controllerType} virtual controller: {created.Error}.";
+                lock (_gate)
+                    _lastError = msg;
+                ErrorOccurred?.Invoke(msg);
+                return false;
+            }
+
+            IVirtualPad newPad = created.Value;
+            string? activeDeviceId = host.PadLifecycle.ActiveDeviceId;
+            bool wasPlugged = host.PadLifecycle.IsPlugged;
+
+            Interlocked.Exchange(ref _switchingController, 1);
+            IVirtualPad? oldPad = null;
+            try
+            {
+                if (activeDeviceId is not null || wasPlugged)
+                    host.PadLifecycle.OnSessionEnded(SessionEndReason.User);
+
+                try
                 {
-                    string msg = $"Failed to plug {controllerType} virtual controller: {plugResult.Error}.";
-                    lock (_gate)
-                        _lastError = msg;
-                    ErrorOccurred?.Invoke(msg);
-                    return false;
+                    oldPad = managedPad.Swap(newPad);
                 }
-            }
+                catch
+                {
+                    newPad.Dispose();
+                    if (activeDeviceId is not null)
+                        host.PadLifecycle.OnSessionStarted(activeDeviceId);
+                    throw;
+                }
 
-            if (controllerType == VirtualControllerType.DualShock4)
-            {
-                PauseDsuServer();
-            }
-            else if (controllerType == VirtualControllerType.Xbox360)
-            {
-                TryResumeDsuServer(isSessionActive: activeDeviceId is not null);
-            }
+                lock (_gate)
+                    _controllerType = controllerType;
 
-            return true;
-        }
-        finally
-        {
-            oldPad?.Dispose();
-            Interlocked.Exchange(ref _switchingController, 0);
+                if (activeDeviceId is not null)
+                {
+                    PadResult plugResult = host.PadLifecycle.OnSessionStarted(activeDeviceId);
+                    if (!plugResult.IsSuccess)
+                    {
+                        IVirtualPad failedNewPad = managedPad.Swap(oldPad);
+                        oldPad = null;
+                        failedNewPad.Dispose();
+                        host.PadLifecycle.OnSessionStarted(activeDeviceId);
+
+                        string msg = $"Failed to plug {controllerType} virtual controller: {plugResult.Error}.";
+                        lock (_gate)
+                        {
+                            _controllerType = currentType;
+                            _lastError = msg;
+                        }
+
+                        if (currentType == VirtualControllerType.DualShock4)
+                            PauseDsuServer();
+                        else if (currentType == VirtualControllerType.Xbox360)
+                            TryResumeDsuServer(isSessionActive: true);
+
+                        ErrorOccurred?.Invoke(msg);
+                        return false;
+                    }
+                }
+
+                if (controllerType == VirtualControllerType.DualShock4)
+                {
+                    PauseDsuServer();
+                }
+                else if (controllerType == VirtualControllerType.Xbox360)
+                {
+                    TryResumeDsuServer(isSessionActive: activeDeviceId is not null);
+                }
+
+                return true;
+            }
+            finally
+            {
+                oldPad?.Dispose();
+                Interlocked.Exchange(ref _switchingController, 0);
+            }
         }
     }
 
     public bool TryStartListening(HostRuntimeOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        ObjectDisposedException.ThrowIf(_disposed, this);
-
-        StopAll();
-
-        ManagedVirtualPad? pad = null;
-        CompositeMotionSink? motionSink = null;
-        ITransport? transport = null;
-        ITransport? dsuTransport = null;
-        DsuServer? dsuServer = null;
-        SecureLinkHost? host = null;
-        RollingStatsCsvLogger? csvLogger = null;
-        CancellationTokenSource? cts = null;
-        CancellationTokenSource? dsuCts = null;
-
-        try
+        lock (_lifecycleLock)
         {
-            _ = _store.GetOrCreateHostIdentity();
+            ObjectDisposedException.ThrowIf(_disposed, this);
 
-            var policy = new InterfacePolicy(options.AllowPublic);
-            PadResult<IVirtualPad> createdPad = _padBackend.CreatePad(options.ControllerType);
-            if (!createdPad.IsSuccess || createdPad.Value is null)
-                throw new InvalidOperationException($"Failed to create {options.ControllerType} virtual controller: {createdPad.Error}.");
+            StopAllLocked();
 
-            _telemetry.Reset();
-            pad = new ManagedVirtualPad(createdPad.Value, _telemetry);
-            transport = _transportFactory(new IPEndPoint(IPAddress.Any, options.Port), policy, options.Log);
+            ManagedVirtualPad? pad = null;
+            CompositeMotionSink? motionSink = null;
+            ITransport? transport = null;
+            ITransport? dsuTransport = null;
+            DsuServer? dsuServer = null;
+            SecureLinkHost? host = null;
+            RollingStatsCsvLogger? csvLogger = null;
+            CancellationTokenSource? cts = null;
+            CancellationTokenSource? dsuCts = null;
 
-            bool shouldRunDsu = options.DsuEnabled && options.ControllerType == VirtualControllerType.Xbox360;
-            if (shouldRunDsu)
+            try
             {
-                dsuTransport = _dsuTransportFactory(new IPEndPoint(IPAddress.Loopback, options.DsuPort));
-                dsuServer = new DsuServer(dsuTransport, _clock, new DsuServerOptions
+                _ = _store.GetOrCreateHostIdentity();
+
+                var policy = new InterfacePolicy(options.AllowPublic);
+                PadResult<IVirtualPad> createdPad = _padBackend.CreatePad(options.ControllerType);
+                if (!createdPad.IsSuccess || createdPad.Value is null)
+                    throw new InvalidOperationException($"Failed to create {options.ControllerType} virtual controller: {createdPad.Error}.");
+
+                _telemetry.Reset();
+                pad = new ManagedVirtualPad(createdPad.Value, _telemetry);
+                transport = _transportFactory(new IPEndPoint(IPAddress.Any, options.Port), policy, options.Log);
+
+                bool shouldRunDsu = options.DsuEnabled && options.ControllerType == VirtualControllerType.Xbox360;
+                if (shouldRunDsu)
                 {
-                    Port = options.DsuPort,
-                });
-                dsuServer.StreamingChanged += OnDsuStreamingChanged;
-                dsuServer.MotionValidChanged += OnDsuMotionValidChanged;
-            }
+                    dsuTransport = _dsuTransportFactory(new IPEndPoint(IPAddress.Loopback, options.DsuPort));
+                    dsuServer = new DsuServer(dsuTransport, _clock, new DsuServerOptions
+                    {
+                        Port = options.DsuPort,
+                    });
+                    dsuServer.StreamingChanged += OnDsuStreamingChanged;
+                    dsuServer.MotionValidChanged += OnDsuMotionValidChanged;
+                }
 
-            motionSink = new CompositeMotionSink(dsuServer, pad);
+                motionSink = new CompositeMotionSink(dsuServer, pad);
 
-            var hostOptions = new SecureLinkHostOptions
-            {
-                HostName = options.HostName,
-                UdpPort = options.Port,
-                DiscoveryArmed = options.DiscoveryArmed,
-                MotionSink = motionSink,
-                ReceiverOptions = options.TapHoldMs is int tapHoldMs
-                    ? new StateReceiverOptions { TapHoldMs = tapHoldMs }
-                    : null,
-                LifecycleOptions = new PadLifecycleOptions
+                var hostOptions = new SecureLinkHostOptions
                 {
-                    SuspendGrace = options.SuspendGrace ?? PhantomPad.Core.PhantomPadDefaults.SuspendGrace,
-                    IdleGrace = options.IdleGrace ?? PhantomPad.Core.PhantomPadDefaults.IdleGrace,
-                    LinkLostGrace = options.LinkLostGrace ?? PhantomPad.Core.PhantomPadDefaults.LinkLostGrace,
-                },
-            };
-            host = new SecureLinkHost(transport, _store, pad, _clock, hostOptions);
+                    HostName = options.HostName,
+                    UdpPort = options.Port,
+                    DiscoveryArmed = options.DiscoveryArmed,
+                    MotionSink = motionSink,
+                    ReceiverOptions = options.TapHoldMs is int tapHoldMs
+                        ? new StateReceiverOptions { TapHoldMs = tapHoldMs }
+                        : null,
+                    LifecycleOptions = new PadLifecycleOptions
+                    {
+                        SuspendGrace = options.SuspendGrace ?? PhantomPad.Core.PhantomPadDefaults.SuspendGrace,
+                        IdleGrace = options.IdleGrace ?? PhantomPad.Core.PhantomPadDefaults.IdleGrace,
+                        LinkLostGrace = options.LinkLostGrace ?? PhantomPad.Core.PhantomPadDefaults.LinkLostGrace,
+                    },
+                };
+                host = new SecureLinkHost(transport, _store, pad, _clock, hostOptions);
 
-            if (options.EnableStatsCsv)
-            {
-                string logDir = string.IsNullOrWhiteSpace(options.StatsDirectory)
-                    ? RollingStatsCsvLogger.GetDefaultLogDirectory()
-                    : options.StatsDirectory;
-                csvLogger = new RollingStatsCsvLogger(logDir, _clock);
+                if (options.EnableStatsCsv)
+                {
+                    string logDir = string.IsNullOrWhiteSpace(options.StatsDirectory)
+                        ? RollingStatsCsvLogger.GetDefaultLogDirectory()
+                        : options.StatsDirectory;
+                    csvLogger = new RollingStatsCsvLogger(logDir, _clock);
+                }
+
+                cts = new CancellationTokenSource();
+                host.DeviceConnected += OnHostDeviceConnected;
+                host.SessionEnded += OnHostSessionEnded;
+                host.PadLifecycle.Unplugged += OnPadUnplugged;
+                host.VersionMismatch += msg => VersionMismatch?.Invoke(msg);
+
+                Task rxTask = transport.RunAsync(host.OnDatagramReceived, cts.Token);
+                Task? dsuRxTask = null;
+                if (dsuServer is not null)
+                {
+                    dsuCts = new CancellationTokenSource();
+                    dsuRxTask = dsuServer.RunAsync(dsuCts.Token);
+                }
+
+                bool writeStartMarker;
+                lock (_gate)
+                {
+                    _pad = pad;
+                    _motionSink = motionSink;
+                    _transport = transport;
+                    _dsuTransport = dsuTransport;
+                    _dsuServer = dsuServer;
+                    _dsuRxTask = dsuRxTask;
+                    _dsuCts = dsuCts;
+                    _dsuEnabledPref = options.DsuEnabled;
+                    _dsuPortPref = options.DsuPort;
+                    _secureHost = host;
+                    _csvLogger = csvLogger;
+                    _listenCts = cts;
+                    _rxTask = rxTask;
+                    _controllerType = options.ControllerType;
+                    _connectedDeviceName = null;
+                    _connectedDeviceId = null;
+                    _connectedSessionId = 0;
+                    _lastError = null;
+                    writeStartMarker = !_startMarkerWritten;
+                    _startMarkerWritten = true;
+                }
+
+                if (writeStartMarker)
+                    _fileLogger?.WriteStartMarker(_hostVersion, _processId);
+
+                SetState(HostRuntimeState.Listening);
+                return true;
             }
-
-            cts = new CancellationTokenSource();
-            host.DeviceConnected += OnHostDeviceConnected;
-            host.PadLifecycle.Unplugged += OnPadUnplugged;
-            host.VersionMismatch += msg => VersionMismatch?.Invoke(msg);
-
-            Task rxTask = transport.RunAsync(host.OnDatagramReceived, cts.Token);
-            Task? dsuRxTask = null;
-            if (dsuServer is not null)
+            catch (Exception ex)
             {
-                dsuCts = new CancellationTokenSource();
-                dsuRxTask = dsuServer.RunAsync(dsuCts.Token);
+                dsuCts?.Dispose();
+                cts?.Dispose();
+                host?.Dispose();
+                if (dsuServer is not null)
+                {
+                    dsuServer.StreamingChanged -= OnDsuStreamingChanged;
+                    dsuServer.MotionValidChanged -= OnDsuMotionValidChanged;
+                    dsuServer.Dispose();
+                }
+                csvLogger?.Dispose();
+                if (dsuTransport is IDisposable ddt)
+                    ddt.Dispose();
+                if (transport is IDisposable dt)
+                    dt.Dispose();
+                if (pad is IDisposable dp)
+                    dp.Dispose();
+
+                lock (_gate)
+                    _lastError = ex.Message;
+
+                SetState(HostRuntimeState.Error);
+                ErrorOccurred?.Invoke(ex.Message);
+                return false;
             }
-
-            bool writeStartMarker;
-            lock (_gate)
-            {
-                _pad = pad;
-                _motionSink = motionSink;
-                _transport = transport;
-                _dsuTransport = dsuTransport;
-                _dsuServer = dsuServer;
-                _dsuRxTask = dsuRxTask;
-                _dsuCts = dsuCts;
-                _dsuEnabledPref = options.DsuEnabled;
-                _dsuPortPref = options.DsuPort;
-                _secureHost = host;
-                _csvLogger = csvLogger;
-                _listenCts = cts;
-                _rxTask = rxTask;
-                _controllerType = options.ControllerType;
-                _connectedDeviceName = null;
-                _lastError = null;
-                writeStartMarker = !_startMarkerWritten;
-                _startMarkerWritten = true;
-            }
-
-            if (writeStartMarker)
-                _fileLogger?.WriteStartMarker(_hostVersion, _processId);
-
-            SetState(HostRuntimeState.Listening);
-            return true;
-        }
-        catch (Exception ex)
-        {
-            dsuCts?.Dispose();
-            cts?.Dispose();
-            host?.Dispose();
-            if (dsuServer is not null)
-            {
-                dsuServer.StreamingChanged -= OnDsuStreamingChanged;
-                dsuServer.MotionValidChanged -= OnDsuMotionValidChanged;
-                dsuServer.Dispose();
-            }
-            csvLogger?.Dispose();
-            if (dsuTransport is IDisposable ddt)
-                ddt.Dispose();
-            if (transport is IDisposable dt)
-                dt.Dispose();
-            if (pad is IDisposable dp)
-                dp.Dispose();
-
-            lock (_gate)
-                _lastError = ex.Message;
-
-            SetState(HostRuntimeState.Error);
-            ErrorOccurred?.Invoke(ex.Message);
-            return false;
         }
     }
 
@@ -505,9 +541,11 @@ public sealed class HostRuntime : IDisposable
     public PairingSessionHandle StartPairing(HostRuntimeOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        lock (_lifecycleLock)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
 
-        StopAll();
+            StopAllLocked();
 
         ITransport? transport = null;
         PairingWindow? window = null;
@@ -554,6 +592,7 @@ public sealed class HostRuntime : IDisposable
             ErrorOccurred?.Invoke(ex.Message);
             throw;
         }
+        }
     }
 
     public void Dispose()
@@ -578,17 +617,40 @@ public sealed class HostRuntime : IDisposable
         {
             if (_secureHost is null)
                 return;
-            if (_state == HostRuntimeState.Connected &&
-                string.Equals(_connectedDeviceName, deviceName, StringComparison.Ordinal))
+
+            string? activeDeviceId = _secureHost.ActiveDeviceId;
+            uint activeSessionId = _secureHost.SessionId;
+            if (_state == HostRuntimeState.Connected)
             {
-                return;
+                if (activeDeviceId is not null)
+                {
+                    if (string.Equals(_connectedDeviceId, activeDeviceId, StringComparison.Ordinal))
+                        return;
+                }
+                else if (activeSessionId != 0 && _connectedSessionId == activeSessionId)
+                {
+                    return;
+                }
             }
+
             _connectedDeviceName = deviceName;
+            _connectedDeviceId = activeDeviceId;
+            _connectedSessionId = activeSessionId;
         }
 
         StartStatsLoop();
         SetState(HostRuntimeState.Connected);
         DeviceConnected?.Invoke(deviceName);
+    }
+
+    private void OnHostSessionEnded()
+    {
+        lock (_gate)
+        {
+            _connectedDeviceName = null;
+            _connectedDeviceId = null;
+            _connectedSessionId = 0;
+        }
     }
 
     private void OnPadUnplugged()
@@ -601,6 +663,8 @@ public sealed class HostRuntime : IDisposable
         {
             wasConnected = _connectedDeviceName is not null || _state == HostRuntimeState.Connected;
             _connectedDeviceName = null;
+            _connectedDeviceId = null;
+            _connectedSessionId = 0;
             if (_secureHost is null)
                 return;
         }
@@ -750,12 +814,35 @@ public sealed class HostRuntime : IDisposable
             if (isSessionActive)
                 dsuServer.OnSessionStateChanged(true);
 
+            bool shouldPublish;
             lock (_gate)
             {
-                _dsuTransport = dsuTransport;
-                _dsuServer = dsuServer;
-                _dsuRxTask = dsuRxTask;
-                _dsuCts = dsuCts;
+                shouldPublish = !_disposed &&
+                                _dsuServer is null &&
+                                _dsuEnabledPref &&
+                                _controllerType == VirtualControllerType.Xbox360 &&
+                                _secureHost is not null &&
+                                ReferenceEquals(_motionSink, motionSink);
+                if (shouldPublish)
+                {
+                    _dsuTransport = dsuTransport;
+                    _dsuServer = dsuServer;
+                    _dsuRxTask = dsuRxTask;
+                    _dsuCts = dsuCts;
+                }
+            }
+
+            if (!shouldPublish)
+            {
+                try { dsuCts.Cancel(); } catch (ObjectDisposedException) { }
+                try { dsuRxTask.Wait(TimeSpan.FromSeconds(2)); } catch { }
+                dsuCts.Dispose();
+                dsuServer.StreamingChanged -= OnDsuStreamingChanged;
+                dsuServer.MotionValidChanged -= OnDsuMotionValidChanged;
+                dsuServer.Dispose();
+                if (dsuTransport is IDisposable ddt)
+                    ddt.Dispose();
+                return;
             }
 
             motionSink.SetDsuSink(dsuServer);
@@ -779,6 +866,14 @@ public sealed class HostRuntime : IDisposable
     }
 
     private void StopAll()
+    {
+        lock (_lifecycleLock)
+        {
+            StopAllLocked();
+        }
+    }
+
+    private void StopAllLocked()
     {
         StopStatsLoop();
 
@@ -822,6 +917,8 @@ public sealed class HostRuntime : IDisposable
             csvLogger = _csvLogger;
             _csvLogger = null;
             _connectedDeviceName = null;
+            _connectedDeviceId = null;
+            _connectedSessionId = 0;
         }
         motionSink?.SetDsuSink(null);
         _telemetry.Reset();
@@ -875,6 +972,12 @@ public sealed class HostRuntime : IDisposable
         {
             changed = _state != next;
             _state = next;
+            if (next != HostRuntimeState.Connected)
+            {
+                _connectedDeviceName = null;
+                _connectedDeviceId = null;
+                _connectedSessionId = 0;
+            }
         }
 
         if (changed)

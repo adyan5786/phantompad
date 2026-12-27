@@ -42,10 +42,17 @@ class NetworkLayer(
     private val powerManager =
         appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
 
-    private val wifiNetworks = ConcurrentHashMap<Network, String?>()
+    private data class WifiNetworkMeta(
+        val interfaceName: String?,
+        val networkHandle: Long,
+        val gatewayAddress: String?,
+    )
+
+    private val wifiNetworks = ConcurrentHashMap<Network, WifiNetworkMeta>()
     private val btNetworks = ConcurrentHashMap<Network, String?>()
     private val cellularNetworks = ConcurrentHashMap.newKeySet<Network>()
     private val lockStateLock = Any()
+    private val signatureLock = Any()
 
     @Volatile
     private var activeLanInterfaceName: String? = null
@@ -62,7 +69,6 @@ class NetworkLayer(
     @Volatile
     private var monitoringStarted = false
 
-    @Volatile
     private var lastInterfaceSignature: List<String>? = null
 
     private var wifiLock: WifiManager.WifiLock? = null
@@ -70,12 +76,20 @@ class NetworkLayer(
     private val wifiCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             val lp = connectivityManager?.getLinkProperties(network)
-            wifiNetworks[network] = lp?.interfaceName
+            wifiNetworks[network] = WifiNetworkMeta(
+                interfaceName = lp?.interfaceName,
+                networkHandle = network.networkHandle,
+                gatewayAddress = extractIpv4Gateway(lp),
+            )
             checkAndEmitNetworkChanged()
         }
 
         override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
-            wifiNetworks[network] = linkProperties.interfaceName
+            wifiNetworks[network] = WifiNetworkMeta(
+                interfaceName = linkProperties.interfaceName,
+                networkHandle = network.networkHandle,
+                gatewayAddress = extractIpv4Gateway(linkProperties),
+            )
             checkAndEmitNetworkChanged()
         }
 
@@ -153,7 +167,14 @@ class NetworkLayer(
         if (monitoringStarted) return
         monitoringStarted = true
         isScreenOn = powerManager?.isInteractive ?: true
-        lastInterfaceSignature = NetworkSelector.computeInterfaceSignature(enumerateCandidates())
+        val initialCandidates = enumerateCandidates()
+        val initialWifiHandles = currentWifiNetworkHandles()
+        synchronized(signatureLock) {
+            lastInterfaceSignature = NetworkSelector.computeInterfaceSignature(
+                initialCandidates,
+                initialWifiHandles,
+            )
+        }
 
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
@@ -227,7 +248,10 @@ class NetworkLayer(
     }
 
     fun enumerateCandidates(): List<NetworkInterfaceCandidate> {
-        val wifiIfNames = wifiNetworks.values.filterNotNull().toSet()
+        val wifiMetaByIf = wifiNetworks.values
+            .filter { it.interfaceName != null }
+            .associateBy { it.interfaceName!! }
+        val wifiIfNames = wifiMetaByIf.keys
         val btIfNames = btNetworks.values.filterNotNull().toSet()
         val raw = mutableListOf<NetworkInterfaceCandidate>()
         val interfaces = try {
@@ -251,6 +275,7 @@ class NetworkLayer(
             if (!isUp || isLoopback) continue
 
             val ifName = nif.name ?: continue
+            val wifiMeta = wifiMetaByIf[ifName]
             val isWifiClient = wifiIfNames.contains(ifName)
             val isUsbTether = !isWifiClient && NetworkSelector.isUsbInterfaceName(ifName)
             val isBtPan = !isWifiClient && (
@@ -278,6 +303,8 @@ class NetworkLayer(
                         isUsbTether = isUsbTether,
                         isBtPan = isBtPan,
                         isCellular = NetworkSelector.isCellularInterfaceName(ifName),
+                        networkHandle = wifiMeta?.networkHandle,
+                        gatewayAddress = wifiMeta?.gatewayAddress,
                     )
                 )
             }
@@ -363,10 +390,21 @@ class NetworkLayer(
     }
 
     private fun findWifiNetworkForInterface(interfaceName: String): Network? {
-        for ((network, name) in wifiNetworks) {
-            if (name == interfaceName) return network
+        for ((network, meta) in wifiNetworks) {
+            if (meta.interfaceName == interfaceName) return network
         }
         return wifiNetworks.keys.firstOrNull()
+    }
+
+    private fun currentWifiNetworkHandles(): Set<Long> {
+        return wifiNetworks.values.map { it.networkHandle }.toSet()
+    }
+
+    private fun extractIpv4Gateway(lp: LinkProperties?): String? {
+        if (lp == null) return null
+        return lp.routes.firstOrNull { route ->
+            route.isDefaultRoute && route.gateway is Inet4Address
+        }?.gateway?.hostAddress
     }
 
     private fun updateWifiLock() {
@@ -410,17 +448,23 @@ class NetworkLayer(
 
     private fun checkAndEmitNetworkChanged(isCellularEvent: Boolean = false) {
         val candidates = enumerateCandidates()
-        val sig = NetworkSelector.computeInterfaceSignature(candidates)
-        val prev = lastInterfaceSignature
-        val shouldEmit = NetworkSelector.shouldEmitNetworkChanged(
-            previousSig = prev,
-            candidates = candidates,
-            activeIfName = activeLanInterfaceName,
-            activeLocalIp = activeLanLocalIp,
-            isCellularEvent = isCellularEvent,
-        )
+        val wifiHandles = currentWifiNetworkHandles()
+        val sig = NetworkSelector.computeInterfaceSignature(candidates, wifiHandles)
+        val shouldEmit = synchronized(signatureLock) {
+            val emit = NetworkSelector.shouldEmitNetworkChanged(
+                previousSig = lastInterfaceSignature,
+                candidates = candidates,
+                activeIfName = activeLanInterfaceName,
+                activeLocalIp = activeLanLocalIp,
+                isCellularEvent = isCellularEvent,
+                wifiNetworkHandles = wifiHandles,
+            )
+            if (emit) {
+                lastInterfaceSignature = sig
+            }
+            emit
+        }
         if (shouldEmit) {
-            lastInterfaceSignature = sig
             val callback = onNetworkChanged ?: return
             mainHandler.post { callback() }
         }

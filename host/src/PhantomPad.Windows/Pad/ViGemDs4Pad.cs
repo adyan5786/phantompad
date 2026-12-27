@@ -65,7 +65,8 @@ public sealed class ViGemDs4Pad : IVirtualPad
 
     public PadResult Submit(in PadState state)
     {
-        if (!IsPlugged || _controller is null)
+        IDualShock4Controller? controller = Volatile.Read(ref _controller);
+        if (!IsPlugged || controller is null)
             return PadResult.Fail(PadError.NotPlugged);
 
         MotionSample motion;
@@ -77,7 +78,7 @@ public sealed class ViGemDs4Pad : IVirtualPad
 
         try
         {
-            _controller.SubmitRawReport(_reportBuffer);
+            controller.SubmitRawReport(_reportBuffer);
             return PadResult.Ok();
         }
         catch (Exception)
@@ -102,9 +103,9 @@ public sealed class ViGemDs4Pad : IVirtualPad
         lock (_motionGate)
             _latestMotion = default;
 
-        Cleanup(_client, _controller);
-        _client = null;
-        _controller = null;
+        ViGEmClient? client = Interlocked.Exchange(ref _client, null);
+        IDualShock4Controller? controller = Interlocked.Exchange(ref _controller, null);
+        Cleanup(client, controller);
     }
 
     public void Dispose()
@@ -135,6 +136,10 @@ public sealed class ViGemDs4Pad : IVirtualPad
             controller.FeedbackReceived -= OnFeedbackReceived;
 #pragma warning restore CS0618
             try { controller.Disconnect(); } catch { /* best effort */ }
+            if (controller is IDisposable disposableController)
+            {
+                try { disposableController.Dispose(); } catch { /* best effort */ }
+            }
         }
         client?.Dispose();
     }
