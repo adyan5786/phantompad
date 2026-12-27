@@ -7,6 +7,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - No unreleased changes yet.
 
+## [1.2.0-beta.1] - 2026-12-28
+
+### Added
+- Additive Protocol v1 `KEYBOARD` (`0x03`) and `MOUSE` (`0x04`) frames gated by authenticated `CONFIG` negotiation (`FEATURE_PC_INPUT` `0x0004`), keeping v1.0/v1.1 protocol compatibility.
+- Default-OFF, unelevated Windows PC input sink (`WindowsPcInputSink`) with strict key allowlist/blocklist preserving `Alt+Tab` while blocking dangerous OS shortcuts.
+- Tray quick-switch controls and tray-owned `NativeWindow` global hotkeys for toggling PC input and switching modes without requiring the main window to stay open.
+- Xbox Guide button pill in the host `Live input & motion` visualizer.
+- Non-DSU `PORTRAIT` layout support and redesigned portrait `Media & Mouse` preset featuring a dedicated scroll strip and deferred tap / double-tap-and-drag gestures.
+- Schema v1 per-layout `hardwareBindings` capture and mapping for physical phone buttons (e.g. volume keys).
+
+### Changed
+- Upgraded Android's Motion settings card to a 3-mode selector (`Off`, `Sticks`, `Native (DSU/PS4)`) with updated preset ordering (`media_mouse` #5) and per-preset motion defaults.
+- Switched the layout editor toolbar to a 2-row layout in portrait orientation (keeping 1-row in landscape).
+
+### Fixed
+- Added `BackHandler` support on `PairingScreen` and auto-scroll to the selected layout pill on the `Connect` tab.
+- Fixed `Connected` notification matching by `DeviceId`, tray menu ampersand rendering, and WPF `ScrollBar` thumb-drag handling.
+- Completed `REVIEW-V12` hardening across PC input gating, stuck-key release, layout validation, and editor/session edge cases.
+
 ## [1.1.0] - 2026-12-27
 
 ### Added
