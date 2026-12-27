@@ -233,6 +233,7 @@ host/src/PhantomPad.Core/Trust/TrustedStoreModels.cs | Trusted device, identity,
 host/src/PhantomPad.Core/Trust/ITrustedStore.cs | Host trusted device and identity store interface | ITrustedStore | WindowsTrustedStoreTests
 host/tests/PhantomPad.Core.Tests/PhantomPad.Core.Tests.csproj | Core xUnit test project (references Core, StatsSummary, StabilityLab) | - | -
 host/tests/PhantomPad.Core.Tests/SmokeTests.cs | Trivial xUnit smoke test | SmokeTests | SmokeTests.TrueIsTrue
+host/tests/PhantomPad.Core.Tests/PcInput/PcInputTests.cs | Allowlist, held-mod block, SecureLinkHost 0x03/0x04/CONFIG/ReleaseAll, Discovery | PcInputTests
 host/tests/PhantomPad.Core.Tests/Pad/FakePad.cs | In-memory IVirtualPad double (+Feedback, motion) | FakePad | PadStateTests
 host/tests/PhantomPad.Core.Tests/Pad/Ds4ReportExBuilderTests.cs | DS4 report, 4-pose, 0-alloc tests | Ds4ReportExBuilderTests
 host/tests/PhantomPad.Core.Tests/Pad/PadStateTests.cs | Unit tests for PadState, Normalize, FakePad | PadStateTests | PadStateTests
@@ -285,7 +286,6 @@ host/tests/PhantomPad.Windows.Tests/Diagnostics/DiagnosticsAndLoggingTests.cs | 
 host/src/PhantomPad.Windows/Settings/StartupRegistration.cs | Per-user HKCU Run registry startup registration (no admin) | IStartupRegistration, WindowsStartupRegistration | -
 host/src/PhantomPad.Windows/Runtime/HostRuntimeTelemetry.cs | Seqlock LiveTelemetrySnapshot, ManagedVirtualPad, swappable CompositeMotionSink | LiveTelemetrySnapshot | HostRuntimeTests
 host/src/PhantomPad.Windows/Runtime/HostRuntime.cs | Shared listen/pair runtime (+ConnectedDeviceId, DSU, PcInput) | HostRuntime, HostRuntimeOptions | HostRuntimeTests
-host/tests/PhantomPad.Core.Tests/PcInput/PcInputTests.cs | Allowlist, held-mod block, SecureLinkHost 0x03/0x04/CONFIG/ReleaseAll, Discovery | PcInputTests | PcInputTests
 host/tests/PhantomPad.Windows.Tests/PcInput/WindowsPcInputSinkTests.cs | SendInput VK, mouse button diff, ReleaseAll, disallowed key tests | WindowsPcInputSinkTests | WindowsPcInputSinkTests
 host/tests/PhantomPad.Windows.Tests/Settings/HostSettingsStoreTests.cs | Tests for HostSettingsStore defaults (+PcInput, GlobalHotkeys), round-trip | HostSettingsStoreTests | HostSettingsStoreTests
 host/tests/PhantomPad.Windows.Tests/Runtime/HostRuntimeTests.cs | HostRuntime listen, 0-timer idle, dedup connect, pairing tests | HostRuntimeTests | HostRuntimeTests
@@ -327,10 +327,10 @@ host/src/PhantomPad.App/Pages/SettingsPage.xaml(.cs) | Settings: PcInput+UIPI, h
 host/src/PhantomPad.App/Pages/AboutPage.xaml(.cs) | About page: version, protocol version, GPL-3.0-or-later licence, project link, third-party notices | AboutPage | -
 host/src/PhantomPad.App/TrayApplicationContext.MainWindow.cs | Open/close MainWindow, tray left-click, Pair->Connect, reset PairVM, visualizer dispose | TrayApplicationContext | TrayShellTests
 THIRD_PARTY_NOTICES.md | OFL 1.1, ViGEmBus BSD-3, Torann/BouncyCastle/ViGEm.Client MIT, kotlinx/test notices | - | -
-README.md | Release README: hero, badges, screenshots, install, pairing, setup, DS4/DSU motion, FAQ | - | -
+README.md | Release README: hero, badges, screenshots, install, pairing, setup, DS4/DSU motion, PC input, FAQ | - | -
 SECURITY.md | Supported versions, private advisory reporting, security architecture overview | - | -
 CONTRIBUTING.md | Repo layout, prerequisites, build/test commands, AGENTS conventions, PR checklist | - | -
-CHANGELOG.md | Keep a Changelog entries matching release.yml parser ([1.0.0] to v0.1.0-alpha.1) | - | -
+CHANGELOG.md | Keep a Changelog entries matching release.yml parser | - | -
 .github/ISSUE_TEMPLATE/bug_report.yml | Bug report form (device/OS/app versions, transport, repro, diagnostics zip) | - | -
 .github/ISSUE_TEMPLATE/feature_request.yml | Feature request form | - | -
 .github/ISSUE_TEMPLATE/config.yml | Disables blank issues; directs security reports to private advisories | - | -
@@ -358,9 +358,10 @@ protocol/vectors/handshake.json | Golden hex vectors for dev-link HELLO, HELLO_A
 protocol/vectors/noise-handshake.json | Deterministic fixed-ephemeral Noise XX/IK HS_MSG and AEAD transport vectors | - | -
 protocol/vectors/discovery.json | Golden hex vectors for DISCOVER_REQ, DISCOVER_RESP | - | -
 protocol/vectors/control.json | Golden hex vectors for CONFIG, LAYOUT, RUMBLE | - | -
+protocol/vectors/pc-input.json | Golden hex vectors for KEYBOARD (0x03) and MOUSE (0x04) + malformed cases | - | ProtocolVectorTests
 protocol/vectors/malformed.json | Malformed, oversize, unknown-type, wrong-version test vectors | - | -
 protocol/scenarios/*.json | 7 deterministic StateReceiver fault and timing scenarios | - | ScenarioRunnerTests
-VERSION | Single source of truth for app version (1.0.0) read by Android Gradle and host MSBuild | - | -
+VERSION | Single source of truth for app version read by Android Gradle and host MSBuild | - | -
 .github/workflows/ci.yml | GitHub Actions CI for host (.NET 10 Release build + tests) and android (JDK 17 / Gradle) | - | -
 .github/workflows/release.yml | Tag-only (v*) release workflow: SHA-pinned actions, Inno 6.7.1, step-scoped signing secrets | - | -
 scripts/dev.ps1 | PowerShell dev helpers: Install-Debug, Open-App, Show-Log, Pull-Stats, Run-Host, Pair-Host, Network-Check | - | -
@@ -390,8 +391,8 @@ host/tests/PhantomPad.Core.Tests/Stats/StabilityLabTests.cs | Unit tests for Lab
 docs/screenshots/README.md | Screenshot list (6 Android, 4 PC) and capture tips | - | -
 docs/PERF.md | Real-device perf runs, clean P5.6/P5.7 soaks, TEST-5B, Run B (EF 0xB8), StabilityLab, idle/active host cost | - | -
 docs/RELEASING.md | Release keystore, backup warning, GitHub Actions secrets, VERSION bump, build scripts | - | -
-docs/TESTING.md | Test environment baseline, Bluetooth/USB tether notes, and v1.0.0 QA record (incl. SmartScreen) | - | -
-docs/DECISIONS.md | Architectural decisions D-001 through D-054 including D-008 crypto, D-036 DSCP EF, D-037 dark mode | - | -
+docs/TESTING.md | Test environment baseline, Bluetooth/USB tether notes, release QA records, clean VM verification | - | -
+docs/DECISIONS.md | Architectural decisions D-001 through D-057 including D-008 crypto, D-036 DSCP EF, D-037 dark mode | - | -
 docs/spikes/bluetooth.md | P6.1 Bluetooth RFCOMM spike report, measurements, and library comparison | - | -
 docs/spikes/bluetooth/host/BtSpikeHost.csproj | Throwaway .NET 10 BT spike host project (32feet + Winsock AF_BTH) | - | -
 docs/spikes/bluetooth/host/Program.cs | Spike CLI framing 40-byte 125 Hz echo/paced BT RFCOMM server | Program | -
