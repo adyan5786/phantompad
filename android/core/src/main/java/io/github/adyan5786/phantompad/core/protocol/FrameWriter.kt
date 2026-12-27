@@ -288,6 +288,132 @@ object FrameWriter {
         return ProtocolConstants.HEADER_SIZE + ProtocolConstants.RUMBLE_PAYLOAD_SIZE
     }
 
+    fun tryWriteKeyboard(
+        destination: ByteArray,
+        destOffset: Int,
+        header: FrameHeader,
+        reliable: ReliablePrefix,
+        payload: KeyboardPayload,
+    ): Int = writeKeyboardFields(
+        destination, destOffset,
+        header.version, header.typeCode, header.flags, header.sessionId, header.counter,
+        reliable.msgId, reliable.attempt,
+        payload.action, payload.keyCode, payload.modifiers, payload.reserved,
+    )
+
+    fun tryWriteKeyboard(
+        destination: ByteArray,
+        destOffset: Int,
+        header: MutableFrameHeader,
+        reliable: MutableReliablePrefix,
+        payload: MutableKeyboardPayload,
+    ): Int = writeKeyboardFields(
+        destination, destOffset,
+        header.version, header.typeCode, header.flags, header.sessionId, header.counter,
+        reliable.msgId, reliable.attempt,
+        payload.action, payload.keyCode, payload.modifiers, payload.reserved,
+    )
+
+    fun tryWriteMouse(
+        destination: ByteArray,
+        destOffset: Int,
+        header: FrameHeader,
+        payload: MousePayload,
+    ): Int = writeMouseFields(
+        destination, destOffset,
+        header.version, header.typeCode, header.flags, header.sessionId, header.counter,
+        payload.dx, payload.dy, payload.wheelY, payload.wheelX, payload.buttons, payload.flags, payload.reserved,
+    )
+
+    fun tryWriteMouse(
+        destination: ByteArray,
+        destOffset: Int,
+        header: MutableFrameHeader,
+        payload: MutableMousePayload,
+    ): Int = writeMouseFields(
+        destination, destOffset,
+        header.version, header.typeCode, header.flags, header.sessionId, header.counter,
+        payload.dx, payload.dy, payload.wheelY, payload.wheelX, payload.buttons, payload.flags, payload.reserved,
+    )
+
+    private fun writeKeyboardFields(
+        dst: ByteArray,
+        off: Int,
+        version: Int,
+        typeCode: Int,
+        flags: Int,
+        sessionId: Long,
+        counter: Long,
+        msgId: Int,
+        attempt: Int,
+        action: Int,
+        keyCode: Int,
+        modifiers: Int,
+        reserved: Long,
+    ): Int {
+        val total = ProtocolConstants.HEADER_SIZE + ProtocolConstants.RELIABLE_PREFIX_SIZE + ProtocolConstants.KEYBOARD_BODY_SIZE
+        if (typeCode != MessageType.KEYBOARD.code ||
+            (flags and FrameFlags.RELIABLE) == 0 ||
+            msgId !in 1..0xFFFF ||
+            !KeyboardAction.isValid(action) ||
+            !PcKeyCode.isDefinedCode(keyCode) ||
+            (modifiers and ProtocolConstants.VALID_KEYBOARD_MODIFIERS_MASK.inv()) != 0 ||
+            reserved != 0L ||
+            !hasRange(dst, off, total)
+        ) {
+            return -1
+        }
+        writeHeaderFields(dst, off, version, typeCode, flags, sessionId, counter)
+        val pOff = off + ProtocolConstants.HEADER_SIZE
+        writeU16LE(dst, pOff, msgId)
+        writeU8(dst, pOff + 2, attempt)
+        writeU8(dst, pOff + 3, 0)
+        val b = pOff + ProtocolConstants.RELIABLE_PREFIX_SIZE
+        writeU8(dst, b, action)
+        writeU16LE(dst, b + 1, keyCode)
+        writeU8(dst, b + 3, modifiers)
+        writeU32LE(dst, b + 4, 0L)
+        return total
+    }
+
+    private fun writeMouseFields(
+        dst: ByteArray,
+        off: Int,
+        version: Int,
+        typeCode: Int,
+        flags: Int,
+        sessionId: Long,
+        counter: Long,
+        dx: Short,
+        dy: Short,
+        wheelY: Short,
+        wheelX: Short,
+        buttons: Int,
+        mouseFlags: Int,
+        reserved: Int,
+    ): Int {
+        val total = ProtocolConstants.HEADER_SIZE + ProtocolConstants.MOUSE_PAYLOAD_SIZE
+        if (typeCode != MessageType.MOUSE.code ||
+            (flags and FrameFlags.RELIABLE) != 0 ||
+            (buttons and ProtocolConstants.VALID_MOUSE_BUTTONS_MASK.inv()) != 0 ||
+            mouseFlags != 0 ||
+            reserved != 0 ||
+            !hasRange(dst, off, total)
+        ) {
+            return -1
+        }
+        writeHeaderFields(dst, off, version, typeCode, flags, sessionId, counter)
+        val b = off + ProtocolConstants.HEADER_SIZE
+        writeI16LE(dst, b, dx)
+        writeI16LE(dst, b + 2, dy)
+        writeI16LE(dst, b + 4, wheelY)
+        writeI16LE(dst, b + 6, wheelX)
+        writeU8(dst, b + 8, buttons)
+        writeU8(dst, b + 9, 0)
+        writeU16LE(dst, b + 10, 0)
+        return total
+    }
+
     private fun writeHeaderFields(
         dst: ByteArray,
         off: Int,

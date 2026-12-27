@@ -122,6 +122,17 @@ public sealed class FrameFuzzAndRoundTripTests
         Assert.True(FrameReader.TryReadHeader(buf[..n], out _, out p, out _));
         Assert.True(FrameReader.TryReadRumble(p, out RumblePayload rumbleOut, out _));
         Assert.Equal(rumbleIn, rumbleOut);
+
+        KeyboardPayload kbIn = new(KeyboardAction.Tap, PcKeyCode.C, KeyboardModifiers.Ctrl | KeyboardModifiers.Shift);
+        Assert.True(FrameWriter.TryWriteKeyboard(buf, h(MessageType.Keyboard, FrameFlags.Reliable), rel, kbIn, out n));
+        Assert.True(FrameReader.TryReadKeyboardFrame(buf[..n], out prh, out relOut, out KeyboardPayload kbOut, out _));
+        Assert.Equal(rel, relOut);
+        Assert.Equal(kbIn, kbOut);
+
+        MousePayload mouseIn = new(-120, 45, 120, -60, MouseButtons.Left | MouseButtons.Forward);
+        Assert.True(FrameWriter.TryWriteMouse(buf, h(MessageType.Mouse), mouseIn, out n));
+        Assert.True(FrameReader.TryReadMouseFrame(buf[..n], out prh, out MousePayload mouseOut, out _));
+        Assert.Equal(mouseIn, mouseOut);
     }
 
     [Fact]
@@ -169,6 +180,48 @@ public sealed class FrameFuzzAndRoundTripTests
             if (!FrameWriter.TryWriteState(buffer, header, payload, out int written) ||
                 !FrameReader.TryReadStateFrame(buffer[..written], out _, out StatePayload decoded, out _) ||
                 decoded != payload)
+            {
+                allOk = false;
+                break;
+            }
+        }
+        long after = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.True(allOk);
+        Assert.Equal(0, after - before);
+    }
+
+    [Fact]
+    public void KeyboardAndMouseEncodeAndDecode_AllocateZeroBytes()
+    {
+        Span<byte> kbBuf = stackalloc byte[ProtocolConstants.HeaderSize + ProtocolConstants.ReliablePrefixSize + ProtocolConstants.KeyboardBodySize];
+        Span<byte> mouseBuf = stackalloc byte[ProtocolConstants.HeaderSize + ProtocolConstants.MousePayloadSize];
+        FrameHeader kbHeader = new(1, MessageType.Keyboard, FrameFlags.Reliable, 0x12345678, 2);
+        ReliablePrefix rel = new(5, 0, 0);
+        KeyboardPayload kbPayload = new(KeyboardAction.Tap, PcKeyCode.C, KeyboardModifiers.Ctrl);
+        FrameHeader mouseHeader = new(1, MessageType.Mouse, FrameFlags.None, 0x12345678, 3);
+        MousePayload mousePayload = new(120, -45, 120, -60, MouseButtons.Left | MouseButtons.Middle);
+
+        for (int i = 0; i < 10_000; i++)
+        {
+            Assert.True(FrameWriter.TryWriteKeyboard(kbBuf, kbHeader, rel, kbPayload, out int kn));
+            Assert.True(FrameReader.TryReadKeyboardFrame(kbBuf[..kn], out _, out _, out KeyboardPayload kw, out _));
+            Assert.Equal(kbPayload, kw);
+            Assert.True(FrameWriter.TryWriteMouse(mouseBuf, mouseHeader, mousePayload, out int mn));
+            Assert.True(FrameReader.TryReadMouseFrame(mouseBuf[..mn], out _, out MousePayload mw, out _));
+            Assert.Equal(mousePayload, mw);
+        }
+
+        bool allOk = true;
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++)
+        {
+            if (!FrameWriter.TryWriteKeyboard(kbBuf, kbHeader, rel, kbPayload, out int kn) ||
+                !FrameReader.TryReadKeyboardFrame(kbBuf[..kn], out _, out _, out KeyboardPayload kbOut, out _) ||
+                kbOut != kbPayload ||
+                !FrameWriter.TryWriteMouse(mouseBuf, mouseHeader, mousePayload, out int mn) ||
+                !FrameReader.TryReadMouseFrame(mouseBuf[..mn], out _, out MousePayload mouseOut, out _) ||
+                mouseOut != mousePayload)
             {
                 allOk = false;
                 break;
@@ -317,6 +370,8 @@ public sealed class FrameFuzzAndRoundTripTests
         if (FrameWriter.TryWriteConfig(buf, H(MessageType.Config, FrameFlags.Reliable), rel, new ConfigPayload(125, 300, ConfigFeatures.Rumble), out n)) list.Add(buf[..n].ToArray());
         if (FrameWriter.TryWriteLayout(buf, H(MessageType.Layout, FrameFlags.Reliable), rel, new LayoutPayload(1, 0, 1, new byte[] { 1, 2, 3 }), out n)) list.Add(buf[..n].ToArray());
         if (FrameWriter.TryWriteRumble(buf, H(MessageType.Rumble), new RumblePayload(100, 200, 50), out n)) list.Add(buf[..n].ToArray());
+        if (FrameWriter.TryWriteKeyboard(buf, H(MessageType.Keyboard, FrameFlags.Reliable), rel, new KeyboardPayload(KeyboardAction.Tap, PcKeyCode.A, KeyboardModifiers.Ctrl), out n)) list.Add(buf[..n].ToArray());
+        if (FrameWriter.TryWriteMouse(buf, H(MessageType.Mouse), new MousePayload(10, -10, 120, 0, MouseButtons.Left), out n)) list.Add(buf[..n].ToArray());
         return list.ToArray();
     }
 }

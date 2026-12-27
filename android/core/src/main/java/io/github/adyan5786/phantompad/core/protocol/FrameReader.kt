@@ -182,6 +182,7 @@ object FrameReader {
         val typeCode = headerResult.header.typeCode
 
         val requiresReliable = when (typeCode) {
+            MessageType.KEYBOARD.code,
             MessageType.HS_MSG.code,
             MessageType.CONFIG.code,
             MessageType.LAYOUT.code -> true
@@ -189,6 +190,7 @@ object FrameReader {
         }
         val forbidsReliable = when (typeCode) {
             MessageType.STATE.code,
+            MessageType.MOUSE.code,
             MessageType.ACK.code,
             MessageType.ERROR.code,
             MessageType.DISCOVER_REQ.code,
@@ -325,6 +327,192 @@ object FrameReader {
         outState.accelZ = readI16LE(payload, offset + 24)
         outState.motionFlags = readU16LE(payload, offset + 26)
         outState.phoneTimestampUs = readI64LE(payload, offset + 28)
+        return ProtocolErrorCode.NONE
+    }
+
+    fun tryReadKeyboardFrame(
+        frame: ByteArray,
+        offset: Int,
+        length: Int,
+        outHeader: MutableFrameHeader,
+        outReliable: MutableReliablePrefix,
+        outKeyboard: MutableKeyboardPayload,
+    ): ProtocolErrorCode {
+        if (!hasRange(frame, offset, length) ||
+            length < ProtocolConstants.MIN_FRAME_SIZE ||
+            length > ProtocolConstants.MAX_FRAME_SIZE ||
+            frame[offset] != ProtocolConstants.MAGIC_0 ||
+            frame[offset + 1] != ProtocolConstants.MAGIC_1
+        ) {
+            outHeader.reset()
+            outReliable.reset()
+            outKeyboard.reset()
+            return ProtocolErrorCode.MALFORMED_FRAME
+        }
+
+        val version = readU8(frame, offset + 2)
+        val typeCode = readU8(frame, offset + 3)
+        val flags = readU8(frame, offset + 4) and ProtocolConstants.VALID_FLAGS_MASK
+        val sessionId = readU32LE(frame, offset + 5)
+        val counter = readI64LE(frame, offset + 9)
+        outHeader.set(version, typeCode, flags, sessionId, counter)
+
+        if (version != ProtocolConstants.VERSION_1) {
+            outReliable.reset()
+            outKeyboard.reset()
+            return ProtocolErrorCode.UNSUPPORTED_VERSION
+        }
+        if (!ProtocolConstants.isDefinedV1Type(typeCode)) {
+            outReliable.reset()
+            outKeyboard.reset()
+            return ProtocolErrorCode.UNKNOWN_TYPE
+        }
+        if (typeCode != MessageType.KEYBOARD.code ||
+            (flags and FrameFlags.RELIABLE) == 0 ||
+            (flags and FrameFlags.ENCRYPTED) != 0
+        ) {
+            outReliable.reset()
+            outKeyboard.reset()
+            return ProtocolErrorCode.MALFORMED_FRAME
+        }
+
+        val payloadOffset = offset + ProtocolConstants.HEADER_SIZE
+        val payloadLength = length - ProtocolConstants.HEADER_SIZE
+        if (payloadLength < ProtocolConstants.RELIABLE_PREFIX_SIZE) {
+            outReliable.reset()
+            outKeyboard.reset()
+            return ProtocolErrorCode.MALFORMED_FRAME
+        }
+
+        val msgId = readU16LE(frame, payloadOffset)
+        val attempt = readU8(frame, payloadOffset + 2)
+        val relReserved = readU8(frame, payloadOffset + 3)
+        if (msgId == 0 || relReserved != 0) {
+            outReliable.reset()
+            outKeyboard.reset()
+            return ProtocolErrorCode.MALFORMED_FRAME
+        }
+        outReliable.msgId = msgId
+        outReliable.attempt = attempt
+        outReliable.reserved = relReserved
+
+        return tryReadKeyboard(
+            frame,
+            payloadOffset + ProtocolConstants.RELIABLE_PREFIX_SIZE,
+            payloadLength - ProtocolConstants.RELIABLE_PREFIX_SIZE,
+            outKeyboard,
+        )
+    }
+
+    fun tryReadKeyboard(
+        body: ByteArray,
+        offset: Int,
+        length: Int,
+        outKeyboard: MutableKeyboardPayload,
+    ): ProtocolErrorCode {
+        if (length != ProtocolConstants.KEYBOARD_BODY_SIZE || !hasRange(body, offset, length)) {
+            outKeyboard.reset()
+            return ProtocolErrorCode.MALFORMED_FRAME
+        }
+
+        val action = readU8(body, offset)
+        val keyCode = readU16LE(body, offset + 1)
+        val modifiers = readU8(body, offset + 3)
+        val reserved = readU32LE(body, offset + 4)
+
+        if (!KeyboardAction.isValid(action) ||
+            !PcKeyCode.isDefinedCode(keyCode) ||
+            (modifiers and ProtocolConstants.VALID_KEYBOARD_MODIFIERS_MASK.inv()) != 0 ||
+            reserved != 0L
+        ) {
+            outKeyboard.reset()
+            return ProtocolErrorCode.MALFORMED_FRAME
+        }
+
+        outKeyboard.set(action, keyCode, modifiers, reserved)
+        return ProtocolErrorCode.NONE
+    }
+
+    fun tryReadMouseFrame(
+        frame: ByteArray,
+        offset: Int,
+        length: Int,
+        outHeader: MutableFrameHeader,
+        outMouse: MutableMousePayload,
+    ): ProtocolErrorCode {
+        if (!hasRange(frame, offset, length) ||
+            length < ProtocolConstants.MIN_FRAME_SIZE ||
+            length > ProtocolConstants.MAX_FRAME_SIZE ||
+            frame[offset] != ProtocolConstants.MAGIC_0 ||
+            frame[offset + 1] != ProtocolConstants.MAGIC_1
+        ) {
+            outHeader.reset()
+            outMouse.reset()
+            return ProtocolErrorCode.MALFORMED_FRAME
+        }
+
+        val version = readU8(frame, offset + 2)
+        val typeCode = readU8(frame, offset + 3)
+        val flags = readU8(frame, offset + 4) and ProtocolConstants.VALID_FLAGS_MASK
+        val sessionId = readU32LE(frame, offset + 5)
+        val counter = readI64LE(frame, offset + 9)
+        outHeader.set(version, typeCode, flags, sessionId, counter)
+
+        if (version != ProtocolConstants.VERSION_1) {
+            outMouse.reset()
+            return ProtocolErrorCode.UNSUPPORTED_VERSION
+        }
+        if (!ProtocolConstants.isDefinedV1Type(typeCode)) {
+            outMouse.reset()
+            return ProtocolErrorCode.UNKNOWN_TYPE
+        }
+        if (typeCode != MessageType.MOUSE.code ||
+            (flags and (FrameFlags.RELIABLE or FrameFlags.ENCRYPTED)) != 0
+        ) {
+            outMouse.reset()
+            return ProtocolErrorCode.MALFORMED_FRAME
+        }
+
+        return tryReadMouse(
+            frame,
+            offset + ProtocolConstants.HEADER_SIZE,
+            length - ProtocolConstants.HEADER_SIZE,
+            outMouse,
+        )
+    }
+
+    fun tryReadMouse(
+        payload: ByteArray,
+        offset: Int,
+        length: Int,
+        outMouse: MutableMousePayload,
+    ): ProtocolErrorCode {
+        if (length != ProtocolConstants.MOUSE_PAYLOAD_SIZE || !hasRange(payload, offset, length)) {
+            outMouse.reset()
+            return ProtocolErrorCode.MALFORMED_FRAME
+        }
+
+        val buttons = readU8(payload, offset + 8)
+        val flags = readU8(payload, offset + 9)
+        val reserved = readU16LE(payload, offset + 10)
+
+        if ((buttons and ProtocolConstants.VALID_MOUSE_BUTTONS_MASK.inv()) != 0 ||
+            flags != 0 ||
+            reserved != 0
+        ) {
+            outMouse.reset()
+            return ProtocolErrorCode.MALFORMED_FRAME
+        }
+
+        outMouse.set(
+            dx = readI16LE(payload, offset),
+            dy = readI16LE(payload, offset + 2),
+            wheelY = readI16LE(payload, offset + 4),
+            wheelX = readI16LE(payload, offset + 6),
+            buttons = buttons,
+            flags = flags,
+            reserved = reserved,
+        )
         return ProtocolErrorCode.NONE
     }
 }

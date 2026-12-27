@@ -22,6 +22,8 @@ public static class ProtocolConstants
     public const ushort DefaultUdpPort = 45821;
 
     public const int StatePayloadSize = 36;
+    public const int KeyboardBodySize = 8;
+    public const int MousePayloadSize = 12;
     public const int AckPayloadSize = 32;
     public const int PingPayloadSize = 8;
     public const int PongPayloadSize = 16;
@@ -48,6 +50,8 @@ public static class ProtocolConstants
 
     public const ushort ValidButtonMask = 0x7FFF;
     public const byte ValidFlagsMask = 0x07;
+    public const byte ValidKeyboardModifiersMask = 0x0F;
+    public const byte ValidMouseButtonsMask = 0x1F;
 
     public const ushort MotionFlagValid = 0x0001;
     public const int MotionGyroScale = 16;
@@ -55,7 +59,7 @@ public static class ProtocolConstants
 
     public static bool IsDefinedV1Type(MessageType type) => type switch
     {
-        MessageType.State => true,
+        MessageType.State or MessageType.Keyboard or MessageType.Mouse => true,
         MessageType.Ack or MessageType.Ping or MessageType.Pong or MessageType.Bye or MessageType.Error => true,
 #if DEV_INSECURE_LINK
         MessageType.Hello or MessageType.HelloAck or
@@ -71,6 +75,8 @@ public enum MessageType : byte
 {
     Invalid = 0x00,
     State = 0x01,
+    Keyboard = 0x03,
+    Mouse = 0x04,
     Ack = 0x20,
     Ping = 0x21,
     Pong = 0x22,
@@ -162,6 +168,7 @@ public enum ProtocolCapabilities : ushort
     Rumble = 0x0002,
     TransportUdp = 0x0004,
     TransportBluetooth = 0x0008,
+    PcInput = 0x0010,
 }
 
 [Flags]
@@ -170,6 +177,35 @@ public enum ConfigFeatures : ushort
     None = 0,
     Rumble = 0x0001,
     Motion = 0x0002,
+    PcInput = 0x0004,
+}
+
+public enum KeyboardAction : byte
+{
+    Tap = 0,
+    Down = 1,
+    Up = 2,
+}
+
+[Flags]
+public enum KeyboardModifiers : byte
+{
+    None = 0,
+    Ctrl = 0x01,
+    Shift = 0x02,
+    Alt = 0x04,
+    Win = 0x08,
+}
+
+[Flags]
+public enum MouseButtons : byte
+{
+    None = 0,
+    Left = 0x01,
+    Right = 0x02,
+    Middle = 0x04,
+    Back = 0x08,
+    Forward = 0x10,
 }
 
 public readonly struct Bytes16 : IEquatable<Bytes16>

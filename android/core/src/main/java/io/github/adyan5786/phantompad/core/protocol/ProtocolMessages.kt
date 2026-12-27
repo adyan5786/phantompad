@@ -297,3 +297,62 @@ data class RumblePayload(
     val rightMotor: Int,
     val durationMs: Int,
 )
+
+data class KeyboardPayload(
+    val action: Int,
+    val keyCode: Int,
+    val modifiers: Int,
+    val reserved: Long = 0L,
+)
+
+class MutableKeyboardPayload(
+    var action: Int = 0,
+    var keyCode: Int = 0,
+    var modifiers: Int = 0,
+    var reserved: Long = 0L,
+) {
+    fun set(action: Int, keyCode: Int, modifiers: Int, reserved: Long = 0L) {
+        this.action = action
+        this.keyCode = keyCode
+        this.modifiers = modifiers
+        this.reserved = reserved
+    }
+
+    fun reset() = set(0, 0, 0, 0L)
+
+    fun toImmutable(): KeyboardPayload = KeyboardPayload(action, keyCode, modifiers, reserved)
+}
+
+data class MousePayload(
+    val dx: Short,
+    val dy: Short,
+    val wheelY: Short,
+    val wheelX: Short,
+    val buttons: Int,
+    val flags: Int = 0,
+    val reserved: Int = 0,
+)
+
+class MutableMousePayload(
+    var dx: Short = 0,
+    var dy: Short = 0,
+    var wheelY: Short = 0,
+    var wheelX: Short = 0,
+    var buttons: Int = 0,
+    var flags: Int = 0,
+    var reserved: Int = 0,
+) {
+    fun set(dx: Short, dy: Short, wheelY: Short, wheelX: Short, buttons: Int, flags: Int = 0, reserved: Int = 0) {
+        this.dx = dx
+        this.dy = dy
+        this.wheelY = wheelY
+        this.wheelX = wheelX
+        this.buttons = buttons
+        this.flags = flags
+        this.reserved = reserved
+    }
+
+    fun reset() = set(0, 0, 0, 0, 0, 0, 0)
+
+    fun toImmutable(): MousePayload = MousePayload(dx, dy, wheelY, wheelX, buttons, flags, reserved)
+}

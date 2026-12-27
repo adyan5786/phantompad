@@ -21,6 +21,8 @@ internal fun tryParsePayload(frame: ByteArray, headerRes: MutableHeaderResult): 
     val bLen = headerRes.bodyLength
     return when (headerRes.header.type) {
         MessageType.STATE -> FrameReader.tryReadState(frame, bOff, bLen, MutableStatePayload())
+        MessageType.KEYBOARD -> FrameReader.tryReadKeyboard(frame, bOff, bLen, MutableKeyboardPayload())
+        MessageType.MOUSE -> FrameReader.tryReadMouse(frame, bOff, bLen, MutableMousePayload())
         MessageType.ACK -> FrameReaderPayloads.tryReadAck(frame, bOff, bLen).error
         MessageType.PING -> FrameReaderPayloads.tryReadPing(frame, bOff, bLen).error
         MessageType.PONG -> FrameReaderPayloads.tryReadPong(frame, bOff, bLen).error
@@ -188,6 +190,25 @@ internal fun assertPayloadAndReencode(
             assertEquals(expected.int("rightMotor"), r.rightMotor)
             assertEquals(expected.int("durationMs"), r.durationMs)
             FrameWriter.tryWriteRumble(destination, 0, header, r)
+        }
+        MessageType.KEYBOARD -> {
+            val kb = FrameReaderPayloads.tryReadKeyboard(frame, bodyOffset, bodyLength).value!!
+            assertEquals(expected.int("action"), kb.action)
+            assertEquals(expected.int("keyCode"), kb.keyCode)
+            assertEquals(expected.int("modifiers"), kb.modifiers)
+            assertEquals(expected.u32("reserved"), kb.reserved)
+            FrameWriter.tryWriteKeyboard(destination, 0, header, reliable!!, kb)
+        }
+        MessageType.MOUSE -> {
+            val m = FrameReaderPayloads.tryReadMouse(frame, bodyOffset, bodyLength).value!!
+            assertEquals(expected.int("dx").toShort(), m.dx)
+            assertEquals(expected.int("dy").toShort(), m.dy)
+            assertEquals(expected.int("wheelY").toShort(), m.wheelY)
+            assertEquals(expected.int("wheelX").toShort(), m.wheelX)
+            assertEquals(expected.int("buttons"), m.buttons)
+            assertEquals(expected.int("flags"), m.flags)
+            assertEquals(expected.int("reserved"), m.reserved)
+            FrameWriter.tryWriteMouse(destination, 0, header, m)
         }
         else -> error("Unexpected type ${header.typeCode}")
     }

@@ -170,3 +170,18 @@ public readonly record struct RumblePayload(
     ushort LeftMotor,
     ushort RightMotor,
     ushort DurationMs);
+
+public readonly record struct KeyboardPayload(
+    KeyboardAction Action,
+    PcKeyCode KeyCode,
+    KeyboardModifiers Modifiers,
+    uint Reserved = 0);
+
+public readonly record struct MousePayload(
+    short Dx,
+    short Dy,
+    short WheelY,
+    short WheelX,
+    MouseButtons Buttons,
+    byte Flags = 0,
+    ushort Reserved = 0);

@@ -50,12 +50,12 @@ android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/editor/Wid
 android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/editor/EditorGeometry.kt | Grid snap, bounds, align | EditorGeometry | EditorTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/layout/editor/LayoutEditor.kt | Validated reducer, coalesceKey, action compat | LayoutEditor | EditorTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/time/IClock.kt | Injectable monotonic clock and timer scheduling interface | IClock, ScheduledTask | FakeClock
-android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/ProtocolConstants.kt | Wire v1 constants, enums, ProtocolVersionRange | ProtocolConstants, MessageType, HsPattern, ProtocolVersionRange, ProtocolErrorCode | ProtocolVectorTests
-android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/ProtocolMessages.kt | Immutable and mutable v1 header and payload types (incl. HsMsgPayload) | FrameHeader, MutableStatePayload, StatePayload, HsMsgPayload | ProtocolVectorTests
-android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/LittleEndian.kt | Bounds-checked LE primitives and strict UTF-8 decoder | - | ProtocolVectorTests
-android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/FrameWriter.kt | Non-throwing v1 frame/stream encoders (0-alloc STATE) | FrameWriter | ProtocolVectorTests, FrameFuzzAndRoundTripTests
-android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/FrameReader.kt | Non-throwing stream/header/STATE decoders (0-alloc) | FrameReader, MutableHeaderResult, MutableStreamResult | ProtocolVectorTests, FrameFuzzAndRoundTripTests
-android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/FrameReaderPayloads.kt | Non-throwing v1 payload decoders for link/handshake/control | FrameReaderPayloads, ReadResult | ProtocolVectorTests, FrameFuzzAndRoundTripTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/ProtocolConstants.kt | Wire v1 constants (+PC input), enums | ProtocolConstants, MessageType, ConfigFeatures | ProtocolVectorTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/PcKeyCode.kt | Curated logical PC keyboard key codes & 0-alloc check | PcKeyCode | ProtocolVectorTests, FrameFuzzAndRoundTripTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/ProtocolMessages.kt | v1 header and payload types (+Keyboard/Mouse mutable+immutable) | FrameHeader, StatePayload, KeyboardPayload, MousePayload | ProtocolVectorTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/FrameWriter.kt | Non-throwing v1 frame encoders (0-alloc STATE/KEYBOARD/MOUSE) | FrameWriter | ProtocolVectorTests, FrameFuzzAndRoundTripTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/FrameReader.kt | Non-throwing stream/header/STATE/KEYBOARD/MOUSE decoders (0-alloc) | FrameReader, MutableHeaderResult | ProtocolVectorTests, FrameFuzzAndRoundTripTests
+android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/FrameReaderPayloads.kt | Non-throwing v1 payload decoders (+Keyboard/Mouse) | FrameReaderPayloads, ReadResult | ProtocolVectorTests, FrameFuzzAndRoundTripTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/ControlChannelTypes.kt | Reliable control channel message, status, and options types | ControlTransmit, ControlMessage, ControlReceiveStatus, ControlChannelOptions | ControlChannelTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/protocol/ControlChannel.kt | Reliable mini-channel with 50/100/200/400 ms retries, 64-ID window, ordered delivery | ControlChannel | ControlChannelTests
 android/core/src/main/java/io/github/adyan5786/phantompad/core/session/PhoneSessionTypes.kt | PhoneSession states/events/EndReason codes | PhoneSessionState, PhoneSessionEvent, PhoneAction, PhoneSessionOptions, EndReason | PhoneSessionTests
@@ -79,9 +79,9 @@ android/core/src/main/java/io/github/adyan5786/phantompad/core/discovery/Discove
 android/core/src/test/java/io/github/adyan5786/phantompad/core/SmokeTest.kt | Core unit test smoke check | SmokeTest | SmokeTest.instantiatesCoreClass
 android/core/src/test/java/io/github/adyan5786/phantompad/core/AllocationProbe.kt | JVM ThreadMXBean min-allocation test helper with warmup | AllocationProbe | StateSenderTests, FrameFuzzAndRoundTripTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/MiniJson.kt | Zero-dep JSON parser and vector file loader | MiniJson, TestVectors | ProtocolVectorTests, ScenarioRunnerTests
-android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/VectorPayloadVerifier.kt | Golden vector payload assertion and re-encode helper | - | ProtocolVectorTests
-android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/ProtocolVectorTests.kt | Golden vector, truncation, and malformed frame tests | ProtocolVectorTests | ProtocolVectorTests
-android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/FrameFuzzAndRoundTripTests.kt | Round-trip, 10k random + mutated fuzz, 0-alloc/bounded tests | FrameFuzzAndRoundTripTests | FrameFuzzAndRoundTripTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/VectorPayloadVerifier.kt | Golden vector payload assertion (+KEYBOARD/MOUSE) | - | ProtocolVectorTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/ProtocolVectorTests.kt | Golden vector (+pc-input), truncation, malformed tests | ProtocolVectorTests | ProtocolVectorTests
+android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/FrameFuzzAndRoundTripTests.kt | Round-trip, fuzz, 0-alloc STATE/KEYBOARD/MOUSE tests | FrameFuzzAndRoundTripTests | FrameFuzzAndRoundTripTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/FaultSim.kt | Deterministic seeded loss, duplicate, reorder, delay sim | FaultSim, FaultSimOptions | ScenarioRunnerTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/ScenarioRunner.kt | JSON scenario runner driving FakeClock and StateSender | ScenarioRunner | ScenarioRunnerTests
 android/core/src/test/java/io/github/adyan5786/phantompad/core/protocol/ScenarioRunnerTests.kt | Runs all protocol/scenarios/*.json tests against StateSender | ScenarioRunnerTests | ScenarioRunnerTests
@@ -193,11 +193,12 @@ host/src/PhantomPad.Core/Motion/IMotionSink.cs | Core motion sample and session 
 host/src/PhantomPad.Core/Motion/DsuMotionConverter.cs | Phone USB-right landscape to DS4 axis converter (ay,-az,ax; -gy,-gz,gx) | DsuMotionAxes, DsuMotionConverter | DsuMotionAndCodecTests
 host/src/PhantomPad.Core/Motion/DsuCodec.cs | Non-throwing Cemuhook DSU v1001 codec and IEEE CRC32 | DsuConstants, DsuRequest, DsuCodec | DsuMotionAndCodecTests
 host/src/PhantomPad.Core/Motion/DsuServer.cs | 127.0.0.1-only 0-alloc DSU UDP server with 5s timeout, streaming & motion-valid state | DsuServerOptions, DsuServer | DsuServerTests
-host/src/PhantomPad.Core/Protocol/ProtocolConstants.cs | Wire v1 constants, enums, ProtocolVersionRange, Debug-only dev-link HELLO | ProtocolConstants, MessageType, HsPattern, ProtocolVersionRange, ProtocolErrorCode | ProtocolVectorTests
-host/src/PhantomPad.Core/Protocol/ProtocolMessages.cs | FrameHeader, ReliablePrefix, and v1 payload structs | FrameHeader, ReliablePrefix, StatePayload | ProtocolVectorTests
-host/src/PhantomPad.Core/Protocol/FrameWriter.cs | Span-based non-throwing v1 frame and stream encoders | FrameWriter | ProtocolVectorTests, FrameFuzzAndRoundTripTests
-host/src/PhantomPad.Core/Protocol/FrameReader.cs | Span-based non-throwing v1 header, stream, and STATE decoders | FrameReader | ProtocolVectorTests, FrameFuzzAndRoundTripTests
-host/src/PhantomPad.Core/Protocol/FrameReader.Payloads.cs | Span-based non-throwing v1 payload decoders | FrameReader | ProtocolVectorTests, FrameFuzzAndRoundTripTests
+host/src/PhantomPad.Core/Protocol/ProtocolConstants.cs | Wire v1 constants (+PC input), enums | ProtocolConstants, MessageType, ConfigFeatures | ProtocolVectorTests
+host/src/PhantomPad.Core/Protocol/PcKeyCode.cs | Curated logical PC keyboard key codes & 0-alloc check | PcKeyCode, PcKeyCodeExtensions | ProtocolVectorTests, FrameFuzzAndRoundTripTests
+host/src/PhantomPad.Core/Protocol/ProtocolMessages.cs | FrameHeader, ReliablePrefix, v1 payload structs (+Keyboard/Mouse) | FrameHeader, StatePayload, KeyboardPayload, MousePayload | ProtocolVectorTests
+host/src/PhantomPad.Core/Protocol/FrameWriter.cs | Span-based non-throwing v1 frame encoders (+Keyboard/Mouse) | FrameWriter | ProtocolVectorTests, FrameFuzzAndRoundTripTests
+host/src/PhantomPad.Core/Protocol/FrameReader.cs | Span-based non-throwing v1 header, stream, STATE decoders | FrameReader | ProtocolVectorTests, FrameFuzzAndRoundTripTests
+host/src/PhantomPad.Core/Protocol/FrameReader.Payloads.cs | Span-based non-throwing v1 payload decoders (+Keyboard/Mouse) | FrameReader | ProtocolVectorTests, FrameFuzzAndRoundTripTests
 host/src/PhantomPad.Core/Protocol/FaultSim.cs | Deterministic seeded loss, duplicate, reorder, delay sim | FaultSim, FaultSimOptions | FaultSimTests, ScenarioRunnerTests
 host/src/PhantomPad.Core/Protocol/ControlChannel.cs | Reliable mini-channel with 50/100/200/400 ms retries, 64-ID window, ordered delivery | ControlChannel, ControlChannelOptions | ControlChannelTests
 host/src/PhantomPad.Core/Session/HostSessionTypes.cs | HostSession states, events, PadOutput, and transition result types | SessionState, SessionEvent, PadOutput, SessionTransition | HostSessionTests
@@ -240,8 +241,8 @@ host/tests/PhantomPad.Core.Tests/Protocol/RepoPathHelper.cs | Locates repo root,
 host/tests/PhantomPad.Core.Tests/Protocol/FaultSimTests.cs | Unit tests for deterministic FaultSim | FaultSimTests | FaultSimTests
 host/tests/PhantomPad.Core.Tests/Protocol/ScenarioRunner.cs | JSON scenario runner driving FakeClock and StateReceiver | ScenarioRunner | ScenarioRunnerTests
 host/tests/PhantomPad.Core.Tests/Protocol/ScenarioRunnerTests.cs | Runs all protocol/scenarios/*.json tests | ScenarioRunnerTests | ScenarioRunnerTests
-host/tests/PhantomPad.Core.Tests/Protocol/ProtocolVectorTests.cs | Golden vector, truncation, and malformed frame tests | ProtocolVectorTests | ProtocolVectorTests
-host/tests/PhantomPad.Core.Tests/Protocol/FrameFuzzAndRoundTripTests.cs | Round-trip, 10k random + mutated fuzz, 0-alloc/bounded tests | FrameFuzzAndRoundTripTests | FrameFuzzAndRoundTripTests
+host/tests/PhantomPad.Core.Tests/Protocol/ProtocolVectorTests.cs | Golden vector (+pc-input), truncation, malformed tests | ProtocolVectorTests | ProtocolVectorTests
+host/tests/PhantomPad.Core.Tests/Protocol/FrameFuzzAndRoundTripTests.cs | Round-trip, fuzz, 0-alloc STATE/KEYBOARD/MOUSE tests | FrameFuzzAndRoundTripTests | FrameFuzzAndRoundTripTests
 host/tests/PhantomPad.Core.Tests/Protocol/ControlChannelTests.cs | FaultSim and unit tests for ControlChannel retries, dedup, reorder, wrap | ControlChannelTests | ControlChannelTests
 host/tests/PhantomPad.Core.Tests/Session/HostSessionTests.cs | Table-driven state x event matrix and link-lost/resume HostSession tests | HostSessionTests | HostSessionTests
 host/tests/PhantomPad.Core.Tests/Session/DevLinkHostTests.cs | Debug dev-link loopback, lifecycle, 20 Hz ACK, 0-alloc tests | DevLinkHostTests | DevLinkHostTests

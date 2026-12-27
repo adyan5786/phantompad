@@ -183,6 +183,7 @@ public static partial class FrameReader
         bool isReliable = (header.Flags & FrameFlags.Reliable) != 0;
         switch (header.Type)
         {
+            case MessageType.Keyboard:
             case MessageType.HsMsg:
             case MessageType.Config:
             case MessageType.Layout:
@@ -197,6 +198,7 @@ public static partial class FrameReader
                 break;
 
             case MessageType.State:
+            case MessageType.Mouse:
             case MessageType.Ack:
             case MessageType.Error:
             case MessageType.DiscoverReq:
