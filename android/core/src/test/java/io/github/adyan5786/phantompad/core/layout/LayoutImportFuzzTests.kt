@@ -31,7 +31,9 @@ class LayoutImportFuzzTests {
         assertTrue("Expected built-in preset seeds", seeds.isNotEmpty())
 
         val startNs = System.nanoTime()
-        val maxDurationNs = 8_000_000_000L
+        // 30 s budget catches true hangs/catastrophic backtracking while tolerating CPU/disk
+        // contention on shared CI runners across 1,500 iterations with file-store I/O.
+        val maxDurationNs = 30_000_000_000L
 
         val adversarial = listOf(
             ByteArray(0),

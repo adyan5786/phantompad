@@ -18,7 +18,7 @@
   <a href="#setup-guides">Setup</a> ·
   <a href="#measured-performance-reference">Performance</a> ·
   <a href="#security-summary">Security</a> ·
-  <a href="#documentation">Docs</a>
+  <a href="#documentation">Docs</a> .
   <a href="ROADMAP.md">Roadmap</a>
 </p>
 

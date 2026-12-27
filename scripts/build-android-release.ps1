@@ -61,9 +61,9 @@ $hasSigningEnv =
     -not [string]::IsNullOrWhiteSpace($env:PHANTOMPAD_KEY_PASSWORD)
 $shouldRequireSigning = $RequireSigned -or (Test-Path -LiteralPath $keystorePropsPath) -or $hasSigningEnv
 
-$gradleArgs = @(':core:test', ':app:assembleRelease')
+$assembleArgs = @(':app:assembleRelease')
 if ($shouldRequireSigning) {
-    $gradleArgs += '-PrequireReleaseSigning=true'
+    $assembleArgs += '-PrequireReleaseSigning=true'
 }
 
 # 3. Clear any stale release APKs before building
@@ -71,15 +71,21 @@ if (Test-Path -LiteralPath $apkDir) {
     Get-ChildItem -LiteralPath $apkDir -Filter '*.apk' -File | Remove-Item -Force
 }
 
-# 4. Run unit tests and assemble release APK
+# 4. Run unit tests sequentially before release packaging so R8/lintVital do not starve test timings
 if (-not (Test-Path -LiteralPath $gradlewPath)) {
     throw "Gradle wrapper not found at '$gradlewPath'."
 }
 
 Push-Location -LiteralPath $androidDir
 try {
-    Write-Output "Running gradlew.bat $($gradleArgs -join ' ')..."
-    & $gradlewPath @gradleArgs
+    Write-Output "Running gradlew.bat :core:test..."
+    & $gradlewPath ':core:test'
+    if ($LASTEXITCODE -ne 0) {
+        throw "Gradle :core:test failed with exit code $LASTEXITCODE."
+    }
+
+    Write-Output "Running gradlew.bat $($assembleArgs -join ' ')..."
+    & $gradlewPath @assembleArgs
     if ($LASTEXITCODE -ne 0) {
         throw "Gradle build failed with exit code $LASTEXITCODE."
     }
