@@ -104,3 +104,24 @@
 - Non-Wi-Fi PC hardware for Issue #1 (unit-tested only).
 - Native-gyro PC games with Steam Input off.
 - Clean Windows 10/11 VM install/upgrade and non-`SM-G990B2` Android phones.
+
+## Pre-Release QA Record — `v1.2.0-beta.1` (2026-12-28)
+
+- **Date:** `2026-12-28`
+- **Environment:** Dev Windows 11 Pro PC (`26H2`, Build `26300`, x64) + Samsung Galaxy S21 FE (`SM-G990B2/DS`, Android 16 / One UI 8.0), Realtek RTL8723B 2.4 GHz hotspot and USB tethering.
+
+### Passed
+
+- **Transports:** USB tethering and 2.4 GHz Wi-Fi hotspot both connected and operated cleanly.
+- **PC input gating & controls:** PC input ON/OFF toggle (default OFF), tray quick-switch, and tray-owned `NativeWindow` global hotkeys verified.
+- **Portrait `Media & Mouse` preset:** Non-DSU portrait orientation, scroll strip, and deferred tap / double-tap-and-drag gestures verified.
+- **Hardware bindings:** Physical button capture, per-layout mapping, and precedence verified.
+- **Visualizer & safety:** Xbox Guide pill in the host visualizer, stuck-key release on disable/disconnect, and a 5-minute gamepad regression check passed.
+
+### Not Proven / Not Tested
+
+- Elevated/admin windows on Windows (blocked by UIPI when running unelevated).
+- Cross-version compatibility against v1.0 / v1.1 hosts.
+- Windows 10 hosts.
+- Non-S21 FE Android phones.
+- Host OS-suspend hook without phone `Bye`.

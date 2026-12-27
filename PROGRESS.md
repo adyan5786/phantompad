@@ -1,6 +1,6 @@
 # Progress
 
-Current release: **`v1.0.0`** (`GATE 12`). Strikethrough items were skipped or cancelled.
+Current release: **`v1.2.0-beta.1`** (`GATE V12` pre-release; last stable **`v1.1.0`**). Strikethrough items were skipped or cancelled.
 
 ## Phase 0
 
@@ -210,3 +210,20 @@ Current release: **`v1.0.0`** (`GATE 12`). Strikethrough items were skipped or c
 - [x] V11.6
 - [x] V11.6-1
 - [x] **GATE V11** (tags `v1.1.0-beta.1` -> `v1.1.0`)
+
+## v1.2.0 (`feature/pc-input`)
+
+- [x] V12.1
+- [x] V12.2
+- [x] V12.2-1
+- [x] V12.3
+- [x] V12.4
+- [x] V12.5
+- [x] V12.6
+- [x] V12.7
+- [x] V12.8
+- [x] V12.9
+- [x] V12.10
+- [x] V12.11
+- [x] V12.12
+- [x] **GATE V12** (pre-release `v1.2.0-beta.1`)
