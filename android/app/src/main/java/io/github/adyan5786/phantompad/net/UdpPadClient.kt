@@ -431,13 +431,15 @@ class UdpPadClient(
         }
     }
 
-    fun submitKeyboard(action: Int, keyCode: Int, modifiers: Int) {
-        if (closed || !pcInputActive) return
-        val handler = txHandler ?: return
-        handler.post {
+    fun submitKeyboard(action: Int, keyCode: Int, modifiers: Int): Boolean {
+        if (closed || !pcInputActive) return false
+        val handler = txHandler ?: return false
+        return handler.post {
             val pls = phoneLinkSession ?: return@post
             if (!pls.isPcInputActive) return@post
-            pls.submitKeyboard(action, keyCode, modifiers)
+            if (!pls.submitKeyboard(action, keyCode, modifiers)) {
+                Log.w(TAG, "Keyboard frame not accepted by control channel")
+            }
         }
     }
 

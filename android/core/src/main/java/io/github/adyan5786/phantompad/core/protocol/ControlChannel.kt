@@ -168,6 +168,19 @@ class ControlChannel(
         return found
     }
 
+    fun cancelPendingByType(type: MessageType): Int {
+        var removed = 0
+        synchronized(gate) {
+            for (i in pending.size - 1 downTo 0) {
+                if (pending[i].type == type) {
+                    pending.removeAt(i)
+                    removed++
+                }
+            }
+        }
+        return removed
+    }
+
     fun receivePayload(frame: ByteArray, headerResult: MutableHeaderResult): ControlReceiveStatus {
         if (FrameReader.tryUnwrapReliable(frame, headerResult) != ProtocolErrorCode.NONE) {
             return ControlReceiveStatus.DROPPED

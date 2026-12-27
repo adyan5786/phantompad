@@ -496,6 +496,246 @@ class ReconnectClientTests {
         hostKp.close()
     }
 
+    @Test
+    fun pcInput_windowFull_retriesKeyUpOnAckAndReleaseAll() {
+        val (clock, hostSession, client, sent, sessionId, cleanup) = setupEstablishedPcInputClient()
+        try {
+            val sRes = MutableSessionResult()
+            val decPlain = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
+            val hdrRes = MutableHeaderResult()
+            val ackMsgIds = ArrayList<Int>()
+
+            // Fill ControlChannel window (64 in-flight messages).
+            repeat(64) {
+                assertTrue(client.submitKeyboard(KeyboardAction.DOWN, PcKeyCode.A.code, 0))
+            }
+            assertEquals(64, sent.size)
+            for (frame in sent) {
+                assertTrue(hostSession.tryDecrypt(frame, 0, frame.size, decPlain, 0, sRes))
+                assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadHeader(decPlain, 0, sRes.bytesWritten, hdrRes))
+                assertEquals(ProtocolErrorCode.NONE, FrameReader.tryUnwrapReliable(decPlain, hdrRes))
+                if (hdrRes.header.type == MessageType.KEYBOARD) {
+                    ackMsgIds.add(hdrRes.reliable.msgId)
+                }
+            }
+            assertEquals(64, ackMsgIds.size)
+            sent.clear()
+
+            // 65th KEY UP fails trySend (returns false) and must stay queued for retry.
+            assertFalse(client.submitKeyboard(KeyboardAction.UP, PcKeyCode.A.code, 0))
+            assertEquals(0, sent.size)
+
+            // Ack one slot -> pending KEY UP is immediately retried and sent.
+            sendEncryptedAck(client, hostSession, sessionId, ackMsgIds[0])
+            val retryTypes = sent.mapNotNull { frame ->
+                if (!hostSession.tryDecrypt(frame, 0, frame.size, decPlain, 0, sRes)) return@mapNotNull null
+                if (FrameReader.tryReadHeader(decPlain, 0, sRes.bytesWritten, hdrRes) != ProtocolErrorCode.NONE) return@mapNotNull null
+                if (FrameReader.tryUnwrapReliable(decPlain, hdrRes) != ProtocolErrorCode.NONE) return@mapNotNull null
+                if (hdrRes.header.type == MessageType.KEYBOARD) {
+                    val kb = FrameReaderPayloads.tryReadKeyboard(decPlain, hdrRes.bodyOffset, hdrRes.bodyLength)
+                    if (kb.isOk) kb.value else null
+                } else null
+            }
+            assertEquals(1, retryTypes.size)
+            assertEquals(KeyboardAction.UP, retryTypes[0].action)
+            assertEquals(PcKeyCode.A.code, retryTypes[0].keyCode)
+
+            // Also verify releaseAllPcInput retries when window is full again.
+            sent.clear()
+            assertFalse(client.submitKeyboard(KeyboardAction.DOWN, PcKeyCode.B.code, 0))
+            // Free 1 slot, press B, fill window with no room left.
+            sendEncryptedAck(client, hostSession, sessionId, ackMsgIds[1])
+            assertTrue(client.submitKeyboard(KeyboardAction.DOWN, PcKeyCode.B.code, 0))
+            sent.clear()
+
+            client.releaseAllPcInput()
+            assertEquals(0, sent.size)
+
+            // Ack one more slot -> queued releaseAll UP for B is emitted.
+            sendEncryptedAck(client, hostSession, sessionId, ackMsgIds[2])
+            val relUps = sent.mapNotNull { frame ->
+                if (!hostSession.tryDecrypt(frame, 0, frame.size, decPlain, 0, sRes)) return@mapNotNull null
+                if (FrameReader.tryReadHeader(decPlain, 0, sRes.bytesWritten, hdrRes) != ProtocolErrorCode.NONE) return@mapNotNull null
+                if (FrameReader.tryUnwrapReliable(decPlain, hdrRes) != ProtocolErrorCode.NONE) return@mapNotNull null
+                if (hdrRes.header.type == MessageType.KEYBOARD) {
+                    val kb = FrameReaderPayloads.tryReadKeyboard(decPlain, hdrRes.bodyOffset, hdrRes.bodyLength)
+                    if (kb.isOk) kb.value else null
+                } else null
+            }
+            assertTrue(relUps.any { it.action == KeyboardAction.UP })
+            clock.advanceMs(25L)
+        } finally {
+            cleanup()
+        }
+    }
+
+    @Test
+    fun pcInput_mouseButtonEdgesBypassCoalesceAndRepeatOnRelease() {
+        val (clock, hostSession, client, sent, _, cleanup) = setupEstablishedPcInputClient()
+        try {
+            val sRes = MutableSessionResult()
+            val decPlain = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
+            val hdrRes = MutableHeaderResult()
+
+            // Initial move establishes send timestamp.
+            assertTrue(client.submitMouse(4, 0, 0, 0, MouseButtons.NONE))
+            assertEquals(1, sent.size)
+
+            // Pure move within 8 ms is coalesced.
+            clock.advanceMs(2L)
+            assertTrue(client.submitMouse(3, 0, 0, 0, MouseButtons.NONE))
+            assertEquals(1, sent.size)
+
+            // Tap press + release within same 8 ms window both flush immediately.
+            clock.advanceMs(1L)
+            assertTrue(client.submitMouse(0, 0, 0, 0, MouseButtons.LEFT))
+            assertEquals(2, sent.size)
+            clock.advanceMs(1L)
+            assertTrue(client.submitMouse(0, 0, 0, 0, MouseButtons.NONE))
+            assertEquals(3, sent.size)
+
+            // Advance 25 ms -> 2 redundant zero-delta button-up repeats fire (at +10 ms and +20 ms).
+            clock.advanceMs(25L)
+            assertEquals(5, sent.size)
+
+            val mousePayloads = sent.map { frame ->
+                assertTrue(hostSession.tryDecrypt(frame, 0, frame.size, decPlain, 0, sRes))
+                assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadHeader(decPlain, 0, sRes.bytesWritten, hdrRes))
+                assertEquals(MessageType.MOUSE, hdrRes.header.type)
+                val parsed = FrameReaderPayloads.tryReadMouse(decPlain, hdrRes.payloadOffset, hdrRes.payloadLength)
+                assertTrue(parsed.isOk)
+                parsed.value!!
+            }
+            assertEquals(MouseButtons.LEFT, mousePayloads[1].buttons)
+            assertEquals(MouseButtons.NONE, mousePayloads[2].buttons)
+            assertEquals(0, mousePayloads[3].dx.toInt())
+            assertEquals(0, mousePayloads[3].dy.toInt())
+            assertEquals(MouseButtons.NONE, mousePayloads[3].buttons)
+            assertEquals(0, mousePayloads[4].dx.toInt())
+            assertEquals(0, mousePayloads[4].dy.toInt())
+            assertEquals(MouseButtons.NONE, mousePayloads[4].buttons)
+        } finally {
+            cleanup()
+        }
+    }
+
+    @Test
+    fun pcInput_configDisableClearsPendingKeyboardFrames() {
+        val (clock, hostSession, client, sent, sessionId, cleanup) = setupEstablishedPcInputClient()
+        try {
+            assertTrue(client.submitKeyboard(KeyboardAction.DOWN, PcKeyCode.W.code, 0))
+            assertEquals(1, sent.size)
+            sent.clear()
+
+            // Disable PC_INPUT via CONFIG.
+            val cfgPlain = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
+            val cfgEnc = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
+            val sRes = MutableSessionResult()
+            val cfgLen = FrameWriter.tryWriteConfig(
+                cfgPlain,
+                0,
+                FrameHeader(ProtocolConstants.VERSION_1, MessageType.CONFIG, FrameFlags.RELIABLE, sessionId, 0L),
+                ReliablePrefix(2, 0),
+                ConfigPayload(125, 180, ConfigFeatures.NONE),
+            )
+            assertTrue(cfgLen > 0)
+            assertTrue(hostSession.encrypt(cfgPlain, 0, cfgLen, cfgEnc, 0, sRes))
+            client.onDatagramReceived(cfgEnc, sRes.bytesWritten)
+            assertFalse(client.isPcInputActive)
+            sent.clear()
+
+            // Advance past ControlChannel retransmit delays -> no KEYBOARD retries emitted.
+            clock.advanceMs(500L)
+            val decPlain = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
+            val hdrRes = MutableHeaderResult()
+            val keyboardRetries = sent.count { frame ->
+                hostSession.tryDecrypt(frame, 0, frame.size, decPlain, 0, sRes) &&
+                    FrameReader.tryReadHeader(decPlain, 0, sRes.bytesWritten, hdrRes) == ProtocolErrorCode.NONE &&
+                    hdrRes.header.type == MessageType.KEYBOARD
+            }
+            assertEquals(0, keyboardRetries)
+        } finally {
+            cleanup()
+        }
+    }
+
+    private data class PcInputFixture(
+        val clock: FakeClock,
+        val hostSession: SecureSession,
+        val client: ReconnectClient,
+        val sent: ArrayList<ByteArray>,
+        val sessionId: Long,
+        val cleanup: () -> Unit,
+    )
+
+    private fun setupEstablishedPcInputClient(): PcInputFixture {
+        val clock = FakeClock()
+        val phoneKp = SecureSession.generateStaticKeyPair()
+        val hostKp = SecureSession.generateStaticKeyPair()
+        val keyStore = InMemoryKeyStore(IdentityKeyPair(phoneKp.publicKey, phoneKp.privateKey))
+        val hostRecord = PairedHostRecord.create("HostA", hostKp.publicKey, mapOf(LinkKind.WIFI to "192.168.1.50:45821"))
+        keyStore.savePairedHost(hostRecord)
+
+        val sessionId = 0x55667788L
+        val hostSession = SecureSession.createReconnectResponder(
+            hostKp,
+            expectedRemoteStaticPublicKey = phoneKp.publicKey,
+            sessionId = sessionId,
+            versionRange = ProtocolVersionRange(1, 1),
+        )
+        val sent = ArrayList<ByteArray>()
+        val client = ReconnectClient(
+            keyStore = keyStore,
+            clock = clock,
+            hostRecord = hostRecord,
+            onTransmit = { bytes, len -> sent.add(bytes.copyOf(len)) },
+            onConnected = {},
+            onFailed = {},
+        )
+        client.start()
+        val hsReadRes = HandshakeFrameReadResult()
+        assertTrue(hostSession.tryReadHandshakeFrame(sent[0], 0, sent[0].size, hsReadRes))
+        val m1 = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
+        val sRes = MutableSessionResult()
+        assertTrue(hostSession.tryWriteHandshakeFrame(ReliablePrefix(1, 0), 1L, m1, 0, sRes))
+        client.onDatagramReceived(m1, sRes.bytesWritten)
+
+        val cfgPlain = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
+        val cfgEnc = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
+        val cfgLen = FrameWriter.tryWriteConfig(
+            cfgPlain,
+            0,
+            FrameHeader(ProtocolConstants.VERSION_1, MessageType.CONFIG, FrameFlags.RELIABLE, sessionId, 0L),
+            ReliablePrefix(1, 0),
+            ConfigPayload(125, 180, ConfigFeatures.PC_INPUT),
+        )
+        assertTrue(cfgLen > 0)
+        assertTrue(hostSession.encrypt(cfgPlain, 0, cfgLen, cfgEnc, 0, sRes))
+        client.onDatagramReceived(cfgEnc, sRes.bytesWritten)
+        sent.clear()
+        return PcInputFixture(clock, hostSession, client, sent, sessionId) {
+            client.close()
+            hostSession.close()
+            phoneKp.close()
+            hostKp.close()
+        }
+    }
+
+    private fun sendEncryptedAck(client: ReconnectClient, hostSession: SecureSession, sessionId: Long, ackMsgId: Int) {
+        val ackPlain = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
+        val ackEnc = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
+        val sRes = MutableSessionResult()
+        val ackLen = FrameWriter.tryWriteAck(
+            ackPlain,
+            0,
+            FrameHeader(ProtocolConstants.VERSION_1, MessageType.ACK, FrameFlags.NONE, sessionId, 0L),
+            AckPayload(0L, 0L, 0L, 0L, 0L, 0, 0, ackMsgId),
+        )
+        assertTrue(ackLen > 0)
+        assertTrue(hostSession.encrypt(ackPlain, 0, ackLen, ackEnc, 0, sRes))
+        client.onDatagramReceived(ackEnc, sRes.bytesWritten)
+    }
+
     private class InMemoryKeyStore(private var identity: IdentityKeyPair?) : IKeyStore {
         private val hosts = ArrayList<PairedHostRecord>()
         override fun setCorruptionListener(listener: KeyStoreCorruptionListener?) {}

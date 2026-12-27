@@ -35,7 +35,18 @@ class PcInputAccumulator : PcInputSink {
     private val keyDown = BooleanArray(MAX_KEY_EVENTS)
     private var keyHead = 0
     private var keyTail = 0
-    var keyEventCount: Int = 0
+    private var ringCount = 0
+
+    private val pendingUpCodes = IntArray(MAX_KEY_EVENTS)
+    private val pendingUpModifiers = IntArray(MAX_KEY_EVENTS)
+    private var pendingUpHead = 0
+    private var pendingUpTail = 0
+    private var pendingUpCount = 0
+
+    val keyEventCount: Int
+        get() = ringCount + pendingUpCount
+
+    var pendingReleaseAll: Boolean = false
         private set
 
     private val heldKeyCodes = IntArray(MAX_HELD_KEYS)
@@ -60,11 +71,13 @@ class PcInputAccumulator : PcInputSink {
     override fun onKeyEvent(keyCode: Int, modifiers: Int, isDown: Boolean) {
         if (keyCode == 0) return
         if (isDown) {
+            if (ringCount == MAX_KEY_EVENTS) return
             trackKeyDown(keyCode, modifiers)
+            enqueueKey(keyCode, modifiers, isDown = true)
         } else {
             trackKeyUp(keyCode, modifiers)
+            enqueueKeyOrPendingUp(keyCode, modifiers, isDown = false)
         }
-        enqueueKey(keyCode, modifiers, isDown)
     }
 
     override fun onMouseDelta(dx: Int, dy: Int, scrollX: Int, scrollY: Int, buttons: Int) {
@@ -92,8 +105,9 @@ class PcInputAccumulator : PcInputSink {
     }
 
     override fun onReleaseAll() {
+        pendingReleaseAll = true
         for (i in 0 until heldKeyCount) {
-            enqueueKey(heldKeyCodes[i], heldKeyModifiers[i], isDown = false)
+            enqueueKeyOrPendingUp(heldKeyCodes[i], heldKeyModifiers[i], isDown = false)
         }
         heldKeyCount = 0
         mouseDx = 0
@@ -107,14 +121,30 @@ class PcInputAccumulator : PcInputSink {
         }
     }
 
-    fun pollKeyEvent(out: MutableKeyEvent): Boolean {
-        if (keyEventCount == 0) return false
-        out.keyCode = keyCodes[keyHead]
-        out.modifiers = keyModifiers[keyHead]
-        out.isDown = keyDown[keyHead]
-        keyHead = (keyHead + 1) % MAX_KEY_EVENTS
-        keyEventCount--
+    fun consumePendingReleaseAll(): Boolean {
+        if (!pendingReleaseAll) return false
+        pendingReleaseAll = false
         return true
+    }
+
+    fun pollKeyEvent(out: MutableKeyEvent): Boolean {
+        if (ringCount > 0) {
+            out.keyCode = keyCodes[keyHead]
+            out.modifiers = keyModifiers[keyHead]
+            out.isDown = keyDown[keyHead]
+            keyHead = (keyHead + 1) % MAX_KEY_EVENTS
+            ringCount--
+            return true
+        }
+        if (pendingUpCount > 0) {
+            out.keyCode = pendingUpCodes[pendingUpHead]
+            out.modifiers = pendingUpModifiers[pendingUpHead]
+            out.isDown = false
+            pendingUpHead = (pendingUpHead + 1) % MAX_KEY_EVENTS
+            pendingUpCount--
+            return true
+        }
+        return false
     }
 
     fun flushMouse(out: MutableMouseState): Boolean {
@@ -137,7 +167,11 @@ class PcInputAccumulator : PcInputSink {
     fun reset() {
         keyHead = 0
         keyTail = 0
-        keyEventCount = 0
+        ringCount = 0
+        pendingUpHead = 0
+        pendingUpTail = 0
+        pendingUpCount = 0
+        pendingReleaseAll = false
         heldKeyCount = 0
         mouseDx = 0
         mouseDy = 0
@@ -148,16 +182,33 @@ class PcInputAccumulator : PcInputSink {
         hasMouseUpdate = false
     }
 
-    private fun enqueueKey(keyCode: Int, modifiers: Int, isDown: Boolean) {
-        if (keyEventCount == MAX_KEY_EVENTS) {
-            keyHead = (keyHead + 1) % MAX_KEY_EVENTS
-            keyEventCount--
+    private fun enqueueKeyOrPendingUp(keyCode: Int, modifiers: Int, isDown: Boolean) {
+        if (ringCount < MAX_KEY_EVENTS) {
+            enqueueKey(keyCode, modifiers, isDown)
+        } else if (!isDown) {
+            enqueuePendingUp(keyCode, modifiers)
         }
+    }
+
+    private fun enqueueKey(keyCode: Int, modifiers: Int, isDown: Boolean) {
+        if (ringCount == MAX_KEY_EVENTS) return
         keyCodes[keyTail] = keyCode
         keyModifiers[keyTail] = modifiers
         keyDown[keyTail] = isDown
         keyTail = (keyTail + 1) % MAX_KEY_EVENTS
-        keyEventCount++
+        ringCount++
+    }
+
+    private fun enqueuePendingUp(keyCode: Int, modifiers: Int) {
+        for (i in 0 until pendingUpCount) {
+            val idx = (pendingUpHead + i) % MAX_KEY_EVENTS
+            if (pendingUpCodes[idx] == keyCode && pendingUpModifiers[idx] == modifiers) return
+        }
+        if (pendingUpCount == MAX_KEY_EVENTS) return
+        pendingUpCodes[pendingUpTail] = keyCode
+        pendingUpModifiers[pendingUpTail] = modifiers
+        pendingUpTail = (pendingUpTail + 1) % MAX_KEY_EVENTS
+        pendingUpCount++
     }
 
     private fun trackKeyDown(keyCode: Int, modifiers: Int) {

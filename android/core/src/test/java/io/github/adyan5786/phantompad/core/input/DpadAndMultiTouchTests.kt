@@ -307,4 +307,48 @@ class DpadAndMultiTouchTests {
         assertTrue(acc.flushMouse(out))
         assertEquals(MouseButtons.RIGHT, out.tapMask)
     }
+
+    @Test
+    fun pcInputAccumulator_fullRingRefusesDownPreservesUpAndStickyReleaseAll() {
+        val acc = PcInputAccumulator()
+        val out = MutableKeyEvent()
+
+        // Fill ring completely with MAX_KEY_EVENTS DOWN events (including held keys).
+        for (i in 1..PcInputAccumulator.MAX_KEY_EVENTS) {
+            acc.onKeyEvent(keyCode = i, modifiers = 0, isDown = true)
+        }
+        assertEquals(PcInputAccumulator.MAX_KEY_EVENTS, acc.keyEventCount)
+
+        // New DOWN while full is refused (does not evict anything).
+        acc.onKeyEvent(keyCode = 99, modifiers = 0, isDown = true)
+        assertEquals(PcInputAccumulator.MAX_KEY_EVENTS, acc.keyEventCount)
+
+        // KEY UP while full is preserved in pendingUp buffer without evicting ring entries.
+        acc.onKeyEvent(keyCode = 1, modifiers = 0, isDown = false)
+        assertEquals(PcInputAccumulator.MAX_KEY_EVENTS + 1, acc.keyEventCount)
+
+        // Duplicate KEY UP is deduplicated.
+        acc.onKeyEvent(keyCode = 1, modifiers = 0, isDown = false)
+        assertEquals(PcInputAccumulator.MAX_KEY_EVENTS + 1, acc.keyEventCount)
+
+        // onReleaseAll while ring is full sets sticky flag and queues releases for remaining held keys.
+        assertFalse(acc.pendingReleaseAll)
+        acc.onReleaseAll()
+        assertTrue(acc.pendingReleaseAll)
+        assertTrue(acc.consumePendingReleaseAll())
+        assertFalse(acc.pendingReleaseAll)
+
+        val drained = ArrayList<Triple<Int, Int, Boolean>>()
+        while (acc.pollKeyEvent(out)) {
+            drained.add(Triple(out.keyCode, out.modifiers, out.isDown))
+        }
+        // All 32 original DOWNs preserved, refused key 99 absent, UP for key 1 preserved.
+        assertEquals(PcInputAccumulator.MAX_KEY_EVENTS, drained.count { it.third })
+        assertFalse(drained.any { it.first == 99 })
+        assertTrue(drained.any { it.first == 1 && !it.third })
+        // Remaining held keys (2..MAX_HELD_KEYS) also received UP.
+        for (i in 2..PcInputAccumulator.MAX_HELD_KEYS) {
+            assertTrue("Expected UP for held key $i", drained.any { it.first == i && !it.third })
+        }
+    }
 }
