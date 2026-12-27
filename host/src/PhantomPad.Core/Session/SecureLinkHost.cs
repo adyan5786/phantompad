@@ -100,6 +100,7 @@ public sealed class SecureLinkHost : IDisposable
         _motionSink = options.MotionSink;
         _pcInputRouter = options.PcInputSink is not null ? new PcInputRouter(options.PcInputSink) : null;
         _pcInputEnabled = options.PcInputEnabled;
+        _pcInputRouter?.SetEnabled(_pcInputEnabled);
         _receiverOptions = options.ReceiverOptions ?? new StateReceiverOptions();
         _hostLoadMonitor = options.HostLoadMonitor ?? new ProcessHostLoadMonitor(clock);
         _rateLimiter = options.RateLimiter ?? new HandshakeRateLimiter(clock);
@@ -160,8 +161,8 @@ public sealed class SecureLinkHost : IDisposable
             }
         }
 
-        if (changed && !enabled)
-            _pcInputRouter?.ReleaseAll();
+        if (changed)
+            _pcInputRouter?.SetEnabled(enabled);
 
         if (changed && session is not null && remoteEndPoint is not null && controlChannel is not null)
             SendEncryptedConfig(session, sessionId, controlChannel, enabled, remoteEndPoint);
@@ -525,10 +526,22 @@ public sealed class SecureLinkHost : IDisposable
                 break;
 
             case MessageType.Mouse when !hasReliable && FrameReader.TryReadMouse(body, out MousePayload mouse, out _):
-                bool mouseEnabled;
-                lock (_gate) mouseEnabled = !_disposed && _session == session && _pcInputEnabled;
-                if (mouseEnabled)
-                    _pcInputRouter?.ApplyMouse(in mouse);
+                bool mouseAllowed = false;
+                long mouseEpoch = 0;
+                lock (_gate)
+                {
+                    if (!_disposed &&
+                        _session == session &&
+                        _hostSession.State == SessionState.Active &&
+                        _pcInputEnabled &&
+                        _pcInputRouter is not null)
+                    {
+                        mouseAllowed = true;
+                        mouseEpoch = _pcInputRouter.Epoch;
+                    }
+                }
+                if (mouseAllowed)
+                    _pcInputRouter?.ApplyMouse(in mouse, innerHeader.Counter, mouseEpoch);
                 break;
 
             case MessageType.Ping when !hasReliable && FrameReader.TryReadPing(body, out PingPayload ping, out _):
@@ -629,19 +642,26 @@ public sealed class SecureLinkHost : IDisposable
         if (message.Type != MessageType.Keyboard)
             return;
 
-        bool enabled;
+        bool allowed = false;
+        long keyboardEpoch = 0;
         lock (_gate)
         {
-            if (_disposed || generation != _generation)
-                return;
-            enabled = _pcInputEnabled;
+            if (!_disposed &&
+                generation == _generation &&
+                _hostSession.State == SessionState.Active &&
+                _pcInputEnabled &&
+                _pcInputRouter is not null)
+            {
+                allowed = true;
+                keyboardEpoch = _pcInputRouter.Epoch;
+            }
         }
 
-        if (!enabled)
+        if (!allowed)
             return;
 
         if (FrameReader.TryReadKeyboard(message.Body.Span, out KeyboardPayload keyboard, out _))
-            _pcInputRouter?.ApplyKeyboard(in keyboard);
+            _pcInputRouter?.ApplyKeyboard(in keyboard, keyboardEpoch);
     }
 
     private void SendEncryptedConfig(

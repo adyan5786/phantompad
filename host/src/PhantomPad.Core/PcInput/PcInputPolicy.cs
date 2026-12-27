@@ -29,6 +29,9 @@ public static class PcInputPolicy
         if (!IsAllowedKey(payload.KeyCode))
             return false;
 
+        if (payload.Action == KeyboardAction.Tap && payload.KeyCode is PcKeyCode.MetaLeft or PcKeyCode.MetaRight)
+            return false;
+
         KeyboardModifiers effectiveModifiers = payload.Modifiers | heldModifiers;
         return !IsBlockedCombo(payload.KeyCode, effectiveModifiers);
     }
@@ -45,8 +48,10 @@ public static class PcInputPolicy
             PcKeyCode.Delete when ctrl && alt => true,
             PcKeyCode.L when win => true,
             PcKeyCode.R when win => true,
+            PcKeyCode.X when win => true,
+            PcKeyCode.Tab when win => true,
             PcKeyCode.F4 when alt => true,
-            PcKeyCode.Escape when ctrl && shift => true,
+            PcKeyCode.Escape when ctrl => true,
             _ => false,
         };
     }

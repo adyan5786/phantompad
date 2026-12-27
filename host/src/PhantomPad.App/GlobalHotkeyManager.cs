@@ -175,7 +175,15 @@ internal sealed class GlobalHotkeyManager : IDisposable
             return;
 
         if (_registered.TryGetValue(id, out GlobalHotkeyBinding? binding))
-            ActionTriggered?.Invoke(binding.Action);
+        {
+            try
+            {
+                ActionTriggered?.Invoke(binding.Action);
+            }
+            catch (Exception)
+            {
+            }
+        }
     }
 }
 
@@ -228,7 +236,13 @@ internal sealed class Win32GlobalHotkeyBackend : NativeWindow, IGlobalHotkeyBack
     {
         if (m.Msg == WmHotkey)
         {
-            HotkeyPressed?.Invoke(m.WParam.ToInt32());
+            try
+            {
+                HotkeyPressed?.Invoke(m.WParam.ToInt32());
+            }
+            catch (Exception)
+            {
+            }
             return;
         }
 
@@ -241,8 +255,14 @@ internal sealed class Win32GlobalHotkeyBackend : NativeWindow, IGlobalHotkeyBack
             return;
         _disposed = true;
 
-        if (Handle != IntPtr.Zero)
-            DestroyHandle();
+        try
+        {
+            if (Handle != IntPtr.Zero)
+                DestroyHandle();
+        }
+        catch (Exception)
+        {
+        }
     }
 
     [DllImport("user32.dll", SetLastError = true)]

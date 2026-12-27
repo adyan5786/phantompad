@@ -36,8 +36,13 @@ public sealed class PcInputTests
     [InlineData(PcKeyCode.Delete, KeyboardModifiers.Ctrl | KeyboardModifiers.Alt, false)]
     [InlineData(PcKeyCode.L, KeyboardModifiers.Win, false)]
     [InlineData(PcKeyCode.R, KeyboardModifiers.Win, false)]
+    [InlineData(PcKeyCode.X, KeyboardModifiers.Win, false)]
+    [InlineData(PcKeyCode.Tab, KeyboardModifiers.Win, false)]
     [InlineData(PcKeyCode.F4, KeyboardModifiers.Alt, false)]
+    [InlineData(PcKeyCode.Escape, KeyboardModifiers.Ctrl, false)]
     [InlineData(PcKeyCode.Escape, KeyboardModifiers.Ctrl | KeyboardModifiers.Shift, false)]
+    [InlineData(PcKeyCode.MetaLeft, KeyboardModifiers.None, false)]
+    [InlineData(PcKeyCode.MetaRight, KeyboardModifiers.None, false)]
     public void Policy_EnforcesAllowlistAndBlocksDangerousCombos(PcKeyCode key, KeyboardModifiers mods, bool expected)
     {
         var payload = new KeyboardPayload(KeyboardAction.Tap, key, mods);
@@ -74,6 +79,115 @@ public sealed class PcInputTests
         Assert.True(router.ApplyKeyboard(new KeyboardPayload(KeyboardAction.Down, PcKeyCode.MetaLeft, KeyboardModifiers.None)));
         Assert.True(router.ApplyKeyboard(new KeyboardPayload(KeyboardAction.Up, PcKeyCode.L, KeyboardModifiers.Win)));
         Assert.Equal(1, router.HeldKeyCount);
+    }
+
+    [Fact]
+    public void Router_DropsInFlightDownAfterReleaseAllOrDisable_AndRejectsStandaloneMetaTap()
+    {
+        var sink = new RecordingPcInputSink();
+        var router = new PcInputRouter(sink);
+
+        long epochBeforeRelease = router.Epoch;
+        router.ReleaseAll();
+        Assert.False(router.ApplyKeyboard(
+            new KeyboardPayload(KeyboardAction.Down, PcKeyCode.W, KeyboardModifiers.None),
+            epochBeforeRelease));
+        Assert.Equal(0, router.HeldKeyCount);
+        Assert.Empty(sink.KeyboardEvents);
+
+        Assert.False(router.ApplyKeyboard(new KeyboardPayload(KeyboardAction.Tap, PcKeyCode.MetaLeft, KeyboardModifiers.None)));
+        Assert.False(router.ApplyKeyboard(new KeyboardPayload(KeyboardAction.Tap, PcKeyCode.MetaRight, KeyboardModifiers.None)));
+        Assert.True(router.ApplyKeyboard(new KeyboardPayload(KeyboardAction.Tap, PcKeyCode.Tab, KeyboardModifiers.Alt)));
+
+        long epochBeforeDisable = router.Epoch;
+        router.SetEnabled(false);
+        Assert.False(router.ApplyKeyboard(
+            new KeyboardPayload(KeyboardAction.Down, PcKeyCode.A, KeyboardModifiers.None),
+            epochBeforeDisable));
+        Assert.False(router.ApplyMouse(new MousePayload(1, 2, 0, 0, MouseButtons.Left), frameCounter: 5));
+        Assert.Single(sink.KeyboardEvents);
+        Assert.Empty(sink.MouseEvents);
+    }
+
+    [Fact]
+    public void Router_DropsReorderedMouseFrames_AndResetsCounterOnReleaseAllAndDisable()
+    {
+        var sink = new RecordingPcInputSink();
+        var router = new PcInputRouter(sink);
+
+        Assert.True(router.ApplyMouse(new MousePayload(1, 0, 0, 0, MouseButtons.Left), frameCounter: 10));
+        Assert.False(router.ApplyMouse(new MousePayload(2, 0, 0, 0, MouseButtons.None), frameCounter: 10));
+        Assert.False(router.ApplyMouse(new MousePayload(3, 0, 0, 0, MouseButtons.None), frameCounter: 9));
+        Assert.True(router.ApplyMouse(new MousePayload(4, 0, 0, 0, MouseButtons.Right), frameCounter: 11));
+        Assert.Equal(2, sink.MouseEvents.Count);
+        Assert.Equal(MouseButtons.Right, router.HeldMouseButtons);
+
+        router.ReleaseAll();
+        Assert.True(router.ApplyMouse(new MousePayload(5, 0, 0, 0, MouseButtons.Left), frameCounter: 1));
+        Assert.Equal(3, sink.MouseEvents.Count);
+
+        router.SetEnabled(false);
+        router.SetEnabled(true);
+        Assert.True(router.ApplyMouse(new MousePayload(6, 0, 0, 0, MouseButtons.None), frameCounter: 1));
+        Assert.Equal(4, sink.MouseEvents.Count);
+    }
+
+    [Fact]
+    public void SecureLinkHost_DropsKeyboardAndMouseWhenSessionNotActive()
+    {
+        var clock = new FakeClock();
+        var store = new InMemoryTrustedStore();
+        HostIdentityKeyPair hostId = store.GetOrCreateHostIdentity();
+
+        using KeyPair phoneKp = SecureSession.GenerateStaticKeyPair();
+        store.SaveDevice(new TrustedDeviceRecord(
+            Convert.ToHexString(phoneKp.PublicKey),
+            "Pixel 9",
+            phoneKp.PublicKey,
+            clock.UtcNow,
+            clock.UtcNow));
+
+        var transport = new RecordingTransport();
+        var pad = new FakePad();
+        var sink = new RecordingPcInputSink();
+        using var host = new SecureLinkHost(
+            transport,
+            store,
+            pad,
+            clock,
+            new SecureLinkHostOptions
+            {
+                HostName = "TestPC",
+                AckInterval = TimeSpan.Zero,
+                PcInputSink = sink,
+                PcInputEnabled = true,
+            });
+
+        var phoneEp = new IPEndPoint(IPAddress.Loopback, 52002);
+        using SecureSession phone = SecureSession.CreateReconnectInitiator(
+            phoneKp,
+            hostId.PublicKey,
+            versionRange: ProtocolVersionRange.Current);
+
+        Span<byte> buf = stackalloc byte[ProtocolConstants.MaxFrameSize];
+        Assert.True(phone.TryWriteHandshakeFrame(new ReliablePrefix(1, 0), 1, buf, out int m0Len, out _));
+        host.OnDatagramReceived(buf[..m0Len], phoneEp, 1);
+        Assert.True(phone.TryReadHandshakeFrame(transport.Sent[0].Data, out _, out _));
+
+        // Still Handshaking (not Active yet): KEYBOARD and MOUSE must be dropped.
+        Assert.Equal(SessionState.Handshaking, host.SessionState);
+        SendKeyboard(phone, host, phoneEp, counter: 1, msgId: 1, new KeyboardPayload(KeyboardAction.Down, PcKeyCode.W, KeyboardModifiers.None));
+        SendMouse(phone, host, phoneEp, counter: 2, new MousePayload(5, 5, 0, 0, MouseButtons.Left));
+        Assert.Empty(sink.KeyboardEvents);
+        Assert.Empty(sink.MouseEvents);
+
+        // First STATE transitions to Active; now KEYBOARD and MOUSE are applied.
+        SendState(phone, host, phoneEp, counter: 3);
+        Assert.Equal(SessionState.Active, host.SessionState);
+        SendKeyboard(phone, host, phoneEp, counter: 4, msgId: 2, new KeyboardPayload(KeyboardAction.Down, PcKeyCode.W, KeyboardModifiers.None));
+        SendMouse(phone, host, phoneEp, counter: 5, new MousePayload(5, 5, 0, 0, MouseButtons.Left));
+        Assert.Single(sink.KeyboardEvents);
+        Assert.Single(sink.MouseEvents);
     }
 
     [Fact]

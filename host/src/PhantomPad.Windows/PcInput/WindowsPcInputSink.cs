@@ -64,7 +64,7 @@ public sealed class WindowsPcInputSink : IPcInputSink
 
     private readonly SendInputDelegate _sendInput;
     private readonly object _gate = new();
-    private readonly HashSet<ushort> _heldVirtualKeys = [];
+    private readonly HashSet<ushort> _heldVirtualKeys = new(16);
     private MouseButtons _heldMouseButtons;
 
     public WindowsPcInputSink() : this(NativeSendInput)

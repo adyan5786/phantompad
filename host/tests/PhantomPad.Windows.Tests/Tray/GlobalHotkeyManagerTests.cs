@@ -89,6 +89,17 @@ public sealed class GlobalHotkeyManagerTests
         Assert.True(backend.Disposed);
     }
 
+    [Fact]
+    public void HotkeyPressed_HandlerExceptionDoesNotCrashOrEscape()
+    {
+        var backend = new FakeHotkeyBackend();
+        using var manager = new GlobalHotkeyManager(backend);
+        manager.SetEnabled(true);
+
+        manager.ActionTriggered += _ => throw new InvalidOperationException("Boom");
+        backend.Press(GlobalHotkeyManager.PauseResumeId);
+    }
+
     private sealed class FakeHotkeyBackend : IGlobalHotkeyBackend
     {
         public event Action<int>? HotkeyPressed;

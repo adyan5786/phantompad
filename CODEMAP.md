@@ -203,7 +203,7 @@ host/src/PhantomPad.Core/Protocol/FrameReader.Payloads.cs | Span-based non-throw
 host/src/PhantomPad.Core/Protocol/FaultSim.cs | Deterministic seeded loss, duplicate, reorder, delay sim | FaultSim, FaultSimOptions | FaultSimTests, ScenarioRunnerTests
 host/src/PhantomPad.Core/PcInput/IPcInputSink.cs | PC keyboard/mouse injection sink interface | IPcInputSink | PcInputTests
 host/src/PhantomPad.Core/PcInput/PcInputPolicy.cs | Strict key allowlist blocking dangerous OS combos | PcInputPolicy | PcInputTests
-host/src/PhantomPad.Core/PcInput/PcInputRouter.cs | Tracks held keys/mouse buttons, diffs transitions, ReleaseAll | PcInputRouter | PcInputTests
+host/src/PhantomPad.Core/PcInput/PcInputRouter.cs | Epoch/enable-gated held keys/mouse, mouse order drop, ReleaseAll | PcInputRouter | PcInputTests
 host/src/PhantomPad.Core/Protocol/ControlChannel.cs | Reliable mini-channel (+Keyboard), 50/100/200/400 ms retries, 64-ID window | ControlChannel, ControlChannelOptions | ControlChannelTests
 host/src/PhantomPad.Core/Session/HostSessionTypes.cs | HostSession states, events, PadOutput, and transition result types | SessionState, SessionEvent, PadOutput, SessionTransition | HostSessionTests
 host/src/PhantomPad.Core/Session/HostSession.cs | Pure host session state machine with link-loss grace timer & PadLifecycle | HostSession | HostSessionTests
