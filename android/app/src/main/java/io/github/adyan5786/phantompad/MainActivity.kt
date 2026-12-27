@@ -3,6 +3,7 @@ package io.github.adyan5786.phantompad
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -35,6 +36,9 @@ import io.github.adyan5786.phantompad.core.time.IClock
 import io.github.adyan5786.phantompad.core.time.ScheduledTask
 import io.github.adyan5786.phantompad.ui.buildLastUsedHostsByLayoutId
 import io.github.adyan5786.phantompad.core.pad.LayoutId
+import io.github.adyan5786.phantompad.core.protocol.KeyboardAction
+import io.github.adyan5786.phantompad.core.protocol.KeyboardModifiers
+import io.github.adyan5786.phantompad.core.protocol.PcKeyCode
 import io.github.adyan5786.phantompad.core.session.PhoneSessionState
 import io.github.adyan5786.phantompad.core.session.SessionMessage
 import io.github.adyan5786.phantompad.core.stats.LinkStatsSnapshot
@@ -163,6 +167,8 @@ class MainActivity : ComponentActivity() {
     private var pressHapticsStrength by mutableIntStateOf(50)
     private var rumbleStrength by mutableIntStateOf(70)
     private var refreshRateCapHz by mutableIntStateOf(60)
+    private var volumeKeysForPcMedia by mutableStateOf(false)
+    private var pcInputActive by mutableStateOf(false)
     private var selectedTab by mutableStateOf(PhoneTab.CONNECT)
     private var pairedHosts by mutableStateOf<List<PairedHostRecord>>(emptyList())
     private var devOptionsUnlocked by mutableStateOf(false)
@@ -174,6 +180,7 @@ class MainActivity : ComponentActivity() {
         rumbleStrength = normalizeRumbleStrength(prefs.getInt("rumble_strength", 70))
         rumbleStrengthAtomic = rumbleStrength
         refreshRateCapHz = if (prefs.getInt("refresh_rate_cap_hz", 60) == 0) 0 else 60
+        volumeKeysForPcMedia = prefs.getBoolean(PREF_VOLUME_KEYS_FOR_PC_MEDIA, false)
         devOptionsUnlocked = false
         showHitboxes = false
         networkLayer.startMonitoring()
@@ -242,6 +249,19 @@ class MainActivity : ComponentActivity() {
                         refreshRateCapHz = refreshRateCapHz,
                         motionPipeline = motionCoordinator.pipeline,
                         motionConfig = motionCoordinator.motionConfig,
+                        pcInputActive = !devLinkSelected && pcInputActive,
+                        onKeyboardEvent = { action, keyCode, modifiers ->
+                            udpClient.submitKeyboard(action, keyCode, modifiers)
+                        },
+                        onMouseDelta = { dx, dy, scrollX, scrollY, buttons ->
+                            udpClient.submitMouseDelta(dx, dy, scrollX, scrollY, buttons)
+                        },
+                        onMouseTap = { button ->
+                            udpClient.submitMouseTap(button)
+                        },
+                        onReleaseAllPcInput = {
+                            udpClient.releaseAllPcInput()
+                        },
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else if (isPairing) {
@@ -384,6 +404,11 @@ class MainActivity : ComponentActivity() {
                             refreshRateCapHz = normalized
                             prefs.edit().putInt("refresh_rate_cap_hz", normalized).apply()
                         },
+                        volumeKeysForPcMedia = volumeKeysForPcMedia,
+                        onVolumeKeysForPcMediaChange = { enabled ->
+                            volumeKeysForPcMedia = enabled
+                            prefs.edit().putBoolean(PREF_VOLUME_KEYS_FOR_PC_MEDIA, enabled).apply()
+                        },
                         motionConfig = motionCoordinator.motionConfig,
                         activeLayoutName = motionCoordinator.activeLayout.name,
                         savedBias = motionCoordinator.savedBias,
@@ -485,6 +510,7 @@ class MainActivity : ComponentActivity() {
         if (!isChangingConfigurations) {
             haptics.cancel()
             motionCoordinator.cancelDiagnostics()
+            udpClient.releaseAllPcInput()
             udpClient.onAppBackground()
         }
         super.onStop()
@@ -513,6 +539,7 @@ class MainActivity : ComponentActivity() {
         motionCoordinator.cancelDiagnostics()
         udpClient.setMotionConfig(motionCoordinator.motionConfig)
         isConnecting = true
+        pcInputActive = false
         errorMessage = null
         statusMessage = null
         controllerBanner = null
@@ -523,6 +550,9 @@ class MainActivity : ComponentActivity() {
             keyStore = keyStore,
             discoveredHostId = discoveredHostId,
             pickedHostId = pickedHostId,
+            onPcInputActiveChanged = { active ->
+                pcInputActive = active
+            },
             onPickHost = { choices ->
                 isConnecting = false
                 hostChoices = choices
@@ -541,6 +571,7 @@ class MainActivity : ComponentActivity() {
             onError = { msg ->
                 isConnecting = false
                 isConnected = false
+                pcInputActive = false
                 sessionState = PhoneSessionState.Home
                 controllerBanner = null
                 errorMessage = msg
@@ -561,6 +592,7 @@ class MainActivity : ComponentActivity() {
                     is PhoneSessionState.Failed -> {
                         isConnecting = false
                         isConnected = false
+                        pcInputActive = false
                         controllerBanner = null
                         linkStats = LinkStatsSnapshot.EMPTY
                     }
@@ -692,9 +724,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun disconnectToHome() {
+        udpClient.releaseAllPcInput()
         udpClient.disconnectByUser()
         isConnecting = false
         isConnected = false
+        pcInputActive = false
         sessionState = PhoneSessionState.Home
         controllerBanner = null
         linkStats = LinkStatsSnapshot.EMPTY
@@ -1021,8 +1055,52 @@ class MainActivity : ComponentActivity() {
         udpClient.setMotionConfig(motionCoordinator.motionConfig)
     }
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val controllerActive = isConnected && !devLinkSelected &&
+            (sessionState == PhoneSessionState.Active || sessionState == PhoneSessionState.Weak)
+        val mapped = mapVolumeKeyEvent(
+            androidKeyCode = event.keyCode,
+            androidAction = event.action,
+            prefEnabled = volumeKeysForPcMedia,
+            isConnected = isConnected,
+            isControllerActive = controllerActive,
+            isPcInputActive = pcInputActive,
+        )
+        if (mapped != null) {
+            if (event.repeatCount == 0 || mapped.first == KeyboardAction.DOWN) {
+                udpClient.submitKeyboard(mapped.first, mapped.second.code, KeyboardModifiers.NONE)
+            }
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     private fun normalizeRumbleStrength(value: Int): Int =
         if (value <= 0) 0 else value.coerceIn(10, 100)
+}
+
+internal const val PREF_VOLUME_KEYS_FOR_PC_MEDIA: String = "volume_keys_for_pc_media"
+
+internal fun mapVolumeKeyEvent(
+    androidKeyCode: Int,
+    androidAction: Int,
+    prefEnabled: Boolean,
+    isConnected: Boolean,
+    isControllerActive: Boolean,
+    isPcInputActive: Boolean,
+): Pair<Int, PcKeyCode>? {
+    if (!prefEnabled || !isConnected || !isControllerActive || !isPcInputActive) return null
+    val pcKey = when (androidKeyCode) {
+        KeyEvent.KEYCODE_VOLUME_UP -> PcKeyCode.VOLUME_UP
+        KeyEvent.KEYCODE_VOLUME_DOWN -> PcKeyCode.VOLUME_DOWN
+        else -> return null
+    }
+    val kbAction = when (androidAction) {
+        KeyEvent.ACTION_DOWN -> KeyboardAction.DOWN
+        KeyEvent.ACTION_UP -> KeyboardAction.UP
+        else -> return null
+    }
+    return kbAction to pcKey
 }
 
 internal const val LAST_LAYOUT_HOST_PREFIX: String = "last_layout_host_"

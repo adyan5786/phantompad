@@ -25,6 +25,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,6 +57,8 @@ fun SettingsTab(
     onRumbleStrengthChange: (Int) -> Unit = {},
     refreshRateCapHz: Int,
     onRefreshRateCapChange: (Int) -> Unit,
+    volumeKeysForPcMedia: Boolean = false,
+    onVolumeKeysForPcMediaChange: (Boolean) -> Unit = {},
     motionConfig: MotionConfig = MotionConfig.OFF,
     activeLayoutName: String = "",
     savedBias: GyroBias? = null,
@@ -244,6 +248,44 @@ fun SettingsTab(
                 style = MaterialTheme.typography.bodySmall,
                 color = DesignColors.TextMuted,
             )
+        }
+
+        FlatCard {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .clickable(enabled = enabled) {
+                        onVolumeKeysForPcMediaChange(!volumeKeysForPcMedia)
+                    },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(
+                        text = "Use volume buttons for PC media volume",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = DesignColors.TextPrimary,
+                    )
+                    Text(
+                        text = "Only while connected with PC input enabled on your PC.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DesignColors.TextMuted,
+                    )
+                }
+                Switch(
+                    checked = volumeKeysForPcMedia,
+                    onCheckedChange = onVolumeKeysForPcMediaChange,
+                    enabled = enabled,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = DesignColors.OnAccent,
+                        checkedTrackColor = DesignColors.Accent,
+                        uncheckedThumbColor = DesignColors.TextSecondary,
+                        uncheckedTrackColor = DesignColors.SurfaceRaised,
+                        uncheckedBorderColor = DesignColors.Outline,
+                    ),
+                )
+            }
         }
 
         FlatCard {

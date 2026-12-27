@@ -299,4 +299,22 @@ class ControlChannelTests {
         assertEquals(0, sender.pendingSendCount)
         assertEquals(listOf(config), deliveredConfigs)
     }
+
+    @Test
+    fun trySend_acceptsKeyboardFrames() {
+        val clock = FakeClock()
+        val sender = ControlChannel(clock)
+        val sentTypes = ArrayList<MessageType>()
+        sender.onTransmit = { tx -> sentTypes.add(tx.type) }
+
+        val body = ByteArray(ProtocolConstants.KEYBOARD_BODY_SIZE)
+        body[0] = KeyboardAction.DOWN.toByte()
+        body[1] = (PcKeyCode.SPACE.code and 0xFF).toByte()
+        val msgId = sender.trySend(MessageType.KEYBOARD, body, 0, body.size)
+        assertEquals(1, msgId)
+        assertEquals(listOf(MessageType.KEYBOARD), sentTypes)
+        assertEquals(1, sender.pendingSendCount)
+        assertTrue(sender.receiveAck(msgId))
+        assertEquals(0, sender.pendingSendCount)
+    }
 }

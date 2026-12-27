@@ -283,4 +283,28 @@ class DpadAndMultiTouchTests {
         }
         assertEquals("Expected 0-alloc touchpad delta hot path", 0L, allocBytes)
     }
+
+    @Test
+    fun touchpad_twoFingerTapEmitsRightClick() {
+        val acc = PcInputAccumulator()
+        val tp = TouchpadWidget(
+            id = 5,
+            zOrder = 0,
+            hitShape = RectZone(0f, 0f, 600f, 400f),
+            sensitivity = 1f,
+            tapToClick = true,
+            twoFingerScroll = true,
+            invertScroll = false,
+        )
+        val p = MultiTouchProcessor(arrayOf(tp), pcInputSink = acc)
+        val out = MutableMouseState()
+
+        p.onPointerDown(1L, 100f, 100f)
+        p.onPointerDown(2L, 160f, 100f)
+        p.onPointerUp(2L)
+        p.onPointerUp(1L)
+
+        assertTrue(acc.flushMouse(out))
+        assertEquals(MouseButtons.RIGHT, out.tapMask)
+    }
 }

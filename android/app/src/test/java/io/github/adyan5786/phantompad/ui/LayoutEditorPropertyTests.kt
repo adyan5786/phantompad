@@ -21,12 +21,15 @@ import io.github.adyan5786.phantompad.core.layout.LayoutWidget
 import io.github.adyan5786.phantompad.core.layout.NormalizedRect
 import io.github.adyan5786.phantompad.core.layout.ResponseCurveSpec
 import io.github.adyan5786.phantompad.core.layout.StickOptions
+import io.github.adyan5786.phantompad.core.layout.TouchpadOptions
 import io.github.adyan5786.phantompad.core.layout.TriggerOptions
 import io.github.adyan5786.phantompad.core.layout.WidgetType
 import io.github.adyan5786.phantompad.core.layout.WidgetVisibilitySpec
 import io.github.adyan5786.phantompad.core.motion.GyroMode
 import io.github.adyan5786.phantompad.core.motion.MotionConfig
 import io.github.adyan5786.phantompad.core.motion.MotionOutput
+import io.github.adyan5786.phantompad.core.protocol.KeyboardAction
+import io.github.adyan5786.phantompad.core.protocol.PcKeyCode
 import io.github.adyan5786.phantompad.motion.LayoutMotionStore
 import io.github.adyan5786.phantompad.motion.MotionPrefStore
 import org.junit.Assert.assertEquals
@@ -206,10 +209,14 @@ class LayoutEditorPropertyTests {
         val vm = LayoutEditorViewModel(doc, FakeLayoutStore(listOf(doc)))
         vm.openPropertySheet()
 
-        // Supported button actions exclude Macro and reserved kinds.
-        assertEquals(3, SupportedButtonActionKind.entries.size)
+        // Supported button actions include GamepadButton, MotionSwitch, Recenter, Key, MouseButton, MouseMove.
+        assertEquals(6, SupportedButtonActionKind.entries.size)
 
-        // BUTTON: chord, MotionSwitch, Recenter, toggle
+        // BUTTON: chord, MotionSwitch, Recenter, Key, MouseButton, MouseMove, Guide, toggle
+        assertTrue(vm.setAction("btn_a", LayoutAction.GamepadButton(GamepadButtonId.GUIDE)))
+        assertTrue(vm.setAction("btn_a", LayoutAction.Key(PcKeyCode.MEDIA_PLAY_PAUSE.name, listOf("CTRL"))))
+        assertTrue(vm.setAction("btn_a", LayoutAction.MouseButton("RIGHT")))
+        assertTrue(vm.setAction("btn_a", LayoutAction.MouseMove(5f, -3f)))
         assertTrue(vm.setAction("btn_a", LayoutAction.GamepadButton(GamepadButtonId.A, listOf(GamepadButtonId.LB))))
         assertTrue(vm.setAction("btn_a", LayoutAction.MotionSwitch))
         assertTrue(vm.setAction("btn_a", LayoutAction.Recenter))
@@ -338,5 +345,44 @@ class LayoutEditorPropertyTests {
         }
         assertTrue(LayoutTransform.isHeavilyOverlapped(doc.widgets[0], doc.widgets))
         assertTrue(LayoutTransform.isHeavilyOverlapped(doc.widgets[1], doc.widgets))
+    }
+
+    @Test
+    fun touchpadAddConfigurePcControlHintAndVolumeKeyGating() {
+        val doc = sampleDoc()
+        val vm = LayoutEditorViewModel(doc, FakeLayoutStore(listOf(doc)))
+        assertFalse(hasPcInputControls(vm.document))
+
+        assertTrue(vm.addWidget(WidgetType.TOUCHPAD))
+        val tpId = vm.selectedWidgetId!!
+        assertTrue(vm.setTouchpadOptions(tpId, TouchpadOptions(sensitivity = 2.5f, tapToClick = false, twoFingerScroll = true, invertScroll = true)))
+        val tp = vm.document.widgets.first { it.id == tpId }
+        assertEquals(WidgetType.TOUCHPAD, tp.type)
+        assertEquals(2.5f, tp.touchpadOptions?.sensitivity)
+        assertEquals(false, tp.touchpadOptions?.tapToClick)
+        assertEquals(true, tp.touchpadOptions?.invertScroll)
+        assertTrue(hasPcInputControls(vm.document))
+
+        // Hitbox parity for TOUCHPAD between editor and play
+        val bounds = RectZone(0f, 0f, 1200f, 600f)
+        val edLayout = buildEditorWidgetLayout(vm.document, bounds)
+        val playLayout = LayoutTransform.buildFromDocument(vm.document, bounds, defaultHitPadPx = 0f)
+        assertEquals(edLayout.widgets.last().hitShape, playLayout.widgets.last().hitShape)
+
+        // Volume key mapping defaults off and gates on connected + active + pcInputActive
+        val volUp = 24
+        val volDown = 25
+        val actionDown = 0
+        assertNull(io.github.adyan5786.phantompad.mapVolumeKeyEvent(volUp, actionDown, prefEnabled = false, isConnected = true, isControllerActive = true, isPcInputActive = true))
+        assertNull(io.github.adyan5786.phantompad.mapVolumeKeyEvent(volUp, actionDown, prefEnabled = true, isConnected = true, isControllerActive = true, isPcInputActive = false))
+        assertNull(io.github.adyan5786.phantompad.mapVolumeKeyEvent(volUp, actionDown, prefEnabled = true, isConnected = false, isControllerActive = true, isPcInputActive = true))
+        assertEquals(
+            KeyboardAction.DOWN to PcKeyCode.VOLUME_UP,
+            io.github.adyan5786.phantompad.mapVolumeKeyEvent(volUp, actionDown, prefEnabled = true, isConnected = true, isControllerActive = true, isPcInputActive = true),
+        )
+        assertEquals(
+            KeyboardAction.DOWN to PcKeyCode.VOLUME_DOWN,
+            io.github.adyan5786.phantompad.mapVolumeKeyEvent(volDown, actionDown, prefEnabled = true, isConnected = true, isControllerActive = true, isPcInputActive = true),
+        )
     }
 }

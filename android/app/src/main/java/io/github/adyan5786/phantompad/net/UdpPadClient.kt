@@ -15,6 +15,7 @@ import io.github.adyan5786.phantompad.core.pad.StateSender
 import io.github.adyan5786.phantompad.core.protocol.ByePayload
 import io.github.adyan5786.phantompad.core.protocol.ByeReason
 import io.github.adyan5786.phantompad.core.protocol.Bytes16
+import io.github.adyan5786.phantompad.core.protocol.ConfigFeatures
 import io.github.adyan5786.phantompad.core.protocol.FrameFlags
 import io.github.adyan5786.phantompad.core.protocol.FrameHeader
 import io.github.adyan5786.phantompad.core.protocol.FrameReader
@@ -120,6 +121,23 @@ class UdpPadClient(
 
     @Volatile
     private var motionController: MotionLifecycleController? = null
+
+    @Volatile
+    private var pcInputActive: Boolean = false
+
+    @Volatile
+    private var pcInputCallback: ((Boolean) -> Unit)? = null
+
+    private fun updatePcInputActive(active: Boolean) {
+        val prev = pcInputActive
+        pcInputActive = active
+        if (prev != active) {
+            val cb = pcInputCallback
+            if (cb != null) {
+                mainHandler.post { cb(active) }
+            }
+        }
+    }
 
     fun setMotionConfig(config: MotionConfig) {
         motionConfig = config
@@ -236,9 +254,12 @@ class UdpPadClient(
         discoveredHostId: String? = null,
         pickedHostId: String? = null,
         onPickHost: ((List<PairedHostRecord>) -> Unit)? = null,
+        onPcInputActiveChanged: ((Boolean) -> Unit)? = null,
     ) {
         close()
         closed = false
+        pcInputCallback = onPcInputActiveChanged
+        updatePcInputActive(false)
         inputCoalescer.reset()
         sessionId = 0L
         framesSentCount.set(0L)
@@ -410,6 +431,50 @@ class UdpPadClient(
         }
     }
 
+    fun submitKeyboard(action: Int, keyCode: Int, modifiers: Int) {
+        if (closed || !pcInputActive) return
+        val handler = txHandler ?: return
+        handler.post {
+            val pls = phoneLinkSession ?: return@post
+            if (!pls.isPcInputActive) return@post
+            pls.submitKeyboard(action, keyCode, modifiers)
+        }
+    }
+
+    fun submitMouseDelta(dx: Int, dy: Int, scrollX: Int, scrollY: Int, buttons: Int) {
+        if (closed || !pcInputActive) return
+        val handler = txHandler ?: return
+        handler.post {
+            val pls = phoneLinkSession ?: return@post
+            if (!pls.isPcInputActive) return@post
+            pls.submitMouse(dx, dy, scrollX, scrollY, buttons)
+        }
+    }
+
+    fun submitMouseTap(button: Int) {
+        if (closed || !pcInputActive || button == 0) return
+        val handler = txHandler ?: return
+        handler.post {
+            val pls = phoneLinkSession ?: return@post
+            if (!pls.isPcInputActive) return@post
+            pls.submitMouse(0, 0, 0, 0, button)
+            handler.postDelayed(
+                {
+                    val activePls = phoneLinkSession ?: return@postDelayed
+                    if (activePls.isPcInputActive) {
+                        activePls.submitMouse(0, 0, 0, 0, 0)
+                    }
+                },
+                MOUSE_TAP_HOLD_MS,
+            )
+        }
+    }
+
+    fun releaseAllPcInput() {
+        val pls = phoneLinkSession ?: return
+        txHandler?.post { pls.releaseAllPcInput() }
+    }
+
     fun onUserTouch() {
         val pls = phoneLinkSession ?: return
         txHandler?.post { pls.onUserTouch() }
@@ -441,6 +506,8 @@ class UdpPadClient(
 
     override fun close() {
         closed = true
+        updatePcInputActive(false)
+        pcInputCallback = null
         inputCoalescer.reset()
         networkLayer?.setSessionActive(false)
         statsExecutor?.shutdownNow()
@@ -593,6 +660,9 @@ class UdpPadClient(
                 onRumbleReceived = { rumble ->
                     rumbleCtrl?.onRumble(rumble)
                 },
+                onConfigReceived = { cfg ->
+                    updatePcInputActive((cfg.activeFeatures and ConfigFeatures.PC_INPUT) != 0)
+                },
                 onLocksChanged = { held ->
                     networkLayer?.setSessionActive(held)
                 },
@@ -648,6 +718,7 @@ class UdpPadClient(
                         }
                         PhoneSessionState.Suspended,
                         PhoneSessionState.Idle -> {
+                            updatePcInputActive(false)
                             rebindable.pause()
                             socket = null
                             rxThread = null
@@ -682,6 +753,7 @@ class UdpPadClient(
 
     private fun cleanupEndedSecureSession(linkSession: PhoneLinkSession, secureSocket: RebindableUdpSocket) {
         closed = true
+        updatePcInputActive(false)
         inputCoalescer.reset()
         networkLayer?.setSessionActive(false)
         statsExecutor?.shutdownNow()
@@ -1174,6 +1246,7 @@ class UdpPadClient(
         private const val NS_PER_MS = 1_000_000L
         private const val NS_PER_US = 1_000L
         private const val STATS_UI_NOTIFY_INTERVAL_NS = 150L * NS_PER_MS
+        private const val MOUSE_TAP_HOLD_MS = 16L
         private const val RTT_RING_CAPACITY = 256
         const val TRAFFIC_CLASS_EF = 0xB8
 

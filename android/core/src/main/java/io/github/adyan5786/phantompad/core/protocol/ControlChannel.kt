@@ -330,7 +330,8 @@ class ControlChannel(
             MessageType.BYE,
             MessageType.HS_MSG,
             MessageType.CONFIG,
-            MessageType.LAYOUT -> true
+            MessageType.LAYOUT,
+            MessageType.KEYBOARD -> true
             else -> false
         }
 

@@ -23,6 +23,7 @@ import io.github.adyan5786.phantompad.core.layout.LayoutValidator
 import io.github.adyan5786.phantompad.core.layout.LayoutWidget
 import io.github.adyan5786.phantompad.core.layout.NormalizedRect
 import io.github.adyan5786.phantompad.core.layout.StickOptions
+import io.github.adyan5786.phantompad.core.layout.TouchpadOptions
 import io.github.adyan5786.phantompad.core.layout.TriggerOptions
 import io.github.adyan5786.phantompad.core.layout.WidgetType
 import io.github.adyan5786.phantompad.core.layout.WidgetVisibilitySpec
@@ -481,6 +482,9 @@ class LayoutEditorViewModel(
 
     fun setDpadOptions(widgetId: String, options: DpadOptions, coalesceKey: String? = null): Boolean =
         applyCommand(EditorCommand.SetDpadOptions(widgetId, options), coalesceKey)
+
+    fun setTouchpadOptions(widgetId: String, options: TouchpadOptions, coalesceKey: String? = null): Boolean =
+        applyCommand(EditorCommand.SetTouchpadOptions(widgetId, options), coalesceKey)
 
     fun setVisibleWhen(widgetId: String, visibleWhen: WidgetVisibilitySpec?): Boolean =
         applyCommand(EditorCommand.SetVisibleWhen(widgetId, visibleWhen))

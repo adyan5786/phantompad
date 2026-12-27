@@ -59,8 +59,11 @@ class MultiTouchProcessor(
     private val tpFracScrollY = FloatArray(widgets.size)
     private val tpLastMidX = FloatArray(widgets.size)
     private val tpLastMidY = FloatArray(widgets.size)
+    private val tpTwoFingerStartMidX = FloatArray(widgets.size)
+    private val tpTwoFingerStartMidY = FloatArray(widgets.size)
     private val tpMoved = BooleanArray(widgets.size)
     private val tpWasTwoFinger = BooleanArray(widgets.size)
+    private val tpTwoFingerMoved = BooleanArray(widgets.size)
 
     var heldMouseButtons: Int = MouseButtons.NONE
         private set
@@ -281,6 +284,7 @@ class MultiTouchProcessor(
             tpFracScrollY[i] = 0f
             tpMoved[i] = false
             tpWasTwoFinger[i] = false
+            tpTwoFingerMoved[i] = false
         }
         var anyPcHeld = heldMouseButtons != MouseButtons.NONE
         for (i in widgetKeyHeld.indices) {
@@ -391,14 +395,20 @@ class MultiTouchProcessor(
             tpFracScrollY[widgetIdx] = 0f
             tpMoved[widgetIdx] = false
             tpWasTwoFinger[widgetIdx] = false
+            tpTwoFingerMoved[widgetIdx] = false
         } else if (tpSecondarySlot[widgetIdx] < 0 && primary != slot) {
             tpSecondarySlot[widgetIdx] = slot
             tpWasTwoFinger[widgetIdx] = true
             tpMoved[widgetIdx] = true
+            tpTwoFingerMoved[widgetIdx] = false
             tpFracScrollX[widgetIdx] = 0f
             tpFracScrollY[widgetIdx] = 0f
-            tpLastMidX[widgetIdx] = (pointerCurX[primary] + x) * 0.5f
-            tpLastMidY[widgetIdx] = (pointerCurY[primary] + y) * 0.5f
+            val midX = (pointerCurX[primary] + x) * 0.5f
+            val midY = (pointerCurY[primary] + y) * 0.5f
+            tpLastMidX[widgetIdx] = midX
+            tpLastMidY[widgetIdx] = midY
+            tpTwoFingerStartMidX[widgetIdx] = midX
+            tpTwoFingerStartMidY[widgetIdx] = midY
         }
     }
 
@@ -414,9 +424,19 @@ class MultiTouchProcessor(
         val primary = tpPrimarySlot[widgetIdx]
         val secondary = tpSecondarySlot[widgetIdx]
         if (primary >= 0 && secondary >= 0) {
-            if (!tp.twoFingerScroll) return
             val midX = (pointerCurX[primary] + pointerCurX[secondary]) * 0.5f
             val midY = (pointerCurY[primary] + pointerCurY[secondary]) * 0.5f
+            if (!tpTwoFingerMoved[widgetIdx] &&
+                (abs(midX - tpTwoFingerStartMidX[widgetIdx]) > TAP_SLOP_PX ||
+                    abs(midY - tpTwoFingerStartMidY[widgetIdx]) > TAP_SLOP_PX)
+            ) {
+                tpTwoFingerMoved[widgetIdx] = true
+            }
+            if (!tp.twoFingerScroll) {
+                tpLastMidX[widgetIdx] = midX
+                tpLastMidY[widgetIdx] = midY
+                return
+            }
             val rawDx = midX - tpLastMidX[widgetIdx]
             val rawDy = midY - tpLastMidY[widgetIdx]
             tpLastMidX[widgetIdx] = midX
@@ -469,7 +489,9 @@ class MultiTouchProcessor(
         } else {
             return
         }
-        if (tp.tapToClick && !tpMoved[widgetIdx] && !tpWasTwoFinger[widgetIdx]) {
+        if (tp.tapToClick && tpWasTwoFinger[widgetIdx] && !tpTwoFingerMoved[widgetIdx]) {
+            pcInputSink?.onMouseTap(MouseButtons.RIGHT)
+        } else if (tp.tapToClick && !tpMoved[widgetIdx] && !tpWasTwoFinger[widgetIdx]) {
             pcInputSink?.onMouseTap(MouseButtons.LEFT)
         }
         tpFracX[widgetIdx] = 0f
@@ -478,6 +500,7 @@ class MultiTouchProcessor(
         tpFracScrollY[widgetIdx] = 0f
         tpMoved[widgetIdx] = false
         tpWasTwoFinger[widgetIdx] = false
+        tpTwoFingerMoved[widgetIdx] = false
     }
 
     private fun recomputeState(): Boolean {

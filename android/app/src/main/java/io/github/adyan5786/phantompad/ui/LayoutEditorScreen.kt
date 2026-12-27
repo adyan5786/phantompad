@@ -179,6 +179,7 @@ fun LayoutEditorScreen(
             onAddTrigger = { viewModel.addTrigger(it) },
             onAddDpad = { viewModel.addWidget(WidgetType.DPAD) },
             onAddStick = { viewModel.addStick(it) },
+            onAddTouchpad = { viewModel.addWidget(WidgetType.TOUCHPAD) },
             onDismiss = { viewModel.closeAddPalette() },
         )
     }

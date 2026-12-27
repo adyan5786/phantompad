@@ -3,6 +3,8 @@ package io.github.adyan5786.phantompad.core.session
 import io.github.adyan5786.phantompad.core.discovery.HostIdHash
 import io.github.adyan5786.phantompad.core.pad.PadButtons
 import io.github.adyan5786.phantompad.core.protocol.AckPayload
+import io.github.adyan5786.phantompad.core.protocol.ConfigFeatures
+import io.github.adyan5786.phantompad.core.protocol.ConfigPayload
 import io.github.adyan5786.phantompad.core.protocol.DiscoverRespPayload
 import io.github.adyan5786.phantompad.core.protocol.ErrorPayload
 import io.github.adyan5786.phantompad.core.protocol.FrameFlags
@@ -11,10 +13,13 @@ import io.github.adyan5786.phantompad.core.protocol.FrameReader
 import io.github.adyan5786.phantompad.core.protocol.FrameReaderPayloads
 import io.github.adyan5786.phantompad.core.protocol.FrameWriter
 import io.github.adyan5786.phantompad.core.protocol.HsPattern
+import io.github.adyan5786.phantompad.core.protocol.KeyboardAction
 import io.github.adyan5786.phantompad.core.protocol.MessageType
+import io.github.adyan5786.phantompad.core.protocol.MouseButtons
 import io.github.adyan5786.phantompad.core.protocol.MutableFrameHeader
 import io.github.adyan5786.phantompad.core.protocol.MutableHeaderResult
 import io.github.adyan5786.phantompad.core.protocol.MutableStatePayload
+import io.github.adyan5786.phantompad.core.protocol.PcKeyCode
 import io.github.adyan5786.phantompad.core.protocol.ProtocolCapabilities
 import io.github.adyan5786.phantompad.core.protocol.ProtocolConstants
 import io.github.adyan5786.phantompad.core.protocol.ProtocolErrorCode
@@ -400,6 +405,95 @@ class ReconnectClientTests {
         val written = FrameWriter.tryWriteDiscoverResp(buf, 0, hdr, payload)
         assertTrue(written > 0)
         return buf.copyOf(written)
+    }
+
+    @Test
+    fun pcInput_gatedOnConfigFeatureBit2_andReleaseAll() {
+        val clock = FakeClock()
+        val phoneKp = SecureSession.generateStaticKeyPair()
+        val hostKp = SecureSession.generateStaticKeyPair()
+        val keyStore = InMemoryKeyStore(IdentityKeyPair(phoneKp.publicKey, phoneKp.privateKey))
+        val hostRecord = PairedHostRecord.create("HostA", hostKp.publicKey, mapOf(LinkKind.WIFI to "192.168.1.50:45821"))
+        keyStore.savePairedHost(hostRecord)
+
+        val sessionId = 0x33445566L
+        val hostSession = SecureSession.createReconnectResponder(
+            hostKp,
+            expectedRemoteStaticPublicKey = phoneKp.publicKey,
+            sessionId = sessionId,
+            versionRange = ProtocolVersionRange(1, 1),
+        )
+
+        val sent = ArrayList<ByteArray>()
+        val receivedConfigs = ArrayList<ConfigPayload>()
+        val client = ReconnectClient(
+            keyStore = keyStore,
+            clock = clock,
+            hostRecord = hostRecord,
+            onTransmit = { bytes, len -> sent.add(bytes.copyOf(len)) },
+            onConnected = {},
+            onFailed = {},
+            onConfigReceived = { receivedConfigs.add(it) },
+        )
+        client.start()
+        val hsReadRes = HandshakeFrameReadResult()
+        assertTrue(hostSession.tryReadHandshakeFrame(sent[0], 0, sent[0].size, hsReadRes))
+        val m1 = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
+        val sRes = MutableSessionResult()
+        assertTrue(hostSession.tryWriteHandshakeFrame(ReliablePrefix(1, 0), 1L, m1, 0, sRes))
+        client.onDatagramReceived(m1, sRes.bytesWritten)
+        sent.clear()
+
+        // Before CONFIG bit 2: blocked.
+        assertFalse(client.isPcInputActive)
+        assertFalse(client.submitKeyboard(KeyboardAction.DOWN, PcKeyCode.SPACE.code, 0))
+        assertFalse(client.submitMouse(5, 5, 0, 0, MouseButtons.LEFT))
+        assertEquals(0, sent.size)
+
+        // Send encrypted CONFIG with PC_INPUT = 0x0004.
+        val cfgPlain = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
+        val cfgEnc = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
+        val cfgLen = FrameWriter.tryWriteConfig(
+            cfgPlain,
+            0,
+            FrameHeader(ProtocolConstants.VERSION_1, MessageType.CONFIG, FrameFlags.RELIABLE, sessionId, 0L),
+            ReliablePrefix(1, 0),
+            ConfigPayload(125, 180, ConfigFeatures.PC_INPUT),
+        )
+        assertTrue(cfgLen > 0)
+        assertTrue(hostSession.encrypt(cfgPlain, 0, cfgLen, cfgEnc, 0, sRes))
+        client.onDatagramReceived(cfgEnc, sRes.bytesWritten)
+        assertTrue(client.isPcInputActive)
+        assertEquals(1, receivedConfigs.size)
+        sent.clear()
+
+        // Now KEYBOARD and MOUSE succeed.
+        assertTrue(client.submitKeyboard(KeyboardAction.DOWN, PcKeyCode.SPACE.code, 0))
+        assertTrue(client.submitMouse(10, -4, 0, 0, MouseButtons.LEFT))
+        assertEquals(2, sent.size)
+
+        // Coalescing within 8 ms blocks immediate second MOUSE send.
+        assertTrue(client.submitMouse(2, 3, 0, 0, MouseButtons.LEFT))
+        assertEquals(2, sent.size)
+
+        // Release-all sends KEYBOARD UP and zero-button MOUSE.
+        sent.clear()
+        client.releaseAllPcInput()
+        assertEquals(2, sent.size)
+        val decPlain = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
+        val hdrRes = MutableHeaderResult()
+        val types = sent.map { frame ->
+            assertTrue(hostSession.tryDecrypt(frame, 0, frame.size, decPlain, 0, sRes))
+            assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadHeader(decPlain, 0, sRes.bytesWritten, hdrRes))
+            hdrRes.header.type
+        }
+        assertTrue(MessageType.KEYBOARD in types)
+        assertTrue(MessageType.MOUSE in types)
+
+        client.close()
+        hostSession.close()
+        phoneKp.close()
+        hostKp.close()
     }
 
     private class InMemoryKeyStore(private var identity: IdentityKeyPair?) : IKeyStore {

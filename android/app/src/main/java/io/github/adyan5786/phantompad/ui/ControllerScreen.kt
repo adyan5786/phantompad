@@ -62,9 +62,16 @@ import io.github.adyan5786.phantompad.BuildConfig
 import io.github.adyan5786.phantompad.core.input.CanvasInsets
 import io.github.adyan5786.phantompad.core.input.ControllerWidgetLayout
 import io.github.adyan5786.phantompad.core.input.MultiTouchProcessor
+import io.github.adyan5786.phantompad.core.input.MutableKeyEvent
+import io.github.adyan5786.phantompad.core.input.MutableMouseState
+import io.github.adyan5786.phantompad.core.input.PcInputAccumulator
 import io.github.adyan5786.phantompad.core.input.SafeInsets
 import io.github.adyan5786.phantompad.core.layout.BuiltinLayouts
+import io.github.adyan5786.phantompad.core.layout.LayoutAction
 import io.github.adyan5786.phantompad.core.layout.LayoutDocument
+import io.github.adyan5786.phantompad.core.layout.WidgetType
+import io.github.adyan5786.phantompad.core.protocol.KeyboardAction
+import io.github.adyan5786.phantompad.core.protocol.MouseButtons
 import io.github.adyan5786.phantompad.core.motion.LandscapeRotation
 import io.github.adyan5786.phantompad.core.motion.MotionConfig
 import io.github.adyan5786.phantompad.core.motion.MotionOutput
@@ -114,6 +121,11 @@ fun ControllerScreen(
     motionPipeline: MotionPadPipeline? = null,
     motionConfig: MotionConfig = MotionConfig.OFF,
     motionOutput: MotionOutput = motionConfig.motionOutput,
+    pcInputActive: Boolean = false,
+    onKeyboardEvent: (action: Int, keyCode: Int, modifiers: Int) -> Unit = { _, _, _ -> },
+    onMouseDelta: (dx: Int, dy: Int, scrollX: Int, scrollY: Int, buttons: Int) -> Unit = { _, _, _, _, _ -> },
+    onMouseTap: (button: Int) -> Unit = {},
+    onReleaseAllPcInput: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -267,14 +279,26 @@ fun ControllerScreen(
             hitPadPx = hitPadPx,
         ).filterVisible(motionConfig)
     }
-    val processor = remember(widgetLayout, motionPipeline) {
+    val pcInputAccumulator = remember(widgetLayout) { PcInputAccumulator() }
+    val keyScratch = remember { MutableKeyEvent() }
+    val mouseScratch = remember { MutableMouseState() }
+    val processor = remember(widgetLayout, motionPipeline, pcInputAccumulator) {
         MultiTouchProcessor(
             widgets = widgetLayout.widgets,
             gyroMapper = motionPipeline?.gyroMapper,
             tiltMapper = motionPipeline?.tiltMapper,
+            pcInputSink = pcInputAccumulator,
         )
     }
     val drawResources = remember(density.density) { CanvasDrawResources(density.density) }
+    val layoutHasPcControls = remember(layoutDocument) { hasPcInputControls(layoutDocument) }
+
+    LaunchedEffect(isActive, isPausedIdle, pcInputActive, layoutDocument.id) {
+        if (!isActive || isPausedIdle || !pcInputActive) {
+            pcInputAccumulator.reset()
+            onReleaseAllPcInput()
+        }
+    }
 
     DisposableEffect(motionPipeline, isActive, isPausedIdle) {
         if (motionPipeline != null) {
@@ -298,6 +322,8 @@ fun ControllerScreen(
 
     DisposableEffect(processor) {
         onDispose {
+            pcInputAccumulator.reset()
+            onReleaseAllPcInput()
             releaseHeldInputsOnDispose(processor, motionPipeline, onPadStateChanged)
         }
     }
@@ -374,6 +400,41 @@ fun ControllerScreen(
                                 }
                                 if (processor.visualStateVersion != prevVisualVersion) {
                                     renderTick++
+                                }
+                                if (pcInputActive && !isPausedIdle) {
+                                    while (pcInputAccumulator.pollKeyEvent(keyScratch)) {
+                                        onKeyboardEvent(
+                                            if (keyScratch.isDown) KeyboardAction.DOWN else KeyboardAction.UP,
+                                            keyScratch.keyCode,
+                                            keyScratch.modifiers,
+                                        )
+                                    }
+                                    if (pcInputAccumulator.flushMouse(mouseScratch)) {
+                                        val tapMask = mouseScratch.tapMask
+                                        if (mouseScratch.dx != 0 || mouseScratch.dy != 0 ||
+                                            mouseScratch.scrollX != 0 || mouseScratch.scrollY != 0 ||
+                                            tapMask == MouseButtons.NONE
+                                        ) {
+                                            onMouseDelta(
+                                                mouseScratch.dx,
+                                                mouseScratch.dy,
+                                                mouseScratch.scrollX,
+                                                mouseScratch.scrollY,
+                                                mouseScratch.buttons,
+                                            )
+                                        }
+                                        if ((tapMask and MouseButtons.LEFT) != 0) {
+                                            onMouseTap(MouseButtons.LEFT)
+                                        }
+                                        if ((tapMask and MouseButtons.RIGHT) != 0) {
+                                            onMouseTap(MouseButtons.RIGHT)
+                                        }
+                                        if ((tapMask and MouseButtons.MIDDLE) != 0) {
+                                            onMouseTap(MouseButtons.MIDDLE)
+                                        }
+                                    }
+                                } else {
+                                    pcInputAccumulator.reset()
                                 }
                                 if (padChanged || pipelineChanged) {
                                     val nowStartPressed = (processor.buttons and PadButtons.START) != 0
@@ -464,6 +525,18 @@ fun ControllerScreen(
                     .padding(top = 12.dp)
                     .background(color = DesignColors.Surface, shape = RoundedCornerShape(12.dp))
                     .padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        } else if (isActive && layoutHasPcControls && !pcInputActive) {
+            Text(
+                text = "PC input is off on your PC — touchpad & key controls are inactive",
+                color = DesignColors.TextSecondary,
+                fontSize = 11.sp,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 12.dp)
+                    .background(color = DesignColors.HudBg, shape = RoundedCornerShape(12.dp))
+                    .border(width = 1.dp, color = DesignColors.Outline, shape = RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 5.dp),
             )
         }
 
@@ -670,6 +743,14 @@ internal fun releaseHeldInputsOnDispose(
         onPadStateChanged(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
     }
 }
+
+internal fun hasPcInputControls(document: LayoutDocument): Boolean =
+    document.widgets.any { w ->
+        w.type == WidgetType.TOUCHPAD ||
+            w.action is LayoutAction.Key ||
+            w.action is LayoutAction.MouseButton ||
+            w.action is LayoutAction.MouseMove
+    }
 
 internal fun controllerOrientationFor(motionOutput: MotionOutput): Int = when (motionOutput) {
     MotionOutput.DSU -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
