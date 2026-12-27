@@ -226,4 +226,4 @@ Current release: **`v1.2.0-beta.1`** (`GATE V12` pre-release; last stable **`v1.
 - [x] V12.10
 - [x] V12.11
 - [x] V12.12
-- [x] **GATE V12** (pre-release `v1.2.0-beta.1`)
+- [x] **GATE V12** (tags \v1.2.0-beta.1` -> `v1.2.0`)`

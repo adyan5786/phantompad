@@ -7,7 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - No unreleased changes yet.
 
-## [1.2.0-beta.1] - 2026-12-28
+## [1.2.0] - 2026-12-28
 
 ### Added
 - Additive Protocol v1 `KEYBOARD` (`0x03`) and `MOUSE` (`0x04`) frames gated by authenticated `CONFIG` negotiation (`FEATURE_PC_INPUT` `0x0004`), keeping v1.0/v1.1 protocol compatibility.

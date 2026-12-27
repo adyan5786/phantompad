@@ -105,23 +105,27 @@
 - Native-gyro PC games with Steam Input off.
 - Clean Windows 10/11 VM install/upgrade and non-`SM-G990B2` Android phones.
 
-## Pre-Release QA Record — `v1.2.0-beta.1` (2026-12-28)
+## Pre-Release QA Record — `v1.2.0-beta.1`
 
 - **Date:** `2026-12-28`
-- **Environment:** Dev Windows 11 Pro PC (`26H2`, Build `26300`, x64) + Samsung Galaxy S21 FE (`SM-G990B2/DS`, Android 16 / One UI 8.0), Realtek RTL8723B 2.4 GHz hotspot and USB tethering.
+- **QA-Tested Commit:** `73a5b33` (immediately before the `v1.2.0-beta.1` version/docs bump)
+- **Environment:** Dev Windows 11 Pro PC (`26H2`, Build `26300`, x64) + Samsung Galaxy S21 FE (`SM-G990B2/DS`, Android 16 / One UI 8.0), Realtek RTL8723B 2.4 GHz hotspot and USB tethering, `ViGEmBus` `1.22.0`.
 
 ### Passed
 
-- **Transports:** USB tethering and 2.4 GHz Wi-Fi hotspot both connected and operated cleanly.
-- **PC input gating & controls:** PC input ON/OFF toggle (default OFF), tray quick-switch, and tray-owned `NativeWindow` global hotkeys verified.
-- **Portrait `Media & Mouse` preset:** Non-DSU portrait orientation, scroll strip, and deferred tap / double-tap-and-drag gestures verified.
-- **Hardware bindings:** Physical button capture, per-layout mapping, and precedence verified.
-- **Visualizer & safety:** Xbox Guide pill in the host visualizer, stuck-key release on disable/disconnect, and a 5-minute gamepad regression check passed.
+- **CI & review:** Host & Android PR CI green; `REVIEW-V12` narrow cross-model audit completed (10 findings addressed across host and Android).
+- **Transports:** USB tethering and 2.4 GHz Wi-Fi hotspot both connected and operated cleanly; continuous 1-finger drag produced zero disconnect/reconnect flashes and host logs stayed clean (start/stop markers, zero warnings/errors).
+- **PC input gating & controls:** PC input ON/OFF toggle (default off in fresh config/unit tests), tray quick-switch, and tray-owned `NativeWindow` global hotkeys (`Ctrl+Alt+Shift+P/C/K`, including closed to tray) verified.
+- **Portrait `Media & Mouse` preset:** Non-DSU portrait orientation, 15% right-edge vertical scroll strip, 1-finger drag, 2-finger scroll/tap, vector media/volume icons, and deferred tap / double-tap-and-drag (text selection and window title-bar drag) verified; `Native (DSU / PS4)` is disabled on portrait layouts pending `v1.5.0`.
+- **Hardware bindings:** Physical button capture (system keys ignored), per-layout Volume Up/Down mapping (`GamepadButton` and PC `Key`/`MouseButton`), undo/redo, persistence across restart, pass-through when inactive, and precedence over the global volume toggle verified on `SM-G990B2` (global volume toggle subsequently removed).
+- **UI & UX polish:** `Xbox` → `DualSense` → `Switch` preset order (`Media & Mouse` below `GameCube`), 3-mode `Motion` card (`Off` | `Sticks` | `Native (DSU / PS4)`), `New layout` listing Blank + all 8 presets, `Connect` layout chip auto-scroll, select edited layout on save, 2-row portrait editor toolbar, `HardwareBindingsDialog` padding cleanup, `PairingScreen` back navigation, strict `DeviceId` `Connected` badge matching, escaped tray `&` label, and `ScrollBar` thumb-drag fix (no custom middle-click auto-scroll).
+- **Visualizer & safety:** Xbox Guide pill in the host visualizer, stuck-key/button release on disable/layout-switch/background/disconnect, and a 5-minute gamepad regression check passed.
+- **Packaged `v1.2.0-beta.1` artifacts:** Verified before promotion to `v1.2.0` (`PhantomPad-Setup-1.2.0-beta.1.exe` and signed `app-release.apk`).
 
-### Not Proven / Not Tested
+### Not Tested
 
-- Elevated/admin windows on Windows (blocked by UIPI when running unelevated).
-- Cross-version compatibility against v1.0 / v1.1 hosts.
-- Windows 10 hosts.
-- Non-S21 FE Android phones.
+- Elevated/admin windows on Windows (blocked by `UIPI` when running unelevated).
+- Cross-version compatibility against `v1.0` / `v1.1` hosts.
+- Gaming phone physical L/R shoulder triggers (Volume Up/Down verified only on `SM-G990B2`).
+- Clean Windows 10/11 VM install/upgrade and non-`SM-G990B2` Android phones.
 - Host OS-suspend hook without phone `Bye`.
