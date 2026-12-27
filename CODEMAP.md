@@ -260,7 +260,7 @@ host/tests/PhantomPad.Core.Tests/Transport/SupervisedUdpTransportTests.cs | Debo
 ## Host windows (host/src/PhantomPad.Windows)
 host/src/PhantomPad.Windows/PhantomPad.Windows.csproj | Windows library (net10.0-windows, references Core & Nefarius.ViGEm.Client) | - | -
 host/src/PhantomPad.Windows/Pad/ViGemPad.cs | ViGEmBus Xbox 360 virtual pad & driver availability check | ViGemPad | ViGemPadDeviceTests, tools/PadSmoke
-host/src/PhantomPad.Windows/Pad/ViGemDs4Pad.cs | ViGEmBus DS4 virtual pad over 0-alloc SubmitRawReport + Feedback/Lightbar | ViGemDs4Pad | ViGemDs4PadDeviceTests
+host/src/PhantomPad.Windows/Pad/ViGemDs4Pad.cs | ViGEmBus DS4 pad over 0-alloc SubmitRawReport + AwaitRawOutputReport/TryParseDs4OutputReport | ViGemDs4Pad | ViGemDs4PadTests, ViGemDs4PadDeviceTests
 host/src/PhantomPad.Windows/Pad/ViGemPadBackend.cs | ViGEmBus IVirtualPadBackend returning Xbox360 or DualShock4 pads | ViGemPadBackend | ViGemDs4PadDeviceTests
 host/src/PhantomPad.Windows/Network/NetworkListManagerInterop.cs | COM interop for Windows Network List Manager adapter categories | NetworkListManagerInterop | -
 host/src/PhantomPad.Windows/Network/WifiNativeProbe.cs | powrprof/registry Wi-Fi power-save and wlanapi 2.4 GHz probes | WifiNativeProbe | -
@@ -288,6 +288,7 @@ host/tests/PhantomPad.Windows.Tests/ProgramArgsTests.cs | Host CLI --listen/--ne
 host/tests/PhantomPad.Windows.Tests/Pad/XInputNative.cs | xinput1_4.dll XInputGetState P/Invoke and state mapping | XInputNative, XInputState | ViGemPadDeviceTests
 host/tests/PhantomPad.Windows.Tests/Pad/DeviceFactAttribute.cs | xUnit fact that skips cleanly when ViGEmBus is missing | DeviceFactAttribute, DeviceTestCase | ViGemPadDeviceTests
 host/tests/PhantomPad.Windows.Tests/Pad/ViGemPadDeviceTests.cs | ViGemPad XInput readback, unplug, and latency device tests | ViGemPadDeviceTests | ViGemPadDeviceTests
+host/tests/PhantomPad.Windows.Tests/Pad/ViGemDs4PadTests.cs | Unit tests for TryParseDs4OutputReport flag preservation and validation | ViGemDs4PadTests | ViGemDs4PadTests
 host/tests/PhantomPad.Windows.Tests/Pad/ViGemDs4PadDeviceTests.cs | ViGemDs4Pad plug, submit/motion, and unplug device test | ViGemDs4PadDeviceTests | ViGemDs4PadDeviceTests
 host/tests/PhantomPad.Windows.Tests/Pad/FakePhoneFaultProxyDeviceTests.cs | FakePhone/FaultProxy->ViGemPad XInput test | FakePhoneFaultProxyDeviceTests | -
 

@@ -9,12 +9,23 @@ namespace PhantomPad.Windows.Pad;
 
 public sealed class ViGemDs4Pad : IVirtualPad
 {
+    internal const byte OutputReportId = 0x05;
+    private const byte FlagRumble = 0x01;
+    private const byte FlagLightbar = 0x02;
+    private const int MinOutputReportLength = 9;
+    private const int MaxOutputReportLength = 64;
+    private const int FeedbackPollTimeoutMs = 250;
+    private const int FeedbackThreadJoinTimeoutMs = 1000;
+
     private readonly Ds4ReportExBuilder _reportBuilder = new();
     private readonly byte[] _reportBuffer = new byte[Ds4ReportExBuilder.ReportSize];
     private readonly Lock _motionGate = new();
 
     private ViGEmClient? _client;
     private IDualShock4Controller? _controller;
+    private Thread? _feedbackThread;
+    private bool _stopFeedback;
+    private PadFeedback _lastFeedback;
     private MotionSample _latestMotion;
     private bool _disposed;
 
@@ -23,6 +34,36 @@ public sealed class ViGemDs4Pad : IVirtualPad
     public event Action<byte, byte>? Rumble;
 
     public event Action<PadFeedback>? Feedback;
+
+    public static bool TryParseDs4OutputReport(
+        ReadOnlySpan<byte> report,
+        in PadFeedback previous,
+        out PadFeedback updated,
+        out bool rumbleUpdated,
+        out bool lightbarUpdated)
+    {
+        if (report.Length < MinOutputReportLength || report[0] != OutputReportId)
+        {
+            updated = previous;
+            rumbleUpdated = false;
+            lightbarUpdated = false;
+            return false;
+        }
+
+        byte flags = report[1];
+        rumbleUpdated = (flags & FlagRumble) != 0;
+        lightbarUpdated = (flags & FlagLightbar) != 0;
+
+        byte smallMotor = rumbleUpdated ? report[4] : previous.SmallMotor;
+        byte largeMotor = rumbleUpdated ? report[5] : previous.LargeMotor;
+        byte lightbarR = lightbarUpdated ? report[6] : previous.LightbarR;
+        byte lightbarG = lightbarUpdated ? report[7] : previous.LightbarG;
+        byte lightbarB = lightbarUpdated ? report[8] : previous.LightbarB;
+        bool hasLightbar = lightbarUpdated || previous.HasLightbar;
+
+        updated = new PadFeedback(largeMotor, smallMotor, lightbarR, lightbarG, lightbarB, hasLightbar);
+        return true;
+    }
 
     public PadResult Plug()
     {
@@ -37,27 +78,38 @@ public sealed class ViGemDs4Pad : IVirtualPad
         {
             client = new ViGEmClient();
             controller = client.CreateDualShock4Controller();
-#pragma warning disable CS0618
-            controller.FeedbackReceived += OnFeedbackReceived;
-#pragma warning restore CS0618
             controller.Connect();
 
             _reportBuilder.Reset();
             lock (_motionGate)
                 _latestMotion = default;
+            _lastFeedback = default;
 
+            Volatile.Write(ref _stopFeedback, false);
             _client = client;
             _controller = controller;
             IsPlugged = true;
+
+            IDualShock4Controller activeController = controller;
+            var thread = new Thread(() => FeedbackLoop(activeController))
+            {
+                IsBackground = true,
+                Name = "PhantomPad.Ds4Feedback",
+            };
+            _feedbackThread = thread;
+            thread.Start();
+
             return PadResult.Ok();
         }
         catch (VigemBusNotFoundException)
         {
+            IsPlugged = false;
             Cleanup(client, controller);
             return PadResult.Fail(PadError.DriverMissing);
         }
         catch (Exception)
         {
+            IsPlugged = false;
             Cleanup(client, controller);
             return PadResult.Fail(PadError.PlugFailed);
         }
@@ -99,9 +151,13 @@ public sealed class ViGemDs4Pad : IVirtualPad
             return;
 
         IsPlugged = false;
+        Volatile.Write(ref _stopFeedback, true);
+        StopFeedbackThread();
+
         _reportBuilder.Reset();
         lock (_motionGate)
             _latestMotion = default;
+        _lastFeedback = default;
 
         ViGEmClient? client = Interlocked.Exchange(ref _client, null);
         IDualShock4Controller? controller = Interlocked.Exchange(ref _controller, null);
@@ -117,24 +173,66 @@ public sealed class ViGemDs4Pad : IVirtualPad
         Unplug();
     }
 
-    private void OnFeedbackReceived(object? sender, DualShock4FeedbackReceivedEventArgs e)
+    private void FeedbackLoop(IDualShock4Controller controller)
     {
-        Rumble?.Invoke(e.LargeMotor, e.SmallMotor);
+        byte[] buffer = new byte[MaxOutputReportLength];
+        while (!Volatile.Read(ref _stopFeedback))
+        {
+            try
+            {
+                IEnumerable<byte>? raw = controller.AwaitRawOutputReport(FeedbackPollTimeoutMs, out bool timedOut);
+                if (timedOut || Volatile.Read(ref _stopFeedback) || raw is null)
+                    continue;
 
-        LightbarColor? color = e.LightbarColor;
-        var feedback = color is null
-            ? new PadFeedback(e.LargeMotor, e.SmallMotor, 0, 0, 0, HasLightbar: false)
-            : new PadFeedback(e.LargeMotor, e.SmallMotor, color.Red, color.Green, color.Blue, HasLightbar: true);
-        Feedback?.Invoke(feedback);
+                int len = 0;
+                foreach (byte b in raw)
+                {
+                    if (len >= buffer.Length)
+                        break;
+                    buffer[len++] = b;
+                }
+
+                if (!TryParseDs4OutputReport(
+                        buffer.AsSpan(0, len),
+                        in _lastFeedback,
+                        out PadFeedback updated,
+                        out bool rumbleUpdated,
+                        out bool lightbarUpdated))
+                {
+                    continue;
+                }
+
+                _lastFeedback = updated;
+
+                if (rumbleUpdated)
+                    Rumble?.Invoke(updated.LargeMotor, updated.SmallMotor);
+
+                if (rumbleUpdated || lightbarUpdated)
+                    Feedback?.Invoke(updated);
+            }
+            catch (Exception)
+            {
+                break;
+            }
+        }
+    }
+
+    private void StopFeedbackThread()
+    {
+        Volatile.Write(ref _stopFeedback, true);
+        Thread? thread = Interlocked.Exchange(ref _feedbackThread, null);
+        if (thread is not null && thread != Thread.CurrentThread)
+        {
+            try { thread.Join(FeedbackThreadJoinTimeoutMs); } catch { /* best effort */ }
+        }
     }
 
     private void Cleanup(ViGEmClient? client, IDualShock4Controller? controller)
     {
+        StopFeedbackThread();
+
         if (controller is not null)
         {
-#pragma warning disable CS0618
-            controller.FeedbackReceived -= OnFeedbackReceived;
-#pragma warning restore CS0618
             try { controller.Disconnect(); } catch { /* best effort */ }
             if (controller is IDisposable disposableController)
             {

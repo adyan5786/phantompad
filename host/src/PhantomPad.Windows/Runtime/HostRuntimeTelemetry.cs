@@ -13,6 +13,7 @@ public readonly record struct LiveTelemetrySnapshot(
 /// </summary>
 internal sealed class LiveTelemetryBuffer
 {
+    private readonly Lock _writeGate = new();
     private int _sequence;
     private PadState _state = PadState.Neutral;
     private MotionSample _motion;
@@ -20,32 +21,48 @@ internal sealed class LiveTelemetryBuffer
 
     public void UpdateState(in PadState state)
     {
-        int seq = Interlocked.Increment(ref _sequence);
-        _state = state;
-        Volatile.Write(ref _sequence, seq + 1);
+        lock (_writeGate)
+        {
+            int seq = _sequence;
+            Volatile.Write(ref _sequence, seq + 1);
+            _state = state;
+            Volatile.Write(ref _sequence, seq + 2);
+        }
     }
 
     public void UpdateMotion(in MotionSample motion)
     {
-        int seq = Interlocked.Increment(ref _sequence);
-        _motion = motion;
-        Volatile.Write(ref _sequence, seq + 1);
+        lock (_writeGate)
+        {
+            int seq = _sequence;
+            Volatile.Write(ref _sequence, seq + 1);
+            _motion = motion;
+            Volatile.Write(ref _sequence, seq + 2);
+        }
     }
 
     public void UpdateFeedback(in PadFeedback feedback)
     {
-        int seq = Interlocked.Increment(ref _sequence);
-        _feedback = feedback;
-        Volatile.Write(ref _sequence, seq + 1);
+        lock (_writeGate)
+        {
+            int seq = _sequence;
+            Volatile.Write(ref _sequence, seq + 1);
+            _feedback = feedback;
+            Volatile.Write(ref _sequence, seq + 2);
+        }
     }
 
     public void Reset()
     {
-        int seq = Interlocked.Increment(ref _sequence);
-        _state = PadState.Neutral;
-        _motion = default;
-        _feedback = default;
-        Volatile.Write(ref _sequence, seq + 1);
+        lock (_writeGate)
+        {
+            int seq = _sequence;
+            Volatile.Write(ref _sequence, seq + 1);
+            _state = PadState.Neutral;
+            _motion = default;
+            _feedback = default;
+            Volatile.Write(ref _sequence, seq + 2);
+        }
     }
 
     public LiveTelemetrySnapshot Read()
