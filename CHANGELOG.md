@@ -7,6 +7,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - No unreleased changes yet.
 
+## [1.1.0-beta.1] - 2026-12-27
+
+### Added
+- DualShock 4 (Native gyro) virtual controller mode using the existing ViGEmBus 1.22.0 driver (`IVirtualPadBackend` seam, zero-allocation 63-byte `Ds4ReportExBuilder`, and `ViGemDs4Pad` with Protocol v1 unchanged).
+- Unified Virtual controller settings card nesting the optional Emulator motion server (DSU) toggle and port under Xbox 360; DSU auto-pauses in DualShock 4 mode while preserving your saved preference.
+- Collapsible Live input & motion visualizer in PC Settings (sticks, triggers, buttons, D-pad, 2D tilt/gyro indicator, live DS4 lightbar RGB swatch, and 200 ms Test rumble button) with a 4-way gated 30 Hz timer to keep idle overhead near zero.
+- Start and stop markers with version and PID in daily host log files (closes #2).
+
+### Changed
+- Renamed Android's motion output label from `Emulators (DSU)` to `Native motion (DSU / PS4)` with updated helper copy (underlying `MotionOutput.DSU` / `"dsu"` JSON value unchanged for v1.0.0 layout compatibility).
+- Updated `README.md` and `docs/DSU.md` with DualShock 4 native gyro setup, Steam Input on/off guidance, and single-motion-source emulator notes.
+- Added a flat dark-themed WPF ScrollBar style using `DesignTokens`.
+
+### Fixed
+- Report `N/A (no Wi-Fi adapter)` for Wi-Fi power-saving state, band, and radio type on PCs without a Wi-Fi adapter (closes #1).
+- Fixed mobile-data toggle reconnect churn: skip UDP socket rebind when the local IPv4 interface/subnet signature is unchanged, close/dispose before rebinding to prevent `WSAEADDRINUSE`, ignore cellular-only Android callbacks while the active LAN is valid, and deduplicate same-session `Connected` notifications.
+- Hardened rebind serialization, controller-switching rollback/lifecycle locking, DSU stop/resume race handling, ViGEm handle disposal order, and Android network-signature tracking.
+- Replaced deprecated DS4 `FeedbackReceived` with an `AwaitRawOutputReport` background loop and flag-gated output report parsing to eliminate lightbar swatch stalling.
+
 ## [1.0.0] - 2026-12-23
 
 ### Added

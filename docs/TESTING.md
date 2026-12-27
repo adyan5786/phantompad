@@ -81,3 +81,26 @@
 - Physical network / phone pairing in VM (`Microsoft Hyper-V Network Adapter` only; Wi-Fi, hotspot, USB tethering, and Bluetooth require bare-metal hardware and an Android phone).
 - Clean Windows 10 VM / machine (reports welcome via GitHub Issues).
 - Non-Edge browser download warnings (only Microsoft Edge was tested in the VM).
+
+## Pre-Release QA Record — `v1.1.0-beta.1`
+
+- **Date:** `2026-12-27`
+- **QA-Tested Commit:** `cec5c7e` (immediately before the `v1.1.0-beta.1` version/docs bump)
+- **Environment:** Dev Windows 11 Pro PC (`26H2`, Build `26300`, x64) + Android phone (`SM-G990B2/DS`, Android 16 / One UI 8.0), Realtek RTL8723B 2.4 GHz hotspot and USB tethering, `ViGEmBus` `1.22.0`.
+
+### Passed
+
+- **CI & device tests:** Host & Android PR CI green; `Category=Device` tests passed (`7/7`).
+- **Diagnostics & logging (Issues #1 & #2):** `Network` page reports the normal Wi-Fi adapter; daily log start/stop markers verified with version and PID.
+- **Unified `Virtual controller` card:** DSU port `26760` listens under `Xbox 360`, stops under `DualShock 4`, and resumes with saved state on switch back; rapid `Xbox 360` ↔ `DualShock 4` switching leaves only one active device in `joy.cpl`.
+- **`Live input & motion` visualizer:** Starts collapsed in `Settings`; sticks, triggers, buttons, D-pad, 2D tilt/gyro indicator, 200 ms test rumble, and live Steam LED lightbar slider updates work with zero stalling; closed/idle CPU stays `<1%`.
+- **UI & copy:** Dark-themed WPF `ScrollBar` verified across all host pages; Android `Native motion (DSU / PS4)` copy verified with no clipping on `SM-G990B2`.
+- **Emulator & gyro:** *Skyward Sword HD* (Eden) verified with both `Xbox 360` + DSU and native `DualShock 4` SDL gyro.
+- **Network stability:** Mobile-data toggles produce zero `WSAEADDRINUSE` lines and zero duplicate `Connected` toasts; real disconnect/reconnect still emits the `Connected` toast.
+
+### Not Tested
+
+- Non-Wi-Fi PC hardware for Issue #1 (unit-tested only).
+- Native-gyro PC games with Steam Input off.
+- Clean Windows 10/11 VM install/upgrade and non-`SM-G990B2` Android phones.
+- Packaged `v1.1.0-beta.1` installer and signed APK check (pending release artifact build).
