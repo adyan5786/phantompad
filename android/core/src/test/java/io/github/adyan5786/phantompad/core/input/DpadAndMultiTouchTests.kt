@@ -3,6 +3,9 @@ package io.github.adyan5786.phantompad.core.input
 import io.github.adyan5786.phantompad.core.AllocationProbe
 import io.github.adyan5786.phantompad.core.pad.PadButtons
 import io.github.adyan5786.phantompad.core.pad.PadState
+import io.github.adyan5786.phantompad.core.protocol.KeyboardModifiers
+import io.github.adyan5786.phantompad.core.protocol.MouseButtons
+import io.github.adyan5786.phantompad.core.protocol.PcKeyCode
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -206,5 +209,458 @@ class DpadAndMultiTouchTests {
             processor.onPointerMove(2L, 435f, if (toggle) 495f else 505f)
         }
         assertEquals("Expected 0-alloc multi-touch hot path", 0L, bytes)
+    }
+
+    @Test
+    fun touchpadAndPcInputEmitExpectedEventsAndAllocateZeroBytes() {
+        val acc = PcInputAccumulator()
+        val keyOut = MutableKeyEvent()
+        val mouseOut = MutableMouseState()
+        val widgets = arrayOf<InputWidget>(
+            TouchpadWidget(1, 0, RectZone(100f, 100f, 700f, 500f), sensitivity = 1.5f, tapToClick = true, twoFingerScroll = true, invertScroll = true),
+            ButtonWidget(2, 0, RectZone(750f, 100f, 850f, 200f), PadButtons.NONE, pcKeyCode = PcKeyCode.ENTER.code, pcKeyModifiers = KeyboardModifiers.CTRL),
+            ButtonWidget(3, 0, RectZone(750f, 250f, 850f, 350f), PadButtons.NONE, mouseButtonMask = MouseButtons.LEFT),
+            ButtonWidget(4, 0, RectZone(750f, 400f, 850f, 500f), PadButtons.NONE, mouseMoveDx = 10f, mouseMoveDy = -5f),
+        )
+        val p = MultiTouchProcessor(widgets, pcInputSink = acc)
+
+        // 1-finger tap -> left tap click
+        p.onPointerDown(1L, 300f, 300f)
+        p.onPointerUp(1L)
+        assertTrue(acc.flushMouse(mouseOut))
+        assertEquals(MouseButtons.LEFT, mouseOut.tapMask)
+
+        // 1-finger fractional move accumulation
+        p.onPointerDown(2L, 300f, 300f)
+        p.onPointerMove(2L, 300.5f, 300f) // 0.75 px -> accumulated
+        assertFalse(acc.hasMouseUpdate)
+        p.onPointerMove(2L, 301.0f, 300f) // +0.75 = 1.5 px -> emit 1, keep 0.5
+        assertTrue(acc.flushMouse(mouseOut))
+        assertEquals(1, mouseOut.dx)
+        assertEquals(0, mouseOut.dy)
+        p.onPointerUp(2L)
+
+        // 2-finger scroll (invertScroll=true)
+        p.onPointerDown(3L, 300f, 300f)
+        p.onPointerDown(4L, 340f, 300f)
+        p.onPointerMove(3L, 300f, 310f)
+        p.onPointerMove(4L, 340f, 310f)
+        assertTrue(acc.flushMouse(mouseOut))
+        assertEquals(0, mouseOut.dx)
+        assertEquals(0, mouseOut.dy)
+        assertTrue(mouseOut.scrollY < 0)
+        p.onPointerUp(3L)
+        p.onPointerUp(4L)
+
+        // Key down + mouse button down + releaseAll on cancel/reset
+        p.onPointerDown(5L, 800f, 150f)
+        p.onPointerDown(6L, 800f, 300f)
+        p.onPointerDown(7L, 800f, 450f)
+        assertTrue(acc.pollKeyEvent(keyOut))
+        assertEquals(PcKeyCode.ENTER.code, keyOut.keyCode)
+        assertEquals(KeyboardModifiers.CTRL, keyOut.modifiers)
+        assertTrue(keyOut.isDown)
+        assertTrue(acc.flushMouse(mouseOut))
+        assertEquals(10, mouseOut.dx)
+        assertEquals(-5, mouseOut.dy)
+        assertEquals(MouseButtons.LEFT, mouseOut.buttons)
+
+        p.resetAll()
+        assertTrue(acc.pollKeyEvent(keyOut))
+        assertEquals(PcKeyCode.ENTER.code, keyOut.keyCode)
+        assertFalse(keyOut.isDown)
+        assertTrue(acc.flushMouse(mouseOut))
+        assertEquals(MouseButtons.NONE, mouseOut.buttons)
+
+        // 0-alloc check on touchpad move + flush hot path
+        acc.reset()
+        p.onPointerDown(10L, 300f, 300f)
+        var toggle = false
+        val allocBytes = AllocationProbe.minAllocatedBytes {
+            toggle = !toggle
+            p.onPointerMove(10L, if (toggle) 320f else 300f, if (toggle) 315f else 300f)
+            acc.flushMouse(mouseOut)
+        }
+        assertEquals("Expected 0-alloc touchpad delta hot path", 0L, allocBytes)
+    }
+
+    @Test
+    fun touchpad_twoFingerTapEmitsRightClick() {
+        val acc = PcInputAccumulator()
+        val tp = TouchpadWidget(
+            id = 5,
+            zOrder = 0,
+            hitShape = RectZone(0f, 0f, 600f, 400f),
+            sensitivity = 1f,
+            tapToClick = true,
+            twoFingerScroll = true,
+            invertScroll = false,
+        )
+        val p = MultiTouchProcessor(arrayOf(tp), pcInputSink = acc)
+        val out = MutableMouseState()
+
+        p.onPointerDown(1L, 100f, 100f)
+        p.onPointerDown(2L, 160f, 100f)
+        p.onPointerUp(2L)
+        p.onPointerUp(1L)
+
+        assertTrue(acc.flushMouse(out))
+        assertEquals(MouseButtons.RIGHT, out.tapMask)
+    }
+
+    @Test
+    fun pcInputAccumulator_fullRingRefusesDownPreservesUpAndStickyReleaseAll() {
+        val acc = PcInputAccumulator()
+        val out = MutableKeyEvent()
+
+        // Fill ring completely with MAX_KEY_EVENTS DOWN events (including held keys).
+        for (i in 1..PcInputAccumulator.MAX_KEY_EVENTS) {
+            acc.onKeyEvent(keyCode = i, modifiers = 0, isDown = true)
+        }
+        assertEquals(PcInputAccumulator.MAX_KEY_EVENTS, acc.keyEventCount)
+
+        // New DOWN while full is refused (does not evict anything).
+        acc.onKeyEvent(keyCode = 99, modifiers = 0, isDown = true)
+        assertEquals(PcInputAccumulator.MAX_KEY_EVENTS, acc.keyEventCount)
+
+        // KEY UP while full is preserved in pendingUp buffer without evicting ring entries.
+        acc.onKeyEvent(keyCode = 1, modifiers = 0, isDown = false)
+        assertEquals(PcInputAccumulator.MAX_KEY_EVENTS + 1, acc.keyEventCount)
+
+        // Duplicate KEY UP is deduplicated.
+        acc.onKeyEvent(keyCode = 1, modifiers = 0, isDown = false)
+        assertEquals(PcInputAccumulator.MAX_KEY_EVENTS + 1, acc.keyEventCount)
+
+        // onReleaseAll while ring is full sets sticky flag and queues releases for remaining held keys.
+        assertFalse(acc.pendingReleaseAll)
+        acc.onReleaseAll()
+        assertTrue(acc.pendingReleaseAll)
+        assertTrue(acc.consumePendingReleaseAll())
+        assertFalse(acc.pendingReleaseAll)
+
+        val drained = ArrayList<Triple<Int, Int, Boolean>>()
+        while (acc.pollKeyEvent(out)) {
+            drained.add(Triple(out.keyCode, out.modifiers, out.isDown))
+        }
+        // All 32 original DOWNs preserved, refused key 99 absent, UP for key 1 preserved.
+        assertEquals(PcInputAccumulator.MAX_KEY_EVENTS, drained.count { it.third })
+        assertFalse(drained.any { it.first == 99 })
+        assertTrue(drained.any { it.first == 1 && !it.third })
+        // Remaining held keys (2..MAX_HELD_KEYS) also received UP.
+        for (i in 2..PcInputAccumulator.MAX_HELD_KEYS) {
+            assertTrue("Expected UP for held key $i", drained.any { it.first == i && !it.third })
+        }
+    }
+
+    @Test
+    fun pcButtons_highlightViaVisualVersionAndPressedStateWithoutSettingPadButtonsOrGuide() {
+        val acc = PcInputAccumulator()
+        val keyBtn = ButtonWidget(
+            id = 1,
+            zOrder = 0,
+            hitShape = RectZone(0f, 0f, 100f, 60f),
+            buttonMask = PadButtons.NONE,
+            pcKeyCode = PcKeyCode.ESCAPE.code,
+        )
+        val mouseBtn = ButtonWidget(
+            id = 2,
+            zOrder = 0,
+            hitShape = RectZone(120f, 0f, 220f, 60f),
+            buttonMask = PadButtons.NONE,
+            mouseButtonMask = MouseButtons.LEFT,
+        )
+        val moveBtn = ButtonWidget(
+            id = 3,
+            zOrder = 0,
+            hitShape = RectZone(240f, 0f, 340f, 60f),
+            buttonMask = PadButtons.NONE,
+            mouseMoveDx = 10f,
+            mouseMoveDy = -5f,
+        )
+        val p = MultiTouchProcessor(arrayOf(keyBtn, mouseBtn, moveBtn), pcInputSink = acc)
+        assertEquals(PadState.NEUTRAL, p.snapshotPadState())
+        assertEquals(0, p.buttons and PadButtons.GUIDE)
+
+        val v0 = p.visualStateVersion
+        p.onPointerDown(1L, 50f, 30f)
+        assertTrue(p.isWidgetPressed(0))
+        assertTrue(p.visualStateVersion > v0)
+        assertEquals(PadButtons.NONE, p.buttons)
+        assertEquals(0, p.buttons and PadButtons.GUIDE)
+
+        val v1 = p.visualStateVersion
+        p.onPointerUp(1L)
+        assertFalse(p.isWidgetPressed(0))
+        assertTrue(p.visualStateVersion > v1)
+
+        val v2 = p.visualStateVersion
+        p.onPointerDown(2L, 170f, 30f)
+        assertTrue(p.isWidgetPressed(1))
+        assertTrue(p.visualStateVersion > v2)
+        assertEquals(PadButtons.NONE, p.buttons)
+        p.onPointerUp(2L)
+        assertFalse(p.isWidgetPressed(1))
+
+        val v3 = p.visualStateVersion
+        p.onPointerDown(3L, 290f, 30f)
+        assertTrue(p.isWidgetPressed(2))
+        assertTrue(p.visualStateVersion > v3)
+        assertEquals(PadButtons.NONE, p.buttons)
+        p.onPointerUp(3L)
+        assertFalse(p.isWidgetPressed(2))
+    }
+
+    @Test
+    fun touchpad_rightEdgeScrollStripEmitsVerticalScrollOnly_andZeroAlloc() {
+        val acc = PcInputAccumulator()
+        val tp = TouchpadWidget(
+            id = 5,
+            zOrder = 0,
+            hitShape = RectZone(0f, 0f, 1000f, 400f),
+            sensitivity = 1f,
+            tapToClick = true,
+            twoFingerScroll = true,
+            invertScroll = false,
+        )
+        val p = MultiTouchProcessor(arrayOf(tp), pcInputSink = acc)
+        val out = MutableMouseState()
+
+        // Touch in right 15% strip (x = 920 >= 850) -> scrollY only, no dx/dy, no tap-to-click
+        p.onPointerDown(1L, 920f, 100f)
+        p.onPointerMove(1L, 940f, 150f)
+        assertTrue(acc.flushMouse(out))
+        assertEquals(0, out.dx)
+        assertEquals(0, out.dy)
+        assertEquals(0, out.scrollX)
+        assertEquals(50, out.scrollY)
+        p.onPointerUp(1L)
+        assertFalse(acc.flushMouse(out))
+
+        // Quick tap on right strip does NOT emit left-click tap
+        p.onPointerDown(2L, 920f, 100f)
+        p.onPointerUp(2L)
+        assertFalse(acc.flushMouse(out))
+
+        // invertScroll = true flips scrollY sign
+        val tpInv = tp.copy(invertScroll = true)
+        val pInv = MultiTouchProcessor(arrayOf(tpInv), pcInputSink = acc)
+        pInv.onPointerDown(3L, 920f, 100f)
+        pInv.onPointerMove(3L, 920f, 140f)
+        assertTrue(acc.flushMouse(out))
+        assertEquals(-40, out.scrollY)
+        pInv.onPointerUp(3L)
+
+        // Two-finger scroll on main area continues to work
+        p.onPointerDown(4L, 200f, 100f)
+        p.onPointerDown(5L, 260f, 100f)
+        p.onPointerMove(4L, 200f, 140f)
+        p.onPointerMove(5L, 260f, 140f)
+        assertTrue(acc.flushMouse(out))
+        assertEquals(0, out.dx)
+        assertEquals(0, out.dy)
+        assertEquals(40, out.scrollY)
+        p.onPointerUp(4L)
+        p.onPointerUp(5L)
+
+        // Zero-allocation check on right-edge scroll strip hot path
+        p.onPointerDown(6L, 920f, 200f)
+        var toggle = false
+        val allocBytes = AllocationProbe.minAllocatedBytes {
+            toggle = !toggle
+            p.onPointerMove(6L, 920f, if (toggle) 225f else 200f)
+            acc.flushMouse(out)
+        }
+        p.onPointerUp(6L)
+        assertEquals("Expected 0-alloc touchpad scroll-strip hot path", 0L, allocBytes)
+    }
+
+    @Test
+    fun touchpadDoubleTapAndDragLatchesReleasesCancelsAndTimesOutWithZeroAlloc() {
+        val fakeClock = io.github.adyan5786.phantompad.core.time.FakeClock()
+        fakeClock.advanceMs(1_000L)
+        val acc = PcInputAccumulator()
+        val out = MutableMouseState()
+        val tp = TouchpadWidget(
+            id = 1,
+            hitShape = RectZone(0f, 0f, 1000f, 500f),
+            sensitivity = 1.0f,
+            tapToClick = true,
+            twoFingerScroll = true,
+            invertScroll = false,
+        )
+        val p = MultiTouchProcessor(arrayOf(tp), pcInputSink = acc, clock = fakeClock)
+
+        // Tap 1 -> deferred (no immediate LEFT tap so double-tap-drag won't maximize title bar)
+        p.onPointerDown(1L, 300f, 200f)
+        p.onPointerUp(1L)
+        assertTrue(p.hasPendingTap)
+        assertFalse(acc.flushMouse(out))
+        assertEquals(0, p.heldMouseButtons)
+
+        // Second touch within 220ms cancels pending tap and latches ONE LEFT DOWN for drag
+        fakeClock.advanceMs(150L)
+        p.onPointerDown(2L, 300f, 200f)
+        assertFalse(p.hasPendingTap)
+        assertEquals(io.github.adyan5786.phantompad.core.protocol.MouseButtons.LEFT, p.heldMouseButtons)
+        p.onPointerMove(2L, 340f, 210f)
+        assertTrue(acc.flushMouse(out))
+        assertEquals(40, out.dx)
+        assertEquals(10, out.dy)
+        assertEquals(io.github.adyan5786.phantompad.core.protocol.MouseButtons.LEFT, out.buttons)
+        assertEquals(0, out.tapMask)
+
+        // Lifting releases LEFT cleanly without emitting a duplicate tap
+        p.onPointerUp(2L)
+        assertEquals(0, p.heldMouseButtons)
+        assertTrue(acc.flushMouse(out))
+        assertEquals(0, out.buttons)
+        assertEquals(0, out.tapMask)
+
+        // Single tap emits LEFT after DOUBLE_TAP_WINDOW_NS via flushPendingTaps
+        fakeClock.advanceMs(500L)
+        p.onPointerDown(3L, 300f, 200f)
+        p.onPointerUp(3L)
+        assertTrue(p.hasPendingTap)
+        assertFalse(p.flushPendingTaps())
+        fakeClock.advanceMs(220L)
+        assertTrue(p.flushPendingTaps())
+        assertFalse(p.hasPendingTap)
+        assertTrue(acc.flushMouse(out))
+        assertEquals(io.github.adyan5786.phantompad.core.protocol.MouseButtons.LEFT, out.tapMask)
+
+        // resetAll clears latched drag and pending tap
+        fakeClock.advanceMs(500L)
+        p.onPointerDown(4L, 300f, 200f)
+        p.onPointerUp(4L)
+        assertTrue(p.hasPendingTap)
+        fakeClock.advanceMs(100L)
+        p.onPointerDown(5L, 300f, 200f)
+        assertEquals(io.github.adyan5786.phantompad.core.protocol.MouseButtons.LEFT, p.heldMouseButtons)
+        p.resetAll()
+        assertFalse(p.hasPendingTap)
+        assertEquals(0, p.heldMouseButtons)
+        acc.reset()
+
+        // Second touch after >220ms flushes the expired first tap and does NOT latch drag
+        fakeClock.advanceMs(500L)
+        p.onPointerDown(6L, 300f, 200f)
+        p.onPointerUp(6L)
+        assertTrue(p.hasPendingTap)
+        fakeClock.advanceMs(300L)
+        p.onPointerDown(7L, 300f, 200f)
+        assertEquals(0, p.heldMouseButtons)
+        assertTrue(acc.flushMouse(out))
+        assertEquals(io.github.adyan5786.phantompad.core.protocol.MouseButtons.LEFT, out.tapMask)
+        p.onPointerUp(7L)
+        p.resetAll()
+        acc.reset()
+
+        // 0-alloc check for double-tap-and-drag sequence
+        var step = 0
+        val allocBytes = AllocationProbe.minAllocatedBytes {
+            step++
+            val baseId = step * 10L
+            fakeClock.advanceMs(500L)
+            p.onPointerDown(baseId, 300f, 200f)
+            p.onPointerUp(baseId)
+            fakeClock.advanceMs(100L)
+            p.onPointerDown(baseId + 1L, 300f, 200f)
+            p.onPointerMove(baseId + 1L, 320f, 205f)
+            p.onPointerUp(baseId + 1L)
+            acc.flushMouse(out)
+        }
+        assertEquals("Expected 0-alloc touchpad double-tap-and-drag hot path", 0L, allocBytes)
+    }
+
+    @Test
+    fun hardwareKeyBindingsMergeWithTouchEmitPcEventsResetAllAndAreZeroAlloc() {
+        val acc = PcInputAccumulator()
+        val keyOut = MutableKeyEvent()
+        val mouseOut = MutableMouseState()
+        val touchA = ButtonWidget(
+            id = 1,
+            zOrder = 0,
+            hitShape = RectZone(0f, 0f, 100f, 100f),
+            buttonMask = PadButtons.A,
+        )
+        val bindings = listOf(
+            io.github.adyan5786.phantompad.core.layout.HardwareKeyBinding(
+                keyCode = io.github.adyan5786.phantompad.core.layout.HardwareKeyAllowlist.KEYCODE_VOLUME_UP,
+                label = "Vol Up",
+                action = io.github.adyan5786.phantompad.core.layout.LayoutAction.GamepadButton(
+                    io.github.adyan5786.phantompad.core.layout.GamepadButtonId.RB,
+                ),
+            ),
+            io.github.adyan5786.phantompad.core.layout.HardwareKeyBinding(
+                keyCode = io.github.adyan5786.phantompad.core.layout.HardwareKeyAllowlist.KEYCODE_VOLUME_DOWN,
+                label = "Vol Down",
+                action = io.github.adyan5786.phantompad.core.layout.LayoutAction.Trigger(TriggerTarget.RIGHT),
+            ),
+            io.github.adyan5786.phantompad.core.layout.HardwareKeyBinding(
+                keyCode = io.github.adyan5786.phantompad.core.layout.HardwareKeyAllowlist.KEYCODE_BUTTON_L1,
+                label = "L1",
+                action = io.github.adyan5786.phantompad.core.layout.LayoutAction.Key("SPACE", listOf("SHIFT")),
+            ),
+            io.github.adyan5786.phantompad.core.layout.HardwareKeyBinding(
+                keyCode = io.github.adyan5786.phantompad.core.layout.HardwareKeyAllowlist.KEYCODE_BUTTON_R1,
+                label = "R1",
+                action = io.github.adyan5786.phantompad.core.layout.LayoutAction.MouseButton("LEFT"),
+            ),
+        )
+        val p = MultiTouchProcessor(arrayOf(touchA), pcInputSink = acc, hardwareBindings = bindings)
+
+        assertTrue(p.hasHardwareBinding(24))
+        assertFalse(p.hasHardwareBinding(26))
+
+        // Touch A + hardware RB + hardware RT merge cleanly
+        p.onPointerDown(1L, 50f, 50f)
+        assertTrue(p.onHardwareKeyDown(24))
+        assertTrue(p.onHardwareKeyDown(25))
+        assertEquals(PadButtons.A or PadButtons.RB, p.buttons)
+        assertEquals(255, p.rightTrigger)
+
+        // Repeat down is ignored
+        assertFalse(p.onHardwareKeyDown(24))
+
+        // Release hardware RB keeps touch A held
+        assertTrue(p.onHardwareKeyUp(24))
+        assertEquals(PadButtons.A, p.buttons)
+        assertEquals(255, p.rightTrigger)
+
+        // Hardware PC key & mouse button events (PadState unchanged, so return value is false)
+        assertFalse(p.onHardwareKeyDown(102))
+        assertTrue(acc.pollKeyEvent(keyOut))
+        assertEquals(PcKeyCode.SPACE.code, keyOut.keyCode)
+        assertEquals(io.github.adyan5786.phantompad.core.protocol.KeyboardModifiers.SHIFT, keyOut.modifiers)
+        assertTrue(keyOut.isDown)
+
+        assertFalse(p.onHardwareKeyDown(103))
+        assertEquals(MouseButtons.LEFT, p.heldMouseButtons)
+        assertTrue(acc.flushMouse(mouseOut))
+        assertEquals(MouseButtons.LEFT, mouseOut.buttons)
+
+        // resetAll releases held hardware pad, trigger, PC key, and mouse button
+        assertTrue(p.resetAll())
+        assertEquals(PadButtons.NONE, p.buttons)
+        assertEquals(0, p.rightTrigger)
+        assertEquals(MouseButtons.NONE, p.heldMouseButtons)
+        assertTrue(acc.consumePendingReleaseAll())
+        assertTrue(acc.pollKeyEvent(keyOut))
+        assertFalse(keyOut.isDown)
+        assertEquals(PcKeyCode.SPACE.code, keyOut.keyCode)
+        acc.flushMouse(mouseOut)
+
+        // 0-alloc hot path check
+        val allocBytes = AllocationProbe.minAllocatedBytes {
+            p.onHardwareKeyDown(24)
+            p.onHardwareKeyUp(24)
+            p.onHardwareKeyDown(25)
+            p.onHardwareKeyUp(25)
+            p.onHardwareKeyDown(102)
+            p.onHardwareKeyUp(102)
+            acc.pollKeyEvent(keyOut)
+            acc.pollKeyEvent(keyOut)
+        }
+        assertEquals("Expected 0-alloc hardware key down/up hot path", 0L, allocBytes)
     }
 }

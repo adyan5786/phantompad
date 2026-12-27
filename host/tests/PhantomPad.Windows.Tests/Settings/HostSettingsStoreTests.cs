@@ -35,7 +35,9 @@ public sealed class HostSettingsStoreTests : IDisposable
         Assert.True(settings.StartListening);
         Assert.False(settings.DsuEnabled);
         Assert.Equal(DsuConstants.DefaultPort, settings.DsuPort);
+        Assert.False(settings.PcInputEnabled);
         Assert.Equal(VirtualControllerType.Xbox360, settings.ControllerType);
+        Assert.False(settings.GlobalHotkeysEnabled);
     }
 
     [Fact]
@@ -53,7 +55,9 @@ public sealed class HostSettingsStoreTests : IDisposable
             StartListening = false,
             DsuEnabled = true,
             DsuPort = 26761,
+            PcInputEnabled = true,
             ControllerType = VirtualControllerType.DualShock4,
+            GlobalHotkeysEnabled = true,
         };
 
         Assert.True(store.TrySave(input));
@@ -66,7 +70,9 @@ public sealed class HostSettingsStoreTests : IDisposable
         Assert.False(loaded.StartListening);
         Assert.True(loaded.DsuEnabled);
         Assert.Equal((ushort)26761, loaded.DsuPort);
+        Assert.True(loaded.PcInputEnabled);
         Assert.Equal(VirtualControllerType.DualShock4, loaded.ControllerType);
+        Assert.True(loaded.GlobalHotkeysEnabled);
     }
 
     [Fact]
@@ -102,5 +108,6 @@ public sealed class HostSettingsStoreTests : IDisposable
         HostSettings loaded = new HostSettingsStore(path).Load();
         Assert.Equal(VirtualControllerType.Xbox360, loaded.ControllerType);
         Assert.True(loaded.DsuEnabled);
+        Assert.False(loaded.GlobalHotkeysEnabled);
     }
 }

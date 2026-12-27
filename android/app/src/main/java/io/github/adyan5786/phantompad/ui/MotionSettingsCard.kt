@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.github.adyan5786.phantompad.core.layout.LayoutOrientation
 import io.github.adyan5786.phantompad.core.motion.GyroBias
 import io.github.adyan5786.phantompad.core.motion.GyroCalibrationResult
 import io.github.adyan5786.phantompad.core.motion.GyroDriftCheckResult
@@ -46,15 +47,23 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 
+enum class MotionUiMode {
+    OFF,
+    STICKS,
+    NATIVE_DSU,
+}
+
 @Composable
 fun MotionSettingsCard(
     motionConfig: MotionConfig,
     activeLayoutName: String = "",
+    activeLayoutOrientation: LayoutOrientation = LayoutOrientation.LANDSCAPE,
     savedBias: GyroBias?,
     calibrationResult: GyroCalibrationResult,
     driftCheckResult: GyroDriftCheckResult,
     hasGyroSensor: Boolean,
     hasTiltSensor: Boolean,
+    onMotionOff: (() -> Unit)? = null,
     onMotionOutputChange: (MotionOutput) -> Unit,
     onGyroModeChange: (GyroMode) -> Unit,
     onSensitivityChange: (Float) -> Unit,
@@ -82,6 +91,14 @@ fun MotionSettingsCard(
     val isCalibrating = calibrationResult is GyroCalibrationResult.Running
     val isCheckingDrift = driftCheckResult is GyroDriftCheckResult.Running
     var showResetConfirm by remember { mutableStateOf(false) }
+    var sticksExpandedWhenIdle by remember(activeLayoutName) { mutableStateOf(false) }
+    val derivedMode = motionUiModeFor(motionConfig, activeLayoutOrientation)
+    val uiMode = if (derivedMode == MotionUiMode.OFF && sticksExpandedWhenIdle) {
+        MotionUiMode.STICKS
+    } else {
+        derivedMode
+    }
+    val nativeDsuAllowed = isNativeDsuAllowed(activeLayoutOrientation)
 
     FlatCard {
         Row(
@@ -111,7 +128,7 @@ fun MotionSettingsCard(
         Spacer(modifier = Modifier.height(12.dp))
 
         Text(
-            text = "Send motion to",
+            text = "Mode",
             style = MaterialTheme.typography.titleMedium,
             color = DesignColors.TextPrimary,
         )
@@ -122,78 +139,94 @@ fun MotionSettingsCard(
                 .height(IntrinsicSize.Max),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            FilterChip(
-                selected = motionConfig.motionOutput == MotionOutput.STICK,
-                onClick = { onMotionOutputChange(MotionOutput.STICK) },
-                enabled = enabled,
-                colors = chipsColors,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .defaultMinSize(minHeight = 48.dp),
-                label = {
-                    Text(
-                        text = motionOutputLabel(MotionOutput.STICK),
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                },
-            )
-            FilterChip(
-                selected = motionConfig.motionOutput == MotionOutput.DSU,
-                onClick = { onMotionOutputChange(MotionOutput.DSU) },
-                enabled = enabled && hasGyroSensor,
-                colors = chipsColors,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .defaultMinSize(minHeight = 48.dp),
-                label = {
-                    Text(
-                        text = motionOutputLabel(MotionOutput.DSU),
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                },
-            )
-        }
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = motionOutputDescription(motionConfig.motionOutput),
-            style = MaterialTheme.typography.bodySmall,
-            color = DesignColors.TextSecondary,
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Text(
-            text = gyroSectionTitle(motionConfig.motionOutput),
-            style = MaterialTheme.typography.titleMedium,
-            color = DesignColors.TextPrimary,
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            gyroModesFor(motionConfig.motionOutput).chunked(2).forEach { rowModes ->
-                Row(
+            listOf(MotionUiMode.OFF, MotionUiMode.STICKS, MotionUiMode.NATIVE_DSU).forEach { mode ->
+                FilterChip(
+                    selected = uiMode == mode,
+                    onClick = {
+                        when (mode) {
+                            MotionUiMode.OFF -> {
+                                sticksExpandedWhenIdle = false
+                                if (onMotionOff != null) {
+                                    onMotionOff()
+                                } else {
+                                    onGyroModeChange(GyroMode.OFF)
+                                    onTiltEnabledChange(false)
+                                }
+                            }
+                            MotionUiMode.STICKS -> {
+                                sticksExpandedWhenIdle = true
+                                onMotionOutputChange(MotionOutput.STICK)
+                            }
+                            MotionUiMode.NATIVE_DSU -> {
+                                sticksExpandedWhenIdle = false
+                                onMotionOutputChange(MotionOutput.DSU)
+                            }
+                        }
+                    },
+                    enabled = enabled && (mode != MotionUiMode.NATIVE_DSU || (hasGyroSensor && nativeDsuAllowed)),
+                    colors = chipsColors,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Max),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    rowModes.forEach { mode ->
+                        .weight(if (mode == MotionUiMode.NATIVE_DSU) 1.35f else 1f)
+                        .fillMaxHeight()
+                        .defaultMinSize(minHeight = 48.dp),
+                    label = {
+                        Text(
+                            text = motionUiModeLabel(mode),
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    },
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+
+        if (!nativeDsuAllowed) {
+            Text(
+                text = PORTRAIT_DSU_NOTE,
+                style = MaterialTheme.typography.bodySmall,
+                color = DesignColors.TextSecondary,
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+        }
+
+        if (uiMode == MotionUiMode.OFF) {
+            Text(
+                text = "Motion sensors are off for this layout.",
+                style = MaterialTheme.typography.bodySmall,
+                color = DesignColors.TextSecondary,
+            )
+        } else {
+            val activeOutput = if (uiMode == MotionUiMode.NATIVE_DSU) MotionOutput.DSU else MotionOutput.STICK
+            Text(
+                text = motionOutputDescription(activeOutput),
+                style = MaterialTheme.typography.bodySmall,
+                color = DesignColors.TextSecondary,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Text(
+                text = gyroSectionTitle(activeOutput),
+                style = MaterialTheme.typography.titleMedium,
+                color = DesignColors.TextPrimary,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val modes = gyroModesFor(activeOutput)
+                if (activeOutput == MotionOutput.DSU) {
+                    modes.forEach { mode ->
                         FilterChip(
                             selected = motionConfig.gyroMode == mode,
                             onClick = { onGyroModeChange(mode) },
-                            enabled = enabled && (mode == GyroMode.OFF || hasGyroSensor),
+                            enabled = enabled && hasGyroSensor,
                             colors = chipsColors,
                             modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
+                                .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp),
                             label = {
                                 Text(
-                                    text = gyroModeLabel(mode, motionConfig.motionOutput),
+                                    text = gyroModeLabel(mode, activeOutput),
                                     textAlign = TextAlign.Center,
                                     maxLines = 2,
                                     modifier = Modifier.fillMaxWidth(),
@@ -201,18 +234,47 @@ fun MotionSettingsCard(
                             },
                         )
                     }
+                } else {
+                    modes.chunked(2).forEach { rowModes ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Max),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            rowModes.forEach { mode ->
+                                FilterChip(
+                                    selected = motionConfig.gyroMode == mode,
+                                    onClick = { onGyroModeChange(mode) },
+                                    enabled = enabled && (mode == GyroMode.OFF || hasGyroSensor),
+                                    colors = chipsColors,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .defaultMinSize(minHeight = 48.dp),
+                                    label = {
+                                        Text(
+                                            text = gyroModeLabel(mode, activeOutput),
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 2,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
                 }
             }
-        }
-        if (!hasGyroSensor) {
-            Text(
-                text = "Gyroscope not available on this device.",
-                style = MaterialTheme.typography.bodySmall,
-                color = DesignColors.TextMuted,
-            )
-        }
+            if (!hasGyroSensor) {
+                Text(
+                    text = "Gyroscope not available on this device.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DesignColors.TextMuted,
+                )
+            }
 
-        if (showStickMotionControls(motionConfig.motionOutput)) {
+            if (showStickMotionControls(activeOutput)) {
             if (showGyroSensitivitySlider(motionConfig)) {
                 Spacer(modifier = Modifier.height(12.dp))
                 val sensPct = (motionConfig.sensitivityX * 100f).roundToInt()
@@ -437,6 +499,7 @@ fun MotionSettingsCard(
                 }
             }
         }
+        }
     }
 
     if (showResetConfirm) {
@@ -522,8 +585,36 @@ internal fun gyroSectionTitle(motionOutput: MotionOutput): String = when (motion
     MotionOutput.DSU -> "Motion streaming"
 }
 
-internal fun gyroModesFor(@Suppress("UNUSED_PARAMETER") motionOutput: MotionOutput): List<GyroMode> =
-    listOf(GyroMode.OFF, GyroMode.ALWAYS, GyroMode.TOGGLE, GyroMode.HOLD)
+internal const val PORTRAIT_DSU_NOTE: String =
+    "Native motion (DSU / PS4) requires a landscape layout. Portrait motion is planned for v1.5.0."
+
+internal fun isNativeDsuAllowed(orientation: LayoutOrientation): Boolean =
+    orientation != LayoutOrientation.PORTRAIT
+
+internal fun motionUiModeFor(
+    motionConfig: MotionConfig,
+    activeLayoutOrientation: LayoutOrientation = LayoutOrientation.LANDSCAPE,
+): MotionUiMode = when {
+    motionConfig.motionOutput == MotionOutput.DSU && !isNativeDsuAllowed(activeLayoutOrientation) ->
+        if (motionConfig.tiltEnabled) MotionUiMode.STICKS else MotionUiMode.OFF
+    motionConfig.motionOutput == MotionOutput.DSU && motionConfig.gyroMode != GyroMode.OFF ->
+        MotionUiMode.NATIVE_DSU
+    motionConfig.gyroMode == GyroMode.OFF && !motionConfig.tiltEnabled ->
+        MotionUiMode.OFF
+    else ->
+        MotionUiMode.STICKS
+}
+
+internal fun motionUiModeLabel(mode: MotionUiMode): String = when (mode) {
+    MotionUiMode.OFF -> "Off"
+    MotionUiMode.STICKS -> "Sticks"
+    MotionUiMode.NATIVE_DSU -> "Native (DSU / PS4)"
+}
+
+internal fun gyroModesFor(motionOutput: MotionOutput): List<GyroMode> = when (motionOutput) {
+    MotionOutput.STICK -> listOf(GyroMode.OFF, GyroMode.ALWAYS, GyroMode.TOGGLE, GyroMode.HOLD)
+    MotionOutput.DSU -> listOf(GyroMode.ALWAYS, GyroMode.TOGGLE, GyroMode.HOLD)
+}
 
 internal fun gyroModeLabel(mode: GyroMode, @Suppress("UNUSED_PARAMETER") motionOutput: MotionOutput): String =
     when (mode) {

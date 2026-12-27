@@ -259,7 +259,99 @@ public sealed class TrayShellTests : IDisposable
             .Select(static item => item.Text ?? string.Empty)
             .ToArray();
 
-        Assert.Equal(["Open", "Start pairing", "Pause listening", "Quit"], itemTexts);
+        Assert.Equal(["Open", "Start pairing", "Pause listening", "Virtual controller", "PC keyboard && mouse input", "Quit"], itemTexts);
+
+        ToolStripMenuItem controllerMenu = Assert.Single(
+            menu.Items.OfType<ToolStripMenuItem>(),
+            static item => item.Text == "Virtual controller");
+        ToolStripMenuItem[] controllerItems = controllerMenu.DropDownItems.OfType<ToolStripMenuItem>().ToArray();
+        Assert.Equal(["Xbox 360", "DualShock 4"], controllerItems.Select(static i => i.Text ?? string.Empty).ToArray());
+        Assert.True(controllerItems[0].Checked);
+        Assert.False(controllerItems[1].Checked);
+
+        ToolStripMenuItem pcInputItem = Assert.Single(
+            menu.Items.OfType<ToolStripMenuItem>(),
+            static item => item.Text == "PC keyboard && mouse input");
+        Assert.False(pcInputItem.Checked);
+    }
+
+    [Fact]
+    public void TrayApplicationContext_QuickSwitchMenuAndHotkeys_KeepRuntimeSettingsAndVmInSync()
+    {
+        var store = new HostSettingsStore(Path.Combine(_tempDir, "settings.json"));
+        var startup = new FakeStartupRegistration();
+        var hotkeyBackend = new FakeHotkeyBackend();
+        using var runtime = new HostRuntime(
+            new InMemoryTrustedStore(),
+            SystemClock.Instance,
+            static () => new FakePad(),
+            static (ep, _, _) => new FakeTransport(ep));
+
+        using var context = new TrayApplicationContext(
+            runtime,
+            store,
+            startup,
+            showTrayIcon: true,
+            isDriverInstalled: static () => true,
+            globalHotkeyBackend: hotkeyBackend);
+
+        // Disabled by default: nothing registered.
+        Assert.Empty(hotkeyBackend.RegisteredIds);
+
+        ContextMenuStrip menu = Assert.IsType<ContextMenuStrip>(context.TrayMenu);
+        ToolStripMenuItem controllerMenu = Assert.Single(
+            menu.Items.OfType<ToolStripMenuItem>(),
+            static item => item.Text == "Virtual controller");
+        ToolStripMenuItem xboxItem = Assert.Single(
+            controllerMenu.DropDownItems.OfType<ToolStripMenuItem>(),
+            static item => item.Text == "Xbox 360");
+        ToolStripMenuItem ds4Item = Assert.Single(
+            controllerMenu.DropDownItems.OfType<ToolStripMenuItem>(),
+            static item => item.Text == "DualShock 4");
+        ToolStripMenuItem pcInputItem = Assert.Single(
+            menu.Items.OfType<ToolStripMenuItem>(),
+            static item => item.Text == "PC keyboard && mouse input");
+
+        // Switch to DS4 via tray menu while MainWindow is closed.
+        ds4Item.PerformClick();
+        Assert.Equal(VirtualControllerType.DualShock4, runtime.ControllerType);
+        Assert.Equal(VirtualControllerType.DualShock4, store.Load().ControllerType);
+        Assert.Equal(VirtualControllerType.DualShock4, context.SettingsViewModel.ControllerType);
+        Assert.False(xboxItem.Checked);
+        Assert.True(ds4Item.Checked);
+
+        // Toggle PC input via tray menu.
+        pcInputItem.PerformClick();
+        Assert.True(runtime.PcInputEnabled);
+        Assert.True(store.Load().PcInputEnabled);
+        Assert.True(context.SettingsViewModel.PcInputEnabled);
+        Assert.True(pcInputItem.Checked);
+
+        // Enable global hotkeys and trigger all 3 actions via fake backend.
+        context.SetGlobalHotkeysEnabled(true);
+        Assert.True(store.Load().GlobalHotkeysEnabled);
+        Assert.Equal(3, hotkeyBackend.RegisteredIds.Count);
+
+        hotkeyBackend.Press(GlobalHotkeyManager.SwitchControllerTypeId);
+        Assert.Equal(VirtualControllerType.Xbox360, runtime.ControllerType);
+        Assert.Equal(VirtualControllerType.Xbox360, store.Load().ControllerType);
+        Assert.Equal(VirtualControllerType.Xbox360, context.SettingsViewModel.ControllerType);
+        Assert.True(xboxItem.Checked);
+        Assert.False(ds4Item.Checked);
+
+        hotkeyBackend.Press(GlobalHotkeyManager.TogglePcInputId);
+        Assert.False(runtime.PcInputEnabled);
+        Assert.False(store.Load().PcInputEnabled);
+        Assert.False(context.SettingsViewModel.PcInputEnabled);
+        Assert.False(pcInputItem.Checked);
+
+        hotkeyBackend.Press(GlobalHotkeyManager.PauseResumeId);
+        Assert.Equal(HostRuntimeState.Idle, runtime.State);
+
+        // Dispose unregisters everything cleanly.
+        context.Dispose();
+        Assert.Empty(hotkeyBackend.RegisteredIds);
+        Assert.True(hotkeyBackend.Disposed);
     }
 
     [Fact]
@@ -591,6 +683,18 @@ public sealed class TrayShellTests : IDisposable
         string logText = File.ReadAllText(logFile);
         int connectedCount = logText.Split("Controller connected (Pixel 8)", StringSplitOptions.None).Length - 1;
         Assert.Equal(1, connectedCount);
+    }
+
+    private sealed class FakeHotkeyBackend : IGlobalHotkeyBackend
+    {
+        public event Action<int>? HotkeyPressed;
+        public HashSet<int> RegisteredIds { get; } = [];
+        public bool Disposed { get; private set; }
+
+        public bool TryRegister(int id, GlobalHotkeyModifiers modifiers, uint virtualKey) => RegisteredIds.Add(id);
+        public void Unregister(int id) => RegisteredIds.Remove(id);
+        public void Press(int id) => HotkeyPressed?.Invoke(id);
+        public void Dispose() => Disposed = true;
     }
 
     private sealed class ManualClock(DateTimeOffset startUtc) : IClock

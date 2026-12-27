@@ -2,11 +2,13 @@ package io.github.adyan5786.phantompad.core.layout.editor
 
 import io.github.adyan5786.phantompad.core.layout.ButtonOptions
 import io.github.adyan5786.phantompad.core.layout.DpadOptions
+import io.github.adyan5786.phantompad.core.layout.HardwareKeyBinding
 import io.github.adyan5786.phantompad.core.layout.LayoutAction
 import io.github.adyan5786.phantompad.core.layout.LayoutMotionConfig
 import io.github.adyan5786.phantompad.core.layout.LayoutWidget
 import io.github.adyan5786.phantompad.core.layout.NormalizedRect
 import io.github.adyan5786.phantompad.core.layout.StickOptions
+import io.github.adyan5786.phantompad.core.layout.TouchpadOptions
 import io.github.adyan5786.phantompad.core.layout.TriggerOptions
 import io.github.adyan5786.phantompad.core.layout.WidgetType
 import io.github.adyan5786.phantompad.core.layout.WidgetVisibilitySpec
@@ -102,8 +104,10 @@ sealed interface EditorCommand {
     data class SetTriggerOptions(val widgetId: String, val options: TriggerOptions) : EditorCommand
     data class SetButtonOptions(val widgetId: String, val options: ButtonOptions) : EditorCommand
     data class SetDpadOptions(val widgetId: String, val options: DpadOptions) : EditorCommand
+    data class SetTouchpadOptions(val widgetId: String, val options: TouchpadOptions) : EditorCommand
     data class SetVisibleWhen(val widgetId: String, val visibleWhen: WidgetVisibilitySpec?) : EditorCommand
     data class SetMotionConfig(val motion: LayoutMotionConfig) : EditorCommand
+    data class SetHardwareBindings(val bindings: List<HardwareKeyBinding>) : EditorCommand
     data class SetMeta(val name: String, val description: String, val author: String? = null) : EditorCommand
     data class Batch(val commands: List<EditorCommand>) : EditorCommand
 }

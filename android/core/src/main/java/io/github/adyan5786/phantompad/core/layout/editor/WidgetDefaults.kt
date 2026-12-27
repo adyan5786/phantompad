@@ -15,6 +15,7 @@ import io.github.adyan5786.phantompad.core.layout.LayoutValidator
 import io.github.adyan5786.phantompad.core.layout.LayoutWidget
 import io.github.adyan5786.phantompad.core.layout.NormalizedRect
 import io.github.adyan5786.phantompad.core.layout.StickOptions
+import io.github.adyan5786.phantompad.core.layout.TouchpadOptions
 import io.github.adyan5786.phantompad.core.layout.TriggerOptions
 import io.github.adyan5786.phantompad.core.layout.WidgetType
 
@@ -134,6 +135,19 @@ object WidgetDefaults {
                     target = target,
                     originMode = StickOriginMode.FIXED,
                 ),
+            )
+        }
+        WidgetType.TOUCHPAD -> {
+            val r = rect ?: NormalizedRect(0.25f, 0.22f, 0.50f, 0.46f)
+            LayoutWidget(
+                id = id ?: generateUniqueWidgetId(doc, "touchpad"),
+                type = WidgetType.TOUCHPAD,
+                x = r.x,
+                y = r.y,
+                w = r.w,
+                h = r.h,
+                label = "PAD",
+                touchpadOptions = TouchpadOptions(),
             )
         }
     }

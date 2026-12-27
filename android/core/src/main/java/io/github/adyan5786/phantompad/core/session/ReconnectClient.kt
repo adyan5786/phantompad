@@ -6,13 +6,23 @@ import io.github.adyan5786.phantompad.core.pad.StateSenderOptions
 import io.github.adyan5786.phantompad.core.protocol.AckPayload
 import io.github.adyan5786.phantompad.core.protocol.ByePayload
 import io.github.adyan5786.phantompad.core.protocol.ByeReason
+import io.github.adyan5786.phantompad.core.protocol.ConfigFeatures
+import io.github.adyan5786.phantompad.core.protocol.ConfigPayload
+import io.github.adyan5786.phantompad.core.protocol.ControlChannel
+import io.github.adyan5786.phantompad.core.protocol.ControlChannelOptions
+import io.github.adyan5786.phantompad.core.protocol.ControlTransmit
 import io.github.adyan5786.phantompad.core.protocol.FrameFlags
 import io.github.adyan5786.phantompad.core.protocol.FrameHeader
 import io.github.adyan5786.phantompad.core.protocol.FrameReader
 import io.github.adyan5786.phantompad.core.protocol.FrameReaderPayloads
 import io.github.adyan5786.phantompad.core.protocol.FrameWriter
+import io.github.adyan5786.phantompad.core.protocol.KeyboardAction
 import io.github.adyan5786.phantompad.core.protocol.MessageType
+import io.github.adyan5786.phantompad.core.protocol.MouseButtons
+import io.github.adyan5786.phantompad.core.protocol.MutableFrameHeader
 import io.github.adyan5786.phantompad.core.protocol.MutableHeaderResult
+import io.github.adyan5786.phantompad.core.protocol.MutableMousePayload
+import io.github.adyan5786.phantompad.core.protocol.PcKeyCode
 import io.github.adyan5786.phantompad.core.protocol.ProtocolConstants
 import io.github.adyan5786.phantompad.core.protocol.ProtocolErrorCode
 import io.github.adyan5786.phantompad.core.protocol.ProtocolVersionRange
@@ -43,6 +53,7 @@ class ReconnectClient(
     private val onRemoteBye: ((ByeReason) -> Unit)? = null,
     private val probeTagProvider: (() -> Long)? = null,
     private val onRumbleReceived: ((RumblePayload) -> Unit)? = null,
+    private val onConfigReceived: ((ConfigPayload) -> Unit)? = null,
 ) : Closeable {
 
     init {
@@ -58,16 +69,46 @@ class ReconnectClient(
     }
 
     private val gate = Any()
+    private val txEncGate = Any()
     private val rxHeaderRes = MutableHeaderResult()
     private val innerHeaderRes = MutableHeaderResult()
     private val rxPlainBuf = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
     private val rxSessionRes = MutableSessionResult()
     private val txEncBuf = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
     private val txSessionRes = MutableSessionResult()
+    private val keyPlainBuf = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
+    private val keyEncBuf = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
+    private val keySessionRes = MutableSessionResult()
+    private val mousePlainBuf = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
+    private val mouseEncBuf = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
+    private val mouseSessionRes = MutableSessionResult()
+    private val mouseHeader = MutableFrameHeader()
+    private val mousePayload = MutableMousePayload()
+    private val heldKeys = LinkedHashSet<Long>()
+    private val pendingKeyUps = LinkedHashSet<Long>()
+    private val stateCounterWire = LongArray(STATE_COUNTER_MAP_CAPACITY)
+    private val stateCounterSeq = LongArray(STATE_COUNTER_MAP_CAPACITY)
+    private var stateCounterWriteIdx: Int = 0
+    private var stateCounterCount: Int = 0
 
     private var stage: Stage = Stage.IDLE
     private var session: SecureSession? = null
     private var stateSender: StateSender? = null
+    private var controlChannel: ControlChannel? = null
+    private var controlTickTask: ScheduledTask? = null
+    private var activeFeatures: Int = ConfigFeatures.NONE
+    private var pendingMouseDx: Int = 0
+    private var pendingMouseDy: Int = 0
+    private var pendingMouseScrollX: Int = 0
+    private var pendingMouseScrollY: Int = 0
+    private var pendingMouseButtons: Int = MouseButtons.NONE
+    private var lastSentMouseButtons: Int = MouseButtons.NONE
+    private var pendingMouseDirty: Boolean = false
+    private var hasSentMouse: Boolean = false
+    private var lastMouseSendNs: Long = 0L
+    private var mouseFlushTask: ScheduledTask? = null
+    private var mouseReleaseRepeatTask: ScheduledTask? = null
+    private var mouseReleaseRepeatsRemaining: Int = 0
     private var msg0Frame: ByteArray? = null
     private var msg0Task: ScheduledTask? = null
     private var msg0Attempts: Int = 0
@@ -88,6 +129,14 @@ class ReconnectClient(
 
     val negotiatedVersion: Int
         get() = synchronized(gate) { session?.negotiatedVersion ?: 0 }
+
+    val currentActiveFeatures: Int
+        get() = synchronized(gate) { activeFeatures }
+
+    val isPcInputActive: Boolean
+        get() = synchronized(gate) {
+            !closed && stage == Stage.ESTABLISHED && (activeFeatures and ConfigFeatures.PC_INPUT) != 0
+        }
 
     fun start() {
         var frameToSend: ByteArray? = null
@@ -160,6 +209,7 @@ class ReconnectClient(
     }
 
     fun stopSender() {
+        releaseAllPcInput()
         var toStop: StateSender? = null
         synchronized(gate) {
             senderRunning = false
@@ -170,6 +220,7 @@ class ReconnectClient(
     }
 
     fun sendBye(reason: ByeReason): Boolean {
+        releaseAllPcInput()
         var byeFrame: ByteArray? = null
         synchronized(gate) {
             if (closed || byeSent || stage != Stage.ESTABLISHED) return false
@@ -181,6 +232,149 @@ class ReconnectClient(
         val frame = byeFrame ?: return false
         onTransmit(frame, frame.size)
         return true
+    }
+
+    fun submitKeyboard(action: Int, keyCode: Int, modifiers: Int): Boolean {
+        if (!KeyboardAction.isValid(action) ||
+            !PcKeyCode.isDefinedCode(keyCode) ||
+            (modifiers and ProtocolConstants.VALID_KEYBOARD_MODIFIERS_MASK.inv()) != 0
+        ) {
+            return false
+        }
+        val channel: ControlChannel
+        synchronized(gate) {
+            if (closed || stage != Stage.ESTABLISHED || !senderRunning ||
+                (activeFeatures and ConfigFeatures.PC_INPUT) == 0
+            ) {
+                return false
+            }
+            channel = controlChannel ?: return false
+        }
+        val packed = packKey(keyCode, modifiers)
+        val body = buildKeyboardBody(action, keyCode, modifiers)
+        val msgId = channel.trySend(MessageType.KEYBOARD, body, 0, body.size)
+        synchronized(gate) {
+            if (msgId != 0) {
+                when (action) {
+                    KeyboardAction.DOWN -> {
+                        heldKeys.add(packed)
+                        pendingKeyUps.remove(packed)
+                    }
+                    KeyboardAction.UP -> {
+                        heldKeys.remove(packed)
+                        pendingKeyUps.remove(packed)
+                    }
+                }
+            } else if (action == KeyboardAction.UP) {
+                heldKeys.add(packed)
+                pendingKeyUps.add(packed)
+            }
+        }
+        if (msgId != 0 || action == KeyboardAction.UP) {
+            ensureControlTickScheduled()
+        }
+        return msgId != 0
+    }
+
+    fun submitMouse(dx: Int, dy: Int, scrollX: Int, scrollY: Int, buttons: Int): Boolean {
+        var immediateFrame: ByteArray? = null
+        synchronized(gate) {
+            if (closed || stage != Stage.ESTABLISHED || !senderRunning ||
+                (activeFeatures and ConfigFeatures.PC_INPUT) == 0
+            ) {
+                return false
+            }
+            val maskedButtons = buttons and ProtocolConstants.VALID_MOUSE_BUTTONS_MASK
+            val prevPendingButtons = pendingMouseButtons
+            val buttonEdge = maskedButtons != lastSentMouseButtons || maskedButtons != prevPendingButtons
+            pendingMouseDx = (pendingMouseDx + dx).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            pendingMouseDy = (pendingMouseDy + dy).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            pendingMouseScrollX = (pendingMouseScrollX + scrollX).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            pendingMouseScrollY = (pendingMouseScrollY + scrollY).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            pendingMouseButtons = maskedButtons
+            pendingMouseDirty = true
+
+            val nowNs = clock.nowNs()
+            if (buttonEdge || !hasSentMouse || nowNs - lastMouseSendNs >= MOUSE_MIN_INTERVAL_NS) {
+                mouseFlushTask?.cancel()
+                mouseFlushTask = null
+                immediateFrame = buildCoalescedMouseFrameLocked(nowNs)
+            } else if (mouseFlushTask == null) {
+                val delayNs = (MOUSE_MIN_INTERVAL_NS - (nowNs - lastMouseSendNs)).coerceAtLeast(1L)
+                mouseFlushTask = clock.schedule(delayNs) { onMouseFlushTick() }
+            }
+        }
+        if (immediateFrame != null) {
+            onTransmit(immediateFrame!!, immediateFrame!!.size)
+        }
+        return true
+    }
+
+    fun releaseAllPcInput() {
+        var keysToRelease: LongArray? = null
+        var channel: ControlChannel? = null
+        var zeroMouseFrame: ByteArray? = null
+
+        synchronized(gate) {
+            mouseFlushTask?.cancel()
+            mouseFlushTask = null
+            pendingMouseDx = 0
+            pendingMouseDy = 0
+            pendingMouseScrollX = 0
+            pendingMouseScrollY = 0
+            pendingMouseDirty = false
+
+            val canSend = !closed && stage == Stage.ESTABLISHED && senderRunning &&
+                (activeFeatures and ConfigFeatures.PC_INPUT) != 0
+            if (heldKeys.isNotEmpty() || pendingKeyUps.isNotEmpty()) {
+                if (canSend) {
+                    val toRelease = LinkedHashSet<Long>(heldKeys.size + pendingKeyUps.size)
+                    toRelease.addAll(heldKeys)
+                    toRelease.addAll(pendingKeyUps)
+                    keysToRelease = toRelease.toLongArray()
+                    channel = controlChannel
+                } else {
+                    heldKeys.clear()
+                    pendingKeyUps.clear()
+                }
+            }
+            if (pendingMouseButtons != MouseButtons.NONE || lastSentMouseButtons != MouseButtons.NONE) {
+                pendingMouseButtons = MouseButtons.NONE
+                if (canSend && lastSentMouseButtons != MouseButtons.NONE) {
+                    pendingMouseDirty = true
+                    zeroMouseFrame = buildCoalescedMouseFrameLocked(clock.nowNs())
+                } else {
+                    lastSentMouseButtons = MouseButtons.NONE
+                }
+            }
+        }
+
+        val ch = channel
+        val keys = keysToRelease
+        if (ch != null && keys != null) {
+            var anyPending = false
+            for (packed in keys) {
+                val keyCode = (packed and 0xFFFFL).toInt()
+                val modifiers = ((packed ushr 32) and 0x0FL).toInt()
+                val body = buildKeyboardBody(KeyboardAction.UP, keyCode, modifiers)
+                val msgId = ch.trySend(MessageType.KEYBOARD, body, 0, body.size)
+                synchronized(gate) {
+                    if (msgId != 0) {
+                        heldKeys.remove(packed)
+                        pendingKeyUps.remove(packed)
+                        anyPending = true
+                    } else {
+                        heldKeys.add(packed)
+                        pendingKeyUps.add(packed)
+                        anyPending = true
+                    }
+                }
+            }
+            if (anyPending) ensureControlTickScheduled()
+        }
+        if (zeroMouseFrame != null) {
+            onTransmit(zeroMouseFrame!!, zeroMouseFrame!!.size)
+        }
     }
 
     fun submitState(
@@ -338,12 +532,37 @@ class ReconnectClient(
                     val activeSession = synchronized(gate) {
                         if (closed || stage != Stage.ESTABLISHED || !senderRunning) null else session
                     } ?: return@StateFrameSink
-                    if (activeSession.encrypt(plainBuf, 0, plainLen, txEncBuf, 0, txSessionRes)) {
-                        onTransmit(txEncBuf, txSessionRes.bytesWritten)
+                    val stateSeq = readU64LE(plainBuf, 9)
+                    // Zero counter bytes so SecureSession.encrypt assigns the single monotonic wire counter.
+                    plainBuf[9] = 0
+                    plainBuf[10] = 0
+                    plainBuf[11] = 0
+                    plainBuf[12] = 0
+                    plainBuf[13] = 0
+                    plainBuf[14] = 0
+                    plainBuf[15] = 0
+                    plainBuf[16] = 0
+                    val encLen: Int
+                    synchronized(txEncGate) {
+                        if (!activeSession.encrypt(plainBuf, 0, plainLen, txEncBuf, 0, txSessionRes)) {
+                            return@StateFrameSink
+                        }
+                        encLen = txSessionRes.bytesWritten
+                        val wireCounter = readU64LE(txEncBuf, 9)
+                        recordStateCounterLocked(wireCounter, stateSeq)
                     }
+                    onTransmit(txEncBuf, encLen)
+                }
+                synchronized(txEncGate) {
+                    resetStateCounterMapLocked()
                 }
                 val sender = StateSender(clock, s.sessionId, encryptedSink, stateSenderOptions)
+                val cc = ControlChannel(clock, ControlChannelOptions(initialTxMsgId = CONTROL_INITIAL_TX_MSG_ID)).apply {
+                    onTransmit = { tx -> transmitControlFrame(tx) }
+                }
                 stateSender = sender
+                controlChannel = cc
+                activeFeatures = ConfigFeatures.NONE
                 stage = Stage.ESTABLISHED
                 if (autoStartSender) {
                     senderRunning = true
@@ -363,7 +582,10 @@ class ReconnectClient(
     private fun handleEncryptedDatagram(frame: ByteArray, length: Int, sessionId: Long) {
         var ackPayload: AckPayload? = null
         var rumblePayload: RumblePayload? = null
+        var configPayload: ConfigPayload? = null
+        var configAckFrame: ByteArray? = null
         var sender: StateSender? = null
+        var channel: ControlChannel? = null
         var byeAckFrame: ByteArray? = null
         var remoteByeReason: ByeReason? = null
 
@@ -383,6 +605,22 @@ class ReconnectClient(
                     if (ack.isOk) {
                         ackPayload = ack.value
                         sender = stateSender
+                        channel = controlChannel
+                    }
+                }
+                MessageType.CONFIG -> {
+                    if ((innerHeader.flags and FrameFlags.RELIABLE) != 0) {
+                        configAckFrame = buildEncryptedAckLocked(s, innerHeaderRes.reliable.msgId)
+                    }
+                    val cfg = FrameReaderPayloads.tryReadConfig(rxPlainBuf, innerHeaderRes.bodyOffset, innerHeaderRes.bodyLength)
+                    if (cfg.isOk) {
+                        val wasActive = (activeFeatures and ConfigFeatures.PC_INPUT) != 0
+                        activeFeatures = cfg.value!!.activeFeatures
+                        val nowActive = (activeFeatures and ConfigFeatures.PC_INPUT) != 0
+                        if (wasActive && !nowActive) {
+                            clearPcInputStateLocked()
+                        }
+                        configPayload = cfg.value
                     }
                 }
                 MessageType.RUMBLE -> {
@@ -404,8 +642,23 @@ class ReconnectClient(
         }
 
         if (ackPayload != null) {
-            sender?.onAck(ackPayload!!.ackCounter)
+            val ackSeq = synchronized(txEncGate) {
+                resolveStateSeqLocked(ackPayload!!.ackCounter)
+            }
+            if (ackSeq > 0L) {
+                sender?.onAck(ackSeq)
+            }
+            if (ackPayload!!.ackMsgId != 0) {
+                channel?.receiveAck(ackPayload!!.ackMsgId)
+                flushPendingKeyUps()
+            }
             onAckReceived?.invoke(ackPayload!!)
+        }
+        if (configAckFrame != null) {
+            onTransmit(configAckFrame!!, configAckFrame!!.size)
+        }
+        if (configPayload != null) {
+            onConfigReceived?.invoke(configPayload!!)
         }
         if (rumblePayload != null) {
             onRumbleReceived?.invoke(rumblePayload!!)
@@ -479,9 +732,185 @@ class ReconnectClient(
         return enc.copyOf(res.bytesWritten)
     }
 
+    private fun transmitControlFrame(tx: ControlTransmit) {
+        val encFrame = synchronized(gate) {
+            val s = session ?: return@synchronized null
+            if (closed || stage != Stage.ESTABLISHED || !s.isEstablished) {
+                return@synchronized null
+            }
+            if (tx.type == MessageType.KEYBOARD && (activeFeatures and ConfigFeatures.PC_INPUT) == 0) {
+                return@synchronized null
+            }
+            val header = FrameHeader(ProtocolConstants.VERSION_1, tx.type, FrameFlags.RELIABLE, s.sessionId, 0L)
+            val hLen = FrameWriter.tryWriteHeader(keyPlainBuf, 0, header)
+            if (hLen < 0) return@synchronized null
+            val pLen = FrameWriter.tryWriteReliablePrefix(keyPlainBuf, hLen, tx.prefix)
+            if (pLen < 0) return@synchronized null
+            val bodyLen = tx.body.size
+            if (hLen + pLen + bodyLen > keyPlainBuf.size) return@synchronized null
+            System.arraycopy(tx.body, 0, keyPlainBuf, hLen + pLen, bodyLen)
+            if (!s.encrypt(keyPlainBuf, 0, hLen + pLen + bodyLen, keyEncBuf, 0, keySessionRes)) {
+                return@synchronized null
+            }
+            keyEncBuf.copyOf(keySessionRes.bytesWritten)
+        } ?: return
+        onTransmit(encFrame, encFrame.size)
+    }
+
+    private fun ensureControlTickScheduled() {
+        synchronized(gate) {
+            if (closed || stage != Stage.ESTABLISHED || controlTickTask != null) return
+            if ((controlChannel?.pendingSendCount ?: 0) == 0 && pendingKeyUps.isEmpty()) return
+            controlTickTask = clock.schedule(CONTROL_TICK_INTERVAL_MS * MS_TO_NS) { onControlTick() }
+        }
+    }
+
+    private fun flushPendingKeyUps() {
+        val ch: ControlChannel
+        val snapshot: LongArray
+        synchronized(gate) {
+            if (closed || stage != Stage.ESTABLISHED || !senderRunning ||
+                (activeFeatures and ConfigFeatures.PC_INPUT) == 0 || pendingKeyUps.isEmpty()
+            ) {
+                return
+            }
+            ch = controlChannel ?: return
+            snapshot = pendingKeyUps.toLongArray()
+        }
+        for (packed in snapshot) {
+            val keyCode = (packed and 0xFFFFL).toInt()
+            val modifiers = ((packed ushr 32) and 0x0FL).toInt()
+            val body = buildKeyboardBody(KeyboardAction.UP, keyCode, modifiers)
+            val msgId = ch.trySend(MessageType.KEYBOARD, body, 0, body.size)
+            if (msgId != 0) {
+                synchronized(gate) {
+                    heldKeys.remove(packed)
+                    pendingKeyUps.remove(packed)
+                }
+            } else {
+                break
+            }
+        }
+        ensureControlTickScheduled()
+    }
+
+    private fun onControlTick() {
+        val ch = synchronized(gate) {
+            controlTickTask = null
+            if (closed || stage != Stage.ESTABLISHED) return
+            controlChannel
+        } ?: return
+        ch.tick()
+        flushPendingKeyUps()
+        ensureControlTickScheduled()
+    }
+
+    private fun onMouseFlushTick() {
+        val frame = synchronized(gate) {
+            mouseFlushTask = null
+            if (closed || stage != Stage.ESTABLISHED || !senderRunning ||
+                (activeFeatures and ConfigFeatures.PC_INPUT) == 0 || !pendingMouseDirty
+            ) {
+                return
+            }
+            buildCoalescedMouseFrameLocked(clock.nowNs())
+        } ?: return
+        onTransmit(frame, frame.size)
+    }
+
+    private fun onMouseReleaseRepeatTick() {
+        val frame = synchronized(gate) {
+            mouseReleaseRepeatTask = null
+            if (closed || stage != Stage.ESTABLISHED || !senderRunning ||
+                (activeFeatures and ConfigFeatures.PC_INPUT) == 0 || mouseReleaseRepeatsRemaining <= 0
+            ) {
+                mouseReleaseRepeatsRemaining = 0
+                return
+            }
+            val s = session ?: return
+            if (!s.isEstablished) return
+            mouseHeader.set(ProtocolConstants.VERSION_1, MessageType.MOUSE, FrameFlags.NONE, s.sessionId, 0L)
+            mousePayload.set(dx = 0, dy = 0, wheelY = 0, wheelX = 0, buttons = lastSentMouseButtons)
+            val plainLen = FrameWriter.tryWriteMouse(mousePlainBuf, 0, mouseHeader, mousePayload)
+            if (plainLen <= 0) return
+            if (!s.encrypt(mousePlainBuf, 0, plainLen, mouseEncBuf, 0, mouseSessionRes)) return
+            mouseReleaseRepeatsRemaining--
+            if (mouseReleaseRepeatsRemaining > 0) {
+                mouseReleaseRepeatTask = clock.schedule(MOUSE_RELEASE_REPEAT_INTERVAL_NS) { onMouseReleaseRepeatTick() }
+            }
+            mouseEncBuf.copyOf(mouseSessionRes.bytesWritten)
+        }
+        onTransmit(frame, frame.size)
+    }
+
+    private fun buildCoalescedMouseFrameLocked(nowNs: Long): ByteArray? {
+        val s = session ?: return null
+        if (!s.isEstablished) return null
+        mouseHeader.set(ProtocolConstants.VERSION_1, MessageType.MOUSE, FrameFlags.NONE, s.sessionId, 0L)
+        mousePayload.set(
+            dx = pendingMouseDx.toShort(),
+            dy = pendingMouseDy.toShort(),
+            wheelY = pendingMouseScrollY.toShort(),
+            wheelX = pendingMouseScrollX.toShort(),
+            buttons = pendingMouseButtons,
+        )
+        val plainLen = FrameWriter.tryWriteMouse(mousePlainBuf, 0, mouseHeader, mousePayload)
+        if (plainLen <= 0) return null
+        val releasedBits = lastSentMouseButtons and pendingMouseButtons.inv()
+        val pressedBits = pendingMouseButtons and lastSentMouseButtons.inv()
+        pendingMouseDx = 0
+        pendingMouseDy = 0
+        pendingMouseScrollX = 0
+        pendingMouseScrollY = 0
+        pendingMouseDirty = false
+        lastSentMouseButtons = pendingMouseButtons
+        hasSentMouse = true
+        lastMouseSendNs = nowNs
+        if (releasedBits != 0) {
+            mouseReleaseRepeatsRemaining = MOUSE_RELEASE_REPEAT_COUNT
+            mouseReleaseRepeatTask?.cancel()
+            mouseReleaseRepeatTask = clock.schedule(MOUSE_RELEASE_REPEAT_INTERVAL_NS) { onMouseReleaseRepeatTick() }
+        } else if (pressedBits != 0) {
+            mouseReleaseRepeatsRemaining = 0
+            mouseReleaseRepeatTask?.cancel()
+            mouseReleaseRepeatTask = null
+        }
+        if (!s.encrypt(mousePlainBuf, 0, plainLen, mouseEncBuf, 0, mouseSessionRes)) return null
+        return mouseEncBuf.copyOf(mouseSessionRes.bytesWritten)
+    }
+
+    private fun clearPcInputStateLocked() {
+        controlChannel?.cancelPendingByType(MessageType.KEYBOARD)
+        if ((controlChannel?.pendingSendCount ?: 0) == 0) {
+            controlTickTask?.cancel()
+            controlTickTask = null
+        }
+        mouseFlushTask?.cancel()
+        mouseFlushTask = null
+        mouseReleaseRepeatTask?.cancel()
+        mouseReleaseRepeatTask = null
+        mouseReleaseRepeatsRemaining = 0
+        heldKeys.clear()
+        pendingKeyUps.clear()
+        pendingMouseDx = 0
+        pendingMouseDy = 0
+        pendingMouseScrollX = 0
+        pendingMouseScrollY = 0
+        pendingMouseButtons = MouseButtons.NONE
+        lastSentMouseButtons = MouseButtons.NONE
+        pendingMouseDirty = false
+        hasSentMouse = false
+        lastMouseSendNs = 0L
+    }
+
     private fun failAndCleanupLocked() {
         stage = Stage.FAILED
         senderRunning = false
+        activeFeatures = ConfigFeatures.NONE
+        clearPcInputStateLocked()
+        controlTickTask?.cancel()
+        controlTickTask = null
+        controlChannel = null
         msg0Task?.cancel()
         msg0Task = null
         msg0Frame = null
@@ -490,6 +919,37 @@ class ReconnectClient(
         session?.close()
         session = null
         probe = null
+        synchronized(txEncGate) {
+            resetStateCounterMapLocked()
+        }
+    }
+
+    private fun recordStateCounterLocked(wireCounter: Long, stateSeq: Long) {
+        if (wireCounter <= 0L || stateSeq <= 0L) return
+        stateCounterWire[stateCounterWriteIdx] = wireCounter
+        stateCounterSeq[stateCounterWriteIdx] = stateSeq
+        stateCounterWriteIdx = (stateCounterWriteIdx + 1) % STATE_COUNTER_MAP_CAPACITY
+        if (stateCounterCount < STATE_COUNTER_MAP_CAPACITY) {
+            stateCounterCount++
+        }
+    }
+
+    private fun resolveStateSeqLocked(wireCounter: Long): Long {
+        if (wireCounter <= 0L || stateCounterCount == 0) return 0L
+        var i = 0
+        while (i < stateCounterCount) {
+            val idx = (stateCounterWriteIdx - 1 - i + STATE_COUNTER_MAP_CAPACITY) % STATE_COUNTER_MAP_CAPACITY
+            if (stateCounterWire[idx] == wireCounter) {
+                return stateCounterSeq[idx]
+            }
+            i++
+        }
+        return 0L
+    }
+
+    private fun resetStateCounterMapLocked() {
+        stateCounterWriteIdx = 0
+        stateCounterCount = 0
     }
 
     private fun nextMsgIdLocked(): Int {
@@ -502,8 +962,36 @@ class ReconnectClient(
         const val HANDSHAKE_TIMEOUT_MESSAGE =
             "Couldn't connect. Make sure PhantomPad is open on your PC on the same network. If you removed this phone on your PC, tap Pair a new PC."
         private const val MS_TO_NS = 1_000_000L
+        private const val MOUSE_MIN_INTERVAL_NS = 8_000_000L
+        private const val MOUSE_RELEASE_REPEAT_INTERVAL_NS = 10_000_000L
+        private const val MOUSE_RELEASE_REPEAT_COUNT = 2
+        private const val CONTROL_TICK_INTERVAL_MS = 25L
+        private const val CONTROL_INITIAL_TX_MSG_ID = 1
+        private const val STATE_COUNTER_MAP_CAPACITY = 64
         private const val DEFAULT_RETRY_INTERVAL_MS = 350L
         private const val DEFAULT_MAX_HANDSHAKE_RETRIES = 14
         private const val PROBE_RESENDS = 2
+
+        private fun packKey(keyCode: Int, modifiers: Int): Long =
+            ((modifiers and ProtocolConstants.VALID_KEYBOARD_MODIFIERS_MASK).toLong() shl 32) or
+                (keyCode.toLong() and 0xFFFFL)
+
+        private fun buildKeyboardBody(action: Int, keyCode: Int, modifiers: Int): ByteArray =
+            ByteArray(ProtocolConstants.KEYBOARD_BODY_SIZE).also { buf ->
+                buf[0] = (action and 0xFF).toByte()
+                buf[1] = (keyCode and 0xFF).toByte()
+                buf[2] = ((keyCode ushr 8) and 0xFF).toByte()
+                buf[3] = (modifiers and ProtocolConstants.VALID_KEYBOARD_MODIFIERS_MASK).toByte()
+            }
+
+        private fun readU64LE(buf: ByteArray, offset: Int): Long =
+            (buf[offset].toLong() and 0xFFL) or
+                ((buf[offset + 1].toLong() and 0xFFL) shl 8) or
+                ((buf[offset + 2].toLong() and 0xFFL) shl 16) or
+                ((buf[offset + 3].toLong() and 0xFFL) shl 24) or
+                ((buf[offset + 4].toLong() and 0xFFL) shl 32) or
+                ((buf[offset + 5].toLong() and 0xFFL) shl 40) or
+                ((buf[offset + 6].toLong() and 0xFFL) shl 48) or
+                ((buf[offset + 7].toLong() and 0xFFL) shl 56)
     }
 }

@@ -19,6 +19,8 @@ object ProtocolConstants {
     const val DEFAULT_UDP_PORT: Int = 45821
 
     const val STATE_PAYLOAD_SIZE: Int = 36
+    const val KEYBOARD_BODY_SIZE: Int = 8
+    const val MOUSE_PAYLOAD_SIZE: Int = 12
     const val ACK_PAYLOAD_SIZE: Int = 32
     const val PING_PAYLOAD_SIZE: Int = 8
     const val PONG_PAYLOAD_SIZE: Int = 16
@@ -43,6 +45,8 @@ object ProtocolConstants {
 
     const val VALID_BUTTON_MASK: Int = 0x7FFF
     const val VALID_FLAGS_MASK: Int = 0x07
+    const val VALID_KEYBOARD_MODIFIERS_MASK: Int = 0x0F
+    const val VALID_MOUSE_BUTTONS_MASK: Int = 0x1F
 
     const val MOTION_FLAG_VALID: Int = 0x0001
     const val MOTION_GYRO_SCALE: Int = 16
@@ -53,6 +57,8 @@ object ProtocolConstants {
 
     fun isDefinedV1Type(code: Int, allowDevLink: Boolean = devLinkEnabled): Boolean = when (code) {
         MessageType.STATE.code,
+        MessageType.KEYBOARD.code,
+        MessageType.MOUSE.code,
         MessageType.ACK.code,
         MessageType.PING.code,
         MessageType.PONG.code,
@@ -73,6 +79,8 @@ object ProtocolConstants {
 enum class MessageType(val code: Int) {
     INVALID(0x00),
     STATE(0x01),
+    KEYBOARD(0x03),
+    MOUSE(0x04),
     ACK(0x20),
     PING(0x21),
     PONG(0x22),
@@ -168,12 +176,39 @@ object ProtocolCapabilities {
     const val RUMBLE: Int = 0x0002
     const val TRANSPORT_UDP: Int = 0x0004
     const val TRANSPORT_BLUETOOTH: Int = 0x0008
+    const val PC_INPUT: Int = 0x0010
 }
 
 object ConfigFeatures {
     const val NONE: Int = 0
     const val RUMBLE: Int = 0x0001
     const val MOTION: Int = 0x0002
+    const val PC_INPUT: Int = 0x0004
+}
+
+object KeyboardAction {
+    const val TAP: Int = 0
+    const val DOWN: Int = 1
+    const val UP: Int = 2
+
+    fun isValid(code: Int): Boolean = code in TAP..UP
+}
+
+object KeyboardModifiers {
+    const val NONE: Int = 0
+    const val CTRL: Int = 0x01
+    const val SHIFT: Int = 0x02
+    const val ALT: Int = 0x04
+    const val WIN: Int = 0x08
+}
+
+object MouseButtons {
+    const val NONE: Int = 0
+    const val LEFT: Int = 0x01
+    const val RIGHT: Int = 0x02
+    const val MIDDLE: Int = 0x04
+    const val BACK: Int = 0x08
+    const val FORWARD: Int = 0x10
 }
 
 data class Bytes16(val w0: Long, val w1: Long) {

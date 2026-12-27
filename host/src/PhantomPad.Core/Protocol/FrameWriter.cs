@@ -417,6 +417,63 @@ public static class FrameWriter
         return true;
     }
 
+    public static bool TryWriteKeyboard(
+        Span<byte> destination,
+        in FrameHeader header,
+        in ReliablePrefix reliable,
+        in KeyboardPayload payload,
+        out int bytesWritten)
+    {
+        bytesWritten = 0;
+        if ((byte)payload.Action > (byte)KeyboardAction.Up ||
+            !payload.KeyCode.IsDefined() ||
+            ((byte)payload.Modifiers & ~ProtocolConstants.ValidKeyboardModifiersMask) != 0 ||
+            payload.Reserved != 0)
+        {
+            return false;
+        }
+
+        if (!TryBeginReliable(destination, header, MessageType.Keyboard, reliable, ProtocolConstants.KeyboardBodySize, out Span<byte> body, out bytesWritten))
+        {
+            return false;
+        }
+
+        body[0] = (byte)payload.Action;
+        BinaryPrimitives.WriteUInt16LittleEndian(body.Slice(1, 2), (ushort)payload.KeyCode);
+        body[3] = (byte)payload.Modifiers;
+        BinaryPrimitives.WriteUInt32LittleEndian(body.Slice(4, 4), 0);
+        return true;
+    }
+
+    public static bool TryWriteMouse(
+        Span<byte> destination,
+        in FrameHeader header,
+        in MousePayload payload,
+        out int bytesWritten)
+    {
+        bytesWritten = 0;
+        if (((byte)payload.Buttons & ~ProtocolConstants.ValidMouseButtonsMask) != 0 ||
+            payload.Flags != 0 ||
+            payload.Reserved != 0)
+        {
+            return false;
+        }
+
+        if (!TryBeginUnreliable(destination, header, MessageType.Mouse, ProtocolConstants.MousePayloadSize, out Span<byte> body, out bytesWritten))
+        {
+            return false;
+        }
+
+        BinaryPrimitives.WriteInt16LittleEndian(body.Slice(0, 2), payload.Dx);
+        BinaryPrimitives.WriteInt16LittleEndian(body.Slice(2, 2), payload.Dy);
+        BinaryPrimitives.WriteInt16LittleEndian(body.Slice(4, 2), payload.WheelY);
+        BinaryPrimitives.WriteInt16LittleEndian(body.Slice(6, 2), payload.WheelX);
+        body[8] = (byte)payload.Buttons;
+        body[9] = 0;
+        BinaryPrimitives.WriteUInt16LittleEndian(body.Slice(10, 2), 0);
+        return true;
+    }
+
     private static bool TryBeginUnreliable(
         Span<byte> destination,
         scoped in FrameHeader header,

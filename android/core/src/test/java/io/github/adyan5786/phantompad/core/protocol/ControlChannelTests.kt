@@ -299,4 +299,50 @@ class ControlChannelTests {
         assertEquals(0, sender.pendingSendCount)
         assertEquals(listOf(config), deliveredConfigs)
     }
+
+    @Test
+    fun trySend_acceptsKeyboardFrames() {
+        val clock = FakeClock()
+        val sender = ControlChannel(clock)
+        val sentTypes = ArrayList<MessageType>()
+        sender.onTransmit = { tx -> sentTypes.add(tx.type) }
+
+        val body = ByteArray(ProtocolConstants.KEYBOARD_BODY_SIZE)
+        body[0] = KeyboardAction.DOWN.toByte()
+        body[1] = (PcKeyCode.SPACE.code and 0xFF).toByte()
+        val msgId = sender.trySend(MessageType.KEYBOARD, body, 0, body.size)
+        assertEquals(1, msgId)
+        assertEquals(listOf(MessageType.KEYBOARD), sentTypes)
+        assertEquals(1, sender.pendingSendCount)
+        assertTrue(sender.receiveAck(msgId))
+        assertEquals(0, sender.pendingSendCount)
+    }
+
+    @Test
+    fun cancelPendingByType_removesOnlyMatchingType() {
+        val clock = FakeClock()
+        val channel = ControlChannel(clock)
+        val kbBody = ByteArray(ProtocolConstants.KEYBOARD_BODY_SIZE)
+        val cfgBody = ByteArray(ProtocolConstants.CONFIG_BODY_SIZE)
+        val byeBody = ByteArray(ProtocolConstants.BYE_BODY_SIZE)
+        val hsBody = ByteArray(4)
+
+        val kbId1 = channel.trySend(MessageType.KEYBOARD, kbBody, 0, kbBody.size)
+        val cfgId = channel.trySend(MessageType.CONFIG, cfgBody, 0, cfgBody.size)
+        val kbId2 = channel.trySend(MessageType.KEYBOARD, kbBody, 0, kbBody.size)
+        val byeId = channel.trySend(MessageType.BYE, byeBody, 0, byeBody.size)
+        val hsId = channel.trySend(MessageType.HS_MSG, hsBody, 0, hsBody.size)
+        assertEquals(5, channel.pendingSendCount)
+
+        val removed = channel.cancelPendingByType(MessageType.KEYBOARD)
+        assertEquals(2, removed)
+        assertEquals(3, channel.pendingSendCount)
+
+        assertFalse(channel.receiveAck(kbId1))
+        assertFalse(channel.receiveAck(kbId2))
+        assertTrue(channel.receiveAck(cfgId))
+        assertTrue(channel.receiveAck(byeId))
+        assertTrue(channel.receiveAck(hsId))
+        assertEquals(0, channel.pendingSendCount)
+    }
 }

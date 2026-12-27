@@ -120,6 +120,18 @@ public sealed class Ds4ReportExBuilderTests
     }
 
     [Fact]
+    public void TryWrite_GuideButton_SetsPsSpecialBit0()
+    {
+        var builder = new Ds4ReportExBuilder();
+        byte[] report = new byte[Ds4ReportExBuilder.ReportSize];
+        var state = new PadState(PadButtons.Guide, 0, 0, 0, 0, 0, 0);
+
+        Assert.True(builder.TryWrite(report, in state));
+
+        Assert.Equal((byte)0x01, report[6]);
+    }
+
+    [Fact]
     public void TryWrite_MapsGuideButtonToSpecialByte()
     {
         var builder = new Ds4ReportExBuilder();

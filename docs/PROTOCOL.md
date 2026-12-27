@@ -49,7 +49,7 @@ Status: Normative specification for Phase 1–4 implementations in C# (.NET 10) 
 | Range | Category | Defined Types (v1) |
 | --- | --- | --- |
 | `0x00` | Invalid | Reserved (never valid on wire) |
-| `0x01–0x1F` | Input | `0x01` `STATE`; reserved: `0x02` `TOUCHPAD`, `0x03` `KEYBOARD`, `0x04` `MOUSE`, `0x05` `MOTION_RAW`, `0x06–0x1F` reserved |
+| `0x01–0x1F` | Input | `0x01` `STATE`, `0x03` `KEYBOARD`, `0x04` `MOUSE`; reserved: `0x02` `TOUCHPAD`, `0x05` `MOTION_RAW`, `0x06–0x1F` reserved |
 | `0x20–0x3F` | Link | `0x20` `ACK`, `0x21` `PING`, `0x22` `PONG`, `0x23` `BYE`, `0x24` `ERROR`, `0x25–0x3F` reserved |
 | `0x40–0x5F` | Handshake & Pairing | `0x44` `HS_MSG`; dev-link builds only (`DEV_INSECURE_LINK`): `0x40` `HELLO`, `0x41` `HELLO_ACK`; reserved: `0x42–0x43`, `0x45–0x5F` |
 | `0x60–0x7F` | Discovery | `0x60` `DISCOVER_REQ`, `0x61` `DISCOVER_RESP`, `0x62–0x7F` reserved |
@@ -99,6 +99,39 @@ Button bitmask (`buttons` and `latch`):
 - `8`: `LStick` (`0x0100`), `9`: `RStick` (`0x0200`)
 - `10`: `DUp` (`0x0400`), `11`: `DDown` (`0x0800`), `12`: `DLeft` (`0x1000`), `13`: `DRight` (`0x2000`)
 - `14`: `Guide` (`0x4000`), `15`: reserved (`0x8000`, masked out on receive)
+
+#### `KEYBOARD` (`0x03`, `RELIABLE = 1`) — `4 + 8 = 12` bytes fixed
+Starts with 4-byte Reliable Prefix (`[0..3]`), followed by body. Sent phone → host. Phones MUST NOT send `0x03` unless authenticated `CONFIG.activeFeatures` has bit `2` (`FEATURE_PC_INPUT = 0x0004`) set.
+
+| Body Offset | Size | Field | Type | Description |
+| --- | --- | --- | --- | --- |
+| `0` | 1 | `action` | `u8` | `0` = `TAP`, `1` = `DOWN`, `2` = `UP`. Any other value MUST be rejected with `ERR_MALFORMED_FRAME`. |
+| `1` | 2 | `keyCode` | `u16` | Curated logical `PcKeyCode` value (see table below). `0x0000` and undefined values MUST be rejected with `ERR_MALFORMED_FRAME`. |
+| `3` | 1 | `modifiers` | `u8` | Bitmask: bit `0` = `Ctrl` (`0x01`), bit `1` = `Shift` (`0x02`), bit `2` = `Alt` (`0x04`), bit `3` = `Win`/`Meta` (`0x08`). Bits `4..7` MUST be `0` (non-zero MUST be rejected with `ERR_MALFORMED_FRAME`). |
+| `4` | 4 | `reserved` | `u32` | MUST be `0x00000000` in v1 (non-zero MUST be rejected with `ERR_MALFORMED_FRAME`). |
+
+Curated logical `PcKeyCode` (`u16`) ranges:
+- `0x0001–0x001A`: `A–Z`
+- `0x0020–0x0029`: `Digit0–Digit9`
+- `0x0030–0x003B`: `F1–F12`
+- `0x0040–0x004C`: `Escape`, `Enter`, `Tab`, `Space`, `Backspace`, `Delete`, `Insert`, `Home`, `End`, `PageUp`, `PageDown`, `CapsLock`, `PrintScreen`
+- `0x0050–0x0053`: `ArrowUp`, `ArrowDown`, `ArrowLeft`, `ArrowRight`
+- `0x0060–0x006A`: `Minus`, `Equal`, `BracketLeft`, `BracketRight`, `Backslash`, `Semicolon`, `Quote`, `Backquote`, `Comma`, `Period`, `Slash`
+- `0x0070–0x0077`: `ControlLeft`, `ControlRight`, `ShiftLeft`, `ShiftRight`, `AltLeft`, `AltRight`, `MetaLeft`, `MetaRight`
+- `0x0080–0x0086`: `VolumeMute`, `VolumeDown`, `VolumeUp`, `MediaPlayPause`, `MediaStop`, `MediaNext`, `MediaPrev`
+
+#### `MOUSE` (`0x04`, `RELIABLE = 0`) — 12 bytes fixed
+Sent phone → host without `RELIABLE`. Phones MUST NOT send `0x04` unless authenticated `CONFIG.activeFeatures` has bit `2` (`FEATURE_PC_INPUT = 0x0004`) set.
+
+| Offset | Size | Field | Type | Description |
+| --- | --- | --- | --- | --- |
+| `0` | 2 | `dx` | `i16` | Relative horizontal pointer delta (`-32768..32767`, `+` right). |
+| `2` | 2 | `dy` | `i16` | Relative vertical pointer delta (`-32768..32767`, `+` down). |
+| `4` | 2 | `wheelY` | `i16` | Vertical scroll delta (`-32768..32767`, `+` up). |
+| `6` | 2 | `wheelX` | `i16` | Horizontal scroll delta (`-32768..32767`, `+` right). |
+| `8` | 1 | `buttons` | `u8` | Bitmask: bit `0` = `Left` (`0x01`), bit `1` = `Right` (`0x02`), bit `2` = `Middle` (`0x04`), bit `3` = `Back` (`0x08`), bit `4` = `Forward` (`0x10`). Bits `5..7` MUST be `0` (non-zero MUST be rejected with `ERR_MALFORMED_FRAME`). |
+| `9` | 1 | `flags` | `u8` | MUST be `0x00` in v1 (non-zero MUST be rejected with `ERR_MALFORMED_FRAME`). |
+| `10` | 2 | `reserved` | `u16` | MUST be `0x0000` in v1 (non-zero MUST be rejected with `ERR_MALFORMED_FRAME`). |
 
 ### 4.3 Link Messages (`0x20–0x24`)
 
@@ -205,7 +238,7 @@ Starts with 4-byte Reliable Prefix (`[0..3]`), followed by body:
 | `2` | 2 | `udpPort` | `u16` | Host session/discovery UDP port (default `45821`). |
 | `4` | 4 | `echoedProbeTag` | `u32` | Copied `probeTag` from `DISCOVER_REQ`. |
 | `8` | 16 | `hostId` | bytes | 16-byte host identity hash: `SHA-256(hostStaticPublicKey)[0..15]`. |
-| `24` | 2 | `capabilities` | `u16` | Bit `0`: `CAP_ENCRYPT` (`0x0001`), Bit `1`: `CAP_RUMBLE` (`0x0002`), Bit `2`: `CAP_TRANSPORT_UDP` (`0x0004`), Bit `3`: `CAP_TRANSPORT_BLUETOOTH` (`0x0008`). |
+| `24` | 2 | `capabilities` | `u16` | Bit `0`: `CAP_ENCRYPT` (`0x0001`), Bit `1`: `CAP_RUMBLE` (`0x0002`), Bit `2`: `CAP_TRANSPORT_UDP` (`0x0004`), Bit `3`: `CAP_TRANSPORT_BLUETOOTH` (`0x0008`), Bit `4`: `CAP_PC_INPUT` (`0x0010`, informational). |
 | `26` | 1 | `busy` | `u8` | `0` = available, `1` = active session in progress. |
 | `27` | 1 | `nameLen` | `u8` | Byte length of `hostName` (`0..64`). Reject if `> 64` or length mismatch. |
 | `28` | `nameLen` | `hostName` | UTF-8 | Host display name. |
@@ -218,8 +251,11 @@ Starts with 4-byte Reliable Prefix (`[0..3]`), followed by body:
 | --- | --- | --- | --- | --- |
 | `0` | 2 | `inputRateHz` | `u16` | Target input send rate in Hz (`1..1000`). |
 | `2` | 2 | `idleTimeoutSec` | `u16` | Inactivity timeout in seconds (`0` = disabled). |
-| `4` | 2 | `activeFeatures` | `u16` | Bit `0`: rumble enabled (`0x0001`), Bit `1`: motion enabled (`0x0002`). |
+| `4` | 2 | `activeFeatures` | `u16` | Bit `0`: rumble enabled (`0x0001`), Bit `1`: motion enabled (`0x0002`), Bit `2`: `FEATURE_PC_INPUT` (`0x0004`, keyboard/mouse enabled). |
 | `6` | 2 | `reserved` | `u16` | `0x0000` in v1. |
+
+- **PC-input gating**: `CAP_PC_INPUT` (`0x0010`) in unauthenticated `DISCOVER_RESP` is informational only (used for UI discovery hints). Phones MUST gate sending `KEYBOARD` (`0x03`) and `MOUSE` (`0x04`) strictly on the authenticated session's `CONFIG.activeFeatures` bit `2` (`FEATURE_PC_INPUT = 0x0004`), so manual-IP reconnects and live host toggle-off work securely, and v1.2+ phones never send `0x03`/`0x04` to v1.0/v1.1 hosts.
+- **Forward compatibility**: Existing v1 `CONFIG` decoders accept unknown `activeFeatures` bits without failing (neither masking out nor rejecting them).
 
 #### `LAYOUT` (`0x81`, `RELIABLE = 1`) — `4 + 10 + chunkLen` bytes
 Starts with 4-byte Reliable Prefix (`[0..3]`), followed by body:
@@ -281,6 +317,7 @@ Starts with 4-byte Reliable Prefix (`[0..3]`), followed by body:
 
 Normative byte-level test vectors for every v1 message type and malformed/error case reside in `protocol/vectors/*.json`:
 - `protocol/vectors/input.json` (`STATE`)
+- `protocol/vectors/pc-input.json` (`KEYBOARD`, `MOUSE`, PC-input `CONFIG`/`DISCOVER_RESP`, and malformed PC-input cases)
 - `protocol/vectors/link.json` (`ACK`, `PING`, `PONG`, `BYE`, `ERROR`)
 - `protocol/vectors/handshake.json` (`HELLO`, `HELLO_ACK` dev-link; `HS_MSG`)
 - `protocol/vectors/noise-handshake.json` (deterministic Noise `XX`/`IK` `HS_MSG` handshake & ChaCha20-Poly1305 transport vectors)

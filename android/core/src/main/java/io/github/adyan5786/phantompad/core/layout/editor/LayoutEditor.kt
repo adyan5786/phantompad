@@ -148,10 +148,14 @@ object LayoutEditor {
         is EditorCommand.SetDpadOptions -> replaceTypedWidget(doc, command.widgetId, WidgetType.DPAD) {
             it.copy(dpadOptions = command.options)
         }
+        is EditorCommand.SetTouchpadOptions -> replaceTypedWidget(doc, command.widgetId, WidgetType.TOUCHPAD) {
+            it.copy(touchpadOptions = command.options)
+        }
         is EditorCommand.SetVisibleWhen -> replaceWidget(doc, command.widgetId) {
             it.copy(visibleWhen = command.visibleWhen)
         }
         is EditorCommand.SetMotionConfig -> DocResult.Success(doc.copy(motion = command.motion))
+        is EditorCommand.SetHardwareBindings -> DocResult.Success(doc.copy(hardwareBindings = command.bindings))
         is EditorCommand.SetMeta -> {
             // Trim only ASCII space so leading/trailing control or invisible format chars still fail validation.
             val trimmedName = command.name.trim { it == ' ' }
@@ -230,9 +234,12 @@ object LayoutEditor {
             action is LayoutAction.Macro ||
             action is LayoutAction.MotionSwitch ||
             action is LayoutAction.Recenter ||
+            action is LayoutAction.Key ||
+            action is LayoutAction.MouseButton ||
+            action is LayoutAction.MouseMove ||
             action.isReserved
         WidgetType.TRIGGER -> action is LayoutAction.Trigger
-        WidgetType.STICK, WidgetType.DPAD -> action == null
+        WidgetType.STICK, WidgetType.DPAD, WidgetType.TOUCHPAD -> action == null
     }
 
     private fun incompatibleActionReason(type: WidgetType, action: LayoutAction?): String =

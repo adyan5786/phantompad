@@ -78,10 +78,15 @@ public sealed class SecureLinkHostTests
         Assert.Equal(SessionState.Active, host.SessionState);
         Assert.Equal(PadButtons.A, pad.Submissions[^1].Buttons);
 
-        // Host replied with encrypted ACK
-        Assert.Single(transport.Sent);
+        // Host replied with encrypted reliable CONFIG (type 0x80) and encrypted ACK (type 0x20)
+        Assert.Equal(2, transport.Sent.Count);
         Assert.True((transport.Sent[0].Data[4] & (byte)FrameFlags.Encrypted) != 0);
-        Assert.True(phone.TryDecrypt(transport.Sent[0].Data, plain, out int ackPlainLen, out _));
+        Assert.True(phone.TryDecrypt(transport.Sent[0].Data, plain, out int cfgPlainLen, out _));
+        Assert.True(FrameReader.TryReadHeader(plain[..cfgPlainLen], out FrameHeader cfgHdr, out _, out _));
+        Assert.Equal(MessageType.Config, cfgHdr.Type);
+
+        Assert.True((transport.Sent[1].Data[4] & (byte)FrameFlags.Encrypted) != 0);
+        Assert.True(phone.TryDecrypt(transport.Sent[1].Data, plain, out int ackPlainLen, out _));
         Assert.True(FrameReader.TryReadHeader(plain[..ackPlainLen], out FrameHeader ackHdr, out ReadOnlySpan<byte> ackBody, out _));
         Assert.Equal(MessageType.Ack, ackHdr.Type);
         Assert.True(FrameReader.TryReadAck(ackBody, out AckPayload ack, out _));

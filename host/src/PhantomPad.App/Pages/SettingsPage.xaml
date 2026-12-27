@@ -1,7 +1,9 @@
 <UserControl x:Class="PhantomPad.App.Pages.SettingsPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <ScrollViewer x:Name="SettingsScrollViewer"
+                  VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="{StaticResource Pad3}">
             <TextBlock Style="{StaticResource HeadingText}" Text="Settings" />
 
@@ -23,6 +25,48 @@
                               Checked="OnStartWithWindowsChanged" Unchecked="OnStartWithWindowsChanged" />
                     <TextBlock Style="{StaticResource SmallText}" Margin="48,4,0,0" TextWrapping="Wrap"
                                Text="Launch PhantomPad in the background when you sign in." />
+
+                    <Border Background="{StaticResource LineBrush}" Height="1" Margin="0,12,0,12" />
+
+                    <CheckBox x:Name="PcInputEnabledToggle" Style="{StaticResource Toggle}"
+                              Content="Allow PC keyboard &amp; mouse input"
+                              Checked="OnPcInputEnabledChanged" Unchecked="OnPcInputEnabledChanged" />
+                    <TextBlock Style="{StaticResource SmallText}" Margin="48,4,0,0" TextWrapping="Wrap"
+                               Text="Off by default. Lets your paired phone send allowed keyboard, media, and mouse controls. Dangerous shortcuts (Ctrl+Alt+Del, Win+L, Win+R, Alt+F4, Ctrl+Shift+Esc) are blocked. Elevated/admin windows ignore injected input due to Windows UIPI." />
+
+                    <Border Background="{StaticResource LineBrush}" Height="1" Margin="0,12,0,12" />
+
+                    <CheckBox x:Name="GlobalHotkeysEnabledToggle" Style="{StaticResource Toggle}"
+                              Content="Global hotkeys"
+                              Checked="OnGlobalHotkeysEnabledChanged" Unchecked="OnGlobalHotkeysEnabledChanged" />
+                    <TextBlock Style="{StaticResource SmallText}" Margin="48,4,0,0" TextWrapping="Wrap"
+                               Text="Off by default. Enables system-wide shortcuts even when the window is closed to the tray." />
+                    <Border x:Name="GlobalHotkeyWarningBanner"
+                            Background="{StaticResource WarningTintBrush}"
+                            BorderBrush="{StaticResource WarningBorderBrush}"
+                            BorderThickness="{StaticResource Outline}"
+                            CornerRadius="{StaticResource Radius}"
+                            Padding="{StaticResource Pad1}"
+                            Margin="48,8,0,0" Visibility="Collapsed">
+                        <TextBlock x:Name="GlobalHotkeyWarningText" Style="{StaticResource SmallText}"
+                                   Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" />
+                    </Border>
+                    <ItemsControl x:Name="GlobalHotkeyList" Margin="48,8,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,2,0,2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="156" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Style="{StaticResource MonoText}" FontSize="9"
+                                               Text="{Binding GestureText}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Style="{StaticResource SmallText}"
+                                               Text="{Binding Description}" VerticalAlignment="Center" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                 </StackPanel>
             </Border>
 
@@ -177,6 +221,7 @@
                             <Border x:Name="BtnRB" Background="{StaticResource SurfaceRaisedBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}" Padding="8,4" Margin="0,0,6,6"><TextBlock x:Name="TxtRB" Style="{StaticResource MonoText}" FontSize="9" Text="RB" /></Border>
                             <Border x:Name="BtnBack" Background="{StaticResource SurfaceRaisedBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}" Padding="8,4" Margin="0,0,6,6"><TextBlock x:Name="TxtBack" Style="{StaticResource MonoText}" FontSize="9" Text="Back" /></Border>
                             <Border x:Name="BtnStart" Background="{StaticResource SurfaceRaisedBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}" Padding="8,4" Margin="0,0,6,6"><TextBlock x:Name="TxtStart" Style="{StaticResource MonoText}" FontSize="9" Text="Start" /></Border>
+                            <Border x:Name="BtnGuide" Background="{StaticResource SurfaceRaisedBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}" Padding="8,4" Margin="0,0,6,6"><TextBlock x:Name="TxtGuide" Style="{StaticResource MonoText}" FontSize="9" Text="Guide/Home" /></Border>
                             <Border x:Name="BtnLS" Background="{StaticResource SurfaceRaisedBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}" Padding="8,4" Margin="0,0,6,6"><TextBlock x:Name="TxtLS" Style="{StaticResource MonoText}" FontSize="9" Text="LS" /></Border>
                             <Border x:Name="BtnRS" Background="{StaticResource SurfaceRaisedBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}" Padding="8,4" Margin="0,0,6,6"><TextBlock x:Name="TxtRS" Style="{StaticResource MonoText}" FontSize="9" Text="RS" /></Border>
                             <Border x:Name="BtnDUp" Background="{StaticResource SurfaceRaisedBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="{StaticResource Outline}" CornerRadius="{StaticResource Radius}" Padding="8,4" Margin="0,0,6,6"><TextBlock x:Name="TxtDUp" Style="{StaticResource MonoText}" FontSize="9" Text="Up" /></Border>

@@ -15,6 +15,7 @@ public sealed class StateReceiver : IDisposable
     private readonly Action _tapCallback;
 
     private ulong _newestCounter;
+    private ulong _pendingNonStateCounters;
     private uint _rxReceived;
     private uint _rxLost;
     private uint _rxOutOfOrder;
@@ -78,6 +79,17 @@ public sealed class StateReceiver : IDisposable
         get { lock (_gate) return _lastEmittedState; }
     }
 
+    public void NoteNonStateCounter(ulong counter)
+    {
+        lock (_gate)
+        {
+            if (_disposed || counter == 0 || counter <= _newestCounter)
+                return;
+
+            _pendingNonStateCounters++;
+        }
+    }
+
     public bool Receive(in FrameHeader header, in StatePayload payload)
     {
         if (header.Type != MessageType.State)
@@ -101,8 +113,13 @@ public sealed class StateReceiver : IDisposable
             }
 
             if (_newestCounter > 0 && header.Counter > _newestCounter + 1)
-                _rxLost += (uint)(header.Counter - _newestCounter - 1);
+            {
+                ulong gap = header.Counter - _newestCounter - 1;
+                if (gap > _pendingNonStateCounters)
+                    _rxLost += (uint)(gap - _pendingNonStateCounters);
+            }
 
+            _pendingNonStateCounters = 0;
             _newestCounter = header.Counter;
             _rxReceived++;
 
@@ -141,6 +158,7 @@ public sealed class StateReceiver : IDisposable
             _disposed = true;
             _watchdogArmed = false;
             _activeLatchMask = 0;
+            _pendingNonStateCounters = 0;
             _watchdogTimer?.Dispose();
             _watchdogTimer = null;
             _tapTimer?.Dispose();
@@ -276,6 +294,7 @@ public sealed class StateReceiver : IDisposable
             _watchdogArmed = false;
 
             _activeLatchMask = 0;
+            _pendingNonStateCounters = 0;
             Array.Clear(_latchExpiryTicks);
             _tapTimer?.Dispose();
             _tapTimer = null;

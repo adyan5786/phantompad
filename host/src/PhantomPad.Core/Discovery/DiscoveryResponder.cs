@@ -28,7 +28,7 @@ public sealed class DiscoveryResponder
         string? hostName = null,
         ushort udpPort = ProtocolConstants.DefaultUdpPort,
         ProtocolVersionRange? versionRange = null,
-        ProtocolCapabilities capabilities = ProtocolCapabilities.Encrypt | ProtocolCapabilities.Rumble | ProtocolCapabilities.TransportUdp,
+        ProtocolCapabilities capabilities = ProtocolCapabilities.Encrypt | ProtocolCapabilities.Rumble | ProtocolCapabilities.TransportUdp | ProtocolCapabilities.PcInput,
         bool armed = false)
     {
         ArgumentNullException.ThrowIfNull(transport);

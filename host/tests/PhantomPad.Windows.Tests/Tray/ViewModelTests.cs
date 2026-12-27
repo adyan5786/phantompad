@@ -589,6 +589,25 @@ public sealed class ViewModelTests
     }
 
     [Fact]
+    public void DevicesViewModel_ResolveLinkByDeviceId_DoesNotMatchDuplicateDisplayNames()
+    {
+        var store = new InMemoryTrustedStore();
+        DateTimeOffset now = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+        store.SaveDevice(new TrustedDeviceRecord("dev-1", "SM-G990B2", CreateKey(1), now.AddDays(-2), now.AddMinutes(-10)));
+        store.SaveDevice(new TrustedDeviceRecord("dev-2", "SM-G990B2", CreateKey(2), now.AddDays(-1), now.AddMinutes(-1)));
+
+        string connectedDeviceId = "dev-2";
+        var vm = new DevicesViewModel(
+            store,
+            new StepClock(now),
+            id => DevicesViewModel.ResolveLinkByDeviceId(id, connectedDeviceId));
+
+        Assert.Equal("Paired", vm.TrustedDevices.Single(d => d.DeviceId == "dev-1").LinkText);
+        Assert.Equal("Connected", vm.TrustedDevices.Single(d => d.DeviceId == "dev-2").LinkText);
+        Assert.Equal("Paired", DevicesViewModel.ResolveLinkByDeviceId("dev-1", null));
+    }
+
+    [Fact]
     public void NetworkCheckViewModel_ClassifiesAdapterStatusesAndAllowPublicToggle()
     {
         bool allowPublic = false;
@@ -908,6 +927,25 @@ public sealed class ViewModelTests
         Assert.False(vm.TriggerTestRumble());
         Assert.Equal(2, rumbleCalls);
         Assert.Contains("not connected", vm.RumbleStatusText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void LiveInputVisualizerViewModel_ReportsGuidePressed()
+    {
+        var snapshot = new LiveTelemetrySnapshot(
+            new PadState(PadButtons.Guide, 0, 0, 0, 0, 0, 0),
+            default,
+            default);
+
+        using var vm = new LiveInputVisualizerViewModel(
+            () => snapshot,
+            () => VirtualControllerType.Xbox360,
+            () => true);
+
+        Assert.False(vm.IsGuidePressed);
+        vm.Sample();
+        Assert.True(vm.IsGuidePressed);
+        Assert.True(vm.IsPressed(PadButtons.Guide));
     }
 
     [Fact]

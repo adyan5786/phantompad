@@ -19,6 +19,8 @@ public sealed class SettingsViewModelTests
         Assert.Equal(ProtocolConstants.DefaultUdpPort.ToString(), vm.PortText);
         Assert.False(vm.DsuEnabled);
         Assert.Equal(DsuConstants.DefaultPort.ToString(), vm.DsuPortText);
+        Assert.False(vm.PcInputEnabled);
+        Assert.False(vm.GlobalHotkeysEnabled);
         Assert.True(vm.StartWithWindows);
         Assert.False(vm.AllowPublic);
 
@@ -42,6 +44,8 @@ public sealed class SettingsViewModelTests
         Assert.Contains("DSU port", collisionError);
 
         vm.DsuPortText = "26761";
+        vm.PcInputEnabled = true;
+        vm.GlobalHotkeysEnabled = true;
         vm.AllowPublic = true;
         vm.StartWithWindows = false;
 
@@ -54,6 +58,8 @@ public sealed class SettingsViewModelTests
         Assert.Equal(30, updated.LinkLostGraceSec);
         Assert.True(updated.DsuEnabled);
         Assert.Equal((ushort)26761, updated.DsuPort);
+        Assert.True(updated.PcInputEnabled);
+        Assert.True(updated.GlobalHotkeysEnabled);
         Assert.True(updated.AllowPublic);
         Assert.False(updated.StartWithWindows);
     }
@@ -88,5 +94,31 @@ public sealed class SettingsViewModelTests
         vm.ControllerType = VirtualControllerType.Xbox360;
         Assert.True(vm.ShowDsuPanel);
         Assert.True(vm.DsuEnabled);
+    }
+
+    [Fact]
+    public void SettingsViewModel_ExposesGlobalHotkeyShortcutsAndWarning()
+    {
+        var vm = new SettingsViewModel();
+        var current = new HostSettings();
+        vm.Load(current, startupEnabled: false);
+
+        Assert.False(vm.GlobalHotkeysEnabled);
+        Assert.Equal(3, vm.GlobalHotkeyShortcuts.Count);
+        Assert.Contains(vm.GlobalHotkeyShortcuts, static s => s.GestureText == "Ctrl+Alt+Shift+P");
+        Assert.Contains(vm.GlobalHotkeyShortcuts, static s => s.GestureText == "Ctrl+Alt+Shift+C");
+        Assert.Contains(vm.GlobalHotkeyShortcuts, static s => s.GestureText == "Ctrl+Alt+Shift+K");
+        Assert.Null(vm.GlobalHotkeyWarning);
+
+        int changedCount = 0;
+        vm.Changed += () => changedCount++;
+
+        vm.SetGlobalHotkeyWarning("Could not register Ctrl+Alt+Shift+P because another app is using it.");
+        Assert.Equal(1, changedCount);
+        Assert.NotNull(vm.GlobalHotkeyWarning);
+
+        vm.SetGlobalHotkeyWarning(null);
+        Assert.Equal(2, changedCount);
+        Assert.Null(vm.GlobalHotkeyWarning);
     }
 }

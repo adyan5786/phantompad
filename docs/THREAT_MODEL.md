@@ -5,12 +5,13 @@ Status: Phase 4 security specification and test traceability for PhantomPad v1 (
 ## 1. Assets
 
 1. **Xbox 360 virtual input stream (PC host)**: Ability to plug a ViGEmBus pad and inject `PadState` (`buttons`, sticks, triggers) into active Windows games/desktop.
-2. **Long-term identity keypairs (`X25519` static keys)**:
+2. **PC keyboard/media/mouse injection (opt-in, default OFF)**: `HostSettings.PcInputEnabled` (defaults to `false`) gates `0x03 KEYBOARD` (reliable via `ControlChannel`) and `0x04 MOUSE` (unreliable) injection through `IPcInputSink` / `WindowsPcInputSink` (`SendInput`, unelevated).
+3. **Long-term identity keypairs (`X25519` static keys)**:
    - Host `HostIdentityKeyPair` protected at rest by Windows DPAPI (`CurrentUser`, `WindowsTrustedStore` / `DpapiDataProtector`).
    - Phone `IdentityKeyPair` wrapped at rest by Android Keystore AES-GCM (`AndroidKeyStore` / `KeyWrapper`).
-3. **Trust databases**: Host `TrustedDeviceRecord` list (`DeviceId`, `PublicKey`, `Revoked`) and phone `PairedHostRecord` list (`hostId`, `publicKey`, `revoked`, `lastAddress`).
-4. **Active session keys & counters**: Ephemeral Noise `Split()` send/receive `CipherState` keys, `sessionId`, and monotonic 64-bit frame counters/nonces.
-5. **Host availability & bounded resources**: Single UDP socket (`45821`), bounded memory/CPU on hot paths (512-byte max frame, 0-alloc `STATE` and encrypted receive paths).
+4. **Trust databases**: Host `TrustedDeviceRecord` list (`DeviceId`, `PublicKey`, `Revoked`) and phone `PairedHostRecord` list (`hostId`, `publicKey`, `revoked`, `lastAddress`).
+5. **Active session keys & counters**: Ephemeral Noise `Split()` send/receive `CipherState` keys, `sessionId`, and monotonic 64-bit frame counters/nonces.
+6. **Host availability & bounded resources**: Single UDP socket (`45821`), bounded memory/CPU on hot paths (512-byte max frame, 0-alloc `STATE` and encrypted receive paths).
 
 ## 2. Attackers & Threat Scenarios
 
@@ -23,6 +24,9 @@ Status: Phase 4 security specification and test traceability for PhantomPad v1 (
 ## 3. What We Defend
 
 - **Unauthorized input injection**: Only peers holding a trusted static X25519 private key in `ITrustedStore` / `IKeyStore` (non-revoked) can complete `Noise_IK` reconnect; plaintext and unauthenticated frames are silently dropped.
+- **Opt-in PC keyboard/mouse injection & dangerous combos**: `HostSettings.PcInputEnabled` defaults to `false`; authenticated `0x03 KEYBOARD` and `0x04 MOUSE` frames are dropped unless explicitly enabled and the session is `Active`, and the host advertises active state via authenticated reliable `CONFIG` (`ConfigFeatures.PcInput`). `PcInputPolicy` enforces a strict allowlist (letters, digits, `F1`–`F12`, navigation/arrows, `Escape`/`Enter`/`Tab`/`Space`/`Backspace`/`Delete`/`Insert`/`Home`/`End`/`PageUp`/`PageDown`, media/volume, and standard modifiers) and blocks unknown `PcKeyCode` values plus dangerous OS combos (`Ctrl+Alt+Del`, `Win+L`, `Win+R`, `Win+X`, `Win+Tab`, `Alt+F4`, `Ctrl+Esc` including `Ctrl+Shift+Esc`, and standalone `Win`/`Meta` key taps), including combinations formed via currently held modifier keys. `Alt+Tab` remains allowed for normal window switching because PC input is opt-in, authenticated over `Noise_IK`, and injected unelevated (subject to Windows UIPI).
+- **Stuck-key / stuck-button guarantee**: `PcInputRouter` and `WindowsPcInputSink` track held keys and mouse buttons (diffing absolute `MousePayload.Buttons` transitions) and invoke `ReleaseAll()` on disconnect (`BYE`), idle/suspend, link-loss/watchdog timeout, reconnect, toggle-off, and `Dispose`.
+- **Windows UIPI non-elevation boundary**: `WindowsPcInputSink` invokes Win32 `SendInput` strictly unelevated (never requests elevation or uses elevated helpers); Windows User Interface Privilege Isolation (UIPI) blocks injected input into elevated/admin windows.
 - **Session tampering & forgery**: Every post-handshake frame uses ChaCha20-Poly1305 with the 17-byte plaintext header bound as AAD; any header, flag, counter, ciphertext, or tag modification fails AEAD verification (`AuthFailed`) without advancing the replay window.
 - **Packet replay & counter wrap**: Strictly increasing 64-bit per-direction counters (`0` and `2^64 - 1` rejected) with a 64-entry sliding anti-replay window that only marks counters after AEAD authentication succeeds.
 - **Pairing MITM & rogue pairing floods**:
@@ -63,3 +67,4 @@ Status: Phase 4 security specification and test traceability for PhantomPad v1 (
 | 13 | Encrypted keys at rest, revocation/forget, and corruption recovery | `WindowsTrustedStoreTests.HostIdentity_GetOrCreateAndSave_PersistsValidX25519KeyPair`, `WindowsTrustedStoreTests.RevokeAndForgetDevice_UpdateAndRemovePersistedRecords`, `WindowsTrustedStoreTests.CorruptDevicesFile_IsBackedUp_RaisesWarning_AndRecoversEmpty` | `AndroidKeyStoreTests.identityKeyPair_getOrCreateSaveLoadAndDelete_wrapsPrivateKey`, `AndroidKeyStoreTests.pairedHosts_saveLoadAndUpsert_roundTripsAllFields` |
 | 14 | Non-throwing parsers, bounds checks, and zero/bounded allocation under fuzzing (`FrameReader`, `HS_MSG`, `TryDecrypt`) | `FrameFuzzAndRoundTripTests.RandomBuffers_TenThousandUpToTwoKilobytes_NeverThrowAndNeverReadOutOfBounds`, `FrameFuzzAndRoundTripTests.MutatedValidFramesAndHsMsg_BoundedTimeAndAllocation_NeverThrow`, `SecureSessionFuzzTests.HandshakeMessageParsing_RandomAndMutated_NeverThrowsHangsOrOverAllocates`, `SecureSessionFuzzTests.TryDecrypt_BothSides_RandomAndMutated_NeverThrowsHangsOrOverAllocates` | `FrameFuzzAndRoundTripTests.randomBuffers_tenThousandUpToTwoKilobytes_neverThrowAndNeverReadOutOfBounds`, `FrameFuzzAndRoundTripTests.mutatedValidFramesAndHsMsg_boundedTimeAndAllocation_neverThrow`, `SecureSessionFuzzTests.handshakeMessageParsing_randomAndMutated_neverThrowsHangsOrOverAllocates`, `SecureSessionFuzzTests.tryDecrypt_bothSides_randomAndMutated_neverThrowsHangsOrOverAllocates` |
 | 15 | Zero-allocation encrypted `STATE` hot path | `SecureSessionTests.StateEncryptAndDecrypt_AllocatesZeroBytes`, `SecureLinkHostTests.EncryptedStateHotPath_ZeroAllocation` | `FrameFuzzAndRoundTripTests.stateEncodeAndDecode_allocateZeroBytes` |
+| 16 | PC keyboard/mouse opt-in gating (default OFF), allowlist blocking dangerous OS combos, `CONFIG` `FEATURE_PC_INPUT` updates, and stuck-key `ReleaseAll` lifecycle | `PcInputTests`, `WindowsPcInputSinkTests`, `HostSettingsStoreTests.PcInputEnabled_DefaultsFalse_AndRoundTrips` | — (host-enforced) |

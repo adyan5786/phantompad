@@ -14,6 +14,7 @@ import io.github.adyan5786.phantompad.core.input.StickWidget
 import io.github.adyan5786.phantompad.core.layout.BuiltinLayouts
 import io.github.adyan5786.phantompad.core.layout.LayoutDocument
 import io.github.adyan5786.phantompad.core.layout.LayoutMotionConfig
+import io.github.adyan5786.phantompad.core.layout.LayoutOrientation
 import io.github.adyan5786.phantompad.core.motion.GyroBias
 import io.github.adyan5786.phantompad.core.motion.GyroMode
 import io.github.adyan5786.phantompad.core.motion.LandscapeRotation
@@ -26,6 +27,7 @@ import io.github.adyan5786.phantompad.core.pad.PadButtons
 import io.github.adyan5786.phantompad.hostLayoutPrefKeysMatching
 import io.github.adyan5786.phantompad.motion.LayoutMotionStore
 import io.github.adyan5786.phantompad.motion.MotionPrefStore
+import io.github.adyan5786.phantompad.motion.effectiveMotionConfigForLayout
 import io.github.adyan5786.phantompad.motion.motionConfigForOutputChange
 import java.time.Instant
 import java.time.ZoneOffset
@@ -74,15 +76,75 @@ class MotionSettingsCardTests {
     }
 
     @Test
-    fun controllerOrientationFor_locksUsbRightInDsuAndSensorLandscapeInStick() {
+    fun controllerOrientationFor_locksUsbRightInDsuAndAlwaysKeepsPortraitForPortraitLayouts() {
         assertEquals(
             ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
-            controllerOrientationFor(MotionOutput.DSU),
+            controllerOrientationFor(MotionOutput.DSU, LayoutOrientation.LANDSCAPE, isDsuActive = true),
+        )
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
+            controllerOrientationFor(MotionOutput.DSU, LayoutOrientation.PORTRAIT, isDsuActive = true),
+        )
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
+            controllerOrientationFor(MotionOutput.STICK, LayoutOrientation.PORTRAIT, isDsuActive = false),
+        )
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
+            controllerOrientationFor(MotionOutput.DSU, LayoutOrientation.PORTRAIT, isDsuActive = false),
         )
         assertEquals(
             ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
-            controllerOrientationFor(MotionOutput.STICK),
+            controllerOrientationFor(MotionOutput.STICK, LayoutOrientation.LANDSCAPE, isDsuActive = false),
         )
+        assertFalse(isNativeDsuAllowed(LayoutOrientation.PORTRAIT))
+        assertTrue(isNativeDsuAllowed(LayoutOrientation.LANDSCAPE))
+        assertEquals(
+            MotionUiMode.OFF,
+            motionUiModeFor(
+                MotionConfig(motionOutput = MotionOutput.DSU, gyroMode = GyroMode.ALWAYS, tiltEnabled = false),
+                LayoutOrientation.PORTRAIT,
+            ),
+        )
+        val clamped = effectiveMotionConfigForLayout(
+            MotionConfig(motionOutput = MotionOutput.DSU, gyroMode = GyroMode.ALWAYS),
+            LayoutOrientation.PORTRAIT,
+        )
+        assertEquals(MotionOutput.STICK, clamped.motionOutput)
+        assertEquals(GyroMode.OFF, clamped.gyroMode)
+        assertEquals(
+            "Native motion (DSU / PS4) requires a landscape layout. Portrait motion is planned for v1.5.0.",
+            PORTRAIT_DSU_NOTE,
+        )
+        val mm = BuiltinLayouts.MEDIA_MOUSE
+        val mouseLeft = mm.widgets.first { it.id == "mouse_left" }
+        val mouseRight = mm.widgets.first { it.id == "mouse_right" }
+        assertTrue("mouse_left bottom must clear portrait Exit pill", mouseLeft.y + mouseLeft.h < 0.925f)
+        assertTrue("mouse_right bottom must clear portrait Exit pill", mouseRight.y + mouseRight.h < 0.925f)
+    }
+
+    @Test
+    fun motionUiModeFor_mapsOffSticksAndNativeDsu() {
+        assertEquals(MotionUiMode.OFF, motionUiModeFor(MotionConfig.OFF))
+        assertEquals(
+            MotionUiMode.OFF,
+            motionUiModeFor(MotionConfig(motionOutput = MotionOutput.DSU, gyroMode = GyroMode.OFF, tiltEnabled = false)),
+        )
+        assertEquals(
+            MotionUiMode.STICKS,
+            motionUiModeFor(MotionConfig(motionOutput = MotionOutput.STICK, gyroMode = GyroMode.TOGGLE)),
+        )
+        assertEquals(
+            MotionUiMode.STICKS,
+            motionUiModeFor(MotionConfig(motionOutput = MotionOutput.STICK, gyroMode = GyroMode.OFF, tiltEnabled = true)),
+        )
+        assertEquals(
+            MotionUiMode.NATIVE_DSU,
+            motionUiModeFor(MotionConfig(motionOutput = MotionOutput.DSU, gyroMode = GyroMode.ALWAYS)),
+        )
+        assertEquals("Off", motionUiModeLabel(MotionUiMode.OFF))
+        assertEquals("Sticks", motionUiModeLabel(MotionUiMode.STICKS))
+        assertEquals("Native (DSU / PS4)", motionUiModeLabel(MotionUiMode.NATIVE_DSU))
     }
 
     @Test
@@ -119,7 +181,7 @@ class MotionSettingsCardTests {
             gyroModesFor(MotionOutput.STICK),
         )
         assertEquals(
-            listOf(GyroMode.OFF, GyroMode.ALWAYS, GyroMode.TOGGLE, GyroMode.HOLD),
+            listOf(GyroMode.ALWAYS, GyroMode.TOGGLE, GyroMode.HOLD),
             gyroModesFor(MotionOutput.DSU),
         )
         assertEquals("Off", gyroModeLabel(GyroMode.OFF, MotionOutput.DSU))

@@ -6,7 +6,7 @@
   "author": "PhantomPad",
   "orientation": "LANDSCAPE",
   "motion": {
-    "gyroMode": "ALWAYS",
+    "gyroMode": "TOGGLE",
     "motionOutput": "DSU"
   },
   "widgets": [

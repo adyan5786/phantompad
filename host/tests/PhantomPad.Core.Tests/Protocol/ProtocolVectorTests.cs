@@ -11,10 +11,17 @@ public sealed class ProtocolVectorTests
     private static readonly string[] ValidVectorFiles =
     [
         "input.json",
+        "pc-input.json",
         "link.json",
         "handshake.json",
         "discovery.json",
         "control.json",
+    ];
+
+    private static readonly string[] MalformedVectorFiles =
+    [
+        "malformed.json",
+        "pc-input.json",
     ];
 
     public static IEnumerable<object[]> GetValidVectors()
@@ -36,10 +43,13 @@ public sealed class ProtocolVectorTests
 
     public static IEnumerable<object[]> GetMalformedCases()
     {
-        using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(RepoPathHelper.GetVectorFilePath("malformed.json")));
-        foreach (JsonElement item in doc.RootElement.GetProperty("cases").EnumerateArray())
+        foreach (string file in MalformedVectorFiles)
         {
-            yield return [item.GetProperty("name").GetString()!, item.GetRawText()];
+            using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(RepoPathHelper.GetVectorFilePath(file)));
+            foreach (JsonElement item in doc.RootElement.GetProperty("cases").EnumerateArray())
+            {
+                yield return [item.GetProperty("name").GetString()!, item.GetRawText()];
+            }
         }
     }
 
@@ -195,6 +205,8 @@ public sealed class ProtocolVectorTests
         return header.Type switch
         {
             MessageType.State => FrameReader.TryReadState(body, out _, out error),
+            MessageType.Keyboard => FrameReader.TryReadKeyboard(body, out _, out error),
+            MessageType.Mouse => FrameReader.TryReadMouse(body, out _, out error),
             MessageType.Ack => FrameReader.TryReadAck(body, out _, out error),
             MessageType.Ping => FrameReader.TryReadPing(body, out _, out error),
             MessageType.Pong => FrameReader.TryReadPong(body, out _, out error),
@@ -384,6 +396,27 @@ public sealed class ProtocolVectorTests
                 Assert.Equal(expected.GetProperty("rightMotor").GetUInt16(), rumble.RightMotor);
                 Assert.Equal(expected.GetProperty("durationMs").GetUInt16(), rumble.DurationMs);
                 Assert.True(FrameWriter.TryWriteRumble(destination, header, rumble, out written));
+                return written;
+
+            case MessageType.Keyboard:
+                Assert.True(FrameReader.TryReadKeyboard(body, out KeyboardPayload kb, out _));
+                Assert.Equal((KeyboardAction)expected.GetProperty("action").GetByte(), kb.Action);
+                Assert.Equal((PcKeyCode)expected.GetProperty("keyCode").GetUInt16(), kb.KeyCode);
+                Assert.Equal((KeyboardModifiers)expected.GetProperty("modifiers").GetByte(), kb.Modifiers);
+                Assert.Equal(expected.GetProperty("reserved").GetUInt32(), kb.Reserved);
+                Assert.True(FrameWriter.TryWriteKeyboard(destination, header, reliable!.Value, kb, out written));
+                return written;
+
+            case MessageType.Mouse:
+                Assert.True(FrameReader.TryReadMouse(body, out MousePayload mouse, out _));
+                Assert.Equal(expected.GetProperty("dx").GetInt16(), mouse.Dx);
+                Assert.Equal(expected.GetProperty("dy").GetInt16(), mouse.Dy);
+                Assert.Equal(expected.GetProperty("wheelY").GetInt16(), mouse.WheelY);
+                Assert.Equal(expected.GetProperty("wheelX").GetInt16(), mouse.WheelX);
+                Assert.Equal((MouseButtons)expected.GetProperty("buttons").GetByte(), mouse.Buttons);
+                Assert.Equal(expected.GetProperty("flags").GetByte(), mouse.Flags);
+                Assert.Equal(expected.GetProperty("reserved").GetUInt16(), mouse.Reserved);
+                Assert.True(FrameWriter.TryWriteMouse(destination, header, mouse, out written));
                 return written;
 
             default:

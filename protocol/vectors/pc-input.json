@@ -1,0 +1,278 @@
+{
+  "protocolVersion": 1,
+  "endianness": "little",
+  "vectors": [
+    {
+      "name": "keyboard_tap_ctrl_c",
+      "type": "KEYBOARD",
+      "typeId": "0x03",
+      "header": {
+        "magic": "5050",
+        "version": 1,
+        "type": 3,
+        "flags": 2,
+        "sessionId": 305419896,
+        "counter": 10
+      },
+      "reliablePrefix": {
+        "msgId": 5,
+        "attempt": 0,
+        "reserved": 0
+      },
+      "payload": {
+        "action": 0,
+        "keyCode": 3,
+        "modifiers": 1,
+        "reserved": 0
+      },
+      "frameBytes": 29,
+      "frameHex": "5050010302785634120a00000000000000050000000003000100000000",
+      "streamFrameHex": "1d005050010302785634120a00000000000000050000000003000100000000"
+    },
+    {
+      "name": "keyboard_down_shift_a",
+      "type": "KEYBOARD",
+      "typeId": "0x03",
+      "header": {
+        "magic": "5050",
+        "version": 1,
+        "type": 3,
+        "flags": 2,
+        "sessionId": 305419896,
+        "counter": 11
+      },
+      "reliablePrefix": {
+        "msgId": 6,
+        "attempt": 1,
+        "reserved": 0
+      },
+      "payload": {
+        "action": 1,
+        "keyCode": 1,
+        "modifiers": 2,
+        "reserved": 0
+      },
+      "frameBytes": 29,
+      "frameHex": "5050010302785634120b00000000000000060001000101000200000000"
+    },
+    {
+      "name": "keyboard_up_win_alt_space",
+      "type": "KEYBOARD",
+      "typeId": "0x03",
+      "header": {
+        "magic": "5050",
+        "version": 1,
+        "type": 3,
+        "flags": 2,
+        "sessionId": 305419896,
+        "counter": 12
+      },
+      "reliablePrefix": {
+        "msgId": 7,
+        "attempt": 0,
+        "reserved": 0
+      },
+      "payload": {
+        "action": 2,
+        "keyCode": 67,
+        "modifiers": 12,
+        "reserved": 0
+      },
+      "frameBytes": 29,
+      "frameHex": "5050010302785634120c00000000000000070000000243000c00000000"
+    },
+    {
+      "name": "mouse_move_wheel_buttons",
+      "type": "MOUSE",
+      "typeId": "0x04",
+      "header": {
+        "magic": "5050",
+        "version": 1,
+        "type": 4,
+        "flags": 0,
+        "sessionId": 305419896,
+        "counter": 13
+      },
+      "payload": {
+        "dx": 120,
+        "dy": -45,
+        "wheelY": 120,
+        "wheelX": -60,
+        "buttons": 5,
+        "flags": 0,
+        "reserved": 0
+      },
+      "frameBytes": 29,
+      "frameHex": "5050010400785634120d000000000000007800d3ff7800c4ff05000000",
+      "streamFrameHex": "1d005050010400785634120d000000000000007800d3ff7800c4ff05000000"
+    },
+    {
+      "name": "mouse_negative_extremes_all_buttons",
+      "type": "MOUSE",
+      "typeId": "0x04",
+      "header": {
+        "magic": "5050",
+        "version": 1,
+        "type": 4,
+        "flags": 0,
+        "sessionId": 305419896,
+        "counter": 14
+      },
+      "payload": {
+        "dx": -32768,
+        "dy": 32767,
+        "wheelY": -32768,
+        "wheelX": 32767,
+        "buttons": 31,
+        "flags": 0,
+        "reserved": 0
+      },
+      "frameBytes": 29,
+      "frameHex": "5050010400785634120e000000000000000080ff7f0080ff7f1f000000"
+    },
+    {
+      "name": "config_pc_input_and_unknown_bit",
+      "type": "CONFIG",
+      "typeId": "0x80",
+      "header": {
+        "magic": "5050",
+        "version": 1,
+        "type": 128,
+        "flags": 2,
+        "sessionId": 305419896,
+        "counter": 15
+      },
+      "reliablePrefix": {
+        "msgId": 8,
+        "attempt": 0,
+        "reserved": 0
+      },
+      "payload": {
+        "inputRateHz": 125,
+        "idleTimeoutSec": 300,
+        "activeFeatures": 133,
+        "reserved": 0
+      },
+      "frameBytes": 29,
+      "frameHex": "5050018002785634120f00000000000000080000007d002c0185000000"
+    },
+    {
+      "name": "discover_resp_cap_pc_input",
+      "type": "DISCOVER_RESP",
+      "typeId": "0x61",
+      "header": {
+        "magic": "5050",
+        "version": 1,
+        "type": 97,
+        "flags": 0,
+        "sessionId": 0,
+        "counter": 0
+      },
+      "payload": {
+        "minVersion": 1,
+        "maxVersion": 1,
+        "udpPort": 45821,
+        "echoedProbeTag": 287454020,
+        "hostIdHex": "000102030405060708090a0b0c0d0e0f",
+        "capabilities": 23,
+        "busy": 0,
+        "nameLen": 4,
+        "hostName": "Host"
+      },
+      "frameBytes": 49,
+      "frameHex": "50500161000000000000000000000000000101fdb244332211000102030405060708090a0b0c0d0e0f17000004486f7374"
+    }
+  ],
+  "cases": [
+    {
+      "name": "keyboard_missing_reliable",
+      "transport": "udp",
+      "frameBytes": 25,
+      "frameHex": "50500103007856341210000000000000000001000000000000",
+      "expectedError": "ERR_MALFORMED_FRAME",
+      "expectedErrorCode": 3,
+      "replyExpected": false
+    },
+    {
+      "name": "mouse_with_reliable",
+      "transport": "udp",
+      "frameBytes": 33,
+      "frameHex": "505001040278563412110000000000000009000000000000000000000000000000",
+      "expectedError": "ERR_MALFORMED_FRAME",
+      "expectedErrorCode": 3,
+      "replyExpected": false
+    },
+    {
+      "name": "keyboard_unknown_action",
+      "transport": "udp",
+      "frameBytes": 29,
+      "frameHex": "50500103027856341212000000000000000a0000000301000000000000",
+      "expectedError": "ERR_MALFORMED_FRAME",
+      "expectedErrorCode": 3,
+      "replyExpected": false
+    },
+    {
+      "name": "keyboard_keycode_zero",
+      "transport": "udp",
+      "frameBytes": 29,
+      "frameHex": "50500103027856341213000000000000000b0000000000000000000000",
+      "expectedError": "ERR_MALFORMED_FRAME",
+      "expectedErrorCode": 3,
+      "replyExpected": false
+    },
+    {
+      "name": "keyboard_keycode_unknown",
+      "transport": "udp",
+      "frameBytes": 29,
+      "frameHex": "50500103027856341214000000000000000c000000001b000000000000",
+      "expectedError": "ERR_MALFORMED_FRAME",
+      "expectedErrorCode": 3,
+      "replyExpected": false
+    },
+    {
+      "name": "keyboard_invalid_modifier_bits",
+      "transport": "udp",
+      "frameBytes": 29,
+      "frameHex": "50500103027856341215000000000000000d0000000001001000000000",
+      "expectedError": "ERR_MALFORMED_FRAME",
+      "expectedErrorCode": 3,
+      "replyExpected": false
+    },
+    {
+      "name": "keyboard_nonzero_reserved",
+      "transport": "udp",
+      "frameBytes": 29,
+      "frameHex": "50500103027856341216000000000000000e0000000001000001000000",
+      "expectedError": "ERR_MALFORMED_FRAME",
+      "expectedErrorCode": 3,
+      "replyExpected": false
+    },
+    {
+      "name": "mouse_invalid_button_bits",
+      "transport": "udp",
+      "frameBytes": 29,
+      "frameHex": "5050010400785634121700000000000000000000000000000020000000",
+      "expectedError": "ERR_MALFORMED_FRAME",
+      "expectedErrorCode": 3,
+      "replyExpected": false
+    },
+    {
+      "name": "mouse_nonzero_flags",
+      "transport": "udp",
+      "frameBytes": 29,
+      "frameHex": "5050010400785634121800000000000000000000000000000000010000",
+      "expectedError": "ERR_MALFORMED_FRAME",
+      "expectedErrorCode": 3,
+      "replyExpected": false
+    },
+    {
+      "name": "mouse_nonzero_reserved",
+      "transport": "udp",
+      "frameBytes": 29,
+      "frameHex": "5050010400785634121900000000000000000000000000000000000100",
+      "expectedError": "ERR_MALFORMED_FRAME",
+      "expectedErrorCode": 3,
+      "replyExpected": false
+    }
+  ]
+}

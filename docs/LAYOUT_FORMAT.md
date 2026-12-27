@@ -24,14 +24,15 @@ Implementation lives in `android/core/src/main/java/io/github/adyan5786/phantomp
 | `name` | string | yes | — | Non-blank, `1..64` chars after trimming; rejects `Character.isISOControl` and `Character.FORMAT` (zero-width/bidi) characters. |
 | `description` | string | no | `""` | `0..200` chars. |
 | `author` | string | no | `""` | `0..64` chars. |
-| `orientation` | enum string | no | `"LANDSCAPE"` | Currently `"LANDSCAPE"`. |
+| `orientation` | enum string | no | `"LANDSCAPE"` | `"LANDSCAPE"` or `"PORTRAIT"`. Portrait DSU motion is deferred to v1.5.0 (per D-047); active DSU locks landscape at runtime. |
 | `widgets` | array | yes | `[]` | `0..80` items. |
 | `macros` | array | no | `[]` | `0..32` items. |
 | `motion` | object | no | default `LayoutMotionConfig` | Layout-level motion configuration (Section 6). |
+| `hardwareBindings` | array | no | `[]` | `0..16` items (Section 7). |
 
 ## 3. Coordinates & Visibility
 
-All widget geometry is expressed in **normalized coordinates `[0.0, 1.0]`** relative to the usable landscape canvas area (after display cutout / gesture-nav safe insets):
+All widget geometry is expressed in **normalized coordinates `[0.0, 1.0]`** relative to the usable canvas area (after display cutout / gesture-nav safe insets):
 - `(x, y)` is the top-left corner of the widget's visual bounding box (`0.0 <= x < 1.0`, `0.0 <= y < 1.0`).
 - `(w, h)` are width and height (`0.02 <= w <= 1.0`, `0.02 <= h <= 1.0`), and `x + w <= 1.0`, `y + h <= 1.0`.
 - `hitPadding` (optional float, default `0.0`): extra normalized hit-test padding around the widget (`0.0 <= hitPadding <= 0.15`).
@@ -48,12 +49,13 @@ Controls conditional visibility based on the active `MotionConfig`:
 
 Common fields on every widget:
 - `id`: string, required, non-blank, `1..64` chars, unique across all widgets in the layout.
-- `type`: `"STICK"` | `"TRIGGER"` | `"BUTTON"` | `"DPAD"`.
+- `type`: `"STICK"` | `"TRIGGER"` | `"BUTTON"` | `"DPAD"` | `"TOUCHPAD"`.
 - `x`, `y`, `w`, `h`: finite floats in normalized `[0.0, 1.0]` space.
 - `label`: string, optional (default `""`, max `32` chars).
 - `iconId`: string?, optional (max `64` chars if non-null). Defined IDs in `ControllerIcons.kt`:
   - Shapes: `"shape_cross"`, `"shape_circle"`, `"shape_square"`, `"shape_triangle"`.
   - Arrows: `"arrow_up"`, `"arrow_down"`, `"arrow_left"`, `"arrow_right"`.
+  - Media/volume: `"media_prev"`, `"media_play_pause"`, `"media_next"`, `"vol_down"`, `"vol_mute"`, `"vol_up"`.
   - Letters (rendered as text): `"letter_a"`, `"letter_b"`, `"letter_x"`, `"letter_y"`.
   - Unknown values render with the default (text label / no icon) and are never errors.
   - A `BUTTON` is rendered as circular (`isCircularButton`) when `iconId` is `"circle"` or `"round"`, starts with `"shape_"` or `"letter_"`, or `colorToken` starts with `"abxy_"`.
@@ -65,7 +67,8 @@ Common fields on every widget:
   - `TRIGGER`: **must** have a `Trigger` action (validation error otherwise).
   - `BUTTON`: missing action emits a validation warning.
   - `STICK`: uses `stickOptions.target`; no `action` required.
-  - `DPAD`: no `action` required.
+  - `DPAD`: must have `action == null`.
+  - `TOUCHPAD`: must have `action == null`.
 
 Per-type option blocks (only the matching option block for `type` should be set):
 
@@ -93,6 +96,12 @@ Per-type option blocks (only the matching option block for `type` should be set)
    - `angularHysteresisDeg`: float, default `6.0`, range `[0.0, 22.0]`.
    - `radialHysteresisRatio`: float, default `0.15`, range `[0.0, 0.9]`.
 
+5. **`TOUCHPAD` (`touchpadOptions`)**:
+   - `sensitivity`: float, default `1.0`, range `(0.0, 10.0]`.
+   - `tapToClick`: boolean, default `true`.
+   - `twoFingerScroll`: boolean, default `true`.
+   - `invertScroll`: boolean, default `false`.
+
 ## 5. Actions & Macros
 
 ### `LayoutAction` (polymorphic `"kind"` discriminator)
@@ -105,10 +114,9 @@ Supported in v1:
 - `MotionSwitch`: `{ "kind": "MotionSwitch" }` (the `GYRO` or `MOTION` widget; its behaviour comes from `motion.gyroMode`).
 - `Recenter`: `{ "kind": "Recenter" }` (recenters gyro/tilt reference).
 
-Reserved for future phases (v1 **ignores** at runtime with a non-fatal decode warning and **preserves** verbatim on save):
-- `Key`: `{ "kind": "Key", "keyCode": <string>, "modifiers": [<string>] }`
-- `MouseButton`: `{ "kind": "MouseButton", "button": <string> }`
-- `MouseMove`: `{ "kind": "MouseMove", "dx": <float>, "dy": <float> }`
+- `Key`: `{ "kind": "Key", "keyCode": <string>, "modifiers": [<string>] }` (active allowlisted `PcKeyCode` name; optional `KEY_` prefix accepted; modifiers: `CTRL`, `SHIFT`, `ALT`, `WIN`; unknown names emit a non-fatal warning).
+- `MouseButton`: `{ "kind": "MouseButton", "button": <string> }` (active allowlisted `LEFT`, `RIGHT`, `MIDDLE`, `BACK`, `FORWARD`; unknown names emit a non-fatal warning).
+- `MouseMove`: `{ "kind": "MouseMove", "dx": <float>, "dy": <float> }` (active relative mouse delta emitted while pressed; values must be finite).
 
 ### `macros[]` (`MacroDefinition`)
 
@@ -150,3 +158,16 @@ Serializes **only** the 17 user-facing `MotionConfig` fields. Derived filter fie
 | `tiltSmoothing` | float? | `null` | finite, `[0.0, 1.0]` if non-null |
 | `fullScaleRadPerSec` | float | `2.5` | finite, `> 0.0` |
 | `motionOutput` | `"STICK" \| "DSU"` | `"STICK"` | — |
+
+## 7. Hardware Button Bindings (`hardwareBindings[]`)
+
+Optional array mapping physical Android `KeyEvent.keyCode` integers to controller or PC actions. Missing field defaults to `[]` (backward compatible with `schemaVersion = 1`).
+
+| Field | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `keyCode` | integer | yes | Must be in `HardwareKeyAllowlist` (safe physical buttons; never Power/Home/Back/AppSwitch/system keys). Unique within `hardwareBindings[]`. |
+| `label` | string | yes | Non-blank, `1..32` chars. |
+| `action` | `LayoutAction` | yes | `GamepadButton`, `Trigger`, `Key`, or `MouseButton` only. |
+
+- **Hard limit**: at most `16` bindings per layout.
+- **Runtime precedence**: when the active layout defines a binding for Volume Up (`24`) or Volume Down (`25`), that binding takes precedence over the global "Use volume buttons for PC media volume" setting. Unbound keys pass through normally to Android.

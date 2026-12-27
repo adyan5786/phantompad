@@ -229,4 +229,16 @@ object FrameReaderPayloads {
             ),
         )
     }
+
+    fun tryReadKeyboard(body: ByteArray, offset: Int, length: Int): ReadResult<KeyboardPayload> {
+        val out = MutableKeyboardPayload()
+        val err = FrameReader.tryReadKeyboard(body, offset, length, out)
+        return if (err == ProtocolErrorCode.NONE) ReadResult.ok(out.toImmutable()) else ReadResult.err(err)
+    }
+
+    fun tryReadMouse(payload: ByteArray, offset: Int, length: Int): ReadResult<MousePayload> {
+        val out = MutableMousePayload()
+        val err = FrameReader.tryReadMouse(payload, offset, length, out)
+        return if (err == ProtocolErrorCode.NONE) ReadResult.ok(out.toImmutable()) else ReadResult.err(err)
+    }
 }

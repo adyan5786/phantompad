@@ -1,5 +1,6 @@
 package io.github.adyan5786.phantompad.core.input
 
+import io.github.adyan5786.phantompad.core.layout.HardwareKeyBinding
 import io.github.adyan5786.phantompad.core.motion.GyroMode
 import io.github.adyan5786.phantompad.core.motion.GyroStickMapper
 import io.github.adyan5786.phantompad.core.motion.MotionOutput
@@ -7,6 +8,9 @@ import io.github.adyan5786.phantompad.core.motion.TiltOutputAxis
 import io.github.adyan5786.phantompad.core.motion.TiltSteerMapper
 import io.github.adyan5786.phantompad.core.pad.PadButtons
 import io.github.adyan5786.phantompad.core.pad.PadState
+import io.github.adyan5786.phantompad.core.protocol.MouseButtons
+import io.github.adyan5786.phantompad.core.time.IClock
+import kotlin.math.abs
 import kotlin.math.max
 
 enum class PointerAction {
@@ -35,7 +39,11 @@ class MultiTouchProcessor(
     private val widgets: Array<InputWidget>,
     private val gyroMapper: GyroStickMapper? = null,
     private val tiltMapper: TiltSteerMapper? = null,
+    private val pcInputSink: PcInputSink? = null,
+    private val clock: IClock? = null,
+    hardwareBindings: List<HardwareKeyBinding> = emptyList(),
 ) {
+    private val hardwareKeyMapper = HardwareKeyMapper(hardwareBindings)
     private val pointerIds = LongArray(MAX_POINTERS)
     private val pointerActive = BooleanArray(MAX_POINTERS)
     private val pointerWidgetIdx = IntArray(MAX_POINTERS) { NO_WIDGET }
@@ -46,6 +54,52 @@ class MultiTouchProcessor(
 
     private val dpadPrevMasks = IntArray(widgets.size)
     private val toggleStates = BooleanArray(widgets.size)
+    private val widgetKeyHeld = BooleanArray(widgets.size)
+    private val prevWidgetPressed = BooleanArray(widgets.size)
+
+    private val tpPrimarySlot = IntArray(widgets.size) { -1 }
+    private val tpSecondarySlot = IntArray(widgets.size) { -1 }
+    private val tpFracX = FloatArray(widgets.size)
+    private val tpFracY = FloatArray(widgets.size)
+    private val tpFracScrollX = FloatArray(widgets.size)
+    private val tpFracScrollY = FloatArray(widgets.size)
+    private val tpLastMidX = FloatArray(widgets.size)
+    private val tpLastMidY = FloatArray(widgets.size)
+    private val tpTwoFingerStartMidX = FloatArray(widgets.size)
+    private val tpTwoFingerStartMidY = FloatArray(widgets.size)
+    private val tpMoved = BooleanArray(widgets.size)
+    private val tpWasTwoFinger = BooleanArray(widgets.size)
+    private val tpTwoFingerMoved = BooleanArray(widgets.size)
+    private val tpScrollStripActive = BooleanArray(widgets.size)
+    private val tpLastTapUpNs = LongArray(widgets.size)
+    private val tpPendingSingleTap = BooleanArray(widgets.size)
+    private val tpDragLatched = BooleanArray(widgets.size)
+
+    val hasPendingTap: Boolean
+        get() {
+            for (i in tpPendingSingleTap.indices) {
+                if (tpPendingSingleTap[i]) return true
+            }
+            return false
+        }
+
+    fun flushPendingTaps(nowNs: Long = clock?.nowNs() ?: 0L): Boolean {
+        if (clock == null && nowNs == 0L) return false
+        var emitted = false
+        for (i in tpPendingSingleTap.indices) {
+            if (!tpPendingSingleTap[i]) continue
+            if (nowNs - tpLastTapUpNs[i] >= DOUBLE_TAP_WINDOW_NS) {
+                tpPendingSingleTap[i] = false
+                tpLastTapUpNs[i] = 0L
+                pcInputSink?.onMouseTap(MouseButtons.LEFT)
+                emitted = true
+            }
+        }
+        return emitted
+    }
+
+    var heldMouseButtons: Int = MouseButtons.NONE
+        private set
 
     var buttons: Int = PadButtons.NONE
         private set
@@ -173,8 +227,24 @@ class MultiTouchProcessor(
         pointerCurX[slot] = x
         pointerCurY[slot] = y
         if (widgetIdx < 0) return false
+        val widget = widgets[widgetIdx]
+        if (widget is TouchpadWidget) {
+            handleTouchpadDown(widgetIdx, widget, slot, x, y)
+            return false
+        }
         if (btn?.isToggle == true && !isGyroCtrl && !isRecenterCtrl) {
             toggleStates[widgetIdx] = !toggleStates[widgetIdx]
+            if (btn.pcKeyCode != 0) {
+                val nowDown = toggleStates[widgetIdx]
+                widgetKeyHeld[widgetIdx] = nowDown
+                pcInputSink?.onKeyEvent(btn.pcKeyCode, btn.pcKeyModifiers, nowDown)
+            }
+        } else if (btn != null && btn.pcKeyCode != 0 && !widgetKeyHeld[widgetIdx]) {
+            widgetKeyHeld[widgetIdx] = true
+            pcInputSink?.onKeyEvent(btn.pcKeyCode, btn.pcKeyModifiers, true)
+        }
+        if (btn != null && (btn.mouseMoveDx != 0f || btn.mouseMoveDy != 0f)) {
+            pcInputSink?.onMouseDelta(btn.mouseMoveDx.toInt(), btn.mouseMoveDy.toInt(), 0, 0, heldMouseButtons)
         }
         if (isGyroCtrl && !wasGyroHeld && gyroMapper?.config?.gyroMode == GyroMode.TOGGLE) {
             gyroMapper.onTogglePressed()
@@ -192,21 +262,53 @@ class MultiTouchProcessor(
         if (slot < 0) return false
         val widgetIdx = pointerWidgetIdx[slot]
         if (widgetIdx < 0) return false
-        if (pointerCurX[slot] == x && pointerCurY[slot] == y) return false
+        val prevX = pointerCurX[slot]
+        val prevY = pointerCurY[slot]
+        if (prevX == x && prevY == y) return false
         pointerCurX[slot] = x
         pointerCurY[slot] = y
         val widget = widgets[widgetIdx]
         if (widget is ButtonWidget) return false
+        if (widget is TouchpadWidget) {
+            handleTouchpadMove(widgetIdx, widget, slot, prevX, prevY, x, y)
+            return false
+        }
         return recomputeState()
     }
 
     fun onPointerUp(pointerId: Long): Boolean {
         val slot = findSlot(pointerId)
         if (slot < 0) return false
-        val wasOwned = pointerWidgetIdx[slot] >= 0
+        val widgetIdx = pointerWidgetIdx[slot]
+        val wasOwned = widgetIdx >= 0
         pointerActive[slot] = false
         pointerWidgetIdx[slot] = NO_WIDGET
-        return if (wasOwned) recomputeState() else false
+        if (!wasOwned) return false
+        val widget = widgets[widgetIdx]
+        if (widget is TouchpadWidget) {
+            handleTouchpadUp(widgetIdx, widget, slot)
+            return false
+        }
+        if (widget is ButtonWidget && !widget.isToggle && widget.pcKeyCode != 0) {
+            if (widgetKeyHeld[widgetIdx] && findPrimarySlotForWidget(widgetIdx) < 0) {
+                widgetKeyHeld[widgetIdx] = false
+                pcInputSink?.onKeyEvent(widget.pcKeyCode, widget.pcKeyModifiers, false)
+            }
+        }
+        return recomputeState()
+    }
+
+    fun hasHardwareBinding(androidKeyCode: Int): Boolean =
+        hardwareKeyMapper.hasBinding(androidKeyCode)
+
+    fun onHardwareKeyDown(androidKeyCode: Int): Boolean {
+        if (!hardwareKeyMapper.onKeyDown(androidKeyCode, pcInputSink)) return false
+        return recomputeState()
+    }
+
+    fun onHardwareKeyUp(androidKeyCode: Int): Boolean {
+        if (!hardwareKeyMapper.onKeyUp(androidKeyCode, pcInputSink)) return false
+        return recomputeState()
     }
 
     fun resetAll(): Boolean {
@@ -220,8 +322,46 @@ class MultiTouchProcessor(
         }
         for (i in dpadPrevMasks.indices) {
             dpadPrevMasks[i] = PadButtons.NONE
+            tpPrimarySlot[i] = -1
+            tpSecondarySlot[i] = -1
+            tpFracX[i] = 0f
+            tpFracY[i] = 0f
+            tpFracScrollX[i] = 0f
+            tpFracScrollY[i] = 0f
+            tpMoved[i] = false
+            tpWasTwoFinger[i] = false
+            tpTwoFingerMoved[i] = false
+            tpScrollStripActive[i] = false
+            tpLastTapUpNs[i] = 0L
+            tpPendingSingleTap[i] = false
+            if (tpDragLatched[i]) {
+                tpDragLatched[i] = false
+                anyActive = true
+            }
         }
-        return if (anyActive) recomputeState() else false
+        var anyPcHeld = heldMouseButtons != MouseButtons.NONE
+        for (i in widgetKeyHeld.indices) {
+            if (widgetKeyHeld[i]) {
+                widgetKeyHeld[i] = false
+                anyPcHeld = true
+            }
+            if ((widgets[i] as? ButtonWidget)?.let { it.isToggle && (it.pcKeyCode != 0 || it.mouseButtonMask != 0) } == true && toggleStates[i]) {
+                toggleStates[i] = false
+                anyPcHeld = true
+            }
+        }
+        val hwResetFlags = hardwareKeyMapper.resetAll()
+        if ((hwResetFlags and HardwareKeyMapper.RESET_ANY_HELD) != 0) {
+            anyActive = true
+        }
+        if ((hwResetFlags and HardwareKeyMapper.RESET_ANY_PC_HELD) != 0) {
+            anyPcHeld = true
+        }
+        if (anyPcHeld) {
+            heldMouseButtons = MouseButtons.NONE
+            pcInputSink?.onReleaseAll()
+        }
+        return if (anyActive || anyPcHeld) recomputeState() else false
     }
 
     fun snapshotPadState(): PadState = PadState(
@@ -304,8 +444,184 @@ class MultiTouchProcessor(
         return false
     }
 
+    private fun handleTouchpadDown(widgetIdx: Int, tp: TouchpadWidget, slot: Int, x: Float, y: Float) {
+        val primary = tpPrimarySlot[widgetIdx]
+        if (primary < 0) {
+            tpPrimarySlot[widgetIdx] = slot
+            tpSecondarySlot[widgetIdx] = -1
+            tpFracX[widgetIdx] = 0f
+            tpFracY[widgetIdx] = 0f
+            tpFracScrollX[widgetIdx] = 0f
+            tpFracScrollY[widgetIdx] = 0f
+            tpMoved[widgetIdx] = false
+            tpWasTwoFinger[widgetIdx] = false
+            tpTwoFingerMoved[widgetIdx] = false
+            val stripLeft = tp.hitShape.right - tp.hitShape.width * TouchpadWidget.SCROLL_STRIP_WIDTH_FRACTION
+            val inStrip = x >= stripLeft
+            tpScrollStripActive[widgetIdx] = inStrip
+            val lastTapNs = tpLastTapUpNs[widgetIdx]
+            val nowNs = if (!inStrip && lastTapNs != 0L) clock?.nowNs() ?: 0L else 0L
+            if (!inStrip && tp.tapToClick && lastTapNs != 0L && nowNs != 0L &&
+                nowNs - lastTapNs in 0L..DOUBLE_TAP_WINDOW_NS
+            ) {
+                tpLastTapUpNs[widgetIdx] = 0L
+                tpPendingSingleTap[widgetIdx] = false
+                tpDragLatched[widgetIdx] = true
+                recomputeState()
+            } else {
+                if (nowNs != 0L && nowNs - lastTapNs > DOUBLE_TAP_WINDOW_NS) {
+                    if (tpPendingSingleTap[widgetIdx]) {
+                        tpPendingSingleTap[widgetIdx] = false
+                        pcInputSink?.onMouseTap(MouseButtons.LEFT)
+                    }
+                    tpLastTapUpNs[widgetIdx] = 0L
+                }
+                prevWidgetPressed[widgetIdx] = true
+                visualStateVersion++
+            }
+        } else if (tpSecondarySlot[widgetIdx] < 0 && primary != slot) {
+            tpSecondarySlot[widgetIdx] = slot
+            tpWasTwoFinger[widgetIdx] = true
+            tpMoved[widgetIdx] = true
+            tpTwoFingerMoved[widgetIdx] = false
+            tpScrollStripActive[widgetIdx] = false
+            tpFracScrollX[widgetIdx] = 0f
+            tpFracScrollY[widgetIdx] = 0f
+            val midX = (pointerCurX[primary] + x) * 0.5f
+            val midY = (pointerCurY[primary] + y) * 0.5f
+            tpLastMidX[widgetIdx] = midX
+            tpLastMidY[widgetIdx] = midY
+            tpTwoFingerStartMidX[widgetIdx] = midX
+            tpTwoFingerStartMidY[widgetIdx] = midY
+        }
+    }
+
+    private fun handleTouchpadMove(
+        widgetIdx: Int,
+        tp: TouchpadWidget,
+        slot: Int,
+        prevX: Float,
+        prevY: Float,
+        x: Float,
+        y: Float,
+    ) {
+        val primary = tpPrimarySlot[widgetIdx]
+        val secondary = tpSecondarySlot[widgetIdx]
+        if (primary >= 0 && secondary >= 0) {
+            val midX = (pointerCurX[primary] + pointerCurX[secondary]) * 0.5f
+            val midY = (pointerCurY[primary] + pointerCurY[secondary]) * 0.5f
+            if (!tpTwoFingerMoved[widgetIdx] &&
+                (abs(midX - tpTwoFingerStartMidX[widgetIdx]) > TAP_SLOP_PX ||
+                    abs(midY - tpTwoFingerStartMidY[widgetIdx]) > TAP_SLOP_PX)
+            ) {
+                tpTwoFingerMoved[widgetIdx] = true
+            }
+            if (!tp.twoFingerScroll) {
+                tpLastMidX[widgetIdx] = midX
+                tpLastMidY[widgetIdx] = midY
+                return
+            }
+            val rawDx = midX - tpLastMidX[widgetIdx]
+            val rawDy = midY - tpLastMidY[widgetIdx]
+            tpLastMidX[widgetIdx] = midX
+            tpLastMidY[widgetIdx] = midY
+            val sign = if (tp.invertScroll) -1f else 1f
+            val scale = tp.sensitivity * sign
+            tpFracScrollX[widgetIdx] += rawDx * scale
+            tpFracScrollY[widgetIdx] += rawDy * scale
+            val ix = tpFracScrollX[widgetIdx].toInt()
+            val iy = tpFracScrollY[widgetIdx].toInt()
+            if (ix != 0 || iy != 0) {
+                tpFracScrollX[widgetIdx] -= ix
+                tpFracScrollY[widgetIdx] -= iy
+                pcInputSink?.onMouseDelta(0, 0, ix, iy, heldMouseButtons)
+            }
+            return
+        }
+        if (slot != primary) return
+        if (!tpMoved[widgetIdx]) {
+            if (abs(x - pointerDownX[slot]) > TAP_SLOP_PX || abs(y - pointerDownY[slot]) > TAP_SLOP_PX) {
+                tpMoved[widgetIdx] = true
+            }
+        }
+        if (tpScrollStripActive[widgetIdx]) {
+            val sign = if (tp.invertScroll) -1f else 1f
+            tpFracScrollY[widgetIdx] += (y - prevY) * tp.sensitivity * sign
+            val iy = tpFracScrollY[widgetIdx].toInt()
+            if (iy != 0) {
+                tpFracScrollY[widgetIdx] -= iy
+                pcInputSink?.onMouseDelta(0, 0, 0, iy, heldMouseButtons)
+            }
+            return
+        }
+        tpFracX[widgetIdx] += (x - prevX) * tp.sensitivity
+        tpFracY[widgetIdx] += (y - prevY) * tp.sensitivity
+        val ix = tpFracX[widgetIdx].toInt()
+        val iy = tpFracY[widgetIdx].toInt()
+        if (ix != 0 || iy != 0) {
+            tpFracX[widgetIdx] -= ix
+            tpFracY[widgetIdx] -= iy
+            pcInputSink?.onMouseDelta(ix, iy, 0, 0, heldMouseButtons)
+        }
+    }
+
+    private fun handleTouchpadUp(widgetIdx: Int, tp: TouchpadWidget, slot: Int) {
+        val primary = tpPrimarySlot[widgetIdx]
+        val secondary = tpSecondarySlot[widgetIdx]
+        if (slot == primary) {
+            if (secondary >= 0) {
+                tpPrimarySlot[widgetIdx] = secondary
+                tpSecondarySlot[widgetIdx] = -1
+                tpFracX[widgetIdx] = 0f
+                tpFracY[widgetIdx] = 0f
+                return
+            }
+            tpPrimarySlot[widgetIdx] = -1
+        } else if (slot == secondary) {
+            tpSecondarySlot[widgetIdx] = -1
+            return
+        } else {
+            return
+        }
+        val wasDragLatched = tpDragLatched[widgetIdx]
+        if (wasDragLatched) {
+            tpDragLatched[widgetIdx] = false
+            tpLastTapUpNs[widgetIdx] = 0L
+            tpPendingSingleTap[widgetIdx] = false
+            recomputeState()
+        } else if (tp.tapToClick && tpWasTwoFinger[widgetIdx] && !tpTwoFingerMoved[widgetIdx]) {
+            tpLastTapUpNs[widgetIdx] = 0L
+            tpPendingSingleTap[widgetIdx] = false
+            pcInputSink?.onMouseTap(MouseButtons.RIGHT)
+        } else if (tp.tapToClick && !tpScrollStripActive[widgetIdx] && !tpMoved[widgetIdx] && !tpWasTwoFinger[widgetIdx]) {
+            val c = clock
+            if (c != null) {
+                tpLastTapUpNs[widgetIdx] = c.nowNs()
+                tpPendingSingleTap[widgetIdx] = true
+            } else {
+                tpLastTapUpNs[widgetIdx] = 0L
+                tpPendingSingleTap[widgetIdx] = false
+                pcInputSink?.onMouseTap(MouseButtons.LEFT)
+            }
+        } else {
+            tpLastTapUpNs[widgetIdx] = 0L
+            tpPendingSingleTap[widgetIdx] = false
+        }
+        tpFracX[widgetIdx] = 0f
+        tpFracY[widgetIdx] = 0f
+        tpFracScrollX[widgetIdx] = 0f
+        tpFracScrollY[widgetIdx] = 0f
+        tpMoved[widgetIdx] = false
+        tpWasTwoFinger[widgetIdx] = false
+        tpTwoFingerMoved[widgetIdx] = false
+        tpScrollStripActive[widgetIdx] = false
+        prevWidgetPressed[widgetIdx] = false
+        visualStateVersion++
+    }
+
     private fun recomputeState(): Boolean {
         var newButtons = PadButtons.NONE
+        var newMouseButtons = MouseButtons.NONE
         var newLeftPacked = 0L
         var newRightPacked = 0L
         var hasLeftStick = false
@@ -319,8 +635,11 @@ class MultiTouchProcessor(
 
         for (i in widgets.indices) {
             val w = widgets[i]
-            if (w is ButtonWidget && w.isToggle && toggleStates[i]) {
+            if (w is TouchpadWidget && tpDragLatched[i]) {
+                newMouseButtons = newMouseButtons or MouseButtons.LEFT
+            } else if (w is ButtonWidget && w.isToggle && toggleStates[i]) {
                 newButtons = newButtons or (w.buttonMask and PadButtons.ALL_VALID)
+                newMouseButtons = newMouseButtons or w.mouseButtonMask
             } else if (w is DpadWidget) {
                 var activeSlot = -1
                 for (s in 0 until MAX_POINTERS) {
@@ -342,7 +661,9 @@ class MultiTouchProcessor(
             when (val w = widgets[widgetIdx]) {
                 is ButtonWidget -> {
                     newButtons = newButtons or (w.buttonMask and PadButtons.ALL_VALID)
+                    newMouseButtons = newMouseButtons or w.mouseButtonMask
                 }
+                is TouchpadWidget -> Unit
                 is StickWidget -> {
                     if (w.target == StickTarget.LEFT && !hasLeftStick) {
                         hasLeftStick = true
@@ -399,6 +720,13 @@ class MultiTouchProcessor(
             }
         }
 
+        if (!hardwareKeyMapper.isEmpty) {
+            newButtons = newButtons or hardwareKeyMapper.heldGamepadButtons()
+            newMouseButtons = newMouseButtons or hardwareKeyMapper.heldMouseButtons()
+            newLt = max(newLt, hardwareKeyMapper.heldLeftTrigger())
+            newRt = max(newRt, hardwareKeyMapper.heldRightTrigger())
+        }
+
         val rawTouchLX = StickMath.unpackX(newLeftPacked)
         val rawTouchLY = StickMath.unpackY(newLeftPacked)
         val rawTouchRX = StickMath.unpackX(newRightPacked)
@@ -449,7 +777,22 @@ class MultiTouchProcessor(
             newLt != leftTrigger ||
             newRt != rightTrigger
 
+        if (newMouseButtons != heldMouseButtons) {
+            heldMouseButtons = newMouseButtons
+            pcInputSink?.onMouseButtonsChanged(newMouseButtons)
+        }
+
+        var anyWidgetPressedChanged = false
+        for (i in widgets.indices) {
+            val nowPressed = isWidgetPressed(i)
+            if (nowPressed != prevWidgetPressed[i]) {
+                prevWidgetPressed[i] = nowPressed
+                anyWidgetPressedChanged = true
+            }
+        }
+
         val visualChanged = changed ||
+            anyWidgetPressedChanged ||
             gyroActive != lastGyroActive ||
             recenterHeld != lastRecenterHeld ||
             hasLeftStick != leftStickEngaged ||
@@ -487,6 +830,8 @@ class MultiTouchProcessor(
     companion object {
         const val MAX_POINTERS: Int = 32
         const val NO_WIDGET: Int = -1
+        const val TAP_SLOP_PX: Float = 8f
+        const val DOUBLE_TAP_WINDOW_NS: Long = 220_000_000L
 
         fun evaluateEvents(widgets: Array<InputWidget>, events: Iterable<PointerEvent>): PadState {
             val processor = MultiTouchProcessor(widgets)

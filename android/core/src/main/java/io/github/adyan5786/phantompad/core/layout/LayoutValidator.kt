@@ -2,6 +2,8 @@ package io.github.adyan5786.phantompad.core.layout
 
 import io.github.adyan5786.phantompad.core.input.ResponseCurve
 import io.github.adyan5786.phantompad.core.input.StickTarget
+import io.github.adyan5786.phantompad.core.motion.GyroMode
+import io.github.adyan5786.phantompad.core.motion.MotionOutput
 
 data class ValidationResult(
     val errors: List<String>,
@@ -13,6 +15,7 @@ data class ValidationResult(
 object LayoutValidator {
     const val MAX_WIDGETS: Int = 80
     const val MAX_MACROS: Int = 32
+    const val MAX_HARDWARE_BINDINGS: Int = 16
     const val MAX_MACRO_STEPS: Int = 32
     const val MAX_MACRO_STEP_DURATION_MS: Int = 5_000
     const val MAX_MACRO_TOTAL_DURATION_MS: Int = 10_000
@@ -60,7 +63,14 @@ object LayoutValidator {
 
         val macroIds = validateMacros(doc.macros, errors)
         validateWidgets(doc.widgets, macroIds, errors, warnings)
+        validateHardwareBindings(doc.hardwareBindings, errors, warnings)
         validateMotion(doc.motion, errors)
+        if (doc.orientation == LayoutOrientation.PORTRAIT &&
+            doc.motion.motionOutput == MotionOutput.DSU &&
+            doc.motion.gyroMode != GyroMode.OFF
+        ) {
+            warnings += "Portrait DSU motion is deferred to v1.5.0; landscape orientation will be locked while DSU is active."
+        }
 
         return ValidationResult(errors = errors, warnings = warnings)
     }
@@ -150,6 +160,11 @@ object LayoutValidator {
                         warnings += "Widget '${widget.id}' is a BUTTON with no action."
                     }
                 }
+                WidgetType.TOUCHPAD -> {
+                    if (widget.action != null) {
+                        errors += "$prefix TOUCHPAD widget must not have an action."
+                    }
+                }
                 WidgetType.STICK, WidgetType.DPAD -> Unit
             }
             widget.action?.let { validateAction(prefix, widget.id, it, macroIds, errors, warnings) }
@@ -189,6 +204,7 @@ object LayoutValidator {
         if (w.triggerOptions != null && w.type != WidgetType.TRIGGER) errors += "$prefix.triggerOptions only valid for TRIGGER."
         if (w.buttonOptions != null && w.type != WidgetType.BUTTON) errors += "$prefix.buttonOptions only valid for BUTTON."
         if (w.dpadOptions != null && w.type != WidgetType.DPAD) errors += "$prefix.dpadOptions only valid for DPAD."
+        if (w.touchpadOptions != null && w.type != WidgetType.TOUCHPAD) errors += "$prefix.touchpadOptions only valid for TOUCHPAD."
 
         if (w.type == WidgetType.STICK) {
             val stickOptions = w.stickOptions
@@ -230,6 +246,11 @@ object LayoutValidator {
                 errors += "$prefix.dpadOptions.radialHysteresisRatio must be in [0, 0.9]."
             }
         }
+        w.touchpadOptions?.let { tp ->
+            if (!tp.sensitivity.isFinite() || tp.sensitivity <= 0f || tp.sensitivity > TouchpadOptions.MAX_SENSITIVITY) {
+                errors += "$prefix.touchpadOptions.sensitivity must be in (0, ${TouchpadOptions.MAX_SENSITIVITY}]."
+            }
+        }
     }
 
     private fun validateAction(
@@ -256,16 +277,53 @@ object LayoutValidator {
             LayoutAction.MotionSwitch -> Unit
             LayoutAction.Recenter -> Unit
             is LayoutAction.Key -> {
-                if (action.keyCode.isBlank()) errors += "$prefix.action.keyCode must be non-blank."
-                warnings += "Widget '$widgetId' uses reserved Key action; ignored at runtime in v1."
+                if (action.keyCode.isBlank()) {
+                    errors += "$prefix.action.keyCode must be non-blank."
+                } else if (PcActionAllowlist.resolveKeyCode(action.keyCode) == null) {
+                    warnings += "Widget '$widgetId' uses unknown Key code '${action.keyCode}'; ignored at runtime."
+                }
+                for (mod in action.modifiers) {
+                    if (PcActionAllowlist.resolveModifierMask(mod) == 0) {
+                        warnings += "Widget '$widgetId' uses unknown Key modifier '$mod'; ignored at runtime."
+                    }
+                }
             }
             is LayoutAction.MouseButton -> {
-                if (action.button.isBlank()) errors += "$prefix.action.button must be non-blank."
-                warnings += "Widget '$widgetId' uses reserved MouseButton action; ignored at runtime in v1."
+                if (action.button.isBlank()) {
+                    errors += "$prefix.action.button must be non-blank."
+                } else if (PcActionAllowlist.resolveMouseButtonMask(action.button) == 0) {
+                    warnings += "Widget '$widgetId' uses unknown MouseButton '${action.button}'; ignored at runtime."
+                }
             }
             is LayoutAction.MouseMove -> {
                 if (!action.dx.isFinite() || !action.dy.isFinite()) errors += "$prefix.action MouseMove must be finite."
-                warnings += "Widget '$widgetId' uses reserved MouseMove action; ignored at runtime in v1."
+            }
+        }
+    }
+
+    private fun validateHardwareBindings(
+        bindings: List<HardwareKeyBinding>,
+        errors: MutableList<String>,
+        warnings: MutableList<String>,
+    ) {
+        if (bindings.size > MAX_HARDWARE_BINDINGS) {
+            errors += "Too many hardware bindings (${bindings.size}); maximum is $MAX_HARDWARE_BINDINGS."
+        }
+        val seenKeys = HashSet<Int>(bindings.size)
+        for ((index, binding) in bindings.withIndex()) {
+            val prefix = "hardwareBindings[$index]"
+            if (!HardwareKeyAllowlist.isAllowed(binding.keyCode)) {
+                errors += "$prefix.keyCode ${binding.keyCode} is not an allowed physical button."
+            } else if (!seenKeys.add(binding.keyCode)) {
+                errors += "Duplicate hardware binding keyCode ${binding.keyCode}."
+            }
+            if (binding.label.isBlank() || binding.label.length > MAX_LABEL_LENGTH) {
+                errors += "$prefix.label must be 1..$MAX_LABEL_LENGTH non-blank characters."
+            }
+            if (!HardwareKeyAllowlist.isSupportedAction(binding.action)) {
+                errors += "$prefix.action must be GamepadButton, Trigger, Key, or MouseButton."
+            } else {
+                validateAction(prefix, binding.label.ifBlank { "hw_$index" }, binding.action, emptySet(), errors, warnings)
             }
         }
     }

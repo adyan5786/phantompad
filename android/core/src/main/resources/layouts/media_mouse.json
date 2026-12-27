@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "id": "media_mouse",
+  "name": "Media & Mouse",
+  "description": "Portrait touchpad with left/right click, media transport, volume, Escape, and Enter",
+  "author": "PhantomPad",
+  "orientation": "PORTRAIT",
+  "motion": {
+    "gyroMode": "OFF",
+    "tiltEnabled": false,
+    "motionOutput": "STICK"
+  },
+  "widgets": [
+    { "id": "esc", "type": "BUTTON", "x": 0.030, "y": 0.030, "w": 0.176, "h": 0.075, "label": "ESC", "action": { "kind": "Key", "keyCode": "ESCAPE" } },
+    { "id": "media_prev", "type": "BUTTON", "x": 0.221, "y": 0.030, "w": 0.176, "h": 0.075, "label": "PREV", "iconId": "media_prev", "action": { "kind": "Key", "keyCode": "MEDIA_PREV" } },
+    { "id": "media_play_pause", "type": "BUTTON", "x": 0.412, "y": 0.030, "w": 0.176, "h": 0.075, "label": "PLAY", "iconId": "media_play_pause", "colorToken": "accent", "action": { "kind": "Key", "keyCode": "MEDIA_PLAY_PAUSE" } },
+    { "id": "media_next", "type": "BUTTON", "x": 0.603, "y": 0.030, "w": 0.176, "h": 0.075, "label": "NEXT", "iconId": "media_next", "action": { "kind": "Key", "keyCode": "MEDIA_NEXT" } },
+    { "id": "enter", "type": "BUTTON", "x": 0.794, "y": 0.030, "w": 0.176, "h": 0.075, "label": "ENTER", "colorToken": "accent", "action": { "kind": "Key", "keyCode": "ENTER" } },
+    { "id": "vol_down", "type": "BUTTON", "x": 0.030, "y": 0.120, "w": 0.300, "h": 0.070, "label": "VOL-", "iconId": "vol_down", "action": { "kind": "Key", "keyCode": "VOLUME_DOWN" } },
+    { "id": "vol_mute", "type": "BUTTON", "x": 0.350, "y": 0.120, "w": 0.300, "h": 0.070, "label": "MUTE", "iconId": "vol_mute", "action": { "kind": "Key", "keyCode": "VOLUME_MUTE" } },
+    { "id": "vol_up", "type": "BUTTON", "x": 0.670, "y": 0.120, "w": 0.300, "h": 0.070, "label": "VOL+", "iconId": "vol_up", "action": { "kind": "Key", "keyCode": "VOLUME_UP" } },
+    {
+      "id": "touchpad",
+      "type": "TOUCHPAD",
+      "x": 0.030,
+      "y": 0.235,
+      "w": 0.940,
+      "h": 0.560,
+      "label": "TOUCHPAD",
+      "touchpadOptions": {
+        "sensitivity": 1.0,
+        "tapToClick": true,
+        "twoFingerScroll": true,
+        "invertScroll": false
+      }
+    },
+    { "id": "mouse_left", "type": "BUTTON", "x": 0.030, "y": 0.810, "w": 0.460, "h": 0.095, "label": "L CLICK", "action": { "kind": "MouseButton", "button": "LEFT" } },
+    { "id": "mouse_right", "type": "BUTTON", "x": 0.510, "y": 0.810, "w": 0.460, "h": 0.095, "label": "R CLICK", "action": { "kind": "MouseButton", "button": "RIGHT" } }
+  ]
+}

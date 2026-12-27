@@ -56,6 +56,7 @@ fun AddWidgetPaletteDialog(
     onAddTrigger: (TriggerTarget) -> Unit,
     onAddDpad: () -> Unit,
     onAddStick: (StickTarget) -> Unit,
+    onAddTouchpad: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     var step by remember { mutableStateOf(AddPaletteStep.ROOT) }
@@ -159,6 +160,19 @@ fun AddWidgetPaletteDialog(
                                     },
                                     modifier = Modifier.weight(1f),
                                 )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                PaletteCard(
+                                    title = "Touchpad",
+                                    subtitle = "PC mouse pad & scroll",
+                                    enabled = true,
+                                    onClick = onAddTouchpad,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Spacer(modifier = Modifier.weight(1f))
                             }
                         }
                     }

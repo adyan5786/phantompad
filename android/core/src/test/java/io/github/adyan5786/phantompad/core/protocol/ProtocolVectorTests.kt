@@ -8,10 +8,16 @@ class ProtocolVectorTests {
 
     private val validVectorFiles = listOf(
         "input.json",
+        "pc-input.json",
         "link.json",
         "handshake.json",
         "discovery.json",
         "control.json",
+    )
+
+    private val malformedVectorFiles = listOf(
+        "malformed.json",
+        "pc-input.json",
     )
 
     @Test
@@ -125,50 +131,52 @@ class ProtocolVectorTests {
 
     @Test
     fun malformedVectors_areRejectedWithExpectedError() {
-        val root = TestVectors.readJsonFile("malformed.json")
         val headerRes = MutableHeaderResult()
         val streamRes = MutableStreamResult()
         val replyBuf = ByteArray(ProtocolConstants.MAX_FRAME_SIZE)
 
-        for (caseVal in root.getValue("cases").asArr()) {
-            val c = caseVal.asObj()
-            val name = c.str("name")
-            val expected = ProtocolErrorCode.fromCode(c.int("expectedErrorCode"))!!
-            if (c.str("transport") == "stream") {
-                val prefix = TestVectors.hexToBytes(c.str("streamPrefixHex"))
-                val err = FrameReader.tryReadStreamLength(prefix, 0, prefix.size, streamRes)
-                assertEquals(name, expected, err)
-                assertEquals(name, c.int("declaredFrameBytes"), streamRes.frameLength)
-                continue
-            }
-
-            val frameBytes = TestVectors.hexToBytes(c.str("frameHex"))
-            assertEquals(name, c.int("frameBytes"), frameBytes.size)
-
-            val headerErr = FrameReader.tryReadHeader(frameBytes, 0, frameBytes.size, headerRes)
-            if (headerErr != ProtocolErrorCode.NONE) {
-                assertEquals(name, expected, headerErr)
-                val replyHex = c["expectedReplyHex"]?.asStr()
-                if (replyHex != null) {
-                    val replyHeader = FrameHeader(ProtocolConstants.VERSION_1, MessageType.ERROR, FrameFlags.NONE, 0L, 0L)
-                    val errPayload = ErrorPayload(
-                        errorCode = headerErr.code,
-                        offendingType = headerRes.header.typeCode,
-                        offendingVersion = headerRes.header.version,
-                        minVersion = ProtocolConstants.VERSION_1,
-                        maxVersion = ProtocolConstants.VERSION_1,
-                        detail = 0,
-                        offendingCounterLow = headerRes.header.counter and 0xFFFF_FFFFL,
-                    )
-                    val written = FrameWriter.tryWriteError(replyBuf, 0, replyHeader, errPayload)
-                    assertTrue(written > 0)
-                    assertTrue(TestVectors.hexToBytes(replyHex).contentEquals(replyBuf.copyOf(written)))
+        for (file in malformedVectorFiles) {
+            val root = TestVectors.readJsonFile(file)
+            for (caseVal in root.getValue("cases").asArr()) {
+                val c = caseVal.asObj()
+                val name = c.str("name")
+                val expected = ProtocolErrorCode.fromCode(c.int("expectedErrorCode"))!!
+                if (c.str("transport") == "stream") {
+                    val prefix = TestVectors.hexToBytes(c.str("streamPrefixHex"))
+                    val err = FrameReader.tryReadStreamLength(prefix, 0, prefix.size, streamRes)
+                    assertEquals(name, expected, err)
+                    assertEquals(name, c.int("declaredFrameBytes"), streamRes.frameLength)
+                    continue
                 }
-                continue
-            }
 
-            val payloadErr = tryParsePayload(frameBytes, headerRes)
-            assertEquals(name, expected, payloadErr)
+                val frameBytes = TestVectors.hexToBytes(c.str("frameHex"))
+                assertEquals(name, c.int("frameBytes"), frameBytes.size)
+
+                val headerErr = FrameReader.tryReadHeader(frameBytes, 0, frameBytes.size, headerRes)
+                if (headerErr != ProtocolErrorCode.NONE) {
+                    assertEquals(name, expected, headerErr)
+                    val replyHex = c["expectedReplyHex"]?.asStr()
+                    if (replyHex != null) {
+                        val replyHeader = FrameHeader(ProtocolConstants.VERSION_1, MessageType.ERROR, FrameFlags.NONE, 0L, 0L)
+                        val errPayload = ErrorPayload(
+                            errorCode = headerErr.code,
+                            offendingType = headerRes.header.typeCode,
+                            offendingVersion = headerRes.header.version,
+                            minVersion = ProtocolConstants.VERSION_1,
+                            maxVersion = ProtocolConstants.VERSION_1,
+                            detail = 0,
+                            offendingCounterLow = headerRes.header.counter and 0xFFFF_FFFFL,
+                        )
+                        val written = FrameWriter.tryWriteError(replyBuf, 0, replyHeader, errPayload)
+                        assertTrue(written > 0)
+                        assertTrue(TestVectors.hexToBytes(replyHex).contentEquals(replyBuf.copyOf(written)))
+                    }
+                    continue
+                }
+
+                val payloadErr = tryParsePayload(frameBytes, headerRes)
+                assertEquals(name, expected, payloadErr)
+            }
         }
     }
 

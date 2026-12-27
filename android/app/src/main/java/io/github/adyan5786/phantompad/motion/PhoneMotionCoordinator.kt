@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.adyan5786.phantompad.core.layout.BuiltinLayouts
 import io.github.adyan5786.phantompad.core.layout.LayoutDocument
+import io.github.adyan5786.phantompad.core.layout.LayoutOrientation
 import io.github.adyan5786.phantompad.core.motion.FileGyroBiasStore
 import io.github.adyan5786.phantompad.core.motion.GyroBias
 import io.github.adyan5786.phantompad.core.motion.GyroBiasCalibrator
@@ -157,11 +158,18 @@ class PhoneMotionCoordinator(
         }
     }
 
+    fun selectMotionOff() {
+        updateConfig(motionConfig.copy(gyroMode = GyroMode.OFF, tiltEnabled = false))
+    }
+
     fun updateGyroMode(mode: GyroMode) {
         updateConfig(motionConfig.copy(gyroMode = mode))
     }
 
     fun updateMotionOutput(output: MotionOutput) {
+        if (output == MotionOutput.DSU && activeLayout.orientation == LayoutOrientation.PORTRAIT) {
+            return
+        }
         updateConfig(motionConfigForOutputChange(motionConfig, output))
     }
 
@@ -282,7 +290,7 @@ class PhoneMotionCoordinator(
 
     fun selectActiveLayout(layout: LayoutDocument) {
         activeLayout = layout
-        val effective = layoutMotionStore.getEffective(layout)
+        val effective = effectiveMotionConfigForLayout(layoutMotionStore.getEffective(layout), layout.orientation)
         motionConfig = effective
         pipeline.setConfig(effective)
     }
@@ -302,6 +310,15 @@ class PhoneMotionCoordinator(
         const val MAX_SENSITIVITY: Float = 3.00f
         private const val UI_PROGRESS_INTERVAL_NS: Long = 100_000_000L
     }
+}
+
+internal fun effectiveMotionConfigForLayout(
+    config: MotionConfig,
+    orientation: LayoutOrientation,
+): MotionConfig = if (orientation == LayoutOrientation.PORTRAIT && config.motionOutput == MotionOutput.DSU) {
+    config.copy(motionOutput = MotionOutput.STICK, gyroMode = GyroMode.OFF)
+} else {
+    config
 }
 
 internal fun motionConfigForOutputChange(

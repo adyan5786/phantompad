@@ -64,6 +64,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import io.github.adyan5786.phantompad.core.input.MultiTouchProcessor
 import io.github.adyan5786.phantompad.core.input.RectZone
+import io.github.adyan5786.phantompad.core.layout.LayoutOrientation
 import io.github.adyan5786.phantompad.core.layout.LayoutTransform
 import io.github.adyan5786.phantompad.core.layout.WidgetType
 import kotlin.math.hypot
@@ -92,10 +93,15 @@ fun LayoutEditorScreen(
         }
     }
 
-    DisposableEffect(activity, view) {
+    val isPortrait = viewModel.document.orientation == LayoutOrientation.PORTRAIT
+    DisposableEffect(activity, view, isPortrait) {
         val window = activity?.window
         val prevOrientation = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        activity?.requestedOrientation = if (isPortrait) {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
         val insetsController = window?.let { WindowCompat.getInsetsController(it, view) }
         if (window != null && insetsController != null) {
             WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -120,10 +126,10 @@ fun LayoutEditorScreen(
         }
     }
 
-    val deviceAspect = remember(configuration.screenWidthDp, configuration.screenHeightDp) {
-        val w = max(configuration.screenWidthDp, configuration.screenHeightDp).toFloat()
-        val h = min(configuration.screenWidthDp, configuration.screenHeightDp).toFloat().coerceAtLeast(1f)
-        (w / h).coerceIn(1.33f, 2.4f)
+    val deviceAspect = remember(configuration.screenWidthDp, configuration.screenHeightDp, isPortrait) {
+        val hi = max(configuration.screenWidthDp, configuration.screenHeightDp).toFloat()
+        val lo = min(configuration.screenWidthDp, configuration.screenHeightDp).toFloat().coerceAtLeast(1f)
+        if (isPortrait) (lo / hi).coerceIn(0.40f, 0.75f) else (hi / lo).coerceIn(1.33f, 2.4f)
     }
 
     Scaffold(
@@ -136,6 +142,7 @@ fun LayoutEditorScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             EditorTopBar(
                 viewModel = viewModel,
+                screenWidthDp = configuration.screenWidthDp,
                 overflowExpanded = overflowExpanded,
                 onOverflowExpandedChange = { overflowExpanded = it },
             )
@@ -179,6 +186,7 @@ fun LayoutEditorScreen(
             onAddTrigger = { viewModel.addTrigger(it) },
             onAddDpad = { viewModel.addWidget(WidgetType.DPAD) },
             onAddStick = { viewModel.addStick(it) },
+            onAddTouchpad = { viewModel.addWidget(WidgetType.TOUCHPAD) },
             onDismiss = { viewModel.closeAddPalette() },
         )
     }
@@ -215,11 +223,23 @@ fun LayoutEditorScreen(
             onDismiss = { viewModel.closeDetailsDialog() },
         )
     }
+
+    if (viewModel.showHardwareBindingsDialog && !viewModel.isTestMode) {
+        HardwareBindingsDialog(
+            bindings = viewModel.document.hardwareBindings,
+            onUpsert = { binding -> viewModel.upsertHardwareBinding(binding) },
+            onRemove = { keyCode -> viewModel.removeHardwareBinding(keyCode) },
+            onDismiss = { viewModel.closeHardwareBindingsDialog() },
+        )
+    }
 }
+
+internal fun useTwoRowEditorTopBar(screenWidthDp: Int): Boolean = screenWidthDp < 600
 
 @Composable
 private fun EditorTopBar(
     viewModel: LayoutEditorViewModel,
+    screenWidthDp: Int,
     overflowExpanded: Boolean,
     onOverflowExpandedChange: (Boolean) -> Unit,
 ) {
@@ -286,6 +306,194 @@ private fun EditorTopBar(
     val hasSelection = viewModel.selectedWidgetId != null
     val gridOn = viewModel.showGrid
     val hitboxesOn = viewModel.showHitboxes
+    val twoRow = useTwoRowEditorTopBar(screenWidthDp)
+
+    val overflowMenu: @Composable () -> Unit = {
+        Box {
+            EditorIconButton(
+                contentDescription = "More options",
+                enabled = true,
+                tint = DesignColors.TextPrimary,
+                onClick = { onOverflowExpandedChange(true) },
+            ) { tint -> MoreVertLineIcon(tint = tint) }
+            DropdownMenu(
+                expanded = overflowExpanded,
+                onDismissRequest = { onOverflowExpandedChange(false) },
+                containerColor = DesignColors.SurfaceRaised,
+            ) {
+                DropdownMenuItem(
+                    text = { Text("Properties & motion", color = DesignColors.TextPrimary) },
+                    onClick = {
+                        onOverflowExpandedChange(false)
+                        viewModel.openPropertySheet()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("Physical buttons", color = DesignColors.TextPrimary) },
+                    onClick = {
+                        onOverflowExpandedChange(false)
+                        viewModel.openHardwareBindingsDialog()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("Layout details", color = DesignColors.TextPrimary) },
+                    onClick = {
+                        onOverflowExpandedChange(false)
+                        viewModel.openDetailsDialog()
+                    },
+                )
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            "Discard changes",
+                            color = if (viewModel.isDirty) DesignColors.ErrorText else DesignColors.TextMuted,
+                        )
+                    },
+                    enabled = viewModel.isDirty,
+                    onClick = {
+                        onOverflowExpandedChange(false)
+                        viewModel.requestDiscard()
+                    },
+                )
+            }
+        }
+    }
+
+    if (twoRow) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(DesignColors.Surface)
+                .windowInsetsPadding(WindowInsets.displayCutout),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .padding(horizontal = 2.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    EditorIconButton(
+                        contentDescription = "Back",
+                        enabled = true,
+                        tint = DesignColors.TextPrimary,
+                        onClick = { viewModel.requestExit() },
+                    ) { tint -> BackArrowLineIcon(tint = tint) }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 4.dp),
+                    ) {
+                        Text(
+                            text = viewModel.document.name,
+                            color = DesignColors.TextPrimary,
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (viewModel.isDirty) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .background(DesignColors.Accent, CircleShape)
+                                    .semantics { contentDescription = "Unsaved changes" },
+                            )
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    EditorIconButton(
+                        contentDescription = "Undo",
+                        enabled = viewModel.canUndo,
+                        tint = if (viewModel.canUndo) DesignColors.TextPrimary else DesignColors.TextMuted.copy(alpha = 0.45f),
+                        onClick = { viewModel.undo() },
+                    ) { tint -> UndoLineIcon(tint = tint) }
+                    EditorIconButton(
+                        contentDescription = "Redo",
+                        enabled = viewModel.canRedo,
+                        tint = if (viewModel.canRedo) DesignColors.TextPrimary else DesignColors.TextMuted.copy(alpha = 0.45f),
+                        onClick = { viewModel.redo() },
+                    ) { tint -> RedoLineIcon(tint = tint) }
+                    Button(
+                        onClick = { viewModel.save() },
+                        enabled = viewModel.isDirty,
+                        shape = chipShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = DesignColors.Accent,
+                            contentColor = DesignColors.OnAccent,
+                            disabledContainerColor = DesignColors.SurfaceRaised,
+                            disabledContentColor = DesignColors.TextMuted,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .padding(vertical = 7.dp),
+                    ) {
+                        Text("Save", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                    }
+                    overflowMenu()
+                }
+            }
+            HorizontalDivider(thickness = 1.dp, color = DesignColors.Outline)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .padding(horizontal = 2.dp),
+            ) {
+                EditorToggleIconButton(
+                    contentDescription = if (gridOn) "Grid snap on" else "Grid snap off",
+                    active = gridOn,
+                    onClick = { viewModel.toggleGrid() },
+                ) { tint -> GridLineIcon(tint = tint) }
+                EditorToggleIconButton(
+                    contentDescription = if (hitboxesOn) "Hitboxes overlay on" else "Hitboxes overlay off",
+                    active = hitboxesOn,
+                    onClick = { viewModel.toggleHitboxes() },
+                ) { tint -> HitboxesLineIcon(tint = tint) }
+                EditorIconButton(
+                    contentDescription = "Add control",
+                    enabled = true,
+                    tint = DesignColors.TextPrimary,
+                    onClick = { viewModel.openAddPalette() },
+                ) { tint -> PlusLineIcon(tint = tint) }
+                EditorToggleIconButton(
+                    contentDescription = "Control properties and motion",
+                    active = viewModel.showPropertySheet,
+                    onClick = { viewModel.openPropertySheet() },
+                ) { tint -> PropertiesLineIcon(tint = tint) }
+                EditorIconButton(
+                    contentDescription = "Duplicate selected control",
+                    enabled = hasSelection,
+                    tint = if (hasSelection) DesignColors.TextPrimary else DesignColors.TextMuted.copy(alpha = 0.45f),
+                    onClick = { viewModel.duplicateSelected() },
+                ) { tint -> DuplicateLineIcon(tint = tint) }
+                EditorIconButton(
+                    contentDescription = "Delete selected control",
+                    enabled = hasSelection,
+                    tint = if (hasSelection) DesignColors.ErrorText else DesignColors.TextMuted.copy(alpha = 0.45f),
+                    onClick = { viewModel.deleteSelected() },
+                ) { tint -> DeleteLineIcon(tint = tint) }
+                EditorIconButton(
+                    contentDescription = "Test layout",
+                    enabled = true,
+                    tint = DesignColors.TextPrimary,
+                    onClick = { viewModel.toggleTestMode() },
+                ) { tint -> PlayLineIcon(tint = tint) }
+            }
+        }
+        return
+    }
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -414,47 +622,7 @@ private fun EditorTopBar(
             ) {
                 Text("Save", style = MaterialTheme.typography.labelLarge, maxLines = 1)
             }
-            Box {
-                EditorIconButton(
-                    contentDescription = "More options",
-                    enabled = true,
-                    tint = DesignColors.TextPrimary,
-                    onClick = { onOverflowExpandedChange(true) },
-                ) { tint -> MoreVertLineIcon(tint = tint) }
-                DropdownMenu(
-                    expanded = overflowExpanded,
-                    onDismissRequest = { onOverflowExpandedChange(false) },
-                    containerColor = DesignColors.SurfaceRaised,
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Properties & motion", color = DesignColors.TextPrimary) },
-                        onClick = {
-                            onOverflowExpandedChange(false)
-                            viewModel.openPropertySheet()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Layout details", color = DesignColors.TextPrimary) },
-                        onClick = {
-                            onOverflowExpandedChange(false)
-                            viewModel.openDetailsDialog()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                "Discard changes",
-                                color = if (viewModel.isDirty) DesignColors.ErrorText else DesignColors.TextMuted,
-                            )
-                        },
-                        enabled = viewModel.isDirty,
-                        onClick = {
-                            onOverflowExpandedChange(false)
-                            viewModel.requestDiscard()
-                        },
-                    )
-                }
-            }
+            overflowMenu()
         }
     }
 }

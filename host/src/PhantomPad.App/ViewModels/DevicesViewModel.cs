@@ -153,6 +153,12 @@ internal sealed class DevicesViewModel
         return true;
     }
 
+    public static string ResolveLinkByDeviceId(string deviceId, string? connectedDeviceId) =>
+        !string.IsNullOrEmpty(connectedDeviceId) &&
+        string.Equals(deviceId, connectedDeviceId, StringComparison.Ordinal)
+            ? "Connected"
+            : "Paired";
+
     private static string FormatLastSeen(DateTimeOffset lastSeen, DateTimeOffset now)
     {
         TimeSpan age = now - lastSeen;

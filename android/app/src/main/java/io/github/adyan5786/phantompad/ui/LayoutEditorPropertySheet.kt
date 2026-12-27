@@ -1,5 +1,6 @@
 package io.github.adyan5786.phantompad.ui
 
+import io.github.adyan5786.phantompad.core.layout.LayoutOrientation
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -63,6 +64,7 @@ import io.github.adyan5786.phantompad.core.layout.LayoutValidator
 import io.github.adyan5786.phantompad.core.layout.LayoutWidget
 import io.github.adyan5786.phantompad.core.layout.ResponseCurveSpec
 import io.github.adyan5786.phantompad.core.layout.StickOptions
+import io.github.adyan5786.phantompad.core.layout.TouchpadOptions
 import io.github.adyan5786.phantompad.core.layout.TriggerOptions
 import io.github.adyan5786.phantompad.core.layout.WidgetType
 import io.github.adyan5786.phantompad.core.layout.WidgetVisibilitySpec
@@ -71,6 +73,7 @@ import io.github.adyan5786.phantompad.core.motion.MotionOutput
 import io.github.adyan5786.phantompad.core.motion.TiltAxis
 import io.github.adyan5786.phantompad.core.motion.TiltOutputAxis
 import io.github.adyan5786.phantompad.core.motion.YawSpace
+import io.github.adyan5786.phantompad.core.protocol.PcKeyCode
 import kotlin.math.roundToInt
 
 data class EditorColorTokenOption(
@@ -88,7 +91,39 @@ enum class SupportedButtonActionKind(val label: String) {
     GAMEPAD_BUTTON("Button"),
     MOTION_SWITCH("Motion toggle"),
     RECENTER("Recenter"),
+    KEY("Key"),
+    MOUSE_BUTTON("Mouse button"),
+    MOUSE_MOVE("Mouse move"),
 }
+
+internal val CURATED_PC_KEY_OPTIONS: List<PcKeyCode> = listOf(
+    PcKeyCode.MEDIA_PLAY_PAUSE,
+    PcKeyCode.MEDIA_PREV,
+    PcKeyCode.MEDIA_NEXT,
+    PcKeyCode.MEDIA_STOP,
+    PcKeyCode.VOLUME_MUTE,
+    PcKeyCode.VOLUME_DOWN,
+    PcKeyCode.VOLUME_UP,
+    PcKeyCode.SPACE,
+    PcKeyCode.ENTER,
+    PcKeyCode.ESCAPE,
+    PcKeyCode.TAB,
+    PcKeyCode.BACKSPACE,
+    PcKeyCode.DELETE,
+    PcKeyCode.HOME,
+    PcKeyCode.END,
+    PcKeyCode.PAGE_UP,
+    PcKeyCode.PAGE_DOWN,
+    PcKeyCode.ARROW_UP,
+    PcKeyCode.ARROW_DOWN,
+    PcKeyCode.ARROW_LEFT,
+    PcKeyCode.ARROW_RIGHT,
+) + (PcKeyCode.entries.filter { it.name.startsWith("F") && it.name.length <= 3 }) +
+    (PcKeyCode.entries.filter { it.name.length == 1 }) +
+    (PcKeyCode.entries.filter { it.name.startsWith("DIGIT_") })
+
+internal val PC_MODIFIER_OPTIONS: List<String> = listOf("CTRL", "SHIFT", "ALT", "WIN")
+internal val PC_MOUSE_BUTTON_OPTIONS: List<String> = listOf("LEFT", "RIGHT", "MIDDLE", "BACK", "FORWARD")
 
 val EDITOR_COLOR_TOKENS: List<EditorColorTokenOption> = listOf(
     EditorColorTokenOption("neutral", "Neutral", DesignColors.Outline),
@@ -209,6 +244,7 @@ fun LayoutEditorPropertySheet(
                     PropertySheetTab.MOTION -> {
                         LayoutMotionSection(
                             motion = viewModel.document.motion,
+                            layoutOrientation = viewModel.document.orientation,
                             onMotionChange = { next, key -> viewModel.setMotionConfig(next, key) },
                             nextKey = { viewModel.nextSliderCoalesceKey(it) },
                         )
@@ -341,6 +377,7 @@ private fun ControlPropertiesSection(
         WidgetType.TRIGGER -> TriggerOptionsSection(widget = widget, viewModel = viewModel)
         WidgetType.STICK -> StickOptionsSection(widget = widget, viewModel = viewModel)
         WidgetType.DPAD -> DpadOptionsSection(widget = widget, viewModel = viewModel)
+        WidgetType.TOUCHPAD -> TouchpadOptionsSection(widget = widget, viewModel = viewModel)
     }
 
     HorizontalDivider(thickness = 1.dp, color = DesignColors.Outline)
@@ -361,6 +398,9 @@ private fun ButtonOptionsSection(
         is LayoutAction.MotionSwitch -> SupportedButtonActionKind.MOTION_SWITCH
         is LayoutAction.Recenter -> SupportedButtonActionKind.RECENTER
         is LayoutAction.GamepadButton -> SupportedButtonActionKind.GAMEPAD_BUTTON
+        is LayoutAction.Key -> SupportedButtonActionKind.KEY
+        is LayoutAction.MouseButton -> SupportedButtonActionKind.MOUSE_BUTTON
+        is LayoutAction.MouseMove -> SupportedButtonActionKind.MOUSE_MOVE
         else -> null
     }
     FieldLabel("Action")
@@ -379,6 +419,12 @@ private fun ButtonOptionsSection(
                                 ?: LayoutAction.GamepadButton(GamepadButtonId.A)
                         SupportedButtonActionKind.MOTION_SWITCH -> LayoutAction.MotionSwitch
                         SupportedButtonActionKind.RECENTER -> LayoutAction.Recenter
+                        SupportedButtonActionKind.KEY ->
+                            (action as? LayoutAction.Key) ?: LayoutAction.Key(PcKeyCode.SPACE.name)
+                        SupportedButtonActionKind.MOUSE_BUTTON ->
+                            (action as? LayoutAction.MouseButton) ?: LayoutAction.MouseButton("LEFT")
+                        SupportedButtonActionKind.MOUSE_MOVE ->
+                            (action as? LayoutAction.MouseMove) ?: LayoutAction.MouseMove(0f, 0f)
                     }
                     viewModel.setAction(widget.id, nextAction)
                 },
@@ -423,6 +469,76 @@ private fun ButtonOptionsSection(
                 )
             }
         }
+    } else if (action is LayoutAction.Key) {
+        FieldLabel("Key or media action")
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            for (key in CURATED_PC_KEY_OPTIONS) {
+                PropertyChip(
+                    label = formatPcKeyLabel(key),
+                    selected = action.keyCode.equals(key.name, ignoreCase = true),
+                    onClick = {
+                        viewModel.setAction(widget.id, action.copy(keyCode = key.name))
+                    },
+                )
+            }
+        }
+        FieldLabel("Modifiers")
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            for (mod in PC_MODIFIER_OPTIONS) {
+                val selected = action.modifiers.any { it.equals(mod, ignoreCase = true) }
+                PropertyChip(
+                    label = mod,
+                    selected = selected,
+                    onClick = {
+                        val nextMods = if (selected) {
+                            action.modifiers.filterNot { it.equals(mod, ignoreCase = true) }
+                        } else {
+                            action.modifiers + mod
+                        }
+                        viewModel.setAction(widget.id, action.copy(modifiers = nextMods))
+                    },
+                )
+            }
+        }
+    } else if (action is LayoutAction.MouseButton) {
+        FieldLabel("Mouse button")
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            for (btn in PC_MOUSE_BUTTON_OPTIONS) {
+                PropertyChip(
+                    label = btn.lowercase().replaceFirstChar { it.uppercase() },
+                    selected = action.button.equals(btn, ignoreCase = true),
+                    onClick = { viewModel.setAction(widget.id, LayoutAction.MouseButton(btn)) },
+                )
+            }
+        }
+    } else if (action is LayoutAction.MouseMove) {
+        CoalescedSliderRow(
+            label = "Move X",
+            value = action.dx.coerceIn(-50f, 50f),
+            valueRange = -50f..50f,
+            valueText = "${action.dx.roundToInt()} px",
+            sliderTag = "mmove_dx_${widget.id}",
+            nextKey = { viewModel.nextSliderCoalesceKey(it) },
+            onChange = { v, _ -> viewModel.setAction(widget.id, action.copy(dx = v.roundToInt().toFloat())) },
+        )
+        CoalescedSliderRow(
+            label = "Move Y",
+            value = action.dy.coerceIn(-50f, 50f),
+            valueRange = -50f..50f,
+            valueText = "${action.dy.roundToInt()} px",
+            sliderTag = "mmove_dy_${widget.id}",
+            nextKey = { viewModel.nextSliderCoalesceKey(it) },
+            onChange = { v, _ -> viewModel.setAction(widget.id, action.copy(dy = v.roundToInt().toFloat())) },
+        )
     } else if (action != null && (action is LayoutAction.Macro || action.isReserved)) {
         Text(
             text = "This control uses an unsupported action. Pick a supported action above to replace it.",
@@ -675,6 +791,64 @@ private fun DpadOptionsSection(
     )
 }
 
+@Composable
+private fun TouchpadOptionsSection(
+    widget: LayoutWidget,
+    viewModel: LayoutEditorViewModel,
+) {
+    val opts = widget.touchpadOptions ?: TouchpadOptions()
+    Text(
+        text = "1-finger move & tap left-click; 2-finger scroll & tap right-click.",
+        style = MaterialTheme.typography.bodySmall,
+        color = DesignColors.TextSecondary,
+    )
+    CoalescedSliderRow(
+        label = "Sensitivity",
+        value = opts.sensitivity.coerceIn(0.1f, TouchpadOptions.MAX_SENSITIVITY),
+        valueRange = 0.1f..TouchpadOptions.MAX_SENSITIVITY,
+        valueText = formatDec2(opts.sensitivity),
+        sliderTag = "tp_sens_${widget.id}",
+        nextKey = { viewModel.nextSliderCoalesceKey(it) },
+        onChange = { v, key -> viewModel.setTouchpadOptions(widget.id, opts.copy(sensitivity = v), key) },
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Tap to click", style = MaterialTheme.typography.bodyMedium, color = DesignColors.TextPrimary)
+        Switch(
+            checked = opts.tapToClick,
+            onCheckedChange = { viewModel.setTouchpadOptions(widget.id, opts.copy(tapToClick = it)) },
+            colors = SwitchDefaults.colors(checkedThumbColor = DesignColors.OnAccent, checkedTrackColor = DesignColors.Accent),
+        )
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Two-finger scroll", style = MaterialTheme.typography.bodyMedium, color = DesignColors.TextPrimary)
+        Switch(
+            checked = opts.twoFingerScroll,
+            onCheckedChange = { viewModel.setTouchpadOptions(widget.id, opts.copy(twoFingerScroll = it)) },
+            colors = SwitchDefaults.colors(checkedThumbColor = DesignColors.OnAccent, checkedTrackColor = DesignColors.Accent),
+        )
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Invert scroll", style = MaterialTheme.typography.bodyMedium, color = DesignColors.TextPrimary)
+        Switch(
+            checked = opts.invertScroll,
+            onCheckedChange = { viewModel.setTouchpadOptions(widget.id, opts.copy(invertScroll = it)) },
+            colors = SwitchDefaults.colors(checkedThumbColor = DesignColors.OnAccent, checkedTrackColor = DesignColors.Accent),
+        )
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun VisibilitySection(
@@ -743,9 +917,11 @@ private fun VisibilitySection(
 @Composable
 private fun LayoutMotionSection(
     motion: LayoutMotionConfig,
+    layoutOrientation: LayoutOrientation,
     onMotionChange: (LayoutMotionConfig, String?) -> Unit,
     nextKey: (String) -> String,
 ) {
+    val nativeDsuAllowed = isNativeDsuAllowed(layoutOrientation)
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -772,10 +948,19 @@ private fun LayoutMotionSection(
             selected = motion.motionOutput == MotionOutput.STICK,
             onClick = { onMotionChange(motion.copy(motionOutput = MotionOutput.STICK), null) },
         )
-        PropertyChip(
-            label = "DSU stream",
-            selected = motion.motionOutput == MotionOutput.DSU,
-            onClick = { onMotionChange(motion.copy(motionOutput = MotionOutput.DSU), null) },
+        if (nativeDsuAllowed) {
+            PropertyChip(
+                label = "DSU stream",
+                selected = motion.motionOutput == MotionOutput.DSU,
+                onClick = { onMotionChange(motion.copy(motionOutput = MotionOutput.DSU), null) },
+            )
+        }
+    }
+    if (!nativeDsuAllowed) {
+        Text(
+            text = PORTRAIT_DSU_NOTE,
+            style = MaterialTheme.typography.bodySmall,
+            color = DesignColors.TextSecondary,
         )
     }
 
@@ -1003,17 +1188,35 @@ private fun formatGyroMode(mode: GyroMode): String = when (mode) {
     GyroMode.ALWAYS -> "Always on"
 }
 
-private fun formatButtonName(button: GamepadButtonId): String = when (button) {
+internal fun formatButtonName(button: GamepadButtonId): String = when (button) {
     GamepadButtonId.L_STICK -> "LS"
     GamepadButtonId.R_STICK -> "RS"
     GamepadButtonId.D_UP -> "D-Up"
     GamepadButtonId.D_DOWN -> "D-Down"
     GamepadButtonId.D_LEFT -> "D-Left"
     GamepadButtonId.D_RIGHT -> "D-Right"
-    GamepadButtonId.GUIDE -> "Home"
+    GamepadButtonId.GUIDE -> "Guide"
     GamepadButtonId.BACK -> "Back"
     GamepadButtonId.START -> "Start"
     else -> button.name
+}
+
+internal fun formatPcKeyLabel(key: PcKeyCode): String = when (key) {
+    PcKeyCode.MEDIA_PLAY_PAUSE -> "Play/Pause"
+    PcKeyCode.MEDIA_PREV -> "Prev"
+    PcKeyCode.MEDIA_NEXT -> "Next"
+    PcKeyCode.MEDIA_STOP -> "Stop"
+    PcKeyCode.VOLUME_MUTE -> "Mute"
+    PcKeyCode.VOLUME_DOWN -> "Vol -"
+    PcKeyCode.VOLUME_UP -> "Vol +"
+    PcKeyCode.ARROW_UP -> "Up"
+    PcKeyCode.ARROW_DOWN -> "Down"
+    PcKeyCode.ARROW_LEFT -> "Left"
+    PcKeyCode.ARROW_RIGHT -> "Right"
+    PcKeyCode.PAGE_UP -> "PgUp"
+    PcKeyCode.PAGE_DOWN -> "PgDn"
+    else -> key.name.removePrefix("DIGIT_").replace('_', ' ')
+        .lowercase().replaceFirstChar { it.uppercase() }
 }
 
 private fun formatDec2(value: Float): String = "%.2f".format(value)

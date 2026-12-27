@@ -3,6 +3,7 @@ package io.github.adyan5786.phantompad
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -35,6 +36,9 @@ import io.github.adyan5786.phantompad.core.time.IClock
 import io.github.adyan5786.phantompad.core.time.ScheduledTask
 import io.github.adyan5786.phantompad.ui.buildLastUsedHostsByLayoutId
 import io.github.adyan5786.phantompad.core.pad.LayoutId
+import io.github.adyan5786.phantompad.core.protocol.KeyboardAction
+import io.github.adyan5786.phantompad.core.protocol.KeyboardModifiers
+import io.github.adyan5786.phantompad.core.protocol.PcKeyCode
 import io.github.adyan5786.phantompad.core.session.PhoneSessionState
 import io.github.adyan5786.phantompad.core.session.SessionMessage
 import io.github.adyan5786.phantompad.core.stats.LinkStatsSnapshot
@@ -163,6 +167,8 @@ class MainActivity : ComponentActivity() {
     private var pressHapticsStrength by mutableIntStateOf(50)
     private var rumbleStrength by mutableIntStateOf(70)
     private var refreshRateCapHz by mutableIntStateOf(60)
+    private var pcInputActive by mutableStateOf(false)
+    private var controllerHardwareKeyHandler: ((keyCode: Int, isDown: Boolean) -> Boolean)? = null
     private var selectedTab by mutableStateOf(PhoneTab.CONNECT)
     private var pairedHosts by mutableStateOf<List<PairedHostRecord>>(emptyList())
     private var devOptionsUnlocked by mutableStateOf(false)
@@ -242,6 +248,22 @@ class MainActivity : ComponentActivity() {
                         refreshRateCapHz = refreshRateCapHz,
                         motionPipeline = motionCoordinator.pipeline,
                         motionConfig = motionCoordinator.motionConfig,
+                        pcInputActive = !devLinkSelected && pcInputActive,
+                        onKeyboardEvent = { action, keyCode, modifiers ->
+                            udpClient.submitKeyboard(action, keyCode, modifiers)
+                        },
+                        onMouseDelta = { dx, dy, scrollX, scrollY, buttons ->
+                            udpClient.submitMouseDelta(dx, dy, scrollX, scrollY, buttons)
+                        },
+                        onMouseTap = { button ->
+                            udpClient.submitMouseTap(button)
+                        },
+                        onReleaseAllPcInput = {
+                            udpClient.releaseAllPcInput()
+                        },
+                        onRegisterHardwareKeyHandler = { handler ->
+                            controllerHardwareKeyHandler = handler
+                        },
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else if (isPairing) {
@@ -386,11 +408,16 @@ class MainActivity : ComponentActivity() {
                         },
                         motionConfig = motionCoordinator.motionConfig,
                         activeLayoutName = motionCoordinator.activeLayout.name,
+                        activeLayoutOrientation = motionCoordinator.activeLayout.orientation,
                         savedBias = motionCoordinator.savedBias,
                         calibrationResult = motionCoordinator.calibrationResult,
                         driftCheckResult = motionCoordinator.driftCheckResult,
                         hasGyroSensor = motionCoordinator.hasGyroSensor,
                         hasTiltSensor = motionCoordinator.hasTiltSensor,
+                        onMotionOff = {
+                            motionCoordinator.selectMotionOff()
+                            udpClient.setMotionConfig(motionCoordinator.motionConfig)
+                        },
                         onMotionOutputChange = { output ->
                             motionCoordinator.updateMotionOutput(output)
                             udpClient.setMotionConfig(motionCoordinator.motionConfig)
@@ -485,6 +512,7 @@ class MainActivity : ComponentActivity() {
         if (!isChangingConfigurations) {
             haptics.cancel()
             motionCoordinator.cancelDiagnostics()
+            udpClient.releaseAllPcInput()
             udpClient.onAppBackground()
         }
         super.onStop()
@@ -513,6 +541,7 @@ class MainActivity : ComponentActivity() {
         motionCoordinator.cancelDiagnostics()
         udpClient.setMotionConfig(motionCoordinator.motionConfig)
         isConnecting = true
+        pcInputActive = false
         errorMessage = null
         statusMessage = null
         controllerBanner = null
@@ -523,6 +552,9 @@ class MainActivity : ComponentActivity() {
             keyStore = keyStore,
             discoveredHostId = discoveredHostId,
             pickedHostId = pickedHostId,
+            onPcInputActiveChanged = { active ->
+                pcInputActive = active
+            },
             onPickHost = { choices ->
                 isConnecting = false
                 hostChoices = choices
@@ -541,6 +573,7 @@ class MainActivity : ComponentActivity() {
             onError = { msg ->
                 isConnecting = false
                 isConnected = false
+                pcInputActive = false
                 sessionState = PhoneSessionState.Home
                 controllerBanner = null
                 errorMessage = msg
@@ -561,6 +594,7 @@ class MainActivity : ComponentActivity() {
                     is PhoneSessionState.Failed -> {
                         isConnecting = false
                         isConnected = false
+                        pcInputActive = false
                         controllerBanner = null
                         linkStats = LinkStatsSnapshot.EMPTY
                     }
@@ -692,9 +726,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun disconnectToHome() {
+        udpClient.releaseAllPcInput()
         udpClient.disconnectByUser()
         isConnecting = false
         isConnected = false
+        pcInputActive = false
         sessionState = PhoneSessionState.Home
         controllerBanner = null
         linkStats = LinkStatsSnapshot.EMPTY
@@ -857,10 +893,8 @@ class MainActivity : ComponentActivity() {
             isRecoveredNewLayout = isRecoveredNewLayout,
             onSaved = { saved ->
                 refreshUserLayouts()
-                if (selectedLayoutId == saved.id) {
-                    motionCoordinator.selectActiveLayout(saved)
-                    udpClient.setMotionConfig(motionCoordinator.motionConfig)
-                }
+                val primaryHostId = resolvePrimaryPc(pairedHosts, hostInput, discoveredHostId).hostId
+                applyLayoutId(saved.id, persistHostId = primaryHostId)
                 layoutErrorMessage = null
                 layoutStatusMessage = "Saved \"${saved.name}\"."
             },
@@ -1021,8 +1055,56 @@ class MainActivity : ComponentActivity() {
         udpClient.setMotionConfig(motionCoordinator.motionConfig)
     }
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val controllerActive = editingViewModel == null && isConnected &&
+            (devLinkSelected || sessionState == PhoneSessionState.Active || sessionState == PhoneSessionState.Weak)
+        val activeDoc = if (controllerActive) resolveLayoutById(selectedLayoutId) else null
+        when (val decision = resolveControllerKeyDispatch(
+            androidKeyCode = event.keyCode,
+            androidAction = event.action,
+            repeatCount = event.repeatCount,
+            activeBindings = activeDoc?.hardwareBindings ?: emptyList(),
+            isConnected = isConnected,
+            isControllerActive = controllerActive,
+        )) {
+            ControllerKeyDispatch.PassThrough -> return super.dispatchKeyEvent(event)
+            ControllerKeyDispatch.ConsumeRepeat -> return true
+            is ControllerKeyDispatch.LayoutBinding -> {
+                val handled = controllerHardwareKeyHandler?.invoke(decision.keyCode, decision.isDown) == true
+                return if (handled) true else super.dispatchKeyEvent(event)
+            }
+        }
+    }
+
     private fun normalizeRumbleStrength(value: Int): Int =
         if (value <= 0) 0 else value.coerceIn(10, 100)
+}
+
+internal sealed interface ControllerKeyDispatch {
+    data object PassThrough : ControllerKeyDispatch
+    data object ConsumeRepeat : ControllerKeyDispatch
+    data class LayoutBinding(val keyCode: Int, val isDown: Boolean) : ControllerKeyDispatch
+}
+
+internal fun resolveControllerKeyDispatch(
+    androidKeyCode: Int,
+    androidAction: Int,
+    repeatCount: Int,
+    activeBindings: List<io.github.adyan5786.phantompad.core.layout.HardwareKeyBinding>,
+    isConnected: Boolean,
+    isControllerActive: Boolean,
+): ControllerKeyDispatch {
+    if (!isConnected || !isControllerActive) return ControllerKeyDispatch.PassThrough
+    val isBoundInLayout = activeBindings.any { it.keyCode == androidKeyCode }
+    if (!isBoundInLayout) return ControllerKeyDispatch.PassThrough
+    if (androidAction != KeyEvent.ACTION_DOWN && androidAction != KeyEvent.ACTION_UP) {
+        return ControllerKeyDispatch.PassThrough
+    }
+    if (repeatCount > 0) return ControllerKeyDispatch.ConsumeRepeat
+    return ControllerKeyDispatch.LayoutBinding(
+        keyCode = androidKeyCode,
+        isDown = androidAction == KeyEvent.ACTION_DOWN,
+    )
 }
 
 internal const val LAST_LAYOUT_HOST_PREFIX: String = "last_layout_host_"

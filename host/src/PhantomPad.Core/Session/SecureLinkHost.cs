@@ -4,6 +4,7 @@ using System.Text;
 using PhantomPad.Core.Discovery;
 using PhantomPad.Core.Motion;
 using PhantomPad.Core.Pad;
+using PhantomPad.Core.PcInput;
 using PhantomPad.Core.Protocol;
 using PhantomPad.Core.Stats;
 using PhantomPad.Core.Time;
@@ -25,6 +26,8 @@ public sealed record SecureLinkHostOptions
     public HandshakeRateLimiter? RateLimiter { get; init; }
     public bool DiscoveryArmed { get; init; }
     public IMotionSink? MotionSink { get; init; }
+    public IPcInputSink? PcInputSink { get; init; }
+    public bool PcInputEnabled { get; init; }
 }
 
 public sealed class SecureLinkHost : IDisposable
@@ -43,6 +46,7 @@ public sealed class SecureLinkHost : IDisposable
     private readonly ProtocolVersionRange _versionRange;
     private readonly DiscoveryResponder _discovery;
     private readonly IMotionSink? _motionSink;
+    private readonly PcInputRouter? _pcInputRouter;
     private readonly long _ackIntervalTicks;
     private readonly TimeSpan _linkLostGrace;
     private readonly LossWindowCalculator _lossWindow = new(10);
@@ -52,11 +56,13 @@ public sealed class SecureLinkHost : IDisposable
     private HostSession _hostSession;
     private SecureSession? _session;
     private StateReceiver? _stateReceiver;
+    private ControlChannel? _controlChannel;
     private EndPoint? _activeEndPoint;
     private string? _activeDeviceId;
     private byte[]? _cachedMsg0Bytes;
     private byte[]? _cachedMsg1Frame;
     private int _awaitingFirstEncryptedFrame;
+    private bool _pcInputEnabled;
     private long _generation;
     private uint _sessionId;
     private long _hostTxCounter;
@@ -92,6 +98,9 @@ public sealed class SecureLinkHost : IDisposable
         _clock = clock;
         _versionRange = options.VersionRange;
         _motionSink = options.MotionSink;
+        _pcInputRouter = options.PcInputSink is not null ? new PcInputRouter(options.PcInputSink) : null;
+        _pcInputEnabled = options.PcInputEnabled;
+        _pcInputRouter?.SetEnabled(_pcInputEnabled);
         _receiverOptions = options.ReceiverOptions ?? new StateReceiverOptions();
         _hostLoadMonitor = options.HostLoadMonitor ?? new ProcessHostLoadMonitor(clock);
         _rateLimiter = options.RateLimiter ?? new HandshakeRateLimiter(clock);
@@ -125,6 +134,39 @@ public sealed class SecureLinkHost : IDisposable
     public byte NegotiatedVersion { get { lock (_gate) return _session?.NegotiatedVersion ?? 0; } }
     public bool IsPlugged => _padLifecycle.IsPlugged;
     public bool DiscoveryArmed { get => _discovery.IsArmed; set => _discovery.IsArmed = value; }
+    public bool PcInputEnabled { get { lock (_gate) return _pcInputEnabled; } }
+
+    public void SetPcInputEnabled(bool enabled)
+    {
+        bool changed;
+        SecureSession? session = null;
+        uint sessionId = 0;
+        EndPoint? remoteEndPoint = null;
+        ControlChannel? controlChannel = null;
+
+        lock (_gate)
+        {
+            changed = _pcInputEnabled != enabled;
+            _pcInputEnabled = enabled;
+            if (!_disposed &&
+                _session is not null &&
+                _session.IsEstablished &&
+                _activeEndPoint is not null &&
+                _controlChannel is not null)
+            {
+                session = _session;
+                sessionId = _sessionId;
+                remoteEndPoint = _activeEndPoint;
+                controlChannel = _controlChannel;
+            }
+        }
+
+        if (changed)
+            _pcInputRouter?.SetEnabled(enabled);
+
+        if (changed && session is not null && remoteEndPoint is not null && controlChannel is not null)
+            SendEncryptedConfig(session, sessionId, controlChannel, enabled, remoteEndPoint);
+    }
 
     public HostStatsSample TakeStatsSample()
     {
@@ -207,11 +249,14 @@ public sealed class SecureLinkHost : IDisposable
             _session = null;
             receiverToDispose = _stateReceiver;
             _stateReceiver = null;
+            _controlChannel = null;
             hostSessionToDispose = _hostSession;
         }
 
         _pad.Rumble -= OnPadRumble;
+        _rumbleSender.Stop(sendZero: false);
         _rumbleSender.Dispose();
+        _pcInputRouter?.ReleaseAll();
         _motionSink?.OnSessionStateChanged(false);
         receiverToDispose?.Dispose();
         sessionToDispose?.Dispose();
@@ -345,6 +390,7 @@ public sealed class SecureLinkHost : IDisposable
 
             long gen = ++_generation;
             var receiver = new StateReceiver(_clock, _receiverOptions);
+            var controlChannel = new ControlChannel(_clock);
             string deviceId = matchedDevice.DeviceId;
             bool sameDeviceResume = _hostSession.State is SessionState.Active or SessionState.LinkLost &&
                                     string.Equals(_activeDeviceId, deviceId, StringComparison.Ordinal);
@@ -361,11 +407,14 @@ public sealed class SecureLinkHost : IDisposable
                 hostSession.BeginHandshake();
             }
 
+            controlChannel.SendAck += ackMsgId => OnControlSendAck(gen, candidate, ackMsgId);
+            controlChannel.Delivered += msg => OnControlDelivered(gen, in msg);
             receiver.StateReady += state => OnStateReady(gen, hostSession, deviceId, in state);
             receiver.Neutralize += () => OnWatchdogNeutralize(gen, hostSession);
 
             _session = candidate;
             _stateReceiver = receiver;
+            _controlChannel = controlChannel;
             _hostSession = hostSession;
             _sessionId = candidate.SessionId;
             _activeDeviceId = deviceId;
@@ -379,6 +428,7 @@ public sealed class SecureLinkHost : IDisposable
         }
 
         _rumbleSender.Stop(sendZero: false);
+        _pcInputRouter?.ReleaseAll();
         oldReceiver?.Dispose();
         oldSession?.Dispose();
         oldHostSession?.Dispose();
@@ -400,6 +450,7 @@ public sealed class SecureLinkHost : IDisposable
     {
         SecureSession? session;
         StateReceiver? receiver;
+        ControlChannel? controlChannel;
         HostSession hostSession;
         uint activeSid;
 
@@ -416,6 +467,7 @@ public sealed class SecureLinkHost : IDisposable
 
             session = _session;
             receiver = _stateReceiver;
+            controlChannel = _controlChannel;
             hostSession = _hostSession;
             activeSid = _sessionId;
         }
@@ -426,14 +478,21 @@ public sealed class SecureLinkHost : IDisposable
 
         if (Volatile.Read(ref _awaitingFirstEncryptedFrame) == 1)
         {
+            bool sendInitialConfig = false;
+            bool pcInputEnabled = false;
             lock (_gate)
             {
-                if (_session == session)
+                if (_session == session && _awaitingFirstEncryptedFrame == 1)
                 {
                     _activeEndPoint = remoteEndPoint;
                     Volatile.Write(ref _awaitingFirstEncryptedFrame, 0);
+                    sendInitialConfig = controlChannel is not null;
+                    pcInputEnabled = _pcInputEnabled;
                 }
             }
+
+            if (sendInitialConfig && controlChannel is not null)
+                SendEncryptedConfig(session, activeSid, controlChannel, pcInputEnabled, remoteEndPoint);
         }
 
         if (!FrameReader.TryReadHeader(plainBuf[..plainLen], out FrameHeader innerHeader, out ReadOnlySpan<byte> innerPayload, out _) ||
@@ -462,7 +521,33 @@ public sealed class SecureLinkHost : IDisposable
                     SendEncryptedAck(session, activeSid, innerHeader.Counter, statePayload.PhoneTimestampUs, receiver, 0, remoteEndPoint);
                 break;
 
+            case MessageType.Keyboard when hasReliable && controlChannel is not null:
+                receiver?.NoteNonStateCounter(innerHeader.Counter);
+                controlChannel.Receive(MessageType.Keyboard, in reliable, body);
+                break;
+
+            case MessageType.Mouse when !hasReliable && FrameReader.TryReadMouse(body, out MousePayload mouse, out _):
+                receiver?.NoteNonStateCounter(innerHeader.Counter);
+                bool mouseAllowed = false;
+                long mouseEpoch = 0;
+                lock (_gate)
+                {
+                    if (!_disposed &&
+                        _session == session &&
+                        _hostSession.State == SessionState.Active &&
+                        _pcInputEnabled &&
+                        _pcInputRouter is not null)
+                    {
+                        mouseAllowed = true;
+                        mouseEpoch = _pcInputRouter.Epoch;
+                    }
+                }
+                if (mouseAllowed)
+                    _pcInputRouter?.ApplyMouse(in mouse, innerHeader.Counter, mouseEpoch);
+                break;
+
             case MessageType.Ping when !hasReliable && FrameReader.TryReadPing(body, out PingPayload ping, out _):
+                receiver?.NoteNonStateCounter(innerHeader.Counter);
                 SendEncryptedPong(session, activeSid, ping.SenderTimestampUs, remoteEndPoint);
                 break;
 
@@ -496,9 +581,11 @@ public sealed class SecureLinkHost : IDisposable
             Volatile.Write(ref _awaitingFirstEncryptedFrame, 0);
             receiverToDispose = _stateReceiver;
             _stateReceiver = null;
+            _controlChannel = null;
         }
 
         _rumbleSender.Stop(sendZero: false);
+        _pcInputRouter?.ReleaseAll();
         _motionSink?.OnSessionStateChanged(false);
         receiverToDispose?.Dispose();
         sessionToDispose?.Dispose();
@@ -533,8 +620,90 @@ public sealed class SecureLinkHost : IDisposable
         }
 
         _rumbleSender.Stop(sendZero: false);
+        _pcInputRouter?.ReleaseAll();
         _motionSink?.OnSessionStateChanged(false);
         session.OnWatchdogTimeout();
+    }
+
+    private void OnControlSendAck(long generation, SecureSession session, ushort ackMsgId)
+    {
+        EndPoint? remoteEndPoint;
+        uint sessionId;
+        lock (_gate)
+        {
+            if (_disposed || generation != _generation || _session != session || _activeEndPoint is null)
+                return;
+            remoteEndPoint = _activeEndPoint;
+            sessionId = _sessionId;
+        }
+
+        SendEncryptedAck(session, sessionId, 0, 0, null, ackMsgId, remoteEndPoint);
+    }
+
+    private void OnControlDelivered(long generation, in ControlMessage message)
+    {
+        if (message.Type != MessageType.Keyboard)
+            return;
+
+        bool allowed = false;
+        long keyboardEpoch = 0;
+        lock (_gate)
+        {
+            if (!_disposed &&
+                generation == _generation &&
+                _hostSession.State == SessionState.Active &&
+                _pcInputEnabled &&
+                _pcInputRouter is not null)
+            {
+                allowed = true;
+                keyboardEpoch = _pcInputRouter.Epoch;
+            }
+        }
+
+        if (!allowed)
+            return;
+
+        if (FrameReader.TryReadKeyboard(message.Body.Span, out KeyboardPayload keyboard, out _))
+            _pcInputRouter?.ApplyKeyboard(in keyboard, keyboardEpoch);
+    }
+
+    private void SendEncryptedConfig(
+        SecureSession session,
+        uint sessionId,
+        ControlChannel controlChannel,
+        bool pcInputEnabled,
+        EndPoint remoteEndPoint)
+    {
+        ConfigFeatures features = ConfigFeatures.Rumble;
+        if (_motionSink is not null)
+            features |= ConfigFeatures.Motion;
+        if (pcInputEnabled)
+            features |= ConfigFeatures.PcInput;
+
+        var config = new ConfigPayload(
+            PhantomPadDefaults.SendCapHz,
+            (ushort)Math.Clamp(PhantomPadDefaults.IdleGrace.TotalSeconds, 0, ushort.MaxValue),
+            features);
+
+        Span<byte> body = stackalloc byte[ProtocolConstants.ConfigBodySize];
+        Span<byte> tempFrame = stackalloc byte[ProtocolConstants.HeaderSize + ProtocolConstants.ReliablePrefixSize + ProtocolConstants.ConfigBodySize];
+        var tempHeader = new FrameHeader(ProtocolConstants.Version1, MessageType.Config, FrameFlags.Reliable, sessionId, 0);
+        if (!FrameWriter.TryWriteConfig(tempFrame, in tempHeader, new ReliablePrefix(1, 0), in config, out _))
+            return;
+        tempFrame.Slice(ProtocolConstants.HeaderSize + ProtocolConstants.ReliablePrefixSize, ProtocolConstants.ConfigBodySize).CopyTo(body);
+
+        if (!controlChannel.TrySend(MessageType.Config, body, out ushort msgId))
+            return;
+
+        Span<byte> plain = stackalloc byte[ProtocolConstants.HeaderSize + ProtocolConstants.ReliablePrefixSize + ProtocolConstants.ConfigBodySize];
+        Span<byte> enc = stackalloc byte[plain.Length + ProtocolConstants.AeadTagSize];
+        ulong counter = (ulong)Interlocked.Increment(ref _hostTxCounter);
+        var hdr = new FrameHeader(ProtocolConstants.Version1, MessageType.Config, FrameFlags.Reliable, sessionId, counter);
+        if (FrameWriter.TryWriteConfig(plain, in hdr, new ReliablePrefix(msgId, 0), in config, out int plainLen) &&
+            session.Encrypt(plain[..plainLen], enc, out int encLen, out _))
+        {
+            _transport.Send(enc[..encLen], remoteEndPoint);
+        }
     }
 
     private void OnPadRumble(byte largeMotor, byte smallMotor)

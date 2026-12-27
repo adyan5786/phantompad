@@ -3,6 +3,7 @@ package io.github.adyan5786.phantompad.core.session
 import io.github.adyan5786.phantompad.core.pad.StateSenderOptions
 import io.github.adyan5786.phantompad.core.protocol.AckPayload
 import io.github.adyan5786.phantompad.core.protocol.ByeReason
+import io.github.adyan5786.phantompad.core.protocol.ConfigPayload
 import io.github.adyan5786.phantompad.core.protocol.ProtocolVersionRange
 import io.github.adyan5786.phantompad.core.protocol.RumblePayload
 import io.github.adyan5786.phantompad.core.time.IClock
@@ -28,6 +29,7 @@ class PhoneLinkSession(
     private val probeTagProvider: (() -> Long)? = null,
     private val onRebindSocket: (() -> Unit)? = null,
     private val onRumbleReceived: ((RumblePayload) -> Unit)? = null,
+    private val onConfigReceived: ((ConfigPayload) -> Unit)? = null,
 ) : Closeable {
 
     private val actionQueue = ArrayDeque<PhoneAction>()
@@ -51,11 +53,21 @@ class PhoneLinkSession(
     var pendingSocketRebind: Boolean = false
         private set
     val isSenderRunning: Boolean get() = client?.isSenderRunning == true
+    val isPcInputActive: Boolean get() = client?.isPcInputActive == true
 
     fun connect(): Boolean = !closed && session.apply(PhoneSessionEvent.UserConnect).accepted
-    fun userDisconnect() { if (!closed && session.state != PhoneSessionState.Home) session.apply(PhoneSessionEvent.UserDisconnect) }
-    fun onScreenOff() { if (!closed && isConnectedOrReconnecting()) session.apply(PhoneSessionEvent.ScreenOff) }
-    fun onAppBackground() { if (!closed && isConnectedOrReconnecting()) session.apply(PhoneSessionEvent.AppBackground) }
+    fun userDisconnect() {
+        client?.releaseAllPcInput()
+        if (!closed && session.state != PhoneSessionState.Home) session.apply(PhoneSessionEvent.UserDisconnect)
+    }
+    fun onScreenOff() {
+        client?.releaseAllPcInput()
+        if (!closed && isConnectedOrReconnecting()) session.apply(PhoneSessionEvent.ScreenOff)
+    }
+    fun onAppBackground() {
+        client?.releaseAllPcInput()
+        if (!closed && isConnectedOrReconnecting()) session.apply(PhoneSessionEvent.AppBackground)
+    }
     fun onAppForeground() {
         if (closed) return
         if (session.state == PhoneSessionState.Suspended) {
@@ -120,6 +132,25 @@ class PhoneLinkSession(
         )
     }
 
+    fun submitKeyboard(action: Int, keyCode: Int, modifiers: Int): Boolean {
+        if (closed) return false
+        if (session.state != PhoneSessionState.Active && session.state != PhoneSessionState.Weak) return false
+        session.onInputActivity()
+        return client?.submitKeyboard(action, keyCode, modifiers) == true
+    }
+
+    fun submitMouse(dx: Int, dy: Int, scrollX: Int, scrollY: Int, buttons: Int): Boolean {
+        if (closed) return false
+        if (session.state != PhoneSessionState.Active && session.state != PhoneSessionState.Weak) return false
+        session.onInputActivity()
+        return client?.submitMouse(dx, dy, scrollX, scrollY, buttons) == true
+    }
+
+    fun releaseAllPcInput() {
+        if (closed) return
+        client?.releaseAllPcInput()
+    }
+
     fun onDatagramReceived(frame: ByteArray, length: Int = frame.size) {
         if (closed) return
         client?.onDatagramReceived(frame, length)
@@ -182,12 +213,14 @@ class PhoneLinkSession(
                 client?.startSender()
             }
             is PhoneAction.SendBye -> {
+                client?.releaseAllPcInput()
                 client?.stopSender()
                 setSensors(false)
                 setLocks(false)
                 client?.sendBye(action.reason)
             }
             PhoneAction.StopSensorsAndSender -> {
+                client?.releaseAllPcInput()
                 client?.stopSender()
                 setSensors(false)
                 setLocks(false)
@@ -203,6 +236,7 @@ class PhoneLinkSession(
                 }
                 reconnectDelayTask?.cancel()
                 reconnectDelayTask = null
+                client?.releaseAllPcInput()
                 setSensors(false)
                 setLocks(false)
                 closeClient(byeReason = null)
@@ -263,6 +297,11 @@ class PhoneLinkSession(
                     (session.state == PhoneSessionState.Active || session.state == PhoneSessionState.Weak)
                 ) {
                     onRumbleReceived?.invoke(rumble)
+                }
+            },
+            onConfigReceived = { cfg ->
+                if (!closed && gen == clientGeneration) {
+                    onConfigReceived?.invoke(cfg)
                 }
             },
             stateSenderOptions = stateSenderOptions,

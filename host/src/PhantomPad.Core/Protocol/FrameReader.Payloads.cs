@@ -381,4 +381,129 @@ public static partial class FrameReader
         error = ProtocolErrorCode.None;
         return true;
     }
+
+    public static bool TryReadKeyboardFrame(
+        ReadOnlySpan<byte> frame,
+        out FrameHeader header,
+        out ReliablePrefix reliable,
+        out KeyboardPayload keyboard,
+        out ProtocolErrorCode error)
+    {
+        if (!TryReadHeader(frame, out header, out ReadOnlySpan<byte> payload, out error))
+        {
+            reliable = default;
+            keyboard = default;
+            return false;
+        }
+
+        if (header.Type != MessageType.Keyboard ||
+            (header.Flags & FrameFlags.Reliable) == 0 ||
+            (header.Flags & FrameFlags.Encrypted) != 0)
+        {
+            reliable = default;
+            keyboard = default;
+            error = ProtocolErrorCode.MalformedFrame;
+            return false;
+        }
+
+        if (!TryReadReliablePrefix(payload, out reliable, out ReadOnlySpan<byte> body, out error))
+        {
+            keyboard = default;
+            return false;
+        }
+
+        return TryReadKeyboard(body, out keyboard, out error);
+    }
+
+    public static bool TryReadKeyboard(
+        ReadOnlySpan<byte> body,
+        out KeyboardPayload keyboard,
+        out ProtocolErrorCode error)
+    {
+        if (body.Length != ProtocolConstants.KeyboardBodySize)
+        {
+            keyboard = default;
+            error = ProtocolErrorCode.MalformedFrame;
+            return false;
+        }
+
+        byte action = body[0];
+        PcKeyCode keyCode = (PcKeyCode)BinaryPrimitives.ReadUInt16LittleEndian(body.Slice(1, 2));
+        byte modifiers = body[3];
+        uint reserved = BinaryPrimitives.ReadUInt32LittleEndian(body.Slice(4, 4));
+
+        if (action > (byte)KeyboardAction.Up ||
+            !keyCode.IsDefined() ||
+            (modifiers & ~ProtocolConstants.ValidKeyboardModifiersMask) != 0 ||
+            reserved != 0)
+        {
+            keyboard = default;
+            error = ProtocolErrorCode.MalformedFrame;
+            return false;
+        }
+
+        keyboard = new KeyboardPayload((KeyboardAction)action, keyCode, (KeyboardModifiers)modifiers, reserved);
+        error = ProtocolErrorCode.None;
+        return true;
+    }
+
+    public static bool TryReadMouseFrame(
+        ReadOnlySpan<byte> frame,
+        out FrameHeader header,
+        out MousePayload mouse,
+        out ProtocolErrorCode error)
+    {
+        if (!TryReadHeader(frame, out header, out ReadOnlySpan<byte> payload, out error))
+        {
+            mouse = default;
+            return false;
+        }
+
+        if (header.Type != MessageType.Mouse ||
+            (header.Flags & (FrameFlags.Reliable | FrameFlags.Encrypted)) != 0)
+        {
+            mouse = default;
+            error = ProtocolErrorCode.MalformedFrame;
+            return false;
+        }
+
+        return TryReadMouse(payload, out mouse, out error);
+    }
+
+    public static bool TryReadMouse(
+        ReadOnlySpan<byte> payload,
+        out MousePayload mouse,
+        out ProtocolErrorCode error)
+    {
+        if (payload.Length != ProtocolConstants.MousePayloadSize)
+        {
+            mouse = default;
+            error = ProtocolErrorCode.MalformedFrame;
+            return false;
+        }
+
+        byte buttons = payload[8];
+        byte flags = payload[9];
+        ushort reserved = BinaryPrimitives.ReadUInt16LittleEndian(payload.Slice(10, 2));
+
+        if ((buttons & ~ProtocolConstants.ValidMouseButtonsMask) != 0 ||
+            flags != 0 ||
+            reserved != 0)
+        {
+            mouse = default;
+            error = ProtocolErrorCode.MalformedFrame;
+            return false;
+        }
+
+        mouse = new MousePayload(
+            BinaryPrimitives.ReadInt16LittleEndian(payload.Slice(0, 2)),
+            BinaryPrimitives.ReadInt16LittleEndian(payload.Slice(2, 2)),
+            BinaryPrimitives.ReadInt16LittleEndian(payload.Slice(4, 2)),
+            BinaryPrimitives.ReadInt16LittleEndian(payload.Slice(6, 2)),
+            (MouseButtons)buttons,
+            flags,
+            reserved);
+        error = ProtocolErrorCode.None;
+        return true;
+    }
 }

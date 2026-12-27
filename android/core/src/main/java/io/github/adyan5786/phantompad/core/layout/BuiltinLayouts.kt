@@ -10,6 +10,7 @@ object BuiltinLayouts {
     const val FPS_ID: String = LayoutPresets.FPS_ID
     const val RACING_ID: String = LayoutPresets.RACING_ID
     const val MINIMAL_ID: String = LayoutPresets.MINIMAL_ID
+    const val MEDIA_MOUSE_ID: String = LayoutPresets.MEDIA_MOUSE_ID
 
     const val DEFAULT_ID: String = LayoutPresets.DEFAULT_ID
 
@@ -20,6 +21,7 @@ object BuiltinLayouts {
     val FPS: LayoutDocument get() = LayoutPresets.FPS
     val RACING: LayoutDocument get() = LayoutPresets.RACING
     val MINIMAL: LayoutDocument get() = LayoutPresets.MINIMAL
+    val MEDIA_MOUSE: LayoutDocument get() = LayoutPresets.MEDIA_MOUSE
 
     val ALL: List<LayoutDocument> get() = LayoutPresets.ALL
 

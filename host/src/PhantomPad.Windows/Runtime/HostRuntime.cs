@@ -2,6 +2,7 @@ using System.Net;
 using System.Reflection;
 using PhantomPad.Core.Motion;
 using PhantomPad.Core.Pad;
+using PhantomPad.Core.PcInput;
 using PhantomPad.Core.Protocol;
 using PhantomPad.Core.Session;
 using PhantomPad.Core.Stats;
@@ -11,6 +12,7 @@ using PhantomPad.Core.Trust;
 using PhantomPad.Windows.Logging;
 using PhantomPad.Windows.Network;
 using PhantomPad.Windows.Pad;
+using PhantomPad.Windows.PcInput;
 using PhantomPad.Windows.Trust;
 
 namespace PhantomPad.Windows.Runtime;
@@ -37,6 +39,7 @@ public sealed record HostRuntimeOptions
     public int? TapHoldMs { get; init; }
     public bool DsuEnabled { get; init; }
     public ushort DsuPort { get; init; } = DsuConstants.DefaultPort;
+    public bool PcInputEnabled { get; init; }
     public VirtualControllerType ControllerType { get; init; } = VirtualControllerType.Xbox360;
     public Action<string>? Log { get; init; }
 }
@@ -94,6 +97,7 @@ public sealed class HostRuntime : IDisposable
     private readonly ITrustedStore _store;
     private readonly IClock _clock;
     private readonly IVirtualPadBackend _padBackend;
+    private readonly IPcInputSink _pcInputSink;
     private readonly Func<IPEndPoint, InterfacePolicy, Action<string>?, ITransport> _transportFactory;
     private readonly Func<IPEndPoint, ITransport> _dsuTransportFactory;
     private readonly RollingFileLogger? _fileLogger;
@@ -138,11 +142,13 @@ public sealed class HostRuntime : IDisposable
         Func<IPEndPoint, InterfacePolicy, Action<string>?, ITransport>? transportFactory = null,
         Func<IPEndPoint, ITransport>? dsuTransportFactory = null,
         RollingFileLogger? fileLogger = null,
-        IVirtualPadBackend? padBackend = null)
+        IVirtualPadBackend? padBackend = null,
+        IPcInputSink? pcInputSink = null)
     {
         _store = store ?? new WindowsTrustedStore();
         _clock = clock ?? SystemClock.Instance;
         _padBackend = padBackend ?? (padFactory is not null ? new FactoryPadBackend(padFactory) : new ViGemPadBackend());
+        _pcInputSink = pcInputSink ?? new WindowsPcInputSink();
         _transportFactory = transportFactory ?? CreateDefaultTransport;
         _dsuTransportFactory = dsuTransportFactory ?? CreateLoopbackDsuTransport;
         _fileLogger = fileLogger;
@@ -182,6 +188,11 @@ public sealed class HostRuntime : IDisposable
     public string? ConnectedDeviceName
     {
         get { lock (_gate) return _connectedDeviceName; }
+    }
+
+    public string? ConnectedDeviceId
+    {
+        get { lock (_gate) return _connectedDeviceId; }
     }
 
     public string? LastError
@@ -261,6 +272,27 @@ public sealed class HostRuntime : IDisposable
             host = _secureHost;
 
         return host is not null && host.TrySendRumblePulse(200, 128, durationMs);
+    }
+
+    public bool PcInputEnabled
+    {
+        get
+        {
+            SecureLinkHost? host;
+            lock (_gate)
+                host = _secureHost;
+
+            return host?.PcInputEnabled ?? false;
+        }
+    }
+
+    public void SetPcInputEnabled(bool enabled)
+    {
+        SecureLinkHost? host;
+        lock (_gate)
+            host = _secureHost;
+
+        host?.SetPcInputEnabled(enabled);
     }
 
     public bool TrySetControllerType(VirtualControllerType controllerType)
@@ -424,6 +456,8 @@ public sealed class HostRuntime : IDisposable
                     UdpPort = options.Port,
                     DiscoveryArmed = options.DiscoveryArmed,
                     MotionSink = motionSink,
+                    PcInputSink = _pcInputSink,
+                    PcInputEnabled = options.PcInputEnabled,
                     ReceiverOptions = options.TapHoldMs is int tapHoldMs
                         ? new StateReceiverOptions { TapHoldMs = tapHoldMs }
                         : null,

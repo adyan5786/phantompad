@@ -121,6 +121,22 @@ class FrameFuzzAndRoundTripTests {
         n = FrameWriter.tryWriteRumble(buf, 0, h(MessageType.RUMBLE), rumbleIn)
         assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadHeader(buf, 0, n, hr))
         assertEquals(rumbleIn, FrameReaderPayloads.tryReadRumble(buf, hr.payloadOffset, hr.payloadLength).value)
+
+        val kbIn = KeyboardPayload(KeyboardAction.TAP, PcKeyCode.C.code, KeyboardModifiers.CTRL or KeyboardModifiers.SHIFT)
+        n = FrameWriter.tryWriteKeyboard(buf, 0, h(MessageType.KEYBOARD, FrameFlags.RELIABLE), rel, kbIn)
+        assertTrue(n > 0)
+        val mutRel = MutableReliablePrefix()
+        val mutKb = MutableKeyboardPayload()
+        assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadKeyboardFrame(buf, 0, n, mutH, mutRel, mutKb))
+        assertEquals(rel, mutRel.toImmutable())
+        assertEquals(kbIn, mutKb.toImmutable())
+
+        val mouseIn = MousePayload(-120, 45, 120, -60, MouseButtons.LEFT or MouseButtons.FORWARD)
+        n = FrameWriter.tryWriteMouse(buf, 0, h(MessageType.MOUSE), mouseIn)
+        assertTrue(n > 0)
+        val mutMouse = MutableMousePayload()
+        assertEquals(ProtocolErrorCode.NONE, FrameReader.tryReadMouseFrame(buf, 0, n, mutH, mutMouse))
+        assertEquals(mouseIn, mutMouse.toImmutable())
     }
 
     @Test
@@ -168,6 +184,38 @@ class FrameFuzzAndRoundTripTests {
                 rxState.buttons != txState.buttons ||
                 rxState.leftX != txState.leftX ||
                 rxState.phoneTimestampUs != txState.phoneTimestampUs
+            ) {
+                allOk = false
+            }
+        }
+
+        assertTrue(allOk)
+        assertEquals(0L, minBytes)
+    }
+
+    @Test
+    fun keyboardAndMouseEncodeAndDecode_allocateZeroBytes() {
+        val kbBuf = ByteArray(ProtocolConstants.HEADER_SIZE + ProtocolConstants.RELIABLE_PREFIX_SIZE + ProtocolConstants.KEYBOARD_BODY_SIZE)
+        val mouseBuf = ByteArray(ProtocolConstants.HEADER_SIZE + ProtocolConstants.MOUSE_PAYLOAD_SIZE)
+        val txKbHeader = MutableFrameHeader(1, MessageType.KEYBOARD.code, FrameFlags.RELIABLE, 0x12345678L, 2L)
+        val txRel = MutableReliablePrefix(5, 0, 0)
+        val txKb = MutableKeyboardPayload(KeyboardAction.TAP, PcKeyCode.C.code, KeyboardModifiers.CTRL)
+        val txMouseHeader = MutableFrameHeader(1, MessageType.MOUSE.code, FrameFlags.NONE, 0x12345678L, 3L)
+        val txMouse = MutableMousePayload(120, -45, 120, -60, MouseButtons.LEFT or MouseButtons.MIDDLE)
+        val rxHeader = MutableFrameHeader()
+        val rxRel = MutableReliablePrefix()
+        val rxKb = MutableKeyboardPayload()
+        val rxMouse = MutableMousePayload()
+
+        var allOk = true
+        val minBytes = AllocationProbe.minAllocatedBytes {
+            val kn = FrameWriter.tryWriteKeyboard(kbBuf, 0, txKbHeader, txRel, txKb)
+            val mn = FrameWriter.tryWriteMouse(mouseBuf, 0, txMouseHeader, txMouse)
+            if (kn <= 0 || mn <= 0 ||
+                FrameReader.tryReadKeyboardFrame(kbBuf, 0, kn, rxHeader, rxRel, rxKb) != ProtocolErrorCode.NONE ||
+                rxKb.keyCode != txKb.keyCode ||
+                FrameReader.tryReadMouseFrame(mouseBuf, 0, mn, rxHeader, rxMouse) != ProtocolErrorCode.NONE ||
+                rxMouse.dx != txMouse.dx
             ) {
                 allOk = false
             }
@@ -314,6 +362,8 @@ class FrameFuzzAndRoundTripTests {
         add(FrameWriter.tryWriteConfig(buf, 0, h(MessageType.CONFIG, FrameFlags.RELIABLE), rel, ConfigPayload(125, 300, ConfigFeatures.RUMBLE)))
         add(FrameWriter.tryWriteLayout(buf, 0, h(MessageType.LAYOUT, FrameFlags.RELIABLE), rel, LayoutPayload(1L, 0, 1, byteArrayOf(1, 2, 3))))
         add(FrameWriter.tryWriteRumble(buf, 0, h(MessageType.RUMBLE), RumblePayload(100, 200, 50)))
+        add(FrameWriter.tryWriteKeyboard(buf, 0, h(MessageType.KEYBOARD, FrameFlags.RELIABLE), rel, KeyboardPayload(KeyboardAction.TAP, PcKeyCode.A.code, KeyboardModifiers.CTRL)))
+        add(FrameWriter.tryWriteMouse(buf, 0, h(MessageType.MOUSE), MousePayload(10, -10, 120, 0, MouseButtons.LEFT)))
         return out.toTypedArray()
     }
 

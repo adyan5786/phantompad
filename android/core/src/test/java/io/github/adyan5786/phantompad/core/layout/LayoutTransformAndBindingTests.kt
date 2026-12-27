@@ -8,6 +8,7 @@ import io.github.adyan5786.phantompad.core.input.RectZone
 import io.github.adyan5786.phantompad.core.input.SafeInsets
 import io.github.adyan5786.phantompad.core.input.StickTarget
 import io.github.adyan5786.phantompad.core.input.StickWidget
+import io.github.adyan5786.phantompad.core.input.TouchpadWidget
 import io.github.adyan5786.phantompad.core.input.TriggerTarget
 import io.github.adyan5786.phantompad.core.input.TriggerWidget
 import io.github.adyan5786.phantompad.core.input.WidgetColorRole
@@ -17,6 +18,7 @@ import io.github.adyan5786.phantompad.core.motion.LandscapeRotation
 import io.github.adyan5786.phantompad.core.motion.MotionConfig
 import io.github.adyan5786.phantompad.core.motion.MotionOutput
 import io.github.adyan5786.phantompad.core.pad.PadButtons
+import io.github.adyan5786.phantompad.core.protocol.PcKeyCode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -251,6 +253,12 @@ class LayoutTransformAndBindingTests {
 
         val reservedVisual = built.visuals.first { it.label == "K" }
         assertEquals(PadButtons.NONE, reservedVisual.buttonMask)
+        val keyWidget = built.widgets.filterIsInstance<ButtonWidget>().first { it.id == reservedVisual.widgetId }
+        assertEquals(PcKeyCode.SPACE.code, keyWidget.pcKeyCode)
+
+        val mediaBuilt = ControllerWidgetLayout.fromDocument(LayoutPresets.MEDIA_MOUSE, bounds)
+        val tp = mediaBuilt.widgets.filterIsInstance<TouchpadWidget>().single()
+        assertTrue(tp.tapToClick && tp.twoFingerScroll && !tp.invertScroll)
 
         assertTrue(built.visuals.first { it.label == "GYRO" }.isGyroControl)
         assertTrue(built.visuals.first { it.label == "REC" }.isRecenterControl)

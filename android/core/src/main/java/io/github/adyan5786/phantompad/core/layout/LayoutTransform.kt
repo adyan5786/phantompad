@@ -14,6 +14,7 @@ import io.github.adyan5786.phantompad.core.input.StickOriginMode
 import io.github.adyan5786.phantompad.core.input.StickSpec
 import io.github.adyan5786.phantompad.core.input.StickTarget
 import io.github.adyan5786.phantompad.core.input.StickWidget
+import io.github.adyan5786.phantompad.core.input.TouchpadWidget
 import io.github.adyan5786.phantompad.core.input.TriggerSpec
 import io.github.adyan5786.phantompad.core.input.TriggerWidget
 import io.github.adyan5786.phantompad.core.input.WidgetColorRole
@@ -286,10 +287,45 @@ object LayoutTransform {
                     )
                 }
 
+                WidgetType.TOUCHPAD -> {
+                    val opts = lw.touchpadOptions
+                    val sens = opts?.sensitivity?.takeIf { it.isFinite() && it > 0f }
+                        ?: TouchpadOptions.DEFAULT_SENSITIVITY
+                    val id = nextId++
+                    widgets.add(
+                        TouchpadWidget(
+                            id = id,
+                            zOrder = zOrder,
+                            hitShape = padRect(rect, hitPad),
+                            sensitivity = sens,
+                            tapToClick = opts?.tapToClick ?: true,
+                            twoFingerScroll = opts?.twoFingerScroll ?: true,
+                            invertScroll = opts?.invertScroll ?: false,
+                        ),
+                    )
+                    visuals.add(
+                        WidgetVisual(
+                            widgetId = id,
+                            kind = WidgetVisualKind.TOUCHPAD,
+                            shape = rect,
+                            label = lw.label,
+                            iconId = lw.iconId,
+                            colorRole = colorRole,
+                            visibleWhen = visCond,
+                            opacity = opacity,
+                        ),
+                    )
+                }
+
                 WidgetType.BUTTON -> {
                     var buttonMask = PadButtons.NONE
                     var isGyroControl = false
                     var isRecenterControl = false
+                    var pcKeyCode = 0
+                    var pcKeyModifiers = 0
+                    var mouseButtonMask = 0
+                    var mouseMoveDx = 0f
+                    var mouseMoveDy = 0f
 
                     when (val action = lw.action) {
                         is LayoutAction.GamepadButton -> {
@@ -305,12 +341,25 @@ object LayoutTransform {
                         }
                         LayoutAction.MotionSwitch -> isGyroControl = true
                         LayoutAction.Recenter -> isRecenterControl = true
+                        is LayoutAction.Key -> {
+                            val resolved = PcActionAllowlist.resolveKeyCode(action.keyCode)
+                            if (resolved != null) {
+                                pcKeyCode = resolved.code
+                                pcKeyModifiers = PcActionAllowlist.resolveModifiersMask(action.modifiers)
+                            }
+                        }
+                        is LayoutAction.MouseButton -> {
+                            mouseButtonMask = PcActionAllowlist.resolveMouseButtonMask(action.button)
+                        }
+                        is LayoutAction.MouseMove -> {
+                            if (action.dx.isFinite() && action.dy.isFinite()) {
+                                mouseMoveDx = action.dx
+                                mouseMoveDy = action.dy
+                            }
+                        }
                         is LayoutAction.Macro -> buttonMask = PadButtons.NONE // Ignored until F9
                         is LayoutAction.GamepadAxis,
                         is LayoutAction.Trigger,
-                        is LayoutAction.Key,
-                        is LayoutAction.MouseButton,
-                        is LayoutAction.MouseMove,
                         null,
                         -> buttonMask = PadButtons.NONE
                     }
@@ -333,6 +382,11 @@ object LayoutTransform {
                             isRecenterControl = isRecenterControl,
                             isToggle = isToggle,
                             visibleWhen = visCond,
+                            pcKeyCode = pcKeyCode,
+                            pcKeyModifiers = pcKeyModifiers,
+                            mouseButtonMask = mouseButtonMask,
+                            mouseMoveDx = mouseMoveDx,
+                            mouseMoveDy = mouseMoveDy,
                         ),
                     )
                     visuals.add(

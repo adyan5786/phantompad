@@ -21,12 +21,15 @@ import io.github.adyan5786.phantompad.core.layout.LayoutWidget
 import io.github.adyan5786.phantompad.core.layout.NormalizedRect
 import io.github.adyan5786.phantompad.core.layout.ResponseCurveSpec
 import io.github.adyan5786.phantompad.core.layout.StickOptions
+import io.github.adyan5786.phantompad.core.layout.TouchpadOptions
 import io.github.adyan5786.phantompad.core.layout.TriggerOptions
 import io.github.adyan5786.phantompad.core.layout.WidgetType
 import io.github.adyan5786.phantompad.core.layout.WidgetVisibilitySpec
 import io.github.adyan5786.phantompad.core.motion.GyroMode
 import io.github.adyan5786.phantompad.core.motion.MotionConfig
 import io.github.adyan5786.phantompad.core.motion.MotionOutput
+import io.github.adyan5786.phantompad.core.protocol.KeyboardAction
+import io.github.adyan5786.phantompad.core.protocol.PcKeyCode
 import io.github.adyan5786.phantompad.motion.LayoutMotionStore
 import io.github.adyan5786.phantompad.motion.MotionPrefStore
 import org.junit.Assert.assertEquals
@@ -206,10 +209,14 @@ class LayoutEditorPropertyTests {
         val vm = LayoutEditorViewModel(doc, FakeLayoutStore(listOf(doc)))
         vm.openPropertySheet()
 
-        // Supported button actions exclude Macro and reserved kinds.
-        assertEquals(3, SupportedButtonActionKind.entries.size)
+        // Supported button actions include GamepadButton, MotionSwitch, Recenter, Key, MouseButton, MouseMove.
+        assertEquals(6, SupportedButtonActionKind.entries.size)
 
-        // BUTTON: chord, MotionSwitch, Recenter, toggle
+        // BUTTON: chord, MotionSwitch, Recenter, Key, MouseButton, MouseMove, Guide, toggle
+        assertTrue(vm.setAction("btn_a", LayoutAction.GamepadButton(GamepadButtonId.GUIDE)))
+        assertTrue(vm.setAction("btn_a", LayoutAction.Key(PcKeyCode.MEDIA_PLAY_PAUSE.name, listOf("CTRL"))))
+        assertTrue(vm.setAction("btn_a", LayoutAction.MouseButton("RIGHT")))
+        assertTrue(vm.setAction("btn_a", LayoutAction.MouseMove(5f, -3f)))
         assertTrue(vm.setAction("btn_a", LayoutAction.GamepadButton(GamepadButtonId.A, listOf(GamepadButtonId.LB))))
         assertTrue(vm.setAction("btn_a", LayoutAction.MotionSwitch))
         assertTrue(vm.setAction("btn_a", LayoutAction.Recenter))
@@ -338,5 +345,117 @@ class LayoutEditorPropertyTests {
         }
         assertTrue(LayoutTransform.isHeavilyOverlapped(doc.widgets[0], doc.widgets))
         assertTrue(LayoutTransform.isHeavilyOverlapped(doc.widgets[1], doc.widgets))
+    }
+
+    @Test
+    fun touchpadAddConfigurePcControlHintAndVolumeKeyGating() {
+        val doc = sampleDoc()
+        val vm = LayoutEditorViewModel(doc, FakeLayoutStore(listOf(doc)))
+        assertFalse(hasPcInputControls(vm.document))
+
+        assertTrue(vm.addWidget(WidgetType.TOUCHPAD))
+        val tpId = vm.selectedWidgetId!!
+        assertTrue(vm.setTouchpadOptions(tpId, TouchpadOptions(sensitivity = 2.5f, tapToClick = false, twoFingerScroll = true, invertScroll = true)))
+        val tp = vm.document.widgets.first { it.id == tpId }
+        assertEquals(WidgetType.TOUCHPAD, tp.type)
+        assertEquals(2.5f, tp.touchpadOptions?.sensitivity)
+        assertEquals(false, tp.touchpadOptions?.tapToClick)
+        assertEquals(true, tp.touchpadOptions?.invertScroll)
+        assertTrue(hasPcInputControls(vm.document))
+
+        // Hitbox parity for TOUCHPAD between editor and play
+        val bounds = RectZone(0f, 0f, 1200f, 600f)
+        val edLayout = buildEditorWidgetLayout(vm.document, bounds)
+        val playLayout = LayoutTransform.buildFromDocument(vm.document, bounds, defaultHitPadPx = 0f)
+        assertEquals(edLayout.widgets.last().hitShape, playLayout.widgets.last().hitShape)
+    }
+
+    @Test
+    fun hardwareBindingsEditorUndoRedoAndUnboundVolumePassThrough() {
+        val doc = sampleDoc()
+        val vm = LayoutEditorViewModel(doc, FakeLayoutStore(listOf(doc)))
+        val volUpBinding = io.github.adyan5786.phantompad.core.layout.HardwareKeyBinding(
+            keyCode = 24,
+            label = "Volume Up",
+            action = LayoutAction.GamepadButton(GamepadButtonId.RB),
+        )
+        assertTrue(vm.upsertHardwareBinding(volUpBinding))
+        assertEquals(listOf(volUpBinding), vm.document.hardwareBindings)
+        assertTrue(vm.canUndo)
+
+        // Update existing binding
+        val updated = volUpBinding.copy(action = LayoutAction.Key("SPACE"))
+        assertTrue(vm.upsertHardwareBinding(updated))
+        assertEquals(listOf(updated), vm.document.hardwareBindings)
+        assertTrue(hasPcInputControls(vm.document))
+
+        // Undo & remove
+        vm.undo()
+        assertEquals(listOf(volUpBinding), vm.document.hardwareBindings)
+        assertTrue(vm.removeHardwareBinding(24))
+        assertTrue(vm.document.hardwareBindings.isEmpty())
+
+        // Bound Volume Up is dispatched as LayoutBinding
+        val layoutDecision = io.github.adyan5786.phantompad.resolveControllerKeyDispatch(
+            androidKeyCode = 24,
+            androidAction = 0,
+            repeatCount = 0,
+            activeBindings = listOf(volUpBinding),
+            isConnected = true,
+            isControllerActive = true,
+        )
+        assertEquals(io.github.adyan5786.phantompad.ControllerKeyDispatch.LayoutBinding(24, isDown = true), layoutDecision)
+
+        // Repeat on bound key is consumed
+        val repeatDecision = io.github.adyan5786.phantompad.resolveControllerKeyDispatch(
+            androidKeyCode = 24,
+            androidAction = 0,
+            repeatCount = 1,
+            activeBindings = listOf(volUpBinding),
+            isConnected = true,
+            isControllerActive = true,
+        )
+        assertEquals(io.github.adyan5786.phantompad.ControllerKeyDispatch.ConsumeRepeat, repeatDecision)
+
+        // Unbound Volume Down passes through to Android volume (no global override)
+        val unboundVolumeDecision = io.github.adyan5786.phantompad.resolveControllerKeyDispatch(
+            androidKeyCode = 25,
+            androidAction = 0,
+            repeatCount = 0,
+            activeBindings = listOf(volUpBinding),
+            isConnected = true,
+            isControllerActive = true,
+        )
+        assertEquals(io.github.adyan5786.phantompad.ControllerKeyDispatch.PassThrough, unboundVolumeDecision)
+
+        // Unbound non-volume key or inactive controller passes through
+        assertEquals(
+            io.github.adyan5786.phantompad.ControllerKeyDispatch.PassThrough,
+            io.github.adyan5786.phantompad.resolveControllerKeyDispatch(
+                androidKeyCode = 102,
+                androidAction = 0,
+                repeatCount = 0,
+                activeBindings = listOf(volUpBinding),
+                isConnected = true,
+                isControllerActive = true,
+            ),
+        )
+        assertEquals(
+            io.github.adyan5786.phantompad.ControllerKeyDispatch.PassThrough,
+            io.github.adyan5786.phantompad.resolveControllerKeyDispatch(
+                androidKeyCode = 24,
+                androidAction = 0,
+                repeatCount = 0,
+                activeBindings = listOf(volUpBinding),
+                isConnected = false,
+                isControllerActive = false,
+            ),
+        )
+
+        // Narrow portrait editor uses 2-row top bar; landscape stays single row
+        assertTrue(useTwoRowEditorTopBar(360))
+        assertTrue(useTwoRowEditorTopBar(412))
+        assertFalse(useTwoRowEditorTopBar(600))
+        assertFalse(useTwoRowEditorTopBar(840))
     }
 }
