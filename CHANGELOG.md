@@ -7,6 +7,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - No unreleased changes yet.
 
+## [1.3.0-beta.1] - 2027-01-02
+
+### Added
+- Optional stick `deadzoneShape` (`RADIAL` / `AXIAL`) and `outerDeadzone` (`0.0`–`0.5`, validated `deadzone + outerDeadzone < 0.99`) in `schemaVersion = 1` with editor controls and v1.2-identical defaults.
+- Optional trigger `hairTriggerThreshold` and zero-allocation `sticky` lock/unlock (`BUTTON` toggle latch and `SLIDER` hold-last-value with deadzone/start-edge unlock), `SLIDER` `Slide axis` selector (auto-defaulting `HORIZONTAL_RIGHT` when `w > h`), clipped directional fill bar, and instant lock-pip redraw.
+- Conditional `TILT` button (`LayoutAction.TiltSwitch` + `visibleWhen.tiltEnabled` for `STICK` mode with tilt enabled), `TOGGLE`/`HOLD` gating, conditional `TILT` button on the `Racing` preset, and editor/canvas support with zero-allocation label auto-fit.
+- In-session Quick Control Drawer (`Menu` pill, 150 ms flat fade, immediate input reset on open/layout switch, Back closes drawer first, `Recenter`, live layout and 3-mode motion switcher with portrait DSU guard, `Motion Companion`, `Dim screen`, and `Disconnect`).
+- Manual and persisted `Auto-dim screen when idle` (`Off` / `30 s` / `60 s` / `2 min`, tap-to-wake, guaranteed `BRIGHTNESS_OVERRIDE_NONE` restore on pause/stop/exit/dispose) and Play-only zero-allocation `OledBurnInShift` (`±2 dp` every 60 s, default ON).
+- Gyro-only **Motion Companion** mode (Connect tab entry and Quick Drawer live switch, pitch-black OLED HUD, 2D gravity tilt indicator matching the PC visualizer with local `Recenter`, `>=56 dp` `Recenter`/`Dim screen` buttons, 30 s default auto-dim fallback, neutral pad state with empty widget list, non-destructive ephemeral motion overrides, DSU zero-stick guard, and USB-right landscape lock).
+
+### Changed
+- Set fresh-install default layout and `byId` fallback to `xbox` instead of `switch`.
+- Aligned the bottom-centre `Menu` pill and `Back` hint to `safeBounds.centerX` and padded `Motion Companion` for display cutouts.
+- Updated `docs/LAYOUT_FORMAT.md` for additive `schemaVersion = 1` fields and removed the stale global volume-button toggle reference.
+
+### Fixed
+- Completed `REVIEW-V13` hardening: cleared pad-only toggle buttons in `resetAll()`, emitted neutral `PadState` and PC-input releases before nulling `outputSink` on background/`onStop()`, unified the `D-042` DSU orientation lock predicate, replaced per-call `StickSample` allocation with cached computation, added `@Volatile`/locked Companion HUD reads, and removed duplicate dim-controller dispose cleanup.
+- Center-aligned `Auto-dim screen when idle` labels with equal-width `Box` buttons.
+- Fixed `SLIDER` trigger rounded-rect fill clipping, live-only fill rendering, deadzone unlock, and immediate lock-pip redraw when lock state flips without a numeric trigger change.
+- Fixed Motion Companion DSU 2D tilt dot Y-axis sign parity and immediate local `Recenter` zeroing.
+
 ## [1.2.0] - 2026-12-28
 
 ### Added
