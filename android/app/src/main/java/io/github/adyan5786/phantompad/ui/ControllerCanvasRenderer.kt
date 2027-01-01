@@ -59,6 +59,8 @@ class CanvasDrawResources(densityPx: Float) {
     val dpadArmCornerPx: Float = 6f * densityPx
     val iconStrokeWidthPx: Float = (2.2f * densityPx).coerceAtLeast(2f)
     val iconPath: Path = Path()
+    val triggerClipPath: android.graphics.Path = android.graphics.Path()
+    val triggerClipRect: android.graphics.RectF = android.graphics.RectF()
     val outlineStroke: Stroke = Stroke(width = (1f * densityPx).coerceAtLeast(1f))
     val activeOutlineStroke: Stroke = Stroke(width = (2f * densityPx).coerceAtLeast(2f))
     val deadzoneStroke: Stroke = Stroke(width = (1f * densityPx).coerceAtLeast(1f))
@@ -101,12 +103,17 @@ fun DrawScope.drawControllerWidgets(
                 val r = v.shape as? RectZone ?: continue
                 val isTrigger = v.kind == WidgetVisualKind.TRIGGER
                 val triggerSpec = if (isTrigger) (widgets.getOrNull(i) as? TriggerWidget)?.spec else null
+                val isSliderTrigger = triggerSpec?.mode == TriggerMode.SLIDER
                 val locked = isTrigger && processor.isTriggerLocked(i)
                 val liveTriggerValue = if (isTrigger) processor.triggerValue(i) else 0
                 val pressed = if (isTrigger) {
-                    locked || liveTriggerValue > 0 ||
-                        (v.triggerTarget == TriggerTarget.LEFT && processor.leftTrigger > 0) ||
-                        (v.triggerTarget == TriggerTarget.RIGHT && processor.rightTrigger > 0)
+                    if (isSliderTrigger) {
+                        liveTriggerValue > 0
+                    } else {
+                        locked || liveTriggerValue > 0 ||
+                            (v.triggerTarget == TriggerTarget.LEFT && processor.leftTrigger > 0) ||
+                            (v.triggerTarget == TriggerTarget.RIGHT && processor.rightTrigger > 0)
+                    }
                 } else {
                     (v.isTiltControl && isTiltActive) ||
                         (v.buttonMask != PadButtons.NONE && (buttons and v.buttonMask) != 0) ||
@@ -286,8 +293,7 @@ private fun DrawScope.drawFlatRectWidget(
     val alpha = opacity.coerceIn(0f, 1f)
     val accent = abxyColor(role)
     val isSlider = triggerSpec?.mode == TriggerMode.SLIDER
-    val isPartialSlider = isSlider && triggerValue in 1..254
-    val fillColor = if (pressed && !isPartialSlider) accent else DesignColors.Surface
+    val fillColor = if (pressed && !isSlider) accent else DesignColors.Surface
     val borderColor = if (role == WidgetColorRole.NEUTRAL && !pressed && !locked) DesignColors.Outline else accent
     val w = rect.width
     val h = rect.height
@@ -299,8 +305,8 @@ private fun DrawScope.drawFlatRectWidget(
         size = Size(w, h),
         cornerRadius = cr,
     )
-    if (isPartialSlider) {
-        val fillFrac = (triggerValue.toFloat() / 255f).coerceIn(0f, 1f)
+    if (isSlider && triggerValue > 0) {
+        val fillFrac = (triggerValue.coerceIn(0, 255).toFloat() / 255f)
         val fillLeft: Float
         val fillTop: Float
         val fillW: Float
@@ -331,12 +337,23 @@ private fun DrawScope.drawFlatRectWidget(
                 fillTop = rect.bottom - fillH
             }
         }
-        drawRoundRect(
+        val nc = drawContext.canvas.nativeCanvas
+        res.triggerClipRect.set(rect.left, rect.top, rect.right, rect.bottom)
+        res.triggerClipPath.rewind()
+        res.triggerClipPath.addRoundRect(
+            res.triggerClipRect,
+            corner,
+            corner,
+            android.graphics.Path.Direction.CW,
+        )
+        nc.save()
+        nc.clipPath(res.triggerClipPath)
+        drawRect(
             color = if (alpha < 1f) accent.copy(alpha = accent.alpha * alpha) else accent,
             topLeft = Offset(fillLeft, fillTop),
             size = Size(fillW, fillH),
-            cornerRadius = cr,
         )
+        nc.restore()
     }
     drawRoundRect(
         color = if (alpha < 1f) borderColor.copy(alpha = borderColor.alpha * alpha) else borderColor,
@@ -347,11 +364,12 @@ private fun DrawScope.drawFlatRectWidget(
     )
     if (locked) {
         val pipR = min(w, h) * 0.08f
+        val pipInset = kotlin.math.max(pipR * 2.2f, corner * 0.45f + pipR)
         val pipColor = DesignColors.OnAccent.let { if (alpha < 1f) it.copy(alpha = it.alpha * alpha) else it }
         drawCircle(
             color = pipColor,
             radius = pipR,
-            center = Offset(rect.right - pipR * 2.1f, rect.top + pipR * 2.1f),
+            center = Offset(rect.right - pipInset, rect.top + pipInset),
         )
     }
     if (ControllerIcons.isVectorIcon(iconId)) {

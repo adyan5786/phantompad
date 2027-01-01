@@ -312,6 +312,28 @@ class MotionCompanionTests {
     }
 
     @Test
+    fun companionDsuScreenDotMatchesPcVisualizerDirections() {
+        // Flat (0, 0) -> center (0, 0)
+        assertEquals(0f, companionDsuScreenX(0f), 0.001f)
+        assertEquals(0f, companionDsuScreenY(0f), 0.001f)
+        // Tilt right (outX=+0.5, outY=0) -> right (+0.5, 0)
+        assertEquals(0.5f, companionDsuScreenX(0.5f), 0.001f)
+        assertEquals(0f, companionDsuScreenY(0f), 0.001f)
+        // Tilt left (outX=-0.5, outY=0) -> left (-0.5, 0)
+        assertEquals(-0.5f, companionDsuScreenX(-0.5f), 0.001f)
+        // Pitch up (outX=0, outY=+0.5) -> TOP on screen (negative Canvas Y)
+        assertEquals(-0.5f, companionDsuScreenY(0.5f), 0.001f)
+        // Pitch down (outX=0, outY=-0.5) -> BOTTOM on screen (positive Canvas Y)
+        assertEquals(0.5f, companionDsuScreenY(-0.5f), 0.001f)
+        // Combined top-left (ax=+0.5g, ay=-0.5g -> outX=-0.5, outY=+0.5) -> PC top-left, Phone top-left
+        assertEquals(-0.5f, companionDsuScreenX(-0.5f), 0.001f)
+        assertEquals(-0.5f, companionDsuScreenY(0.5f), 0.001f)
+        // Clamping
+        assertEquals(1f, companionDsuScreenX(2f), 0.001f)
+        assertEquals(-1f, companionDsuScreenY(2f), 0.001f)
+    }
+
+    @Test
     fun companionUsesEmptyProcessorWidgetsSoHoldSwitchesCannotSuppressMotion() {
         val layoutWithSwitches = io.github.adyan5786.phantompad.core.layout.LayoutDocument(
             id = "with_switches",

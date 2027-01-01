@@ -63,9 +63,12 @@ class MotionPadPipeline(
 
     private var smoothDsuTiltX: Float = 0f
     private var smoothDsuTiltY: Float = 0f
+    private var lastRawDsuTiltX: Float = 0f
+    private var lastRawDsuTiltY: Float = 0f
     private var dsuTiltRefX: Float = 0f
     private var dsuTiltRefY: Float = 0f
     private var hasDsuTiltSample: Boolean = false
+    private var pendingDsuTiltRecenter: Boolean = false
 
     private var companionMode: Boolean = false
 
@@ -166,11 +169,15 @@ class MotionPadPipeline(
         gyroMapper.recenter()
         tiltMapper.recenterHold()
         if (hasDsuTiltSample) {
-            dsuTiltRefX = smoothDsuTiltX
-            dsuTiltRefY = smoothDsuTiltY
+            dsuTiltRefX = lastRawDsuTiltX
+            dsuTiltRefY = lastRawDsuTiltY
+            smoothDsuTiltX = lastRawDsuTiltX
+            smoothDsuTiltY = lastRawDsuTiltY
+            pendingDsuTiltRecenter = false
         } else {
             dsuTiltRefX = 0f
             dsuTiltRefY = 0f
+            pendingDsuTiltRecenter = true
         }
         outDsuTiltX = 0f
         outDsuTiltY = 0f
@@ -309,16 +316,29 @@ class MotionPadPipeline(
             val rawTx = (ayMps2 * invG).coerceIn(-1.5f, 1.5f)
             val rawTy = (axMps2 * invG).coerceIn(-1.5f, 1.5f)
             if (rawTx.isFinite() && rawTy.isFinite()) {
-                if (!hasDsuTiltSample) {
+                lastRawDsuTiltX = rawTx
+                lastRawDsuTiltY = rawTy
+                if (pendingDsuTiltRecenter) {
+                    dsuTiltRefX = rawTx
+                    dsuTiltRefY = rawTy
                     smoothDsuTiltX = rawTx
                     smoothDsuTiltY = rawTy
                     hasDsuTiltSample = true
+                    pendingDsuTiltRecenter = false
+                    outDsuTiltX = 0f
+                    outDsuTiltY = 0f
                 } else {
-                    smoothDsuTiltX += DSU_TILT_EMA_ALPHA * (rawTx - smoothDsuTiltX)
-                    smoothDsuTiltY += DSU_TILT_EMA_ALPHA * (rawTy - smoothDsuTiltY)
+                    if (!hasDsuTiltSample) {
+                        smoothDsuTiltX = rawTx
+                        smoothDsuTiltY = rawTy
+                        hasDsuTiltSample = true
+                    } else {
+                        smoothDsuTiltX += DSU_TILT_EMA_ALPHA * (rawTx - smoothDsuTiltX)
+                        smoothDsuTiltY += DSU_TILT_EMA_ALPHA * (rawTy - smoothDsuTiltY)
+                    }
+                    outDsuTiltX = (smoothDsuTiltX - dsuTiltRefX).coerceIn(-1f, 1f)
+                    outDsuTiltY = (smoothDsuTiltY - dsuTiltRefY).coerceIn(-1f, 1f)
                 }
-                outDsuTiltX = (smoothDsuTiltX - dsuTiltRefX).coerceIn(-1f, 1f)
-                outDsuTiltY = (smoothDsuTiltY - dsuTiltRefY).coerceIn(-1f, 1f)
             }
             recomputeLocked()
         }
@@ -363,9 +383,12 @@ class MotionPadPipeline(
         hasDsuAccel = false
         smoothDsuTiltX = 0f
         smoothDsuTiltY = 0f
+        lastRawDsuTiltX = 0f
+        lastRawDsuTiltY = 0f
         dsuTiltRefX = 0f
         dsuTiltRefY = 0f
         hasDsuTiltSample = false
+        pendingDsuTiltRecenter = false
         outDsuTiltX = 0f
         outDsuTiltY = 0f
     }

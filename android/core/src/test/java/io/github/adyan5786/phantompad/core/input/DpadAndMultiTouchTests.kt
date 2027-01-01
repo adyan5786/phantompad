@@ -799,6 +799,28 @@ class DpadAndMultiTouchTests {
         assertFalse(p.isTriggerLocked(0))
         assertEquals(0, p.leftTrigger)
         assertEquals(0, p.triggerValue(0))
+
+        // Dragging to 128, lifting flips isTriggerLocked false -> true AND increments visualStateVersion
+        // even when numeric triggerValue stays 128.
+        p.onPointerDown(3L, 180f, 50f)
+        assertEquals(128, p.triggerValue(0))
+        assertFalse(p.isTriggerLocked(0))
+        val verBeforeUp = p.visualStateVersion
+        p.onPointerUp(3L)
+        assertEquals(128, p.triggerValue(0))
+        assertTrue(p.isTriggerLocked(0))
+        assertTrue("Expected visualStateVersion increment on lock flip", p.visualStateVersion > verBeforeUp)
+
+        // Tapping inside the start deadzone (x=110 => rawProg=0.05 <= deadzone=0.10) clears existing lock immediately
+        val verBeforeDzTap = p.visualStateVersion
+        assertTrue(p.onPointerDown(4L, 110f, 50f))
+        assertFalse(p.isTriggerLocked(0))
+        assertEquals(0, p.leftTrigger)
+        assertEquals(0, p.triggerValue(0))
+        assertTrue(p.visualStateVersion > verBeforeDzTap)
+        p.onPointerUp(4L)
+        assertFalse(p.isTriggerLocked(0))
+        assertEquals(0, p.triggerValue(0))
     }
 
     @Test

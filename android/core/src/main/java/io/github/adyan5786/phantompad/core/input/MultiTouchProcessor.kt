@@ -56,6 +56,8 @@ class MultiTouchProcessor(
     private val toggleStates = BooleanArray(widgets.size)
     private val widgetKeyHeld = BooleanArray(widgets.size)
     private val prevWidgetPressed = BooleanArray(widgets.size)
+    private val prevTriggerLocked = BooleanArray(widgets.size)
+    private val prevTriggerValues = IntArray(widgets.size)
     private val stickyTriggerValues = IntArray(widgets.size)
     private val currentTriggerValues = IntArray(widgets.size)
     private val stickyTriggerWasLockedOnDown = BooleanArray(widgets.size)
@@ -226,7 +228,12 @@ class MultiTouchProcessor(
     fun isTriggerLocked(widgetIdx: Int): Boolean {
         if (widgetIdx !in widgets.indices) return false
         val w = widgets[widgetIdx] as? TriggerWidget ?: return false
-        return w.spec.sticky && stickyTriggerValues[widgetIdx] > 0
+        if (!w.spec.sticky || stickyTriggerValues[widgetIdx] <= 0) return false
+        return if (w.spec.mode == TriggerMode.SLIDER) {
+            findPrimarySlotForWidget(widgetIdx) < 0
+        } else {
+            true
+        }
     }
 
     fun stickyTriggerValue(widgetIdx: Int): Int {
@@ -287,7 +294,19 @@ class MultiTouchProcessor(
             if (widget.spec.mode == TriggerMode.BUTTON) {
                 stickyTriggerValues[widgetIdx] = if (stickyTriggerValues[widgetIdx] > 0) 0 else 255
             } else {
-                stickyTriggerWasLockedOnDown[widgetIdx] = stickyTriggerValues[widgetIdx] > 0
+                val computed = TriggerMath.compute(
+                    spec = widget.spec,
+                    x = x,
+                    y = y,
+                    zone = widget.hitShape,
+                    pressed = true,
+                )
+                if (computed == 0) {
+                    stickyTriggerValues[widgetIdx] = 0
+                    stickyTriggerWasLockedOnDown[widgetIdx] = false
+                } else {
+                    stickyTriggerWasLockedOnDown[widgetIdx] = stickyTriggerValues[widgetIdx] > 0
+                }
                 stickyTriggerMoved[widgetIdx] = false
             }
         }
@@ -930,8 +949,15 @@ class MultiTouchProcessor(
         var anyWidgetPressedChanged = false
         for (i in widgets.indices) {
             val nowPressed = isWidgetPressed(i)
-            if (nowPressed != prevWidgetPressed[i]) {
+            val nowLocked = isTriggerLocked(i)
+            val nowTrigVal = currentTriggerValues[i]
+            if (nowPressed != prevWidgetPressed[i] ||
+                nowLocked != prevTriggerLocked[i] ||
+                nowTrigVal != prevTriggerValues[i]
+            ) {
                 prevWidgetPressed[i] = nowPressed
+                prevTriggerLocked[i] = nowLocked
+                prevTriggerValues[i] = nowTrigVal
                 anyWidgetPressedChanged = true
             }
         }

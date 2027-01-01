@@ -57,6 +57,10 @@ internal fun motionCompanionModeLabel(config: MotionConfig): String = when {
 internal fun isCompanionNativeDsu(config: MotionConfig): Boolean =
     config.motionOutput == MotionOutput.DSU && config.gyroMode != GyroMode.OFF
 
+internal fun companionDsuScreenX(outDsuTiltX: Float): Float = outDsuTiltX.coerceIn(-1f, 1f)
+
+internal fun companionDsuScreenY(outDsuTiltY: Float): Float = (-outDsuTiltY).coerceIn(-1f, 1f)
+
 /**
  * Minimal pitch-black (#000000) OLED-friendly gyro/motion sensor companion view.
  * Suppresses all virtual pad controls so only neutral PadState + live motion is sent.
@@ -95,8 +99,8 @@ fun MotionCompanionContent(
             val nx: Float
             val ny: Float
             if (isNativeDsu) {
-                nx = motionPipeline.outDsuTiltX.coerceIn(-1f, 1f)
-                ny = motionPipeline.outDsuTiltY.coerceIn(-1f, 1f)
+                nx = companionDsuScreenX(motionPipeline.outDsuTiltX)
+                ny = companionDsuScreenY(motionPipeline.outDsuTiltY)
             } else {
                 var sx: Short = 0
                 var sy: Short = 0
@@ -227,7 +231,11 @@ fun MotionCompanionContent(
                     .fillMaxWidth(),
             ) {
                 OutlinedButton(
-                    onClick = onRecenterMotion,
+                    onClick = {
+                        indicatorX = 0f
+                        indicatorY = 0f
+                        onRecenterMotion()
+                    },
                     enabled = !motionIsOff,
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, DesignColors.Outline),

@@ -249,4 +249,56 @@ class MotionDsuTests {
         assertEquals(0f, pipeline.outDsuTiltX, 0f)
         assertEquals(0f, pipeline.outDsuTiltY, 0f)
     }
+
+    @Test
+    fun dsuTiltPoseParityAndImmediateRecenterZeroing() {
+        val g = MotionWireEncoding.STANDARD_GRAVITY_MPS2.toFloat()
+
+        // Pose table matching PC DsuMotionConverter (AccelX=ay, AccelZ=ax) & LiveInputVisualizerViewModel
+        // (TiltX=clamp(AccelX,-1,1), TiltY=clamp(AccelZ,-1,1))
+        val poses = listOf(
+            // (ax/g, ay/g, az/g, expectedOutX, expectedOutY)
+            floatArrayOf(0f, 0f, 1f, 0f, 0f),           // flat
+            floatArrayOf(0f, 0.5f, 0.866f, 0.5f, 0f),   // tilt right
+            floatArrayOf(0f, -0.5f, 0.866f, -0.5f, 0f), // tilt left
+            floatArrayOf(0.5f, 0f, 0.866f, 0f, 0.5f),   // pitch up (+Y up)
+            floatArrayOf(-0.5f, 0f, 0.866f, 0f, -0.5f), // pitch down (-Y down)
+            floatArrayOf(0.5f, -0.5f, 0.707f, -0.5f, 0.5f), // combined top-left
+        )
+        for (pose in poses) {
+            val p = MotionPadPipeline()
+            p.setConfig(MotionConfig(gyroMode = GyroMode.ALWAYS, motionOutput = MotionOutput.DSU))
+            p.onAccel(pose[0] * g, pose[1] * g, pose[2] * g, 1_000_000L)
+            assertEquals(pose[3], p.outDsuTiltX, 0.001f)
+            assertEquals(pose[4], p.outDsuTiltY, 0.001f)
+        }
+
+        // Recenter BEFORE EMA finishes converging snaps reference to latest raw accel and stays (0, 0)
+        val p2 = MotionPadPipeline()
+        p2.setConfig(MotionConfig(gyroMode = GyroMode.ALWAYS, motionOutput = MotionOutput.DSU))
+        p2.onAccel(0f, 0f, g, 1_000_000L)
+        // Single sample at new tilted pose (-0.8g, +0.1g) -> EMA hasn't converged yet
+        p2.onAccel(0.1f * g, -0.8f * g, 0.59f * g, 2_000_000L)
+        p2.recenter()
+        assertEquals(0f, p2.outDsuTiltX, 0.0001f)
+        assertEquals(0f, p2.outDsuTiltY, 0.0001f)
+        repeat(10) { i ->
+            p2.onAccel(0.1f * g, -0.8f * g, 0.59f * g, (i + 3) * 10_000_000L)
+            assertEquals(0f, p2.outDsuTiltX, 0.0001f)
+            assertEquals(0f, p2.outDsuTiltY, 0.0001f)
+        }
+
+        // Recenter BEFORE first accel sample captures the first arriving sample as zero
+        val p3 = MotionPadPipeline()
+        p3.setConfig(MotionConfig(gyroMode = GyroMode.ALWAYS, motionOutput = MotionOutput.DSU))
+        p3.recenter()
+        p3.onAccel(0.25f * g, -0.75f * g, 0.6f * g, 1_000_000L)
+        assertEquals(0f, p3.outDsuTiltX, 0.0001f)
+        assertEquals(0f, p3.outDsuTiltY, 0.0001f)
+        repeat(5) { i ->
+            p3.onAccel(0.25f * g, -0.75f * g, 0.6f * g, (i + 2) * 10_000_000L)
+            assertEquals(0f, p3.outDsuTiltX, 0.0001f)
+            assertEquals(0f, p3.outDsuTiltY, 0.0001f)
+        }
+    }
 }
