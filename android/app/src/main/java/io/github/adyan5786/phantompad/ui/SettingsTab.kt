@@ -56,6 +56,10 @@ fun SettingsTab(
     onRumbleStrengthChange: (Int) -> Unit = {},
     refreshRateCapHz: Int,
     onRefreshRateCapChange: (Int) -> Unit,
+    oledBurnInProtection: Boolean = true,
+    onOledBurnInProtectionChange: (Boolean) -> Unit = {},
+    autoDimTimeout: AutoDimTimeout = AutoDimTimeout.OFF,
+    onAutoDimTimeoutChange: (AutoDimTimeout) -> Unit = {},
     motionConfig: MotionConfig = MotionConfig.OFF,
     activeLayoutName: String = "",
     activeLayoutOrientation: LayoutOrientation = LayoutOrientation.LANDSCAPE,
@@ -246,6 +250,73 @@ fun SettingsTab(
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "60 Hz saves battery and heat. Native uses your screen's full refresh rate (e.g. 90/120 Hz) for smoother visuals.",
+                style = MaterialTheme.typography.bodySmall,
+                color = DesignColors.TextMuted,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "OLED burn-in protection",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = DesignColors.TextPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = !oledBurnInProtection,
+                        onClick = { onOledBurnInProtectionChange(false) },
+                        enabled = enabled,
+                        colors = chipColors(),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        label = { Text("Off") },
+                    )
+                    FilterChip(
+                        selected = oledBurnInProtection,
+                        onClick = { onOledBurnInProtectionChange(true) },
+                        enabled = enabled,
+                        colors = chipColors(),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        label = { Text("On") },
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Subtly shifts controller edges by ±2 dp every minute during play.",
+                style = MaterialTheme.typography.bodySmall,
+                color = DesignColors.TextMuted,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "Auto-dim screen when idle",
+                style = MaterialTheme.typography.bodyLarge,
+                color = DesignColors.TextPrimary,
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AutoDimTimeout.entries.forEach { option ->
+                    FilterChip(
+                        selected = autoDimTimeout == option,
+                        onClick = { onAutoDimTimeoutChange(option) },
+                        enabled = enabled,
+                        colors = chipColors(),
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp),
+                        label = { Text(option.label) },
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Dims the screen while keeping the link active. Touch anywhere to wake.",
                 style = MaterialTheme.typography.bodySmall,
                 color = DesignColors.TextMuted,
             )

@@ -15,20 +15,18 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.systemGestureExclusion
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -42,12 +40,15 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -55,6 +56,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import kotlin.math.roundToInt
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -65,6 +68,7 @@ import io.github.adyan5786.phantompad.core.input.ControllerWidgetLayout
 import io.github.adyan5786.phantompad.core.input.MultiTouchProcessor
 import io.github.adyan5786.phantompad.core.input.MutableKeyEvent
 import io.github.adyan5786.phantompad.core.input.MutableMouseState
+import io.github.adyan5786.phantompad.core.input.OledBurnInShift
 import io.github.adyan5786.phantompad.core.input.PcInputAccumulator
 import io.github.adyan5786.phantompad.core.input.SafeInsets
 import io.github.adyan5786.phantompad.core.layout.BuiltinLayouts
@@ -132,20 +136,72 @@ fun ControllerScreen(
     onMouseTap: (button: Int) -> Unit = {},
     onReleaseAllPcInput: () -> Unit = {},
     onRegisterHardwareKeyHandler: (((keyCode: Int, isDown: Boolean) -> Boolean)?) -> Unit = {},
+    pcName: String = "",
+    linkLabel: String = "LAN",
+    statusLabel: String = "Connected",
+    statusColor: Color = DesignColors.Success,
+    allLayouts: List<LayoutDocument> = BuiltinLayouts.ALL,
+    onLayoutSelected: (String) -> Unit = {},
+    hasGyroSensor: Boolean = true,
+    onSelectMotionUiMode: (MotionUiMode) -> Unit = {},
+    onRecenterMotion: () -> Unit = {},
+    oledBurnInProtection: Boolean = true,
+    autoDimTimeout: AutoDimTimeout = AutoDimTimeout.OFF,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val view = LocalView.current
     val activity = context as? Activity
+    val lifecycleOwner = LocalLifecycleOwner.current
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
 
     var backHintVisible by remember { mutableStateOf(false) }
-    var exitHolding by remember { mutableStateOf(false) }
-    var exitProgress by remember { mutableFloatStateOf(0f) }
+    var overlayState by remember { mutableStateOf(PlayScreenOverlayState(lastActivityNs = System.nanoTime())) }
+    val lastActivityNsRef = remember { longArrayOf(System.nanoTime()) }
+
+    val dimController = remember(activity) {
+        ScreenDimController { brightness ->
+            val window = activity?.window ?: return@ScreenDimController
+            val attrs = window.attributes
+            attrs.screenBrightness = brightness
+            window.attributes = attrs
+        }
+    }
+
+    DisposableEffect(dimController) {
+        onDispose {
+            dimController.onDispose()
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, dimController) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                dimController.onPauseOrStop()
+                if (overlayState.isDimmed) {
+                    overlayState = overlayState.wakeFromDim(System.nanoTime())
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            dimController.onDispose()
+        }
+    }
 
     BackHandler {
-        backHintVisible = true
+        val (nextState, action) = overlayState.onBackPressed(System.nanoTime())
+        overlayState = nextState
+        when (action) {
+            PlayBackAction.CloseDrawer -> lastActivityNsRef[0] = System.nanoTime()
+            PlayBackAction.WakeDim -> {
+                dimController.wake()
+                lastActivityNsRef[0] = System.nanoTime()
+            }
+            PlayBackAction.ShowHint -> backHintVisible = true
+        }
     }
 
     LaunchedEffect(backHintVisible) {
@@ -155,35 +211,16 @@ fun ControllerScreen(
         }
     }
 
-    LaunchedEffect(exitHolding) {
-        if (!exitHolding) {
-            exitProgress = 0f
-            return@LaunchedEffect
-        }
-        val startMs = System.currentTimeMillis()
-        while (exitHolding) {
-            val elapsed = System.currentTimeMillis() - startMs
-            exitProgress = (elapsed / 1_000f).coerceIn(0f, 1f)
-            if (elapsed >= 1_000L) {
-                exitHolding = false
-                onDisconnect()
-                break
-            }
-            delay(16L)
-        }
+    LaunchedEffect(overlayState.isDimmed, dimController) {
+        dimController.setDimmed(overlayState.isDimmed)
     }
 
     val dsuActive = layoutDocument.orientation != LayoutOrientation.PORTRAIT &&
         motionOutput == MotionOutput.DSU &&
         motionConfig.gyroMode != GyroMode.OFF
-    DisposableEffect(activity, view, motionOutput, layoutDocument.orientation, dsuActive) {
+    DisposableEffect(activity, view) {
         val window = activity?.window
         val prevOrientation = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        activity?.requestedOrientation = controllerOrientationFor(
-            motionOutput = motionOutput,
-            layoutOrientation = layoutDocument.orientation,
-            isDsuActive = dsuActive,
-        )
         val insetsController = window?.let { WindowCompat.getInsetsController(it, view) }
         if (window != null && insetsController != null) {
             WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -198,6 +235,13 @@ fun ControllerScreen(
             }
             activity?.requestedOrientation = prevOrientation
         }
+    }
+    LaunchedEffect(activity, motionOutput, layoutDocument.orientation, dsuActive) {
+        activity?.requestedOrientation = controllerOrientationFor(
+            motionOutput = motionOutput,
+            layoutOrientation = layoutDocument.orientation,
+            isDsuActive = dsuActive,
+        )
     }
 
     DisposableEffect(activity, isActive) {
@@ -360,6 +404,48 @@ fun ControllerScreen(
     val currentOnMouseDelta by rememberUpdatedState(onMouseDelta)
     val currentOnMouseTap by rememberUpdatedState(onMouseTap)
 
+    val resetAllActiveInputs: () -> Unit = {
+        pcInputAccumulator.reset()
+        onReleaseAllPcInput()
+        releaseHeldInputsOnDispose(processor, motionPipeline, onPadStateChanged)
+        startPressed = false
+        renderTick++
+    }
+
+    val currentOverlayState by rememberUpdatedState(overlayState)
+
+    LaunchedEffect(autoDimTimeout, isActive, isPausedIdle, overlayState.drawerOpen, overlayState.isDimmed) {
+        if (!isActive || isPausedIdle || overlayState.drawerOpen || overlayState.isDimmed || autoDimTimeout == AutoDimTimeout.OFF) {
+            return@LaunchedEffect
+        }
+        while (true) {
+            delay(1_000L)
+            val nowNs = System.nanoTime()
+            val cur = currentOverlayState
+            if (!cur.drawerOpen && !cur.isDimmed && (nowNs - lastActivityNsRef[0]) >= autoDimTimeout.timeoutNs) {
+                overlayState = cur.copy(isDimmed = true, lastActivityNs = lastActivityNsRef[0])
+                break
+            }
+        }
+    }
+
+    var burnInShiftXPx by remember { mutableFloatStateOf(0f) }
+    var burnInShiftYPx by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(oledBurnInProtection, isActive, isPausedIdle, density.density) {
+        if (!oledBurnInProtection || !isActive || isPausedIdle) {
+            burnInShiftXPx = 0f
+            burnInShiftYPx = 0f
+            return@LaunchedEffect
+        }
+        val startMs = System.nanoTime() / 1_000_000L
+        while (true) {
+            val elapsedMs = (System.nanoTime() / 1_000_000L) - startMs
+            burnInShiftXPx = OledBurnInShift.offsetX(elapsedMs) * density.density
+            burnInShiftYPx = OledBurnInShift.offsetY(elapsedMs) * density.density
+            delay(OledBurnInShift.STEP_INTERVAL_MS)
+        }
+    }
+
     LaunchedEffect(pendingTapVersion, processor, pcInputAccumulator) {
         if (pendingTapVersion == 0) return@LaunchedEffect
         delay(225L)
@@ -378,9 +464,18 @@ fun ControllerScreen(
         }
     }
 
-    DisposableEffect(processor, motionPipeline, isActive, isPausedIdle, pcInputAccumulator, onRegisterHardwareKeyHandler) {
+    DisposableEffect(
+        processor,
+        motionPipeline,
+        isActive,
+        isPausedIdle,
+        overlayState.drawerOpen,
+        overlayState.isDimmed,
+        pcInputAccumulator,
+        onRegisterHardwareKeyHandler,
+    ) {
         val handler: (Int, Boolean) -> Boolean = { keyCode, isDown ->
-            if (!isActive || isPausedIdle || !processor.hasHardwareBinding(keyCode)) {
+            if (!isActive || isPausedIdle || overlayState.drawerOpen || overlayState.isDimmed || !processor.hasHardwareBinding(keyCode)) {
                 false
             } else {
                 var padChanged = false
@@ -463,6 +558,17 @@ fun ControllerScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .systemGestureExclusion()
+                .drawWithContent {
+                    val sx = burnInShiftXPx
+                    val sy = burnInShiftYPx
+                    if (sx != 0f || sy != 0f) {
+                        translate(left = sx, top = sy) {
+                            this@drawWithContent.drawContent()
+                        }
+                    } else {
+                        drawContent()
+                    }
+                }
                 .onSizeChanged { size ->
                     val w = size.width.toFloat()
                     val h = size.height.toFloat()
@@ -472,12 +578,13 @@ fun ControllerScreen(
                         renderTick++
                     }
                 }
-                .pointerInput(isActive, processor, edgeGuard, canvasWidth, canvasHeight) {
-                    if (!isActive) return@pointerInput
+                .pointerInput(isActive, overlayState.drawerOpen, overlayState.isDimmed, processor, edgeGuard, canvasWidth, canvasHeight) {
+                    if (!isActive || overlayState.drawerOpen || overlayState.isDimmed) return@pointerInput
                     try {
                         awaitPointerEventScope {
                             while (true) {
                                 val event = awaitPointerEvent()
+                                lastActivityNsRef[0] = System.nanoTime()
                                 val changes = event.changes
                                 var padChanged = false
                                 var pipelineChanged = false
@@ -664,47 +771,105 @@ fun ControllerScreen(
 
         if (backHintVisible) {
             Text(
-                text = "Hold Exit to leave",
+                text = "Tap Menu to disconnect",
                 color = DesignColors.TextPrimary,
                 fontSize = 12.sp,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 64.dp)
+                    .padding(bottom = 68.dp)
                     .background(color = DesignColors.Surface, shape = RoundedCornerShape(12.dp))
                     .padding(horizontal = 10.dp, vertical = 4.dp),
             )
         }
 
-        Box(
-            contentAlignment = Alignment.Center,
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 12.dp)
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .background(
-                    color = if (exitHolding) DesignColors.Accent else DesignColors.Surface,
+                    color = if (overlayState.drawerOpen) DesignColors.SurfaceRaised else DesignColors.Surface,
                     shape = RoundedCornerShape(12.dp),
                 )
-                .pointerInput(Unit) {
-                    detectTapGestures(
-                        onPress = {
-                            exitHolding = true
-                            tryAwaitRelease()
-                            exitHolding = false
-                        },
-                    )
+                .border(width = 1.dp, color = DesignColors.Outline, shape = RoundedCornerShape(12.dp))
+                .clickable {
+                    val nowNs = System.nanoTime()
+                    lastActivityNsRef[0] = nowNs
+                    overlayState = overlayState.openDrawer(nowNs, resetAllActiveInputs)
                 }
                 .padding(horizontal = 14.dp, vertical = 8.dp),
         ) {
-            if (exitHolding) {
-                CircularProgressIndicator(
-                    progress = { exitProgress },
-                    color = DesignColors.OnAccent,
-                    strokeWidth = 2.5.dp,
-                    modifier = Modifier.size(22.dp),
+            MenuLineIcon(tint = DesignColors.TextSecondary)
+            Text(text = "Menu", color = DesignColors.TextSecondary, fontSize = 12.sp)
+        }
+
+        QuickControlDrawer(
+            visible = overlayState.drawerOpen,
+            pcName = pcName,
+            linkLabel = linkLabel,
+            statusLabel = statusLabel,
+            statusColor = statusColor,
+            allLayouts = allLayouts,
+            activeLayout = layoutDocument,
+            motionConfig = motionConfig,
+            hasGyroSensor = hasGyroSensor,
+            onSelectLayout = { newId ->
+                lastActivityNsRef[0] = System.nanoTime()
+                overlayState = overlayState.selectLayout(
+                    layoutId = newId,
+                    currentLayoutId = layoutDocument.id,
+                    onResetInputs = resetAllActiveInputs,
+                    onApplyLayout = onLayoutSelected,
                 )
-            } else {
-                Text(text = "Exit", color = DesignColors.TextSecondary, fontSize = 12.sp)
-            }
+            },
+            onSelectMotionUiMode = { mode ->
+                lastActivityNsRef[0] = System.nanoTime()
+                onSelectMotionUiMode(mode)
+            },
+            onRecenterMotion = {
+                lastActivityNsRef[0] = System.nanoTime()
+                onRecenterMotion()
+            },
+            onDimScreen = {
+                val nowNs = System.nanoTime()
+                lastActivityNsRef[0] = nowNs
+                overlayState = overlayState.dimFromDrawer(nowNs)
+            },
+            onDisconnect = {
+                dimController.onDisconnect()
+                overlayState = overlayState.closeDrawer(System.nanoTime())
+                resetAllActiveInputs()
+                onDisconnect()
+            },
+            onDismiss = {
+                val nowNs = System.nanoTime()
+                lastActivityNsRef[0] = nowNs
+                overlayState = overlayState.closeDrawer(nowNs)
+            },
+        )
+
+        if (overlayState.isDimmed) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(DesignColors.ControllerBg.copy(alpha = 0.65f))
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val evt = awaitPointerEvent()
+                                if (evt.changes.any { !it.previousPressed && it.pressed }) {
+                                    evt.changes.forEach { it.consume() }
+                                    val nowNs = System.nanoTime()
+                                    lastActivityNsRef[0] = nowNs
+                                    dimController.wake()
+                                    overlayState = overlayState.wakeFromDim(nowNs)
+                                }
+                            }
+                        }
+                    },
+            )
         }
 
         if (isDevBuild && showStatsOverlay) {
