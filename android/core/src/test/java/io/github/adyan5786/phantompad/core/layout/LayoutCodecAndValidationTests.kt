@@ -713,6 +713,128 @@ class LayoutCodecAndValidationTests {
         )
     }
 
+    @Test
+    fun stickDeadzoneShapeOuterDeadzoneAndTriggerStickyHairTriggerRoundTripAndValidation() {
+        val doc = sampleDocument().copy(
+            widgets = listOf(
+                LayoutWidget(
+                    id = "ls",
+                    type = WidgetType.STICK,
+                    x = 0.08f,
+                    y = 0.35f,
+                    w = 0.18f,
+                    h = 0.32f,
+                    stickOptions = StickOptions(
+                        target = StickTarget.LEFT,
+                        deadzone = 0.15f,
+                        deadzoneShape = io.github.adyan5786.phantompad.core.input.StickDeadzoneShape.AXIAL,
+                        outerDeadzone = 0.10f,
+                    ),
+                ),
+                LayoutWidget(
+                    id = "lt",
+                    type = WidgetType.TRIGGER,
+                    x = 0.05f,
+                    y = 0.05f,
+                    w = 0.12f,
+                    h = 0.20f,
+                    action = LayoutAction.Trigger(TriggerTarget.LEFT),
+                    triggerOptions = TriggerOptions(
+                        mode = TriggerMode.SLIDER,
+                        axis = SliderAxis.VERTICAL_DOWN,
+                        deadzone = 0.10f,
+                        sticky = true,
+                        hairTriggerThreshold = 0.60f,
+                    ),
+                ),
+            ),
+        )
+        val encoded = codec.encode(doc) as LayoutEncodeResult.Success
+        val decoded = codec.decode(encoded.json) as LayoutDecodeResult.Success
+        assertEquals(doc, decoded.document)
+
+        // Legacy JSON missing new optional fields decodes with v1.2 defaults
+        val legacyJson = """
+            {"schemaVersion":1,"id":"legacy_dz","name":"Legacy","widgets":[
+              {"id":"ls","type":"STICK","x":0.1,"y":0.1,"w":0.2,"h":0.2,"stickOptions":{"target":"LEFT"}},
+              {"id":"lt","type":"TRIGGER","x":0.4,"y":0.1,"w":0.2,"h":0.2,"action":{"kind":"Trigger","target":"LEFT"}}
+            ]}
+        """.trimIndent()
+        val legacyDoc = (codec.decode(legacyJson) as LayoutDecodeResult.Success).document
+        val legacyStick = legacyDoc.widgets[0].stickOptions!!
+        assertEquals(io.github.adyan5786.phantompad.core.input.StickDeadzoneShape.RADIAL, legacyStick.deadzoneShape)
+        assertEquals(0.0f, legacyStick.outerDeadzone, 0f)
+        assertEquals(TriggerOptions(), TriggerOptions(sticky = false, hairTriggerThreshold = 1.0f))
+
+        // Invalid outerDeadzone bounds
+        assertInvalid(
+            doc.copy(
+                widgets = listOf(
+                    doc.widgets[0].copy(stickOptions = StickOptions(target = StickTarget.LEFT, outerDeadzone = -0.01f)),
+                ),
+            ),
+            "outerDeadzone",
+        )
+        assertInvalid(
+            doc.copy(
+                widgets = listOf(
+                    doc.widgets[0].copy(stickOptions = StickOptions(target = StickTarget.LEFT, outerDeadzone = 0.51f)),
+                ),
+            ),
+            "outerDeadzone",
+        )
+        assertInvalid(
+            doc.copy(
+                widgets = listOf(
+                    doc.widgets[0].copy(stickOptions = StickOptions(target = StickTarget.LEFT, deadzone = 0.60f, outerDeadzone = 0.40f)),
+                ),
+            ),
+            "deadzone + outerDeadzone",
+        )
+        assertInvalid(
+            doc.copy(
+                widgets = listOf(
+                    doc.widgets[0].copy(stickOptions = StickOptions(target = StickTarget.LEFT, outerDeadzone = Float.NaN)),
+                ),
+            ),
+            "outerDeadzone",
+        )
+
+        // Invalid hairTriggerThreshold bounds
+        assertInvalid(
+            doc.copy(
+                widgets = listOf(
+                    doc.widgets[1].copy(triggerOptions = TriggerOptions(hairTriggerThreshold = 0.0f)),
+                ),
+            ),
+            "hairTriggerThreshold",
+        )
+        assertInvalid(
+            doc.copy(
+                widgets = listOf(
+                    doc.widgets[1].copy(triggerOptions = TriggerOptions(hairTriggerThreshold = 1.01f)),
+                ),
+            ),
+            "hairTriggerThreshold",
+        )
+        assertInvalid(
+            doc.copy(
+                widgets = listOf(
+                    doc.widgets[1].copy(triggerOptions = TriggerOptions(deadzone = 0.30f, hairTriggerThreshold = 0.30f)),
+                ),
+            ),
+            "hairTriggerThreshold must be > deadzone",
+        )
+        assertInvalid(
+            doc.copy(
+                widgets = listOf(
+                    doc.widgets[1].copy(triggerOptions = TriggerOptions(hairTriggerThreshold = Float.POSITIVE_INFINITY)),
+                ),
+            ),
+            "hairTriggerThreshold",
+        )
+    }
+
     private fun assertInvalid(doc: LayoutDocument, expectedSubstring: String) {
         val result = LayoutValidator.validate(doc)
         assertFalse("Expected validation failure for $expectedSubstring", result.isValid)

@@ -215,6 +215,8 @@ object LayoutTransform {
                         travelRadius = travelR,
                         deadzone = deadzone,
                         curve = opts.curve.toResponseCurve(),
+                        deadzoneShape = opts.deadzoneShape,
+                        outerDeadzone = if (opts.outerDeadzone.isFinite()) opts.outerDeadzone.coerceIn(0f, 0.5f) else 0f,
                     )
                     val id = nextId++
                     widgets.add(StickWidget(id = id, zOrder = zOrder, target = target, spec = spec, hitShape = stickHitShape))
@@ -241,6 +243,8 @@ object LayoutTransform {
                         mode = opts?.mode ?: io.github.adyan5786.phantompad.core.input.TriggerMode.BUTTON,
                         axis = opts?.axis ?: io.github.adyan5786.phantompad.core.input.SliderAxis.VERTICAL_DOWN,
                         deadzone = opts?.deadzone ?: 0f,
+                        sticky = opts?.sticky ?: false,
+                        hairTriggerThreshold = opts?.hairTriggerThreshold ?: 1.0f,
                     )
                     widgets.add(TriggerWidget(id = id, zOrder = zOrder, hitShape = padRect(rect, hitPad), spec = spec))
                     visuals.add(

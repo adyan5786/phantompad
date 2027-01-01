@@ -204,4 +204,79 @@ class StickAndTriggerInputTests {
         assertEquals(0, TriggerMath.computeSlider(Float.POSITIVE_INFINITY, 10f, badZone, SliderAxis.VERTICAL_DOWN))
         assertEquals(0f, abs(ResponseCurve(ResponseCurveType.EXPO, Float.NaN).evaluate(0f)), 0f)
     }
+
+    @Test
+    fun stickRadialOuterDeadzoneAndAxialDeadzoneBehaviorAndSymmetry() {
+        val travel = 100f
+        val dz = 0.20f
+
+        // RADIAL + outerDeadzone=0.20 saturates at 80% travel radius
+        val sat = StickMath.computePackedFromDelta(80f, 0f, travel, dz, ResponseCurve.LINEAR, StickDeadzoneShape.RADIAL, outerDeadzone = 0.20f)
+        assertEquals(32767.toShort(), StickMath.unpackX(sat))
+        assertEquals(0.toShort(), StickMath.unpackY(sat))
+        // Midpoint between 20 and 80 is 50 -> 0.5 -> ~16384
+        val mid = StickMath.computePackedFromDelta(50f, 0f, travel, dz, ResponseCurve.LINEAR, StickDeadzoneShape.RADIAL, outerDeadzone = 0.20f)
+        assertEquals(16384.toShort(), StickMath.unpackX(mid))
+
+        // AXIAL snaps X to 0 when |dx/r| <= dz even when |dy/r| is large
+        val axialVert = StickMath.computePackedFromDelta(15f, -90f, travel, dz, ResponseCurve.LINEAR, StickDeadzoneShape.AXIAL)
+        assertEquals(0.toShort(), StickMath.unpackX(axialVert))
+        assertTrue(StickMath.unpackY(axialVert) > 25000)
+
+        // Contrast with RADIAL at the same point (15, -90): X is non-zero
+        val radialVert = StickMath.computePackedFromDelta(15f, -90f, travel, dz, ResponseCurve.LINEAR, StickDeadzoneShape.RADIAL)
+        assertTrue(StickMath.unpackX(radialVert) > 0)
+
+        // AXIAL + outerDeadzone diagonal clamps to unit circle
+        val axialDiag = StickMath.computePackedFromDelta(85f, -85f, travel, dz, ResponseCurve.LINEAR, StickDeadzoneShape.AXIAL, outerDeadzone = 0.20f)
+        val ax = StickMath.unpackX(axialDiag).toDouble()
+        val ay = StickMath.unpackY(axialDiag).toDouble()
+        assertEquals(ax, ay, 1.0)
+        assertEquals(32767.0, hypot(ax, ay), 2.0)
+
+        // AXIAL symmetry check
+        val pNeg = StickMath.computePackedFromDelta(-45f, 30f, travel, dz, ResponseCurve.LINEAR, StickDeadzoneShape.AXIAL, outerDeadzone = 0.15f)
+        val pPos = StickMath.computePackedFromDelta(45f, -30f, travel, dz, ResponseCurve.LINEAR, StickDeadzoneShape.AXIAL, outerDeadzone = 0.15f)
+        assertEquals(-StickMath.unpackX(pPos).toInt(), StickMath.unpackX(pNeg).toInt())
+        assertEquals(-StickMath.unpackY(pPos).toInt(), StickMath.unpackY(pNeg).toInt())
+
+        // Zero-allocation check for AXIAL + outerDeadzone
+        var toggle = false
+        val allocBytes = io.github.adyan5786.phantompad.core.AllocationProbe.minAllocatedBytes {
+            toggle = !toggle
+            StickMath.computePackedFromDelta(
+                if (toggle) 55f else -42f,
+                if (toggle) -33f else 61f,
+                travel,
+                dz,
+                ResponseCurve.LINEAR,
+                StickDeadzoneShape.AXIAL,
+                outerDeadzone = 0.15f,
+            )
+        }
+        assertEquals("Expected 0-alloc axial stick math", 0L, allocBytes)
+    }
+
+    @Test
+    fun triggerHairTriggerThresholdScalesSliderAndLeavesButtonUnchanged() {
+        val zone = RectZone(0f, 0f, 100f, 200f)
+        val slider = TriggerSpec(
+            target = TriggerTarget.RIGHT,
+            mode = TriggerMode.SLIDER,
+            axis = SliderAxis.VERTICAL_DOWN,
+            deadzone = 0.10f,
+            hairTriggerThreshold = 0.50f,
+        )
+        assertEquals(0, TriggerMath.compute(slider, 50f, 20f, zone, pressed = true))   // 0.10 == dz -> 0
+        assertEquals(128, TriggerMath.compute(slider, 50f, 60f, zone, pressed = true)) // 0.30 midpoint -> 128
+        assertEquals(255, TriggerMath.compute(slider, 50f, 100f, zone, pressed = true)) // 0.50 == threshold -> 255
+        assertEquals(255, TriggerMath.compute(slider, 50f, 180f, zone, pressed = true)) // 0.90 >= threshold -> 255
+
+        // Default threshold 1.0 matches baseline
+        assertEquals(128, TriggerMath.computeSlider(50f, 110f, zone, SliderAxis.VERTICAL_DOWN, deadzone = 0.10f, hairTriggerThreshold = 1.0f))
+
+        // BUTTON mode still returns 255 immediately
+        val btn = TriggerSpec(TriggerTarget.LEFT, TriggerMode.BUTTON, deadzone = 0.2f, hairTriggerThreshold = 0.5f)
+        assertEquals(255, TriggerMath.compute(btn, 50f, 5f, zone, pressed = true))
+    }
 }

@@ -3,6 +3,7 @@ package io.github.adyan5786.phantompad.core.layout
 import io.github.adyan5786.phantompad.core.input.ResponseCurve
 import io.github.adyan5786.phantompad.core.input.ResponseCurveType
 import io.github.adyan5786.phantompad.core.input.SliderAxis
+import io.github.adyan5786.phantompad.core.input.StickDeadzoneShape
 import io.github.adyan5786.phantompad.core.input.StickOriginMode
 import io.github.adyan5786.phantompad.core.input.StickTarget
 import io.github.adyan5786.phantompad.core.input.TriggerMode
@@ -68,6 +69,8 @@ data class StickOptions(
     val deadzone: Float = 0.10f,
     val curve: ResponseCurveSpec = ResponseCurveSpec(),
     val outerClamp: Float = 1.0f,
+    val deadzoneShape: StickDeadzoneShape = StickDeadzoneShape.RADIAL,
+    val outerDeadzone: Float = 0.0f,
 )
 
 @Serializable
@@ -75,6 +78,8 @@ data class TriggerOptions(
     val mode: TriggerMode = TriggerMode.BUTTON,
     val axis: SliderAxis = SliderAxis.VERTICAL_DOWN,
     val deadzone: Float = 0.0f,
+    val sticky: Boolean = false,
+    val hairTriggerThreshold: Float = 1.0f,
 )
 
 @Serializable

@@ -225,6 +225,12 @@ object LayoutValidator {
             if (!s.deadzone.isFinite() || s.deadzone < 0f || s.deadzone >= 0.99f) {
                 errors += "$prefix.stickOptions.deadzone must be in [0, 0.99)."
             }
+            if (!s.outerDeadzone.isFinite() || s.outerDeadzone < 0f || s.outerDeadzone > 0.5f) {
+                errors += "$prefix.stickOptions.outerDeadzone must be in [0, 0.5]."
+            }
+            if (s.deadzone.isFinite() && s.outerDeadzone.isFinite() && s.deadzone + s.outerDeadzone >= 0.99f) {
+                errors += "$prefix.stickOptions.deadzone + outerDeadzone must be < 0.99."
+            }
             if (!s.outerClamp.isFinite() || s.outerClamp <= 0f || s.outerClamp > 1f) {
                 errors += "$prefix.stickOptions.outerClamp must be in (0, 1]."
             }
@@ -233,6 +239,12 @@ object LayoutValidator {
         w.triggerOptions?.let { t ->
             if (!t.deadzone.isFinite() || t.deadzone < 0f || t.deadzone >= 0.99f) {
                 errors += "$prefix.triggerOptions.deadzone must be in [0, 0.99)."
+            }
+            if (!t.hairTriggerThreshold.isFinite() || t.hairTriggerThreshold <= 0f || t.hairTriggerThreshold > 1f) {
+                errors += "$prefix.triggerOptions.hairTriggerThreshold must be in (0, 1]."
+            }
+            if (t.deadzone.isFinite() && t.hairTriggerThreshold.isFinite() && t.hairTriggerThreshold <= t.deadzone) {
+                errors += "$prefix.triggerOptions.hairTriggerThreshold must be > deadzone."
             }
         }
         w.dpadOptions?.let { d ->

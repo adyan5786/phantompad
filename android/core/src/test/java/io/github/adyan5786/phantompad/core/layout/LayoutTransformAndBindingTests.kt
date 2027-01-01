@@ -242,6 +242,12 @@ class LayoutTransformAndBindingTests {
 
         val trigger = built.widgets.filterIsInstance<TriggerWidget>().single()
         assertEquals(TriggerTarget.RIGHT, trigger.spec.target)
+        assertFalse(trigger.spec.sticky)
+        assertEquals(1.0f, trigger.spec.hairTriggerThreshold, 0f)
+
+        val stickDefaults = built.widgets.filterIsInstance<StickWidget>().single()
+        assertEquals(io.github.adyan5786.phantompad.core.input.StickDeadzoneShape.RADIAL, stickDefaults.spec.deadzoneShape)
+        assertEquals(0.0f, stickDefaults.spec.outerDeadzone, 0f)
 
         val chordVisual = built.visuals.first { it.label == "AB" }
         assertEquals(WidgetColorRole.NEUTRAL, chordVisual.colorRole)

@@ -56,6 +56,9 @@ class MultiTouchProcessor(
     private val toggleStates = BooleanArray(widgets.size)
     private val widgetKeyHeld = BooleanArray(widgets.size)
     private val prevWidgetPressed = BooleanArray(widgets.size)
+    private val stickyTriggerValues = IntArray(widgets.size)
+    private val stickyTriggerWasLockedOnDown = BooleanArray(widgets.size)
+    private val stickyTriggerMoved = BooleanArray(widgets.size)
 
     private val tpPrimarySlot = IntArray(widgets.size) { -1 }
     private val tpSecondarySlot = IntArray(widgets.size) { -1 }
@@ -187,7 +190,21 @@ class MultiTouchProcessor(
         if (w is ButtonWidget && w.isToggle) {
             return toggleStates[widgetIdx]
         }
+        if (w is TriggerWidget && w.spec.sticky && stickyTriggerValues[widgetIdx] > 0) {
+            return true
+        }
         return findPrimarySlotForWidget(widgetIdx) >= 0
+    }
+
+    fun isTriggerLocked(widgetIdx: Int): Boolean {
+        if (widgetIdx !in widgets.indices) return false
+        val w = widgets[widgetIdx] as? TriggerWidget ?: return false
+        return w.spec.sticky && stickyTriggerValues[widgetIdx] > 0
+    }
+
+    fun stickyTriggerValue(widgetIdx: Int): Int {
+        if (widgetIdx !in widgets.indices) return 0
+        return stickyTriggerValues[widgetIdx]
     }
 
     private fun findDefaultStickBase(target: StickTarget, isX: Boolean): Float {
@@ -232,6 +249,14 @@ class MultiTouchProcessor(
             handleTouchpadDown(widgetIdx, widget, slot, x, y)
             return false
         }
+        if (widget is TriggerWidget && widget.spec.sticky) {
+            if (widget.spec.mode == TriggerMode.BUTTON) {
+                stickyTriggerValues[widgetIdx] = if (stickyTriggerValues[widgetIdx] > 0) 0 else 255
+            } else {
+                stickyTriggerWasLockedOnDown[widgetIdx] = stickyTriggerValues[widgetIdx] > 0
+                stickyTriggerMoved[widgetIdx] = false
+            }
+        }
         if (btn?.isToggle == true && !isGyroCtrl && !isRecenterCtrl) {
             toggleStates[widgetIdx] = !toggleStates[widgetIdx]
             if (btn.pcKeyCode != 0) {
@@ -273,6 +298,13 @@ class MultiTouchProcessor(
             handleTouchpadMove(widgetIdx, widget, slot, prevX, prevY, x, y)
             return false
         }
+        if (widget is TriggerWidget && widget.spec.sticky && widget.spec.mode == TriggerMode.SLIDER) {
+            if (!stickyTriggerMoved[widgetIdx] &&
+                (abs(x - pointerDownX[slot]) > TAP_SLOP_PX || abs(y - pointerDownY[slot]) > TAP_SLOP_PX)
+            ) {
+                stickyTriggerMoved[widgetIdx] = true
+            }
+        }
         return recomputeState()
     }
 
@@ -288,6 +320,23 @@ class MultiTouchProcessor(
         if (widget is TouchpadWidget) {
             handleTouchpadUp(widgetIdx, widget, slot)
             return false
+        }
+        if (widget is TriggerWidget && widget.spec.sticky && widget.spec.mode == TriggerMode.SLIDER) {
+            if (findPrimarySlotForWidget(widgetIdx) < 0) {
+                if (stickyTriggerWasLockedOnDown[widgetIdx] && !stickyTriggerMoved[widgetIdx]) {
+                    stickyTriggerValues[widgetIdx] = 0
+                } else {
+                    stickyTriggerValues[widgetIdx] = TriggerMath.compute(
+                        spec = widget.spec,
+                        x = pointerCurX[slot],
+                        y = pointerCurY[slot],
+                        zone = widget.hitShape,
+                        pressed = true,
+                    )
+                }
+                stickyTriggerWasLockedOnDown[widgetIdx] = false
+                stickyTriggerMoved[widgetIdx] = false
+            }
         }
         if (widget is ButtonWidget && !widget.isToggle && widget.pcKeyCode != 0) {
             if (widgetKeyHeld[widgetIdx] && findPrimarySlotForWidget(widgetIdx) < 0) {
@@ -338,6 +387,12 @@ class MultiTouchProcessor(
                 tpDragLatched[i] = false
                 anyActive = true
             }
+            if (stickyTriggerValues[i] != 0) {
+                stickyTriggerValues[i] = 0
+                anyActive = true
+            }
+            stickyTriggerWasLockedOnDown[i] = false
+            stickyTriggerMoved[i] = false
         }
         var anyPcHeld = heldMouseButtons != MouseButtons.NONE
         for (i in widgetKeyHeld.indices) {
@@ -640,6 +695,14 @@ class MultiTouchProcessor(
             } else if (w is ButtonWidget && w.isToggle && toggleStates[i]) {
                 newButtons = newButtons or (w.buttonMask and PadButtons.ALL_VALID)
                 newMouseButtons = newMouseButtons or w.mouseButtonMask
+            } else if (w is TriggerWidget && w.spec.sticky && stickyTriggerValues[i] > 0) {
+                if (w.spec.mode == TriggerMode.BUTTON || findPrimarySlotForWidget(i) < 0) {
+                    if (w.spec.target == TriggerTarget.LEFT) {
+                        newLt = max(newLt, stickyTriggerValues[i])
+                    } else {
+                        newRt = max(newRt, stickyTriggerValues[i])
+                    }
+                }
             } else if (w is DpadWidget) {
                 var activeSlot = -1
                 for (s in 0 until MAX_POINTERS) {
@@ -704,13 +767,17 @@ class MultiTouchProcessor(
                     }
                 }
                 is TriggerWidget -> {
-                    val value = TriggerMath.compute(
-                        spec = w.spec,
-                        x = pointerCurX[s],
-                        y = pointerCurY[s],
-                        zone = w.hitShape,
-                        pressed = true,
-                    )
+                    val value = if (w.spec.sticky && w.spec.mode == TriggerMode.BUTTON) {
+                        stickyTriggerValues[widgetIdx]
+                    } else {
+                        TriggerMath.compute(
+                            spec = w.spec,
+                            x = pointerCurX[s],
+                            y = pointerCurY[s],
+                            zone = w.hitShape,
+                            pressed = true,
+                        )
+                    }
                     if (w.spec.target == TriggerTarget.LEFT) {
                         newLt = max(newLt, value)
                     } else {

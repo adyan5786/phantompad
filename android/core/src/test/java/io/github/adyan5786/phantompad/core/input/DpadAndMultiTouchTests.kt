@@ -663,4 +663,94 @@ class DpadAndMultiTouchTests {
         }
         assertEquals("Expected 0-alloc hardware key down/up hot path", 0L, allocBytes)
     }
+
+    @Test
+    fun stickyTriggerButtonAndSliderLockUnlockResetAllAndZeroAlloc() {
+        val widgets = arrayOf<InputWidget>(
+            TriggerWidget(
+                id = 1,
+                hitShape = RectZone(0f, 0f, 100f, 200f),
+                spec = TriggerSpec(TriggerTarget.LEFT, TriggerMode.BUTTON, sticky = true),
+            ),
+            TriggerWidget(
+                id = 2,
+                hitShape = RectZone(200f, 0f, 300f, 200f),
+                spec = TriggerSpec(
+                    TriggerTarget.RIGHT,
+                    TriggerMode.SLIDER,
+                    SliderAxis.VERTICAL_DOWN,
+                    deadzone = 0.20f,
+                    sticky = true,
+                ),
+            ),
+        )
+        val p = MultiTouchProcessor(widgets)
+
+        // BUTTON sticky: press latches 255 across up; next press clears to 0 immediately
+        assertTrue(p.onPointerDown(1L, 50f, 100f))
+        assertEquals(255, p.leftTrigger)
+        assertTrue(p.isTriggerLocked(0))
+        assertTrue(p.isWidgetPressed(0))
+        assertFalse(p.onPointerUp(1L))
+        assertEquals(255, p.leftTrigger)
+        assertTrue(p.isTriggerLocked(0))
+
+        assertTrue(p.onPointerDown(2L, 50f, 100f))
+        assertEquals(0, p.leftTrigger)
+        assertFalse(p.isTriggerLocked(0))
+        assertFalse(p.onPointerUp(2L))
+        assertEquals(0, p.leftTrigger)
+
+        // SLIDER sticky: drag to midpoint (60% -> (0.6-0.2)/0.8 = 0.5 -> 128), lift -> locked at 128
+        p.onPointerDown(3L, 250f, 40f)
+        assertEquals(0, p.rightTrigger)
+        assertTrue(p.onPointerMove(3L, 250f, 120f))
+        assertEquals(128, p.rightTrigger)
+        p.onPointerUp(3L)
+        assertEquals(128, p.rightTrigger)
+        assertTrue(p.isTriggerLocked(1))
+        assertEquals(128, p.stickyTriggerValue(1))
+        assertTrue(p.isWidgetPressed(1))
+
+        // Tapping an already-locked sticky SLIDER clears lock to 0
+        p.onPointerDown(4L, 250f, 180f)
+        assertTrue(p.onPointerUp(4L))
+        assertEquals(0, p.rightTrigger)
+        assertFalse(p.isTriggerLocked(1))
+
+        // Dragging back into deadzone clears lock to 0 on release
+        p.onPointerDown(5L, 250f, 120f)
+        assertEquals(128, p.rightTrigger)
+        p.onPointerMove(5L, 250f, 20f)
+        assertEquals(0, p.rightTrigger)
+        p.onPointerUp(5L)
+        assertEquals(0, p.rightTrigger)
+        assertFalse(p.isTriggerLocked(1))
+
+        // resetAll clears both sticky BUTTON and sticky SLIDER locks
+        p.onPointerDown(6L, 50f, 100f)
+        p.onPointerUp(6L)
+        p.onPointerDown(7L, 250f, 160f)
+        p.onPointerUp(7L)
+        assertTrue(p.isTriggerLocked(0))
+        assertTrue(p.isTriggerLocked(1))
+        assertTrue(p.resetAll())
+        assertEquals(0, p.leftTrigger)
+        assertEquals(0, p.rightTrigger)
+        assertFalse(p.isTriggerLocked(0))
+        assertFalse(p.isTriggerLocked(1))
+
+        // 0-alloc check on sticky trigger hot path
+        var toggle = false
+        val allocBytes = AllocationProbe.minAllocatedBytes {
+            toggle = !toggle
+            p.onPointerDown(10L, 50f, 100f)
+            p.onPointerUp(10L)
+            p.onPointerDown(11L, 250f, if (toggle) 120f else 160f)
+            p.onPointerMove(11L, 250f, if (toggle) 140f else 100f)
+            p.onPointerUp(11L)
+            p.isTriggerLocked(1)
+        }
+        assertEquals("Expected 0-alloc sticky trigger hot path", 0L, allocBytes)
+    }
 }
