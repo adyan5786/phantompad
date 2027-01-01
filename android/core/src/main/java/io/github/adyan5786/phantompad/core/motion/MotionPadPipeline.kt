@@ -90,6 +90,9 @@ class MotionPadPipeline(
     var outMotionFlags: Int = 0
         private set
 
+    val isTiltActive: Boolean
+        get() = tiltMapper.isTiltEnabled
+
     inline fun <T> withLock(block: () -> T): T = synchronized(lockRef()) { block() }
 
     @PublishedApi

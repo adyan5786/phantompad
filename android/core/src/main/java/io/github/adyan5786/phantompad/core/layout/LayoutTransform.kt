@@ -149,6 +149,7 @@ object LayoutTransform {
             motionOutput = spec.motionOutput,
             gyroModes = spec.gyroModes,
             motionActive = spec.motionActive,
+            tiltEnabled = spec.tiltEnabled,
         )
     }
 
@@ -324,6 +325,7 @@ object LayoutTransform {
                 WidgetType.BUTTON -> {
                     var buttonMask = PadButtons.NONE
                     var isGyroControl = false
+                    var isTiltControl = false
                     var isRecenterControl = false
                     var pcKeyCode = 0
                     var pcKeyModifiers = 0
@@ -344,6 +346,7 @@ object LayoutTransform {
                             }
                         }
                         LayoutAction.MotionSwitch -> isGyroControl = true
+                        LayoutAction.TiltSwitch -> isTiltControl = true
                         LayoutAction.Recenter -> isRecenterControl = true
                         is LayoutAction.Key -> {
                             val resolved = PcActionAllowlist.resolveKeyCode(action.keyCode)
@@ -383,6 +386,7 @@ object LayoutTransform {
                             hitShape = hitShape,
                             buttonMask = buttonMask,
                             isGyroControl = isGyroControl,
+                            isTiltControl = isTiltControl,
                             isRecenterControl = isRecenterControl,
                             isToggle = isToggle,
                             visibleWhen = visCond,
@@ -403,6 +407,7 @@ object LayoutTransform {
                             colorRole = colorRole,
                             buttonMask = buttonMask,
                             isGyroControl = isGyroControl,
+                            isTiltControl = isTiltControl,
                             isRecenterControl = isRecenterControl,
                             visibleWhen = visCond,
                             opacity = opacity,

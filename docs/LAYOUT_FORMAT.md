@@ -44,6 +44,7 @@ Controls conditional visibility based on the active `MotionConfig`:
 - `motionOutput`: optional `"STICK"` or `"DSU"`.
 - `gyroModes`: optional array of `"OFF"`, `"TOGGLE"`, `"HOLD"`, `"ALWAYS"` (must be non-empty if present).
 - `motionActive`: optional boolean; `true` matches when `gyroMode != "OFF"` or (`tiltEnabled == true` and `motionOutput == "STICK"`), the same rule as `MotionConfig.needsMotion()`. `false` matches the inverse.
+- `tiltEnabled`: optional boolean; matches when `motionOutput == "STICK"` and `config.tiltEnabled == tiltEnabled` (reflecting that tilt steering only runs in `STICK` mode).
 
 ## 4. Widgets (`widgets[]`)
 
@@ -116,6 +117,7 @@ Supported in v1:
 - `Trigger`: `{ "kind": "Trigger", "target": "<LEFT|RIGHT>" }`
 - `Macro`: `{ "kind": "Macro", "macroId": "<id>" }` (must reference an existing macro in `macros[]`).
 - `MotionSwitch`: `{ "kind": "MotionSwitch" }` (the `GYRO` or `MOTION` widget; its behaviour comes from `motion.gyroMode`).
+- `TiltSwitch`: `{ "kind": "TiltSwitch" }` (the `TILT` widget; valid on `BUTTON` widgets only, governed by `buttonOptions.mode`: `TOGGLE` starts active on connect/reset and toggles tilt steering on/off on tap; `HOLD` activates tilt steering only while held).
 - `Recenter`: `{ "kind": "Recenter" }` (recenters gyro/tilt reference).
 
 - `Key`: `{ "kind": "Key", "keyCode": <string>, "modifiers": [<string>] }` (active allowlisted `PcKeyCode` name; optional `KEY_` prefix accepted; modifiers: `CTRL`, `SHIFT`, `ALT`, `WIN`; unknown names emit a non-fatal warning).

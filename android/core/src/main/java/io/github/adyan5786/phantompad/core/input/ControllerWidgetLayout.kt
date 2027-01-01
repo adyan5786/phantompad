@@ -44,6 +44,7 @@ data class WidgetVisual(
     val triggerTarget: TriggerTarget? = null,
     val stickTarget: StickTarget? = null,
     val isGyroControl: Boolean = false,
+    val isTiltControl: Boolean = false,
     val isRecenterControl: Boolean = false,
     val visibleWhen: WidgetVisibilityCondition? = null,
     val opacity: Float = 1f,

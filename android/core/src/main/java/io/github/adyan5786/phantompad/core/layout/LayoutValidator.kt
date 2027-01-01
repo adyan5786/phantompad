@@ -165,7 +165,11 @@ object LayoutValidator {
                         errors += "$prefix TOUCHPAD widget must not have an action."
                     }
                 }
-                WidgetType.STICK, WidgetType.DPAD -> Unit
+                WidgetType.STICK, WidgetType.DPAD -> {
+                    if (widget.action == LayoutAction.TiltSwitch) {
+                        errors += "$prefix ${widget.type} widget must not have a TiltSwitch action."
+                    }
+                }
             }
             widget.action?.let { validateAction(prefix, widget.id, it, macroIds, errors, warnings) }
         }
@@ -287,6 +291,7 @@ object LayoutValidator {
                 }
             }
             LayoutAction.MotionSwitch -> Unit
+            LayoutAction.TiltSwitch -> Unit
             LayoutAction.Recenter -> Unit
             is LayoutAction.Key -> {
                 if (action.keyCode.isBlank()) {

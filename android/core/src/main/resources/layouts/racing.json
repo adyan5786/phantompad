@@ -43,6 +43,7 @@
     { "id": "back", "type": "BUTTON", "x": 0.40, "y": 0.02, "w": 0.09, "h": 0.13, "label": "CAM", "action": { "kind": "GamepadButton", "button": "BACK" } },
     { "id": "start", "type": "BUTTON", "x": 0.51, "y": 0.02, "w": 0.09, "h": 0.13, "label": "PAUSE", "action": { "kind": "GamepadButton", "button": "START" } },
     { "id": "recenter", "type": "BUTTON", "x": 0.43, "y": 0.20, "w": 0.14, "h": 0.12, "label": "RECENTER", "action": { "kind": "Recenter" }, "visibleWhen": { "motionOutput": "STICK", "motionActive": true } },
+    { "id": "tilt_switch", "type": "BUTTON", "x": 0.43, "y": 0.36, "w": 0.14, "h": 0.12, "label": "TILT", "action": { "kind": "TiltSwitch" }, "buttonOptions": { "mode": "TOGGLE" }, "visibleWhen": { "motionOutput": "STICK", "tiltEnabled": true } },
     { "id": "handbrake", "type": "BUTTON", "x": 0.24, "y": 0.69, "w": 0.16, "h": 0.27, "label": "A", "iconId": "letter_a", "colorToken": "abxy_a", "action": { "kind": "GamepadButton", "button": "A" } },
     { "id": "nitro", "type": "BUTTON", "x": 0.60, "y": 0.69, "w": 0.16, "h": 0.27, "label": "B", "iconId": "letter_b", "colorToken": "abxy_b", "action": { "kind": "GamepadButton", "button": "B" } }
   ]

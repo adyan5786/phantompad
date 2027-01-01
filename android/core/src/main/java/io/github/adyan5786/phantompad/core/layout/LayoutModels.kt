@@ -58,6 +58,7 @@ data class WidgetVisibilitySpec(
     val motionOutput: MotionOutput? = null,
     val gyroModes: List<GyroMode>? = null,
     val motionActive: Boolean? = null,
+    val tiltEnabled: Boolean? = null,
 )
 
 @Serializable

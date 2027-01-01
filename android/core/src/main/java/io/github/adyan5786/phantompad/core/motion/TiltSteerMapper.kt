@@ -31,7 +31,7 @@ class TiltSteerMapper(
     var config: MotionConfig = initialConfig
         set(value) {
             field = value
-            if (!value.tiltEnabled) {
+            if (!value.tiltEnabled || value.motionOutput != MotionOutput.STICK) {
                 recenter()
             }
         }
@@ -48,8 +48,57 @@ class TiltSteerMapper(
             recenter()
         }
 
+    @Volatile
+    var hasTiltWidget: Boolean = false
+
+    @Volatile
+    var tiltSwitchIsToggle: Boolean = true
+
+    var holdPressed: Boolean = false
+        private set
+
+    var toggledOn: Boolean = true
+        private set
+
     val isTiltEnabled: Boolean
-        get() = config.tiltEnabled
+        get() = config.tiltEnabled &&
+            config.motionOutput == MotionOutput.STICK &&
+            (!hasTiltWidget || (if (tiltSwitchIsToggle) toggledOn else holdPressed))
+
+    fun setHoldPressed(pressed: Boolean): Boolean {
+        if (holdPressed == pressed) return isTiltEnabled
+        holdPressed = pressed
+        if (hasTiltWidget && !tiltSwitchIsToggle && !pressed) {
+            recenter()
+        }
+        return isTiltEnabled
+    }
+
+    fun onTogglePressed(): Boolean {
+        if (!hasTiltWidget || !tiltSwitchIsToggle) return isTiltEnabled
+        toggledOn = !toggledOn
+        if (!toggledOn) {
+            recenter()
+        }
+        return isTiltEnabled
+    }
+
+    fun setToggledOn(enabled: Boolean): Boolean {
+        if (toggledOn == enabled) return isTiltEnabled
+        toggledOn = enabled
+        if (hasTiltWidget && tiltSwitchIsToggle && !enabled) {
+            recenter()
+        }
+        return isTiltEnabled
+    }
+
+    fun resetSwitchState() {
+        holdPressed = false
+        toggledOn = true
+        if (hasTiltWidget && !tiltSwitchIsToggle) {
+            recenter()
+        }
+    }
 
     var axisValue: Short = 0
         private set
@@ -97,6 +146,8 @@ class TiltSteerMapper(
     }
 
     fun reset() {
+        holdPressed = false
+        toggledOn = true
         hasExplicitGravity = false
         hasGravitySample = false
         hasCalibratedCenter = false

@@ -143,16 +143,35 @@ class MultiTouchProcessor(
     var visualStateVersion: Int = 0
         private set
     private var lastGyroActive: Boolean = gyroMapper?.isGyroEnabled == true
+    private var lastTiltActive: Boolean = tiltMapper?.isTiltEnabled == true
     private var lastRecenterHeld: Boolean = false
 
     init {
         if (widgets.isNotEmpty() && gyroMapper != null) {
             gyroMapper.hasGyroWidget = widgets.any { it is ButtonWidget && it.isGyroControl }
         }
+        if (tiltMapper != null) {
+            var foundTilt = false
+            var anyToggle = false
+            for (i in widgets.indices) {
+                val w = widgets[i]
+                if (w is ButtonWidget && w.isTiltControl) {
+                    foundTilt = true
+                    if (w.isToggle) anyToggle = true
+                }
+            }
+            tiltMapper.hasTiltWidget = foundTilt
+            tiltMapper.tiltSwitchIsToggle = if (foundTilt) anyToggle else true
+            tiltMapper.resetSwitchState()
+            lastTiltActive = tiltMapper.isTiltEnabled
+        }
     }
 
     val isGyroActive: Boolean
         get() = gyroMapper?.isGyroEnabled == true
+
+    val isTiltActive: Boolean
+        get() = tiltMapper?.isTiltEnabled == true
 
     fun gyroVisualLook(): GyroVisualLook = when {
         gyroMapper == null || gyroMapper.config.gyroMode == GyroMode.OFF -> GyroVisualLook.DISABLED
@@ -161,22 +180,24 @@ class MultiTouchProcessor(
     }
 
     fun widgetColorRole(visual: WidgetVisual): WidgetColorRole =
-        if (visual.isGyroControl) {
-            if (gyroVisualLook() == GyroVisualLook.ON) WidgetColorRole.ACCENT else WidgetColorRole.NEUTRAL
-        } else {
-            visual.colorRole
+        when {
+            visual.isGyroControl -> if (gyroVisualLook() == GyroVisualLook.ON) WidgetColorRole.ACCENT else WidgetColorRole.NEUTRAL
+            visual.isTiltControl -> if (isTiltActive) WidgetColorRole.ACCENT else WidgetColorRole.NEUTRAL
+            else -> visual.colorRole
         }
 
     fun widgetDisplayLabel(visual: WidgetVisual): String =
-        if (visual.isGyroControl) {
-            val isDsu = gyroMapper?.config?.motionOutput == MotionOutput.DSU
-            when (gyroVisualLook()) {
-                GyroVisualLook.ON -> if (isDsu) "MOTION ON" else "GYRO ON"
-                GyroVisualLook.OFF -> if (isDsu) "MOTION OFF" else "GYRO OFF"
-                GyroVisualLook.DISABLED -> visual.label
+        when {
+            visual.isGyroControl -> {
+                val isDsu = gyroMapper?.config?.motionOutput == MotionOutput.DSU
+                when (gyroVisualLook()) {
+                    GyroVisualLook.ON -> if (isDsu) "MOTION ON" else "GYRO ON"
+                    GyroVisualLook.OFF -> if (isDsu) "MOTION OFF" else "GYRO OFF"
+                    GyroVisualLook.DISABLED -> visual.label
+                }
             }
-        } else {
-            visual.label
+            visual.isTiltControl -> if (isTiltActive) "TILT ON" else "TILT OFF"
+            else -> visual.label
         }
 
     fun syncGyroState(): Boolean = recomputeState()
@@ -186,6 +207,9 @@ class MultiTouchProcessor(
         val w = widgets[widgetIdx]
         if (w is ButtonWidget && w.isGyroControl && gyroMapper != null) {
             return gyroMapper.isGyroEnabled
+        }
+        if (w is ButtonWidget && w.isTiltControl && tiltMapper != null) {
+            return tiltMapper.isTiltEnabled
         }
         if (w is ButtonWidget && w.isToggle) {
             return toggleStates[widgetIdx]
@@ -234,8 +258,10 @@ class MultiTouchProcessor(
         val widgetIdx = HitTesting.findWinningWidgetIndex(widgets, x, y)
         val btn = if (widgetIdx >= 0) widgets[widgetIdx] as? ButtonWidget else null
         val isGyroCtrl = btn?.isGyroControl == true
+        val isTiltCtrl = btn?.isTiltControl == true
         val isRecenterCtrl = btn?.isRecenterControl == true
         val wasGyroHeld = if (isGyroCtrl) isAnyGyroControlHeld() else false
+        val wasTiltHeld = if (isTiltCtrl) isAnyTiltControlHeld() else false
         pointerIds[slot] = pointerId
         pointerActive[slot] = true
         pointerWidgetIdx[slot] = widgetIdx
@@ -257,7 +283,7 @@ class MultiTouchProcessor(
                 stickyTriggerMoved[widgetIdx] = false
             }
         }
-        if (btn?.isToggle == true && !isGyroCtrl && !isRecenterCtrl) {
+        if (btn?.isToggle == true && !isGyroCtrl && !isTiltCtrl && !isRecenterCtrl) {
             toggleStates[widgetIdx] = !toggleStates[widgetIdx]
             if (btn.pcKeyCode != 0) {
                 val nowDown = toggleStates[widgetIdx]
@@ -273,6 +299,9 @@ class MultiTouchProcessor(
         }
         if (isGyroCtrl && !wasGyroHeld && gyroMapper?.config?.gyroMode == GyroMode.TOGGLE) {
             gyroMapper.onTogglePressed()
+        }
+        if (isTiltCtrl && !wasTiltHeld && tiltMapper?.hasTiltWidget == true && tiltMapper.tiltSwitchIsToggle) {
+            tiltMapper.onTogglePressed()
         }
         if (isRecenterCtrl) {
             gyroMapper?.recenter()
@@ -416,7 +445,10 @@ class MultiTouchProcessor(
             heldMouseButtons = MouseButtons.NONE
             pcInputSink?.onReleaseAll()
         }
-        return if (anyActive || anyPcHeld) recomputeState() else false
+        val prevTiltActive = tiltMapper?.isTiltEnabled == true
+        tiltMapper?.resetSwitchState()
+        val tiltResetChanged = prevTiltActive != (tiltMapper?.isTiltEnabled == true)
+        return if (anyActive || anyPcHeld || tiltResetChanged) recomputeState() else false
     }
 
     fun snapshotPadState(): PadState = PadState(
@@ -482,6 +514,17 @@ class MultiTouchProcessor(
             if (!pointerActive[s]) continue
             val idx = pointerWidgetIdx[s]
             if (idx in widgets.indices && (widgets[idx] as? ButtonWidget)?.isGyroControl == true) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun isAnyTiltControlHeld(): Boolean {
+        for (s in 0 until MAX_POINTERS) {
+            if (!pointerActive[s]) continue
+            val idx = pointerWidgetIdx[s]
+            if (idx in widgets.indices && (widgets[idx] as? ButtonWidget)?.isTiltControl == true) {
                 return true
             }
         }
@@ -802,19 +845,22 @@ class MultiTouchProcessor(
         val mapper = gyroMapper
         val isDsuMode = mapper?.config?.motionOutput == MotionOutput.DSU
         val tMapper = tiltMapper
-        if (!isDsuMode && tMapper != null && tMapper.isTiltEnabled) {
-            when (tMapper.config.tiltTargetAxis) {
-                TiltOutputAxis.LEFT_X, TiltOutputAxis.LEFT_Y -> {
-                    newLeftPacked = tMapper.combineLeftStickPacked(
-                        StickMath.unpackX(newLeftPacked),
-                        StickMath.unpackY(newLeftPacked),
-                    )
-                }
-                TiltOutputAxis.RIGHT_X, TiltOutputAxis.RIGHT_Y -> {
-                    newRightPacked = tMapper.combineRightStickPacked(
-                        StickMath.unpackX(newRightPacked),
-                        StickMath.unpackY(newRightPacked),
-                    )
+        if (tMapper != null) {
+            tMapper.setHoldPressed(isAnyTiltControlHeld())
+            if (!isDsuMode && tMapper.isTiltEnabled) {
+                when (tMapper.config.tiltTargetAxis) {
+                    TiltOutputAxis.LEFT_X, TiltOutputAxis.LEFT_Y -> {
+                        newLeftPacked = tMapper.combineLeftStickPacked(
+                            StickMath.unpackX(newLeftPacked),
+                            StickMath.unpackY(newLeftPacked),
+                        )
+                    }
+                    TiltOutputAxis.RIGHT_X, TiltOutputAxis.RIGHT_Y -> {
+                        newRightPacked = tMapper.combineRightStickPacked(
+                            StickMath.unpackX(newRightPacked),
+                            StickMath.unpackY(newRightPacked),
+                        )
+                    }
                 }
             }
         }
@@ -829,6 +875,7 @@ class MultiTouchProcessor(
             }
         }
         val gyroActive = mapper?.isGyroEnabled == true
+        val tiltActive = tMapper?.isTiltEnabled == true
         val recenterHeld = isAnyRecenterControlHeld()
 
         val newLX = StickMath.unpackX(newLeftPacked)
@@ -861,6 +908,7 @@ class MultiTouchProcessor(
         val visualChanged = changed ||
             anyWidgetPressedChanged ||
             gyroActive != lastGyroActive ||
+            tiltActive != lastTiltActive ||
             recenterHeld != lastRecenterHeld ||
             hasLeftStick != leftStickEngaged ||
             newLeftBaseX != leftStickBaseX ||
@@ -881,6 +929,7 @@ class MultiTouchProcessor(
         leftTrigger = newLt
         rightTrigger = newRt
         lastGyroActive = gyroActive
+        lastTiltActive = tiltActive
         lastRecenterHeld = recenterHeld
         leftStickEngaged = hasLeftStick
         leftStickBaseX = newLeftBaseX
