@@ -45,7 +45,9 @@ class LayoutPresetsTests {
             LayoutPresets.MINIMAL_ID,
         )
         assertEquals(8, LayoutPresets.PRESET_IDS.size)
-        assertEquals(LayoutPresets.SWITCH_ID, LayoutPresets.DEFAULT_ID)
+        assertEquals(LayoutPresets.XBOX_ID, LayoutPresets.DEFAULT_ID)
+        assertEquals(LayoutPresets.XBOX_ID, BuiltinLayouts.DEFAULT_ID)
+        assertEquals(LayoutPresets.XBOX_ID, BuiltinLayouts.byId("nonexistent_layout").id)
         assertEquals(expectedOrder, LayoutPresets.PRESET_IDS)
         assertEquals(expectedOrder, BuiltinLayouts.ALL.map { it.id })
         assertEquals(8, BuiltinLayouts.ALL.size)

@@ -571,10 +571,23 @@ fun ControllerScreen(
         }
     }
 
+    val menuShiftPx = menuPillHorizontalShiftPx(safeBounds, canvasWidth)
+    val safeInsetLeftDp = with(density) { cutoutInsets.left.toDp() }
+    val safeInsetRightDp = with(density) { cutoutInsets.right.toDp() }
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(DesignColors.ControllerBg),
+            .background(DesignColors.ControllerBg)
+            .onSizeChanged { size ->
+                val w = size.width.toFloat()
+                val h = size.height.toFloat()
+                if (w != canvasWidth || h != canvasHeight) {
+                    canvasWidth = w
+                    canvasHeight = h
+                    renderTick++
+                }
+            },
     ) {
         if (isMotionCompanion) {
             MotionCompanionContent(
@@ -595,6 +608,8 @@ fun ControllerScreen(
                     lastActivityNsRef[0] = nowNs
                     overlayState = overlayState.copy(isDimmed = true, lastActivityNs = nowNs)
                 },
+                safeInsetLeftDp = safeInsetLeftDp,
+                safeInsetRightDp = safeInsetRightDp,
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
@@ -611,15 +626,6 @@ fun ControllerScreen(
                         }
                     } else {
                         drawContent()
-                    }
-                }
-                .onSizeChanged { size ->
-                    val w = size.width.toFloat()
-                    val h = size.height.toFloat()
-                    if (w != canvasWidth || h != canvasHeight) {
-                        canvasWidth = w
-                        canvasHeight = h
-                        renderTick++
                     }
                 }
                 .pointerInput(isActive, overlayState.drawerOpen, overlayState.isDimmed, processor, edgeGuard, canvasWidth, canvasHeight) {
@@ -821,6 +827,7 @@ fun ControllerScreen(
                 fontSize = 12.sp,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
+                    .offset { IntOffset(menuShiftPx.roundToInt(), 0) }
                     .padding(bottom = 68.dp)
                     .background(color = DesignColors.Surface, shape = RoundedCornerShape(12.dp))
                     .padding(horizontal = 10.dp, vertical = 4.dp),
@@ -832,6 +839,7 @@ fun ControllerScreen(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .offset { IntOffset(menuShiftPx.roundToInt(), 0) }
                 .padding(bottom = 12.dp)
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .background(
@@ -1025,6 +1033,14 @@ private fun DevStatsOverlay(
             }
         }
     }
+}
+
+internal fun menuPillHorizontalShiftPx(
+    safeBounds: io.github.adyan5786.phantompad.core.input.RectZone,
+    canvasWidth: Float,
+): Float {
+    if (!canvasWidth.isFinite() || canvasWidth <= 0f || safeBounds.width <= 0f) return 0f
+    return ((safeBounds.left + safeBounds.right) * 0.5f) - (canvasWidth * 0.5f)
 }
 
 internal fun applyPointerChange(

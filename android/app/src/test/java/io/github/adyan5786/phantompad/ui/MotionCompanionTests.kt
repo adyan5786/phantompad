@@ -241,7 +241,7 @@ class MotionCompanionTests {
     }
 
     @Test
-    fun autoDimDefaultsTo30sInCompanionUnlessUserExplicitlySet() {
+    fun autoDimDefaultsTo30sInCompanionWhenGlobalSettingIsOff() {
         assertEquals(
             AutoDimTimeout.SEC_30,
             effectiveAutoDimTimeout(
@@ -251,7 +251,7 @@ class MotionCompanionTests {
             ),
         )
         assertEquals(
-            AutoDimTimeout.OFF,
+            AutoDimTimeout.SEC_30,
             effectiveAutoDimTimeout(
                 userTimeout = AutoDimTimeout.OFF,
                 userExplicitlySet = true,
@@ -274,6 +274,25 @@ class MotionCompanionTests {
                 isMotionCompanion = false,
             ),
         )
+    }
+
+    @Test
+    fun menuPillCentersInSafeBoundsWithAsymmetricCutouts() {
+        val canvasWidth = 2340f
+        // Cutout on left (S21 FE USB-right landscape): left=100, right=0
+        val leftCutoutBounds = RectZone(left = 100f, top = 0f, right = 2340f, bottom = 1080f)
+        assertEquals(50f, menuPillHorizontalShiftPx(leftCutoutBounds, canvasWidth), 0.01f)
+
+        // Cutout on right: left=0, right=120
+        val rightCutoutBounds = RectZone(left = 0f, top = 0f, right = 2220f, bottom = 1080f)
+        assertEquals(-60f, menuPillHorizontalShiftPx(rightCutoutBounds, canvasWidth), 0.01f)
+
+        // Symmetric / no cutout
+        val fullBounds = RectZone(left = 0f, top = 0f, right = canvasWidth, bottom = 1080f)
+        assertEquals(0f, menuPillHorizontalShiftPx(fullBounds, canvasWidth), 0.01f)
+
+        // Degenerate canvas width
+        assertEquals(0f, menuPillHorizontalShiftPx(fullBounds, 0f), 0.01f)
     }
 
     @Test

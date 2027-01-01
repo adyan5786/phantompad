@@ -61,7 +61,20 @@ class MotionPadPipeline(
     private var hasDsuGyro: Boolean = false
     private var hasDsuAccel: Boolean = false
 
+    private var smoothDsuTiltX: Float = 0f
+    private var smoothDsuTiltY: Float = 0f
+    private var dsuTiltRefX: Float = 0f
+    private var dsuTiltRefY: Float = 0f
+    private var hasDsuTiltSample: Boolean = false
+
     private var companionMode: Boolean = false
+
+    @Volatile
+    var outDsuTiltX: Float = 0f
+        private set
+    @Volatile
+    var outDsuTiltY: Float = 0f
+        private set
 
     @Volatile
     var outButtons: Int = PadButtons.NONE
@@ -152,6 +165,15 @@ class MotionPadPipeline(
     fun recenter(): Boolean = updateAndEmit {
         gyroMapper.recenter()
         tiltMapper.recenterHold()
+        if (hasDsuTiltSample) {
+            dsuTiltRefX = smoothDsuTiltX
+            dsuTiltRefY = smoothDsuTiltY
+        } else {
+            dsuTiltRefX = 0f
+            dsuTiltRefY = 0f
+        }
+        outDsuTiltX = 0f
+        outDsuTiltY = 0f
         recomputeLocked()
     }
 
@@ -283,6 +305,21 @@ class MotionPadPipeline(
             dsuAccelY = MotionWireEncoding.encodeAccelMps2(ayMps2)
             dsuAccelZ = MotionWireEncoding.encodeAccelMps2(azMps2)
             hasDsuAccel = true
+            val invG = 1f / MotionWireEncoding.STANDARD_GRAVITY_MPS2.toFloat()
+            val rawTx = (ayMps2 * invG).coerceIn(-1.5f, 1.5f)
+            val rawTy = (axMps2 * invG).coerceIn(-1.5f, 1.5f)
+            if (rawTx.isFinite() && rawTy.isFinite()) {
+                if (!hasDsuTiltSample) {
+                    smoothDsuTiltX = rawTx
+                    smoothDsuTiltY = rawTy
+                    hasDsuTiltSample = true
+                } else {
+                    smoothDsuTiltX += DSU_TILT_EMA_ALPHA * (rawTx - smoothDsuTiltX)
+                    smoothDsuTiltY += DSU_TILT_EMA_ALPHA * (rawTy - smoothDsuTiltY)
+                }
+                outDsuTiltX = (smoothDsuTiltX - dsuTiltRefX).coerceIn(-1f, 1f)
+                outDsuTiltY = (smoothDsuTiltY - dsuTiltRefY).coerceIn(-1f, 1f)
+            }
             recomputeLocked()
         }
     }
@@ -324,6 +361,17 @@ class MotionPadPipeline(
         dsuAccelZ = 0
         hasDsuGyro = false
         hasDsuAccel = false
+        smoothDsuTiltX = 0f
+        smoothDsuTiltY = 0f
+        dsuTiltRefX = 0f
+        dsuTiltRefY = 0f
+        hasDsuTiltSample = false
+        outDsuTiltX = 0f
+        outDsuTiltY = 0f
+    }
+
+    private companion object {
+        const val DSU_TILT_EMA_ALPHA: Float = 0.20f
     }
 
     private fun recomputeLocked(): Boolean {

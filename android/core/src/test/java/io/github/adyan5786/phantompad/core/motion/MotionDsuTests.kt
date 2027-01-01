@@ -213,4 +213,40 @@ class MotionDsuTests {
         assertEquals(0.toShort(), pipeline.outLeftY)
         assertTrue(pipeline.outRightY != 0.toShort())
     }
+
+    @Test
+    fun dsuGravityTiltIndicatorPersistsSmoothsRecentersAndResets() {
+        val pipeline = MotionPadPipeline()
+        pipeline.setConfig(MotionConfig(gyroMode = GyroMode.ALWAYS, motionOutput = MotionOutput.DSU))
+
+        val g = MotionWireEncoding.STANDARD_GRAVITY_MPS2.toFloat()
+        // Initial steady tilt (ay = +0.5g, ax = -0.3g) seeds smoothed indicator
+        pipeline.onAccel(-0.3f * g, 0.5f * g, 0.8f * g, 1_000_000L)
+        assertEquals(0.5f, pipeline.outDsuTiltX, 0.001f)
+        assertEquals(-0.3f, pipeline.outDsuTiltY, 0.001f)
+
+        // Holding tilted phone keeps dot deflected (does not snap back to 0)
+        repeat(10) { i ->
+            pipeline.onAccel(-0.3f * g, 0.5f * g, 0.8f * g, (i + 2) * 10_000_000L)
+        }
+        assertEquals(0.5f, pipeline.outDsuTiltX, 0.001f)
+        assertEquals(-0.3f, pipeline.outDsuTiltY, 0.001f)
+
+        // Recenter captures current tilt as zero reference
+        pipeline.recenter()
+        assertEquals(0f, pipeline.outDsuTiltX, 0.001f)
+        assertEquals(0f, pipeline.outDsuTiltY, 0.001f)
+
+        // Subsequent tilt deflects relative to recentered reference
+        repeat(20) { i ->
+            pipeline.onAccel(0f, 0.8f * g, 0.6f * g, (i + 20) * 10_000_000L)
+        }
+        assertTrue("Expected positive tilt X after recenter, got ${pipeline.outDsuTiltX}", pipeline.outDsuTiltX > 0.25f)
+        assertTrue("Expected positive tilt Y after recenter, got ${pipeline.outDsuTiltY}", pipeline.outDsuTiltY > 0.25f)
+
+        // Reset clears everything back to zero
+        pipeline.reset()
+        assertEquals(0f, pipeline.outDsuTiltX, 0f)
+        assertEquals(0f, pipeline.outDsuTiltY, 0f)
+    }
 }

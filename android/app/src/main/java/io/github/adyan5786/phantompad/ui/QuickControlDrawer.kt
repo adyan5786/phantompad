@@ -87,7 +87,7 @@ internal fun effectiveAutoDimTimeout(
     userTimeout: AutoDimTimeout,
     userExplicitlySet: Boolean,
     isMotionCompanion: Boolean,
-): AutoDimTimeout = if (isMotionCompanion && !userExplicitlySet) {
+): AutoDimTimeout = if (isMotionCompanion && userTimeout == AutoDimTimeout.OFF) {
     AutoDimTimeout.SEC_30
 } else {
     userTimeout

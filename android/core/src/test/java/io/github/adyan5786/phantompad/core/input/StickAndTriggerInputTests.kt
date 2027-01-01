@@ -279,4 +279,95 @@ class StickAndTriggerInputTests {
         val btn = TriggerSpec(TriggerTarget.LEFT, TriggerMode.BUTTON, deadzone = 0.2f, hairTriggerThreshold = 0.5f)
         assertEquals(255, TriggerMath.compute(btn, 50f, 5f, zone, pressed = true))
     }
+
+    @Test
+    fun outerDeadzoneEndToEndFromLayoutDocumentThroughCodecTransformAndProcessor() {
+        val codec = io.github.adyan5786.phantompad.core.layout.LayoutCodec()
+        val bounds = RectZone(0f, 0f, 1000f, 1000f)
+
+        for (shape in listOf(StickDeadzoneShape.RADIAL, StickDeadzoneShape.AXIAL)) {
+            val doc = io.github.adyan5786.phantompad.core.layout.LayoutDocument(
+                id = "outer_dz_${shape.name.lowercase()}",
+                name = "Outer DZ Test",
+                widgets = listOf(
+                    io.github.adyan5786.phantompad.core.layout.LayoutWidget(
+                        id = "left_stick",
+                        type = io.github.adyan5786.phantompad.core.layout.WidgetType.STICK,
+                        x = 0.20f,
+                        y = 0.20f,
+                        w = 0.20f,
+                        h = 0.20f,
+                        label = "L",
+                        stickOptions = io.github.adyan5786.phantompad.core.layout.StickOptions(
+                            target = StickTarget.LEFT,
+                            originMode = StickOriginMode.FIXED,
+                            travelRadius = 0.10f, // 100 px on 1000x1000
+                            deadzone = 0.10f,
+                            deadzoneShape = shape,
+                            outerDeadzone = 0.30f,
+                        ),
+                    ),
+                ),
+            )
+            val encoded = codec.encode(doc)
+            assertTrue(encoded is io.github.adyan5786.phantompad.core.layout.LayoutEncodeResult.Success)
+            val decoded = codec.decode((encoded as io.github.adyan5786.phantompad.core.layout.LayoutEncodeResult.Success).json)
+            assertTrue(decoded is io.github.adyan5786.phantompad.core.layout.LayoutDecodeResult.Success)
+            val built = io.github.adyan5786.phantompad.core.layout.LayoutTransform.buildFromDocument(
+                doc = (decoded as io.github.adyan5786.phantompad.core.layout.LayoutDecodeResult.Success).document,
+                safeBounds = bounds,
+            )
+            val stick = built.widgets.single() as StickWidget
+            assertEquals(0.30f, stick.spec.outerDeadzone, 1e-6f)
+            assertEquals(shape, stick.spec.deadzoneShape)
+
+            val p = MultiTouchProcessor(built.widgets)
+            val cx = stick.spec.baseCx
+            val cy = stick.spec.baseCy
+            val travel = stick.spec.travelRadius
+
+            // At 70% travel (= 1 - 0.30), output saturates to +32767 / -32767
+            p.onPointerDown(1L, cx + travel * 0.70f, cy)
+            assertEquals("$shape +X at 70%", 32767.toShort(), p.snapshotPadState().leftX)
+            p.onPointerMove(1L, cx - travel * 0.70f, cy)
+            assertEquals("$shape -X at 70%", (-32767).toShort(), p.snapshotPadState().leftX)
+            p.onPointerMove(1L, cx, cy - travel * 0.70f)
+            assertEquals("$shape +Y at 70%", 32767.toShort(), p.snapshotPadState().leftY)
+            p.onPointerMove(1L, cx, cy + travel * 0.70f)
+            assertEquals("$shape -Y at 70%", (-32767).toShort(), p.snapshotPadState().leftY)
+            p.onPointerUp(1L)
+        }
+
+        // outerDeadzone = 0.0f remains bit-identical to baseline formula
+        val baselineDoc = io.github.adyan5786.phantompad.core.layout.LayoutDocument(
+            id = "outer_dz_zero",
+            name = "Outer DZ Zero",
+            widgets = listOf(
+                io.github.adyan5786.phantompad.core.layout.LayoutWidget(
+                    id = "left_stick",
+                    type = io.github.adyan5786.phantompad.core.layout.WidgetType.STICK,
+                    x = 0.20f,
+                    y = 0.20f,
+                    w = 0.20f,
+                    h = 0.20f,
+                    label = "L",
+                    stickOptions = io.github.adyan5786.phantompad.core.layout.StickOptions(
+                        target = StickTarget.LEFT,
+                        originMode = StickOriginMode.FIXED,
+                        travelRadius = 0.10f,
+                        deadzone = 0.10f,
+                        deadzoneShape = StickDeadzoneShape.RADIAL,
+                        outerDeadzone = 0.0f,
+                    ),
+                ),
+            ),
+        )
+        val builtZero = io.github.adyan5786.phantompad.core.layout.LayoutTransform.buildFromDocument(baselineDoc, bounds)
+        val stickZero = builtZero.widgets.single() as StickWidget
+        val pZero = MultiTouchProcessor(builtZero.widgets)
+        pZero.onPointerDown(1L, stickZero.spec.baseCx + 70f, stickZero.spec.baseCy)
+        val expected = StickMath.unpackX(StickMath.computePackedFromDelta(70f, 0f, 100f, 0.10f))
+        assertEquals(expected, pZero.snapshotPadState().leftX)
+        assertTrue("70% with 0 outerDz must not saturate", expected < 32767)
+    }
 }

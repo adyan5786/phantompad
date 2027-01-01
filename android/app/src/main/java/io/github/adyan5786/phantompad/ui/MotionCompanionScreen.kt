@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.adyan5786.phantompad.core.motion.GyroMode
@@ -73,6 +74,8 @@ fun MotionCompanionContent(
     onRecenterMotion: () -> Unit,
     onDimScreen: () -> Unit,
     modifier: Modifier = Modifier,
+    safeInsetLeftDp: Dp = 0.dp,
+    safeInsetRightDp: Dp = 0.dp,
 ) {
     val isNativeDsu = isCompanionNativeDsu(motionConfig)
     val modeLabel = motionCompanionModeLabel(motionConfig)
@@ -92,22 +95,8 @@ fun MotionCompanionContent(
             val nx: Float
             val ny: Float
             if (isNativeDsu) {
-                var gx: Short = 0
-                var gy: Short = 0
-                var ax: Short = 0
-                var ay: Short = 0
-                motionPipeline.withLock {
-                    gx = motionPipeline.outGyroZ
-                    gy = motionPipeline.outGyroX
-                    ax = motionPipeline.outAccelY
-                    ay = motionPipeline.outAccelX
-                }
-                val gxf = gx.toFloat() / 32767f
-                val gyf = gy.toFloat() / 32767f
-                val axf = ax.toFloat() / 32767f
-                val ayf = ay.toFloat() / 32767f
-                nx = (axf * 0.65f + gxf * 1.4f).coerceIn(-1f, 1f)
-                ny = (ayf * 0.65f + gyf * 1.4f).coerceIn(-1f, 1f)
+                nx = motionPipeline.outDsuTiltX.coerceIn(-1f, 1f)
+                ny = motionPipeline.outDsuTiltY.coerceIn(-1f, 1f)
             } else {
                 var sx: Short = 0
                 var sy: Short = 0
@@ -128,7 +117,12 @@ fun MotionCompanionContent(
         modifier = modifier
             .fillMaxSize()
             .background(DesignColors.ControllerBg)
-            .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 76.dp),
+            .padding(
+                start = safeInsetLeftDp + 24.dp,
+                end = safeInsetRightDp + 24.dp,
+                top = 20.dp,
+                bottom = 76.dp,
+            ),
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,

@@ -25,7 +25,7 @@ object BuiltinLayouts {
 
     val ALL: List<LayoutDocument> get() = LayoutPresets.ALL
 
-    fun byId(id: String): LayoutDocument = LayoutPresets.byId(id) ?: SWITCH
+    fun byId(id: String): LayoutDocument = LayoutPresets.byId(id) ?: XBOX
 
     fun isPreset(id: String): Boolean = LayoutPresets.isReadOnly(id)
 

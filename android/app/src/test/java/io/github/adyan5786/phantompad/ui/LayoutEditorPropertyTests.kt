@@ -540,4 +540,48 @@ class LayoutEditorPropertyTests {
             added.visibleWhen,
         )
     }
+
+    @Test
+    fun wideTriggerDefaultsToHorizontalRightSliderFillAxesAndLabelFit() {
+        val wideTrigger = LayoutWidget(
+            id = "lt",
+            type = WidgetType.TRIGGER,
+            x = 0.02f,
+            y = 0.02f,
+            w = 0.165f,
+            h = 0.14f,
+            label = "LT",
+            action = LayoutAction.Trigger(TriggerTarget.LEFT),
+            triggerOptions = TriggerOptions(mode = TriggerMode.BUTTON, axis = SliderAxis.VERTICAL_DOWN),
+        )
+        val switchedWide = triggerOptionsForModeSwitch(wideTrigger, wideTrigger.triggerOptions!!, TriggerMode.SLIDER)
+        assertEquals(TriggerMode.SLIDER, switchedWide.mode)
+        assertEquals(SliderAxis.HORIZONTAL_RIGHT, switchedWide.axis)
+
+        val tallTrigger = wideTrigger.copy(w = 0.08f, h = 0.25f)
+        val switchedTall = triggerOptionsForModeSwitch(tallTrigger, tallTrigger.triggerOptions!!, TriggerMode.SLIDER)
+        assertEquals(TriggerMode.SLIDER, switchedTall.mode)
+        assertEquals(SliderAxis.VERTICAL_DOWN, switchedTall.axis)
+
+        // Directional sliderFillRect covers all 4 axes
+        val r = RectZone(100f, 200f, 300f, 280f) // width=200, height=80
+        val hr = sliderFillRect(r, SliderAxis.HORIZONTAL_RIGHT, 128)!!
+        assertEquals(100f, hr.left, 0.01f)
+        assertTrue(hr.right in 199f..201f)
+        val hl = sliderFillRect(r, SliderAxis.HORIZONTAL_LEFT, 128)!!
+        assertEquals(300f, hl.right, 0.01f)
+        assertTrue(hl.left in 199f..201f)
+        val vd = sliderFillRect(r, SliderAxis.VERTICAL_DOWN, 128)!!
+        assertEquals(200f, vd.top, 0.01f)
+        assertTrue(vd.bottom in 239f..241f)
+        val vu = sliderFillRect(r, SliderAxis.VERTICAL_UP, 128)!!
+        assertEquals(280f, vu.bottom, 0.01f)
+        assertTrue(vu.top in 239f..241f)
+        assertNull(sliderFillRect(r, SliderAxis.HORIZONTAL_RIGHT, 0))
+
+        // Button label auto-fit shrinks wide multi-char labels to stay within maxWidthPx
+        assertEquals(42f, fitLabelTextSizePx(baseSizePx = 42f, maxWidthPx = 78f, measuredWidthPx = 30f), 0.01f)
+        val shrunk = fitLabelTextSizePx(baseSizePx = 42f, maxWidthPx = 78f, measuredWidthPx = 156f)
+        assertEquals(21f, shrunk, 0.01f)
+    }
 }

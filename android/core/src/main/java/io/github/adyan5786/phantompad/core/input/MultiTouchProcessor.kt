@@ -57,6 +57,7 @@ class MultiTouchProcessor(
     private val widgetKeyHeld = BooleanArray(widgets.size)
     private val prevWidgetPressed = BooleanArray(widgets.size)
     private val stickyTriggerValues = IntArray(widgets.size)
+    private val currentTriggerValues = IntArray(widgets.size)
     private val stickyTriggerWasLockedOnDown = BooleanArray(widgets.size)
     private val stickyTriggerMoved = BooleanArray(widgets.size)
 
@@ -233,6 +234,11 @@ class MultiTouchProcessor(
         return stickyTriggerValues[widgetIdx]
     }
 
+    fun triggerValue(widgetIdx: Int): Int {
+        if (widgetIdx !in currentTriggerValues.indices) return 0
+        return currentTriggerValues[widgetIdx]
+    }
+
     private fun findDefaultStickBase(target: StickTarget, isX: Boolean): Float {
         for (i in widgets.indices) {
             val w = widgets[i]
@@ -354,16 +360,27 @@ class MultiTouchProcessor(
         }
         if (widget is TriggerWidget && widget.spec.sticky && widget.spec.mode == TriggerMode.SLIDER) {
             if (findPrimarySlotForWidget(widgetIdx) < 0) {
-                if (stickyTriggerWasLockedOnDown[widgetIdx] && !stickyTriggerMoved[widgetIdx]) {
+                val computed = TriggerMath.compute(
+                    spec = widget.spec,
+                    x = pointerCurX[slot],
+                    y = pointerCurY[slot],
+                    zone = widget.hitShape,
+                    pressed = true,
+                )
+                val rawProg = sliderNormalizedProgress(
+                    x = pointerCurX[slot],
+                    y = pointerCurY[slot],
+                    zone = widget.hitShape,
+                    axis = widget.spec.axis,
+                )
+                val startEdgeClearZone = max(widget.spec.deadzone, STICKY_START_EDGE_CLEAR_FRAC)
+                if ((stickyTriggerWasLockedOnDown[widgetIdx] && !stickyTriggerMoved[widgetIdx]) ||
+                    computed == 0 ||
+                    (stickyTriggerWasLockedOnDown[widgetIdx] && rawProg <= startEdgeClearZone)
+                ) {
                     stickyTriggerValues[widgetIdx] = 0
                 } else {
-                    stickyTriggerValues[widgetIdx] = TriggerMath.compute(
-                        spec = widget.spec,
-                        x = pointerCurX[slot],
-                        y = pointerCurY[slot],
-                        zone = widget.hitShape,
-                        pressed = true,
-                    )
+                    stickyTriggerValues[widgetIdx] = computed
                 }
                 stickyTriggerWasLockedOnDown[widgetIdx] = false
                 stickyTriggerMoved[widgetIdx] = false
@@ -422,6 +439,7 @@ class MultiTouchProcessor(
                 stickyTriggerValues[i] = 0
                 anyActive = true
             }
+            currentTriggerValues[i] = 0
             stickyTriggerWasLockedOnDown[i] = false
             stickyTriggerMoved[i] = false
         }
@@ -740,6 +758,7 @@ class MultiTouchProcessor(
         var newRt = 0
 
         for (i in widgets.indices) {
+            currentTriggerValues[i] = 0
             val w = widgets[i]
             if (w is TouchpadWidget && tpDragLatched[i]) {
                 newMouseButtons = newMouseButtons or MouseButtons.LEFT
@@ -748,6 +767,7 @@ class MultiTouchProcessor(
                 newMouseButtons = newMouseButtons or w.mouseButtonMask
             } else if (w is TriggerWidget && w.spec.sticky && stickyTriggerValues[i] > 0) {
                 if (w.spec.mode == TriggerMode.BUTTON || findPrimarySlotForWidget(i) < 0) {
+                    currentTriggerValues[i] = stickyTriggerValues[i]
                     if (w.spec.target == TriggerTarget.LEFT) {
                         newLt = max(newLt, stickyTriggerValues[i])
                     } else {
@@ -828,6 +848,9 @@ class MultiTouchProcessor(
                             zone = w.hitShape,
                             pressed = true,
                         )
+                    }
+                    if (value > currentTriggerValues[widgetIdx]) {
+                        currentTriggerValues[widgetIdx] = value
                     }
                     if (w.spec.target == TriggerTarget.LEFT) {
                         newLt = max(newLt, value)
@@ -956,6 +979,18 @@ class MultiTouchProcessor(
         const val NO_WIDGET: Int = -1
         const val TAP_SLOP_PX: Float = 8f
         const val DOUBLE_TAP_WINDOW_NS: Long = 220_000_000L
+        private const val STICKY_START_EDGE_CLEAR_FRAC: Float = 0.12f
+
+        private fun sliderNormalizedProgress(x: Float, y: Float, zone: RectZone, axis: SliderAxis): Float {
+            if (!x.isFinite() || !y.isFinite() || zone.width <= 0f || zone.height <= 0f) return 0f
+            val raw = when (axis) {
+                SliderAxis.VERTICAL_DOWN -> (y - zone.top) / zone.height
+                SliderAxis.VERTICAL_UP -> (zone.bottom - y) / zone.height
+                SliderAxis.HORIZONTAL_RIGHT -> (x - zone.left) / zone.width
+                SliderAxis.HORIZONTAL_LEFT -> (zone.right - x) / zone.width
+            }
+            return if (raw.isFinite()) raw.coerceIn(0f, 1f) else 0f
+        }
 
         fun evaluateEvents(widgets: Array<InputWidget>, events: Iterable<PointerEvent>): PadState {
             val processor = MultiTouchProcessor(widgets)

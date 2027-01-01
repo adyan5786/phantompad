@@ -567,6 +567,17 @@ private fun ButtonOptionsSection(
     }
 }
 
+internal fun triggerOptionsForModeSwitch(
+    widget: LayoutWidget,
+    current: TriggerOptions,
+    targetMode: TriggerMode,
+): TriggerOptions = if (targetMode == TriggerMode.SLIDER && current.mode == TriggerMode.BUTTON && widget.w > widget.h) {
+    current.copy(mode = TriggerMode.SLIDER, axis = SliderAxis.HORIZONTAL_RIGHT)
+} else {
+    current.copy(mode = targetMode)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TriggerOptionsSection(
     widget: LayoutWidget,
@@ -594,12 +605,22 @@ private fun TriggerOptionsSection(
         PropertyChip(
             label = "Button",
             selected = opts.mode == TriggerMode.BUTTON,
-            onClick = { viewModel.setTriggerOptions(widget.id, opts.copy(mode = TriggerMode.BUTTON)) },
+            onClick = {
+                viewModel.setTriggerOptions(
+                    widget.id,
+                    triggerOptionsForModeSwitch(widget, opts, TriggerMode.BUTTON),
+                )
+            },
         )
         PropertyChip(
             label = "Slider",
             selected = opts.mode == TriggerMode.SLIDER,
-            onClick = { viewModel.setTriggerOptions(widget.id, opts.copy(mode = TriggerMode.SLIDER)) },
+            onClick = {
+                viewModel.setTriggerOptions(
+                    widget.id,
+                    triggerOptionsForModeSwitch(widget, opts, TriggerMode.SLIDER),
+                )
+            },
         )
     }
 
@@ -627,15 +648,23 @@ private fun TriggerOptionsSection(
     }
 
     if (opts.mode == TriggerMode.SLIDER) {
-        FieldLabel("Slide direction")
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (axis in SliderAxis.entries) {
+        FieldLabel("Slide axis")
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            for (axis in listOf(
+                SliderAxis.HORIZONTAL_RIGHT,
+                SliderAxis.HORIZONTAL_LEFT,
+                SliderAxis.VERTICAL_DOWN,
+                SliderAxis.VERTICAL_UP,
+            )) {
                 PropertyChip(
                     label = when (axis) {
-                        SliderAxis.VERTICAL_DOWN -> "Down"
-                        SliderAxis.VERTICAL_UP -> "Up"
-                        SliderAxis.HORIZONTAL_RIGHT -> "Right"
-                        SliderAxis.HORIZONTAL_LEFT -> "Left"
+                        SliderAxis.HORIZONTAL_RIGHT -> "Left -> Right"
+                        SliderAxis.HORIZONTAL_LEFT -> "Right -> Left"
+                        SliderAxis.VERTICAL_DOWN -> "Top -> Bottom"
+                        SliderAxis.VERTICAL_UP -> "Bottom -> Top"
                     },
                     selected = opts.axis == axis,
                     onClick = { viewModel.setTriggerOptions(widget.id, opts.copy(axis = axis)) },

@@ -750,8 +750,55 @@ class DpadAndMultiTouchTests {
             p.onPointerMove(11L, 250f, if (toggle) 140f else 100f)
             p.onPointerUp(11L)
             p.isTriggerLocked(1)
+            p.triggerValue(1)
         }
         assertEquals("Expected 0-alloc sticky trigger hot path", 0L, allocBytes)
+    }
+
+    @Test
+    fun horizontalRightStickySliderHairTriggerAndStartEdgeUnlock() {
+        val widgets = arrayOf<InputWidget>(
+            TriggerWidget(
+                id = 1,
+                hitShape = RectZone(100f, 20f, 300f, 80f), // 200x60 wide pill
+                spec = TriggerSpec(
+                    target = TriggerTarget.LEFT,
+                    mode = TriggerMode.SLIDER,
+                    axis = SliderAxis.HORIZONTAL_RIGHT,
+                    deadzone = 0.10f,
+                    sticky = true,
+                    hairTriggerThreshold = 0.70f,
+                ),
+            ),
+        )
+        val p = MultiTouchProcessor(widgets)
+
+        // Drag from left to midpoint (x=180 => 0.40 => (0.40-0.10)/(0.70-0.10) = 0.50 => 128)
+        p.onPointerDown(1L, 120f, 50f)
+        assertEquals(0, p.leftTrigger)
+        assertEquals(0, p.triggerValue(0))
+        assertTrue(p.onPointerMove(1L, 180f, 50f))
+        assertEquals(128, p.leftTrigger)
+        assertEquals(128, p.triggerValue(0))
+
+        // Drag to hair-trigger threshold (x=240 => 0.70 => 255)
+        assertTrue(p.onPointerMove(1L, 240f, 50f))
+        assertEquals(255, p.leftTrigger)
+        assertEquals(255, p.triggerValue(0))
+
+        // Lift at 255 -> locked at 255
+        p.onPointerUp(1L)
+        assertTrue(p.isTriggerLocked(0))
+        assertEquals(255, p.leftTrigger)
+        assertEquals(255, p.triggerValue(0))
+
+        // Dragging back near start edge (x=122 => rawProg=0.11 <= 0.12) clears lock to 0
+        p.onPointerDown(2L, 200f, 50f)
+        assertTrue(p.onPointerMove(2L, 122f, 50f))
+        p.onPointerUp(2L)
+        assertFalse(p.isTriggerLocked(0))
+        assertEquals(0, p.leftTrigger)
+        assertEquals(0, p.triggerValue(0))
     }
 
     @Test

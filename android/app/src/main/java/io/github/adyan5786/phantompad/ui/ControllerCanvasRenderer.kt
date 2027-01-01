@@ -16,10 +16,14 @@ import io.github.adyan5786.phantompad.core.input.CircleZone
 import io.github.adyan5786.phantompad.core.input.ControllerWidgetLayout
 import io.github.adyan5786.phantompad.core.input.MultiTouchProcessor
 import io.github.adyan5786.phantompad.core.input.RectZone
+import io.github.adyan5786.phantompad.core.input.SliderAxis
 import io.github.adyan5786.phantompad.core.input.StickTarget
 import io.github.adyan5786.phantompad.core.input.StickWidget
 import io.github.adyan5786.phantompad.core.input.TouchpadWidget
+import io.github.adyan5786.phantompad.core.input.TriggerMode
+import io.github.adyan5786.phantompad.core.input.TriggerSpec
 import io.github.adyan5786.phantompad.core.input.TriggerTarget
+import io.github.adyan5786.phantompad.core.input.TriggerWidget
 import io.github.adyan5786.phantompad.core.input.WidgetColorRole
 import io.github.adyan5786.phantompad.core.input.WidgetVisual
 import io.github.adyan5786.phantompad.core.input.WidgetVisualKind
@@ -96,10 +100,11 @@ fun DrawScope.drawControllerWidgets(
             -> {
                 val r = v.shape as? RectZone ?: continue
                 val isTrigger = v.kind == WidgetVisualKind.TRIGGER
+                val triggerSpec = if (isTrigger) (widgets.getOrNull(i) as? TriggerWidget)?.spec else null
                 val locked = isTrigger && processor.isTriggerLocked(i)
-                val stickyValue = if (locked) processor.stickyTriggerValue(i) else 0
+                val liveTriggerValue = if (isTrigger) processor.triggerValue(i) else 0
                 val pressed = if (isTrigger) {
-                    locked ||
+                    locked || liveTriggerValue > 0 ||
                         (v.triggerTarget == TriggerTarget.LEFT && processor.leftTrigger > 0) ||
                         (v.triggerTarget == TriggerTarget.RIGHT && processor.rightTrigger > 0)
                 } else {
@@ -132,7 +137,8 @@ fun DrawScope.drawControllerWidgets(
                     res = resources,
                     maxTextSizePx = maxLabelSizePx,
                     locked = locked,
-                    stickyTriggerValue = stickyValue,
+                    triggerSpec = triggerSpec,
+                    triggerValue = liveTriggerValue,
                 )
             }
 
@@ -209,16 +215,37 @@ private fun abxyColor(role: WidgetColorRole): Color = when (role) {
     else -> DesignColors.Accent
 }
 
+internal fun fitLabelTextSizePx(baseSizePx: Float, maxWidthPx: Float, measuredWidthPx: Float): Float =
+    if (measuredWidthPx > maxWidthPx && measuredWidthPx > 0f && maxWidthPx > 0f) {
+        baseSizePx * (maxWidthPx / measuredWidthPx)
+    } else {
+        baseSizePx
+    }
+
+internal fun sliderFillRect(rect: RectZone, axis: SliderAxis, value: Int): RectZone? {
+    val clamped = value.coerceIn(0, 255)
+    if (clamped == 0 || rect.width <= 0f || rect.height <= 0f) return null
+    val frac = clamped.toFloat() / 255f
+    return when (axis) {
+        SliderAxis.HORIZONTAL_RIGHT -> RectZone(rect.left, rect.top, rect.left + rect.width * frac, rect.bottom)
+        SliderAxis.HORIZONTAL_LEFT -> RectZone(rect.right - rect.width * frac, rect.top, rect.right, rect.bottom)
+        SliderAxis.VERTICAL_DOWN -> RectZone(rect.left, rect.top, rect.right, rect.top + rect.height * frac)
+        SliderAxis.VERTICAL_UP -> RectZone(rect.left, rect.bottom - rect.height * frac, rect.right, rect.bottom)
+    }
+}
+
 private fun fittedRectLabelSizePx(rect: RectZone, label: String, paint: Paint): Float {
     val maxTextWidth = rect.width * 0.78f
     val baseSize = rect.height * 0.38f
     paint.textSize = baseSize
-    val measured = paint.measureText(label)
-    return if (measured > maxTextWidth && measured > 0f) {
-        baseSize * (maxTextWidth / measured)
-    } else {
-        baseSize
-    }
+    return fitLabelTextSizePx(baseSize, maxTextWidth, paint.measureText(label))
+}
+
+private fun fittedRoundLabelSizePx(radius: Float, label: String, paint: Paint): Float {
+    val maxTextWidth = radius * 1.56f
+    val baseSize = radius * 0.85f
+    paint.textSize = baseSize
+    return fitLabelTextSizePx(baseSize, maxTextWidth, paint.measureText(label))
 }
 
 private fun computeTriggerGroupTextSizePx(
@@ -253,12 +280,14 @@ private fun DrawScope.drawFlatRectWidget(
     res: CanvasDrawResources,
     maxTextSizePx: Float = 0f,
     locked: Boolean = false,
-    stickyTriggerValue: Int = 0,
+    triggerSpec: TriggerSpec? = null,
+    triggerValue: Int = 0,
 ) {
     val alpha = opacity.coerceIn(0f, 1f)
     val accent = abxyColor(role)
-    val isPartialSticky = locked && stickyTriggerValue in 1..254
-    val fillColor = if (pressed && !isPartialSticky) accent else DesignColors.Surface
+    val isSlider = triggerSpec?.mode == TriggerMode.SLIDER
+    val isPartialSlider = isSlider && triggerValue in 1..254
+    val fillColor = if (pressed && !isPartialSlider) accent else DesignColors.Surface
     val borderColor = if (role == WidgetColorRole.NEUTRAL && !pressed && !locked) DesignColors.Outline else accent
     val w = rect.width
     val h = rect.height
@@ -270,13 +299,42 @@ private fun DrawScope.drawFlatRectWidget(
         size = Size(w, h),
         cornerRadius = cr,
     )
-    if (isPartialSticky) {
-        val fillFrac = (stickyTriggerValue.toFloat() / 255f).coerceIn(0f, 1f)
-        val fillH = h * fillFrac
+    if (isPartialSlider) {
+        val fillFrac = (triggerValue.toFloat() / 255f).coerceIn(0f, 1f)
+        val fillLeft: Float
+        val fillTop: Float
+        val fillW: Float
+        val fillH: Float
+        when (triggerSpec!!.axis) {
+            SliderAxis.HORIZONTAL_RIGHT -> {
+                fillLeft = rect.left
+                fillTop = rect.top
+                fillW = w * fillFrac
+                fillH = h
+            }
+            SliderAxis.HORIZONTAL_LEFT -> {
+                fillW = w * fillFrac
+                fillH = h
+                fillLeft = rect.right - fillW
+                fillTop = rect.top
+            }
+            SliderAxis.VERTICAL_DOWN -> {
+                fillLeft = rect.left
+                fillTop = rect.top
+                fillW = w
+                fillH = h * fillFrac
+            }
+            SliderAxis.VERTICAL_UP -> {
+                fillW = w
+                fillH = h * fillFrac
+                fillLeft = rect.left
+                fillTop = rect.bottom - fillH
+            }
+        }
         drawRoundRect(
             color = if (alpha < 1f) accent.copy(alpha = accent.alpha * alpha) else accent,
-            topLeft = Offset(rect.left, rect.bottom - fillH),
-            size = Size(w, fillH),
+            topLeft = Offset(fillLeft, fillTop),
+            size = Size(fillW, fillH),
             cornerRadius = cr,
         )
     }
@@ -366,13 +424,14 @@ private fun DrawScope.drawFlatRoundButton(
             reusablePath = res.iconPath,
         )
     } else if (label.isNotEmpty()) {
+        val paint = if (pressed) res.activeLabelPaint else res.labelPaint
         drawCenteredLabel(
             text = label,
             cx = circle.cx,
             cy = circle.cy,
-            textSizePx = circle.radius * 0.85f,
+            textSizePx = fittedRoundLabelSizePx(circle.radius, label, paint),
             alpha = alpha,
-            paint = if (pressed) res.activeLabelPaint else res.labelPaint,
+            paint = paint,
         )
     }
 }
