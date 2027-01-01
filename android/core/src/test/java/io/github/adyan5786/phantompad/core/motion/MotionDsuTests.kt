@@ -170,4 +170,135 @@ class MotionDsuTests {
         assertEquals(2048.toShort(), s.accelY)
         assertEquals(4096.toShort(), s.accelZ)
     }
+
+    @Test
+    fun companionModeDsuZerosSticksEvenWithTiltEnabledAndTouchState() {
+        val pipeline = MotionPadPipeline()
+        pipeline.updateTouchState(PadButtons.A, 5000, -5000, 7000, -7000, 100, 200)
+        pipeline.setCompanionMode(true)
+        pipeline.setConfig(
+            MotionConfig(
+                gyroMode = GyroMode.ALWAYS,
+                tiltEnabled = true,
+                tiltTargetAxis = TiltOutputAxis.LEFT_X,
+                motionOutput = MotionOutput.DSU,
+            ),
+        )
+        pipeline.onGravity(9.81f * 0.7f, 9.81f * 0.7f, 0f, 1_000_000L)
+        pipeline.onGyro(1.0f, 0.5f, -0.25f, 2_000_000L)
+
+        assertEquals(PadButtons.NONE, pipeline.outButtons)
+        assertEquals(0, pipeline.outLeftTrigger)
+        assertEquals(0, pipeline.outRightTrigger)
+        assertEquals(0.toShort(), pipeline.outLeftX)
+        assertEquals(0.toShort(), pipeline.outLeftY)
+        assertEquals(0.toShort(), pipeline.outRightX)
+        assertEquals(0.toShort(), pipeline.outRightY)
+        assertTrue((pipeline.outMotionFlags and ProtocolConstants.MOTION_FLAG_VALID) != 0)
+        assertEquals(917.toShort(), pipeline.outGyroX)
+
+        // Switching to explicit Sticks mode in Companion still allows motion sticks while touch stays 0
+        pipeline.setConfig(
+            MotionConfig(
+                gyroMode = GyroMode.ALWAYS,
+                tiltEnabled = false,
+                deadzone = 0f,
+                smoothing = 0f,
+                motionOutput = MotionOutput.STICK,
+            ),
+        )
+        pipeline.onGyro(0f, -1.0f, 0f, 10_000_000L)
+        assertEquals(PadButtons.NONE, pipeline.outButtons)
+        assertEquals(0.toShort(), pipeline.outLeftX)
+        assertEquals(0.toShort(), pipeline.outLeftY)
+        assertTrue(pipeline.outRightY != 0.toShort())
+    }
+
+    @Test
+    fun dsuGravityTiltIndicatorPersistsSmoothsRecentersAndResets() {
+        val pipeline = MotionPadPipeline()
+        pipeline.setConfig(MotionConfig(gyroMode = GyroMode.ALWAYS, motionOutput = MotionOutput.DSU))
+
+        val g = MotionWireEncoding.STANDARD_GRAVITY_MPS2.toFloat()
+        // Initial steady tilt (ay = +0.5g, ax = -0.3g) seeds smoothed indicator
+        pipeline.onAccel(-0.3f * g, 0.5f * g, 0.8f * g, 1_000_000L)
+        assertEquals(0.5f, pipeline.outDsuTiltX, 0.001f)
+        assertEquals(-0.3f, pipeline.outDsuTiltY, 0.001f)
+
+        // Holding tilted phone keeps dot deflected (does not snap back to 0)
+        repeat(10) { i ->
+            pipeline.onAccel(-0.3f * g, 0.5f * g, 0.8f * g, (i + 2) * 10_000_000L)
+        }
+        assertEquals(0.5f, pipeline.outDsuTiltX, 0.001f)
+        assertEquals(-0.3f, pipeline.outDsuTiltY, 0.001f)
+
+        // Recenter captures current tilt as zero reference
+        pipeline.recenter()
+        assertEquals(0f, pipeline.outDsuTiltX, 0.001f)
+        assertEquals(0f, pipeline.outDsuTiltY, 0.001f)
+
+        // Subsequent tilt deflects relative to recentered reference
+        repeat(20) { i ->
+            pipeline.onAccel(0f, 0.8f * g, 0.6f * g, (i + 20) * 10_000_000L)
+        }
+        assertTrue("Expected positive tilt X after recenter, got ${pipeline.outDsuTiltX}", pipeline.outDsuTiltX > 0.25f)
+        assertTrue("Expected positive tilt Y after recenter, got ${pipeline.outDsuTiltY}", pipeline.outDsuTiltY > 0.25f)
+
+        // Reset clears everything back to zero
+        pipeline.reset()
+        assertEquals(0f, pipeline.outDsuTiltX, 0f)
+        assertEquals(0f, pipeline.outDsuTiltY, 0f)
+    }
+
+    @Test
+    fun dsuTiltPoseParityAndImmediateRecenterZeroing() {
+        val g = MotionWireEncoding.STANDARD_GRAVITY_MPS2.toFloat()
+
+        // Pose table matching PC DsuMotionConverter (AccelX=ay, AccelZ=ax) & LiveInputVisualizerViewModel
+        // (TiltX=clamp(AccelX,-1,1), TiltY=clamp(AccelZ,-1,1))
+        val poses = listOf(
+            // (ax/g, ay/g, az/g, expectedOutX, expectedOutY)
+            floatArrayOf(0f, 0f, 1f, 0f, 0f),           // flat
+            floatArrayOf(0f, 0.5f, 0.866f, 0.5f, 0f),   // tilt right
+            floatArrayOf(0f, -0.5f, 0.866f, -0.5f, 0f), // tilt left
+            floatArrayOf(0.5f, 0f, 0.866f, 0f, 0.5f),   // pitch up (+Y up)
+            floatArrayOf(-0.5f, 0f, 0.866f, 0f, -0.5f), // pitch down (-Y down)
+            floatArrayOf(0.5f, -0.5f, 0.707f, -0.5f, 0.5f), // combined top-left
+        )
+        for (pose in poses) {
+            val p = MotionPadPipeline()
+            p.setConfig(MotionConfig(gyroMode = GyroMode.ALWAYS, motionOutput = MotionOutput.DSU))
+            p.onAccel(pose[0] * g, pose[1] * g, pose[2] * g, 1_000_000L)
+            assertEquals(pose[3], p.outDsuTiltX, 0.001f)
+            assertEquals(pose[4], p.outDsuTiltY, 0.001f)
+        }
+
+        // Recenter BEFORE EMA finishes converging snaps reference to latest raw accel and stays (0, 0)
+        val p2 = MotionPadPipeline()
+        p2.setConfig(MotionConfig(gyroMode = GyroMode.ALWAYS, motionOutput = MotionOutput.DSU))
+        p2.onAccel(0f, 0f, g, 1_000_000L)
+        // Single sample at new tilted pose (-0.8g, +0.1g) -> EMA hasn't converged yet
+        p2.onAccel(0.1f * g, -0.8f * g, 0.59f * g, 2_000_000L)
+        p2.recenter()
+        assertEquals(0f, p2.outDsuTiltX, 0.0001f)
+        assertEquals(0f, p2.outDsuTiltY, 0.0001f)
+        repeat(10) { i ->
+            p2.onAccel(0.1f * g, -0.8f * g, 0.59f * g, (i + 3) * 10_000_000L)
+            assertEquals(0f, p2.outDsuTiltX, 0.0001f)
+            assertEquals(0f, p2.outDsuTiltY, 0.0001f)
+        }
+
+        // Recenter BEFORE first accel sample captures the first arriving sample as zero
+        val p3 = MotionPadPipeline()
+        p3.setConfig(MotionConfig(gyroMode = GyroMode.ALWAYS, motionOutput = MotionOutput.DSU))
+        p3.recenter()
+        p3.onAccel(0.25f * g, -0.75f * g, 0.6f * g, 1_000_000L)
+        assertEquals(0f, p3.outDsuTiltX, 0.0001f)
+        assertEquals(0f, p3.outDsuTiltY, 0.0001f)
+        repeat(5) { i ->
+            p3.onAccel(0.25f * g, -0.75f * g, 0.6f * g, (i + 2) * 10_000_000L)
+            assertEquals(0f, p3.outDsuTiltX, 0.0001f)
+            assertEquals(0f, p3.outDsuTiltY, 0.0001f)
+        }
+    }
 }

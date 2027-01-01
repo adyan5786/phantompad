@@ -13,7 +13,7 @@ object LayoutPresets {
     const val MINIMAL_ID: String = "minimal"
     const val MEDIA_MOUSE_ID: String = "media_mouse"
 
-    const val DEFAULT_ID: String = SWITCH_ID
+    const val DEFAULT_ID: String = XBOX_ID
 
     val PRESET_IDS: List<String> = listOf(
         XBOX_ID,
@@ -43,7 +43,7 @@ object LayoutPresets {
         listOf(XBOX, DUALSENSE, SWITCH, GAMECUBE, MEDIA_MOUSE, FPS, RACING, MINIMAL)
     }
 
-    val DEFAULT: LayoutDocument get() = SWITCH
+    val DEFAULT: LayoutDocument get() = XBOX
 
     fun isReadOnly(id: String): Boolean = id in PRESET_ID_SET
 

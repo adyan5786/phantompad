@@ -233,6 +233,7 @@ object LayoutEditor {
             action is LayoutAction.GamepadButton ||
             action is LayoutAction.Macro ||
             action is LayoutAction.MotionSwitch ||
+            action is LayoutAction.TiltSwitch ||
             action is LayoutAction.Recenter ||
             action is LayoutAction.Key ||
             action is LayoutAction.MouseButton ||

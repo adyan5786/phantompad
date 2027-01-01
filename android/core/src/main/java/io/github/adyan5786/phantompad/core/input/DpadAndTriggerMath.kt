@@ -111,6 +111,8 @@ data class TriggerSpec(
     val mode: TriggerMode = TriggerMode.BUTTON,
     val axis: SliderAxis = SliderAxis.VERTICAL_DOWN,
     val deadzone: Float = 0f,
+    val sticky: Boolean = false,
+    val hairTriggerThreshold: Float = 1.0f,
 )
 
 object TriggerMath {
@@ -122,6 +124,7 @@ object TriggerMath {
         zone: RectZone,
         axis: SliderAxis,
         deadzone: Float = 0f,
+        hairTriggerThreshold: Float = 1.0f,
     ): Int {
         if (!x.isFinite() || !y.isFinite() || zone.width <= 0f || zone.height <= 0f) return 0
         val raw = when (axis) {
@@ -133,8 +136,10 @@ object TriggerMath {
         if (!raw.isFinite()) return 0
         val clamped = raw.coerceIn(0f, 1f)
         val dz = if (deadzone.isFinite()) deadzone.coerceIn(0f, 0.99f) else 0f
-        if (clamped <= dz) return 0
-        val rescaled = (clamped - dz) / (1f - dz)
+        val threshold = if (hairTriggerThreshold.isFinite()) hairTriggerThreshold.coerceIn(0f, 1f) else 1f
+        if (threshold <= dz || clamped <= dz) return 0
+        if (clamped >= threshold) return 255
+        val rescaled = (clamped - dz) / (threshold - dz)
         return (rescaled * 255f).roundToInt().coerceIn(0, 255)
     }
 
@@ -142,7 +147,7 @@ object TriggerMath {
         if (!pressed) return 0
         return when (spec.mode) {
             TriggerMode.BUTTON -> 255
-            TriggerMode.SLIDER -> computeSlider(x, y, zone, spec.axis, spec.deadzone)
+            TriggerMode.SLIDER -> computeSlider(x, y, zone, spec.axis, spec.deadzone, spec.hairTriggerThreshold)
         }
     }
 }

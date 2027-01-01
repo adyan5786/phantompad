@@ -149,6 +149,7 @@ object LayoutTransform {
             motionOutput = spec.motionOutput,
             gyroModes = spec.gyroModes,
             motionActive = spec.motionActive,
+            tiltEnabled = spec.tiltEnabled,
         )
     }
 
@@ -215,6 +216,8 @@ object LayoutTransform {
                         travelRadius = travelR,
                         deadzone = deadzone,
                         curve = opts.curve.toResponseCurve(),
+                        deadzoneShape = opts.deadzoneShape,
+                        outerDeadzone = if (opts.outerDeadzone.isFinite()) opts.outerDeadzone.coerceIn(0f, 0.5f) else 0f,
                     )
                     val id = nextId++
                     widgets.add(StickWidget(id = id, zOrder = zOrder, target = target, spec = spec, hitShape = stickHitShape))
@@ -241,6 +244,8 @@ object LayoutTransform {
                         mode = opts?.mode ?: io.github.adyan5786.phantompad.core.input.TriggerMode.BUTTON,
                         axis = opts?.axis ?: io.github.adyan5786.phantompad.core.input.SliderAxis.VERTICAL_DOWN,
                         deadzone = opts?.deadzone ?: 0f,
+                        sticky = opts?.sticky ?: false,
+                        hairTriggerThreshold = opts?.hairTriggerThreshold ?: 1.0f,
                     )
                     widgets.add(TriggerWidget(id = id, zOrder = zOrder, hitShape = padRect(rect, hitPad), spec = spec))
                     visuals.add(
@@ -320,6 +325,7 @@ object LayoutTransform {
                 WidgetType.BUTTON -> {
                     var buttonMask = PadButtons.NONE
                     var isGyroControl = false
+                    var isTiltControl = false
                     var isRecenterControl = false
                     var pcKeyCode = 0
                     var pcKeyModifiers = 0
@@ -340,6 +346,7 @@ object LayoutTransform {
                             }
                         }
                         LayoutAction.MotionSwitch -> isGyroControl = true
+                        LayoutAction.TiltSwitch -> isTiltControl = true
                         LayoutAction.Recenter -> isRecenterControl = true
                         is LayoutAction.Key -> {
                             val resolved = PcActionAllowlist.resolveKeyCode(action.keyCode)
@@ -379,6 +386,7 @@ object LayoutTransform {
                             hitShape = hitShape,
                             buttonMask = buttonMask,
                             isGyroControl = isGyroControl,
+                            isTiltControl = isTiltControl,
                             isRecenterControl = isRecenterControl,
                             isToggle = isToggle,
                             visibleWhen = visCond,
@@ -399,6 +407,7 @@ object LayoutTransform {
                             colorRole = colorRole,
                             buttonMask = buttonMask,
                             isGyroControl = isGyroControl,
+                            isTiltControl = isTiltControl,
                             isRecenterControl = isRecenterControl,
                             visibleWhen = visCond,
                             opacity = opacity,

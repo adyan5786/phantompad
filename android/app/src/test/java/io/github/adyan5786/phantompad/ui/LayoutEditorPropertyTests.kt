@@ -3,6 +3,7 @@ package io.github.adyan5786.phantompad.ui
 import io.github.adyan5786.phantompad.core.input.RectZone
 import io.github.adyan5786.phantompad.core.input.ResponseCurveType
 import io.github.adyan5786.phantompad.core.input.SliderAxis
+import io.github.adyan5786.phantompad.core.input.StickDeadzoneShape
 import io.github.adyan5786.phantompad.core.input.StickOriginMode
 import io.github.adyan5786.phantompad.core.input.StickTarget
 import io.github.adyan5786.phantompad.core.input.TriggerMode
@@ -209,8 +210,8 @@ class LayoutEditorPropertyTests {
         val vm = LayoutEditorViewModel(doc, FakeLayoutStore(listOf(doc)))
         vm.openPropertySheet()
 
-        // Supported button actions include GamepadButton, MotionSwitch, Recenter, Key, MouseButton, MouseMove.
-        assertEquals(6, SupportedButtonActionKind.entries.size)
+        // Supported button actions include GamepadButton, MotionSwitch, TiltSwitch, Recenter, Key, MouseButton, MouseMove.
+        assertEquals(7, SupportedButtonActionKind.entries.size)
 
         // BUTTON: chord, MotionSwitch, Recenter, Key, MouseButton, MouseMove, Guide, toggle
         assertTrue(vm.setAction("btn_a", LayoutAction.GamepadButton(GamepadButtonId.GUIDE)))
@@ -457,5 +458,130 @@ class LayoutEditorPropertyTests {
         assertTrue(useTwoRowEditorTopBar(412))
         assertFalse(useTwoRowEditorTopBar(600))
         assertFalse(useTwoRowEditorTopBar(840))
+    }
+
+    @Test
+    fun stickDeadzoneShapeAndOuterDeadzoneCoalesceUndoRedo() {
+        val doc = sampleDoc()
+        val vm = LayoutEditorViewModel(doc, FakeLayoutStore(listOf(doc)))
+        val base = vm.document.widgets.first { it.id == "stick_l" }.stickOptions!!
+
+        assertTrue(vm.setStickOptions("stick_l", base.copy(deadzoneShape = StickDeadzoneShape.AXIAL)))
+        assertEquals(StickDeadzoneShape.AXIAL, vm.document.widgets.first { it.id == "stick_l" }.stickOptions?.deadzoneShape)
+
+        val key = vm.nextSliderCoalesceKey("stick_odz_stick_l")
+        val updated = vm.document.widgets.first { it.id == "stick_l" }.stickOptions!!
+        assertTrue(vm.setStickOptions("stick_l", updated.copy(outerDeadzone = 0.10f), coalesceKey = key))
+        assertTrue(vm.setStickOptions("stick_l", updated.copy(outerDeadzone = 0.25f), coalesceKey = key))
+        assertEquals(2, vm.state.undoStack.size)
+        assertEquals(0.25f, vm.document.widgets.first { it.id == "stick_l" }.stickOptions?.outerDeadzone ?: -1f, 1e-4f)
+
+        vm.undo()
+        assertEquals(0.0f, vm.document.widgets.first { it.id == "stick_l" }.stickOptions?.outerDeadzone ?: -1f, 1e-4f)
+        vm.redo()
+        assertEquals(0.25f, vm.document.widgets.first { it.id == "stick_l" }.stickOptions?.outerDeadzone ?: -1f, 1e-4f)
+    }
+
+    @Test
+    fun triggerStickyAndHairTriggerThresholdCoalesceUndoRedo() {
+        val doc = sampleDoc()
+        val vm = LayoutEditorViewModel(doc, FakeLayoutStore(listOf(doc)))
+        val base = vm.document.widgets.first { it.id == "trig_l" }.triggerOptions!!
+
+        assertTrue(vm.setTriggerOptions("trig_l", base.copy(mode = TriggerMode.SLIDER, sticky = true)))
+        val afterSticky = vm.document.widgets.first { it.id == "trig_l" }.triggerOptions!!
+        assertTrue(afterSticky.sticky)
+
+        val key = vm.nextSliderCoalesceKey("trig_hair_trig_l")
+        assertTrue(vm.setTriggerOptions("trig_l", afterSticky.copy(hairTriggerThreshold = 0.50f), coalesceKey = key))
+        assertTrue(vm.setTriggerOptions("trig_l", afterSticky.copy(hairTriggerThreshold = 0.30f), coalesceKey = key))
+        assertEquals(2, vm.state.undoStack.size)
+        assertEquals(0.30f, vm.document.widgets.first { it.id == "trig_l" }.triggerOptions?.hairTriggerThreshold ?: -1f, 1e-4f)
+
+        vm.undo()
+        assertEquals(1.0f, vm.document.widgets.first { it.id == "trig_l" }.triggerOptions?.hairTriggerThreshold ?: -1f, 1e-4f)
+        vm.redo()
+        assertEquals(0.30f, vm.document.widgets.first { it.id == "trig_l" }.triggerOptions?.hairTriggerThreshold ?: -1f, 1e-4f)
+    }
+
+    @Test
+    fun buttonTiltSwitchSetsDefaultVisibleWhenPreservesCustomAndUndoesInOneStep() {
+        val doc = sampleDoc()
+        val vm = LayoutEditorViewModel(doc, FakeLayoutStore(listOf(doc)))
+
+        // Assigning TiltSwitch when visibleWhen is null sets { motionOutput: STICK, tiltEnabled: true } in 1 undo step.
+        assertTrue(vm.setAction("btn_a", LayoutAction.TiltSwitch))
+        val afterTilt = vm.document.widgets.first { it.id == "btn_a" }
+        assertEquals(LayoutAction.TiltSwitch, afterTilt.action)
+        assertEquals(
+            WidgetVisibilitySpec(motionOutput = MotionOutput.STICK, tiltEnabled = true),
+            afterTilt.visibleWhen,
+        )
+        assertEquals(1, vm.state.undoStack.size)
+
+        vm.undo()
+        val undone = vm.document.widgets.first { it.id == "btn_a" }
+        assertEquals(LayoutAction.GamepadButton(GamepadButtonId.A), undone.action)
+        assertNull(undone.visibleWhen)
+
+        // Existing non-null visibleWhen is preserved.
+        val customVis = WidgetVisibilitySpec(motionOutput = MotionOutput.STICK, motionActive = true)
+        assertTrue(vm.setVisibleWhen("btn_a", customVis))
+        assertTrue(vm.setAction("btn_a", LayoutAction.TiltSwitch))
+        assertEquals(customVis, vm.document.widgets.first { it.id == "btn_a" }.visibleWhen)
+
+        // Palette choice TILT includes Toggle mode and default tilt visibleWhen.
+        assertTrue(vm.addButton(ButtonPaletteChoice.TILT))
+        val added = vm.document.widgets.first { it.id == vm.selectedWidgetId }
+        assertEquals(LayoutAction.TiltSwitch, added.action)
+        assertEquals(ButtonInputMode.TOGGLE, added.buttonOptions?.mode)
+        assertEquals(
+            WidgetVisibilitySpec(motionOutput = MotionOutput.STICK, tiltEnabled = true),
+            added.visibleWhen,
+        )
+    }
+
+    @Test
+    fun wideTriggerDefaultsToHorizontalRightSliderFillAxesAndLabelFit() {
+        val wideTrigger = LayoutWidget(
+            id = "lt",
+            type = WidgetType.TRIGGER,
+            x = 0.02f,
+            y = 0.02f,
+            w = 0.165f,
+            h = 0.14f,
+            label = "LT",
+            action = LayoutAction.Trigger(TriggerTarget.LEFT),
+            triggerOptions = TriggerOptions(mode = TriggerMode.BUTTON, axis = SliderAxis.VERTICAL_DOWN),
+        )
+        val switchedWide = triggerOptionsForModeSwitch(wideTrigger, wideTrigger.triggerOptions!!, TriggerMode.SLIDER)
+        assertEquals(TriggerMode.SLIDER, switchedWide.mode)
+        assertEquals(SliderAxis.HORIZONTAL_RIGHT, switchedWide.axis)
+
+        val tallTrigger = wideTrigger.copy(w = 0.08f, h = 0.25f)
+        val switchedTall = triggerOptionsForModeSwitch(tallTrigger, tallTrigger.triggerOptions!!, TriggerMode.SLIDER)
+        assertEquals(TriggerMode.SLIDER, switchedTall.mode)
+        assertEquals(SliderAxis.VERTICAL_DOWN, switchedTall.axis)
+
+        // Directional sliderFillRect covers all 4 axes
+        val r = RectZone(100f, 200f, 300f, 280f) // width=200, height=80
+        val hr = sliderFillRect(r, SliderAxis.HORIZONTAL_RIGHT, 128)!!
+        assertEquals(100f, hr.left, 0.01f)
+        assertTrue(hr.right in 199f..201f)
+        val hl = sliderFillRect(r, SliderAxis.HORIZONTAL_LEFT, 128)!!
+        assertEquals(300f, hl.right, 0.01f)
+        assertTrue(hl.left in 199f..201f)
+        val vd = sliderFillRect(r, SliderAxis.VERTICAL_DOWN, 128)!!
+        assertEquals(200f, vd.top, 0.01f)
+        assertTrue(vd.bottom in 239f..241f)
+        val vu = sliderFillRect(r, SliderAxis.VERTICAL_UP, 128)!!
+        assertEquals(280f, vu.bottom, 0.01f)
+        assertTrue(vu.top in 239f..241f)
+        assertNull(sliderFillRect(r, SliderAxis.HORIZONTAL_RIGHT, 0))
+
+        // Button label auto-fit shrinks wide multi-char labels to stay within maxWidthPx
+        assertEquals(42f, fitLabelTextSizePx(baseSizePx = 42f, maxWidthPx = 78f, measuredWidthPx = 30f), 0.01f)
+        val shrunk = fitLabelTextSizePx(baseSizePx = 42f, maxWidthPx = 78f, measuredWidthPx = 156f)
+        assertEquals(21f, shrunk, 0.01f)
     }
 }

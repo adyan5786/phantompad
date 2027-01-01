@@ -46,6 +46,11 @@ enum class StickTarget {
     RIGHT,
 }
 
+enum class StickDeadzoneShape {
+    RADIAL,
+    AXIAL,
+}
+
 data class StickSpec(
     val baseCx: Float,
     val baseCy: Float,
@@ -55,6 +60,8 @@ data class StickSpec(
     val travelRadius: Float = baseRadius,
     val deadzone: Float = StickMath.DEFAULT_DEADZONE,
     val curve: ResponseCurve = ResponseCurve.LINEAR,
+    val deadzoneShape: StickDeadzoneShape = StickDeadzoneShape.RADIAL,
+    val outerDeadzone: Float = 0f,
 ) {
     companion object {
         const val DEFAULT_ZONE_SCALE = 2f
@@ -101,11 +108,11 @@ data class StickSpec(
 }
 
 data class StickSample(
-    val x: Short,
-    val y: Short,
-    val visualBaseCx: Float,
-    val visualBaseCy: Float,
-    val engaged: Boolean,
+    var x: Short,
+    var y: Short,
+    var visualBaseCx: Float,
+    var visualBaseCy: Float,
+    var engaged: Boolean,
 )
 
 /**
@@ -118,6 +125,7 @@ data class StickSample(
  */
 object StickMath {
     const val DEFAULT_DEADZONE: Float = 0.10f
+    const val MAX_OUTER_DEADZONE: Float = 0.5f
     private const val MAX_DEADZONE: Float = 0.99f
     private const val MAX_AXIS: Int = 32767
 
@@ -139,17 +147,51 @@ object StickMath {
         travelRadius: Float,
         deadzone: Float = DEFAULT_DEADZONE,
         curve: ResponseCurve = ResponseCurve.LINEAR,
+        deadzoneShape: StickDeadzoneShape = StickDeadzoneShape.RADIAL,
+        outerDeadzone: Float = 0f,
     ): Long {
         if (!dx.isFinite() || !dy.isFinite() || !travelRadius.isFinite() || travelRadius <= 0f) return 0L
         val dz = if (deadzone.isFinite()) deadzone.coerceIn(0f, MAX_DEADZONE) else 0f
+        val outerDz = if (outerDeadzone.isFinite()) outerDeadzone.coerceIn(0f, MAX_OUTER_DEADZONE) else 0f
 
         val rawX = dx / travelRadius
         val rawY = -dy / travelRadius
+
+        if (deadzoneShape == StickDeadzoneShape.AXIAL) {
+            val effectiveOuter = 1f - outerDz
+            if (effectiveOuter <= dz) return 0L
+            val ax = axialRescale(rawX, dz, effectiveOuter, curve)
+            val ay = axialRescale(rawY, dz, effectiveOuter, curve)
+            if (ax == 0f && ay == 0f) return 0L
+            val outMag = hypot(ax.toDouble(), ay.toDouble()).toFloat()
+            val finalX: Float
+            val finalY: Float
+            if (outMag > 1f) {
+                finalX = ax / outMag
+                finalY = ay / outMag
+            } else {
+                finalX = ax
+                finalY = ay
+            }
+            return pack(
+                roundSymmetric(finalX * MAX_AXIS.toFloat()),
+                roundSymmetric(finalY * MAX_AXIS.toFloat()),
+            )
+        }
+
         val mag = hypot(rawX.toDouble(), rawY.toDouble()).toFloat()
         if (!mag.isFinite() || mag <= dz || mag == 0f) return 0L
 
-        val clampedMag = if (mag > 1f) 1f else mag
-        val rescaled = (clampedMag - dz) / (1f - dz)
+        val rescaled: Float
+        if (outerDz == 0f) {
+            val clampedMag = if (mag > 1f) 1f else mag
+            rescaled = (clampedMag - dz) / (1f - dz)
+        } else {
+            val effectiveOuter = 1f - outerDz
+            if (effectiveOuter <= dz) return 0L
+            val clampedMag = if (mag > effectiveOuter) effectiveOuter else mag
+            rescaled = (clampedMag - dz) / (effectiveOuter - dz)
+        }
         val curved = curve.evaluate(rescaled)
         if (curved <= 0f) return 0L
 
@@ -157,6 +199,16 @@ object StickMath {
         val outX = roundSymmetric(rawX * scale * MAX_AXIS.toFloat())
         val outY = roundSymmetric(rawY * scale * MAX_AXIS.toFloat())
         return pack(outX, outY)
+    }
+
+    private fun axialRescale(raw: Float, dz: Float, effectiveOuter: Float, curve: ResponseCurve): Float {
+        val a = abs(raw)
+        if (!a.isFinite() || a <= dz) return 0f
+        val clamped = if (a > effectiveOuter) effectiveOuter else a
+        val rescaled = (clamped - dz) / (effectiveOuter - dz)
+        val curved = curve.evaluate(rescaled)
+        if (curved <= 0f) return 0f
+        return if (raw < 0f) -curved else curved
     }
 
     fun computePacked(
@@ -176,6 +228,8 @@ object StickMath {
             travelRadius = spec.travelRadius,
             deadzone = spec.deadzone,
             curve = spec.curve,
+            deadzoneShape = spec.deadzoneShape,
+            outerDeadzone = spec.outerDeadzone,
         )
     }
 
@@ -186,18 +240,40 @@ object StickMath {
         currentX: Float,
         currentY: Float,
         engaged: Boolean,
+    ): StickSample = computeSampleInto(
+        spec = spec,
+        downX = downX,
+        downY = downY,
+        currentX = currentX,
+        currentY = currentY,
+        engaged = engaged,
+        out = StickSample(0, 0, 0f, 0f, false),
+    )
+
+    fun computeSampleInto(
+        spec: StickSpec,
+        downX: Float,
+        downY: Float,
+        currentX: Float,
+        currentY: Float,
+        engaged: Boolean,
+        out: StickSample,
     ): StickSample {
         if (!engaged) {
-            return StickSample(0, 0, spec.baseCx, spec.baseCy, false)
+            out.x = 0
+            out.y = 0
+            out.visualBaseCx = spec.baseCx
+            out.visualBaseCy = spec.baseCy
+            out.engaged = false
+            return out
         }
         val packed = computePacked(spec, downX, downY, currentX, currentY)
-        return StickSample(
-            x = unpackX(packed),
-            y = unpackY(packed),
-            visualBaseCx = visualBaseX(spec, downX, true),
-            visualBaseCy = visualBaseY(spec, downY, true),
-            engaged = true,
-        )
+        out.x = unpackX(packed)
+        out.y = unpackY(packed)
+        out.visualBaseCx = visualBaseX(spec, downX, true)
+        out.visualBaseCy = visualBaseY(spec, downY, true)
+        out.engaged = true
+        return out
     }
 
     fun pack(x: Short, y: Short): Long =

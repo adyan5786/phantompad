@@ -44,6 +44,7 @@ Controls conditional visibility based on the active `MotionConfig`:
 - `motionOutput`: optional `"STICK"` or `"DSU"`.
 - `gyroModes`: optional array of `"OFF"`, `"TOGGLE"`, `"HOLD"`, `"ALWAYS"` (must be non-empty if present).
 - `motionActive`: optional boolean; `true` matches when `gyroMode != "OFF"` or (`tiltEnabled == true` and `motionOutput == "STICK"`), the same rule as `MotionConfig.needsMotion()`. `false` matches the inverse.
+- `tiltEnabled`: optional boolean; matches when `motionOutput == "STICK"` and `config.tiltEnabled == tiltEnabled` (reflecting that tilt steering only runs in `STICK` mode).
 
 ## 4. Widgets (`widgets[]`)
 
@@ -80,6 +81,8 @@ Per-type option blocks (only the matching option block for `type` should be set)
      - `RELATIVE` / `FLOATING` uses `StickSpec.defaultTouchZone` (`DEFAULT_ZONE_SCALE = 2.0`, i.e., `4 * baseRadius` square side, unclamped).
    - `travelRadius`: float, default `0.08`, range `(0.0, 0.5]`.
    - `deadzone`: float, default `0.10`, range `[0.0, 0.99)`.
+   - `deadzoneShape`: `"RADIAL"` (default) | `"AXIAL"`.
+   - `outerDeadzone`: float, default `0.0`, range `[0.0, 0.5]` (validator enforces `deadzone + outerDeadzone < 0.99`). Saturates to 100% deflection at `1.0 - outerDeadzone` of travel radius.
    - `curve`: `ResponseCurveSpec { type: "LINEAR" | "EXPO", param: Float }`, default `LINEAR (1.0)`, `param` in `[0.05, 10.0]`.
    - `outerClamp`: float, default `1.0`, range `(0.0, 1.0]`.
 
@@ -87,6 +90,8 @@ Per-type option blocks (only the matching option block for `type` should be set)
    - `mode`: `"BUTTON"` (default) | `"SLIDER"`.
    - `axis`: `"VERTICAL_DOWN"` (default) | `"VERTICAL_UP"` | `"HORIZONTAL_RIGHT"` | `"HORIZONTAL_LEFT"`.
    - `deadzone`: float, default `0.0`, range `[0.0, 0.99)`.
+   - `sticky`: boolean, default `false`. In `BUTTON` mode, each press toggles latched `255 <-> 0`. In `SLIDER` mode, finger-up locks the last non-zero value; tapping or dragging back into the deadzone clears lock to `0`.
+   - `hairTriggerThreshold`: float, default `1.0`, range `(0.0, 1.0]` (validator enforces `hairTriggerThreshold > deadzone`). In `SLIDER` mode, rescales `[deadzone, hairTriggerThreshold]` to `[0..255]`.
 
 3. **`BUTTON` (`buttonOptions`)**:
    - `mode`: `"HOLD"` (default) | `"TOGGLE"`.
@@ -112,6 +117,7 @@ Supported in v1:
 - `Trigger`: `{ "kind": "Trigger", "target": "<LEFT|RIGHT>" }`
 - `Macro`: `{ "kind": "Macro", "macroId": "<id>" }` (must reference an existing macro in `macros[]`).
 - `MotionSwitch`: `{ "kind": "MotionSwitch" }` (the `GYRO` or `MOTION` widget; its behaviour comes from `motion.gyroMode`).
+- `TiltSwitch`: `{ "kind": "TiltSwitch" }` (the `TILT` widget; valid on `BUTTON` widgets only, governed by `buttonOptions.mode`: `TOGGLE` starts active on connect/reset and toggles tilt steering on/off on tap; `HOLD` activates tilt steering only while held).
 - `Recenter`: `{ "kind": "Recenter" }` (recenters gyro/tilt reference).
 
 - `Key`: `{ "kind": "Key", "keyCode": <string>, "modifiers": [<string>] }` (active allowlisted `PcKeyCode` name; optional `KEY_` prefix accepted; modifiers: `CTRL`, `SHIFT`, `ALT`, `WIN`; unknown names emit a non-fatal warning).
@@ -170,4 +176,4 @@ Optional array mapping physical Android `KeyEvent.keyCode` integers to controlle
 | `action` | `LayoutAction` | yes | `GamepadButton`, `Trigger`, `Key`, or `MouseButton` only. |
 
 - **Hard limit**: at most `16` bindings per layout.
-- **Runtime precedence**: when the active layout defines a binding for Volume Up (`24`) or Volume Down (`25`), that binding takes precedence over the global "Use volume buttons for PC media volume" setting. Unbound keys pass through normally to Android.
+- **Runtime behavior**: bound keys execute the layout's configured action while unbound keys pass through normally to Android.

@@ -68,6 +68,10 @@ sealed interface LayoutAction {
     data object MotionSwitch : LayoutAction
 
     @Serializable
+    @SerialName("TiltSwitch")
+    data object TiltSwitch : LayoutAction
+
+    @Serializable
     @SerialName("Recenter")
     data object Recenter : LayoutAction
 

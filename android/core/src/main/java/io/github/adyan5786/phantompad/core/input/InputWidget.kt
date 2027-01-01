@@ -10,6 +10,7 @@ data class WidgetVisibilityCondition(
     val gyroModes: List<GyroMode>? = null,
     val requireTiltOrGyro: Boolean = false,
     val motionActive: Boolean? = null,
+    val tiltEnabled: Boolean? = null,
 ) {
     fun matches(config: MotionConfig): Boolean {
         if (motionOutput != null && config.motionOutput != motionOutput) return false
@@ -17,6 +18,7 @@ data class WidgetVisibilityCondition(
         val isActive = config.needsMotion()
         if (requireTiltOrGyro && !isActive) return false
         if (motionActive != null && isActive != motionActive) return false
+        if (tiltEnabled != null && (config.motionOutput != MotionOutput.STICK || config.tiltEnabled != tiltEnabled)) return false
         return true
     }
 }
@@ -34,6 +36,7 @@ data class ButtonWidget(
     override val hitShape: HitShape,
     val buttonMask: Int,
     val isGyroControl: Boolean = false,
+    val isTiltControl: Boolean = false,
     val isRecenterControl: Boolean = false,
     val isToggle: Boolean = false,
     override val visibleWhen: WidgetVisibilityCondition? = null,

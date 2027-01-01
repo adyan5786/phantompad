@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -34,6 +35,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.adyan5786.phantompad.BuildConfig
 import io.github.adyan5786.phantompad.core.layout.LayoutOrientation
@@ -56,6 +60,10 @@ fun SettingsTab(
     onRumbleStrengthChange: (Int) -> Unit = {},
     refreshRateCapHz: Int,
     onRefreshRateCapChange: (Int) -> Unit,
+    oledBurnInProtection: Boolean = true,
+    onOledBurnInProtectionChange: (Boolean) -> Unit = {},
+    autoDimTimeout: AutoDimTimeout = AutoDimTimeout.OFF,
+    onAutoDimTimeoutChange: (AutoDimTimeout) -> Unit = {},
     motionConfig: MotionConfig = MotionConfig.OFF,
     activeLayoutName: String = "",
     activeLayoutOrientation: LayoutOrientation = LayoutOrientation.LANDSCAPE,
@@ -246,6 +254,103 @@ fun SettingsTab(
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "60 Hz saves battery and heat. Native uses your screen's full refresh rate (e.g. 90/120 Hz) for smoother visuals.",
+                style = MaterialTheme.typography.bodySmall,
+                color = DesignColors.TextMuted,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "OLED burn-in protection",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = DesignColors.TextPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = !oledBurnInProtection,
+                        onClick = { onOledBurnInProtectionChange(false) },
+                        enabled = enabled,
+                        colors = chipColors(),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        label = { Text("Off") },
+                    )
+                    FilterChip(
+                        selected = oledBurnInProtection,
+                        onClick = { onOledBurnInProtectionChange(true) },
+                        enabled = enabled,
+                        colors = chipColors(),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        label = { Text("On") },
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Subtly shifts controller edges by ±2 dp every minute during play.",
+                style = MaterialTheme.typography.bodySmall,
+                color = DesignColors.TextMuted,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "Auto-dim screen when idle",
+                style = MaterialTheme.typography.bodyLarge,
+                color = DesignColors.TextPrimary,
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AutoDimTimeout.entries.forEach { option ->
+                    val selected = autoDimTimeout == option
+                    val shape = RoundedCornerShape(8.dp)
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(shape)
+                            .background(
+                                color = if (selected) DesignColors.Accent else DesignColors.SurfaceRaised,
+                                shape = shape,
+                            )
+                            .then(
+                                if (selected) {
+                                    Modifier
+                                } else {
+                                    Modifier.border(
+                                        width = 1.dp,
+                                        color = DesignColors.Outline,
+                                        shape = shape,
+                                    )
+                                },
+                            )
+                            .selectable(
+                                selected = selected,
+                                enabled = enabled,
+                                role = Role.Tab,
+                                onClick = { onAutoDimTimeoutChange(option) },
+                            )
+                            .padding(horizontal = 6.dp),
+                    ) {
+                        Text(
+                            text = option.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (selected) DesignColors.OnAccent else DesignColors.TextPrimary,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Dims the screen while keeping the link active. Touch anywhere to wake.",
                 style = MaterialTheme.typography.bodySmall,
                 color = DesignColors.TextMuted,
             )

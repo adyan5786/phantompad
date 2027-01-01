@@ -45,7 +45,9 @@ class LayoutPresetsTests {
             LayoutPresets.MINIMAL_ID,
         )
         assertEquals(8, LayoutPresets.PRESET_IDS.size)
-        assertEquals(LayoutPresets.SWITCH_ID, LayoutPresets.DEFAULT_ID)
+        assertEquals(LayoutPresets.XBOX_ID, LayoutPresets.DEFAULT_ID)
+        assertEquals(LayoutPresets.XBOX_ID, BuiltinLayouts.DEFAULT_ID)
+        assertEquals(LayoutPresets.XBOX_ID, BuiltinLayouts.byId("nonexistent_layout").id)
         assertEquals(expectedOrder, LayoutPresets.PRESET_IDS)
         assertEquals(expectedOrder, BuiltinLayouts.ALL.map { it.id })
         assertEquals(8, BuiltinLayouts.ALL.size)
@@ -397,6 +399,14 @@ class LayoutPresetsTests {
         assertEquals("RECENTER", racingRecenter!!.label)
         assertEquals(MotionOutput.STICK, racingRecenter.visibleWhen?.motionOutput)
         assertEquals(true, racingRecenter.visibleWhen?.motionActive)
+        val racingTilt = racing.widgets.firstOrNull { it.id == "tilt_switch" }
+        assertNotNull(racingTilt)
+        assertEquals("TILT", racingTilt!!.label)
+        assertEquals(WidgetType.BUTTON, racingTilt.type)
+        assertEquals(LayoutAction.TiltSwitch, racingTilt.action)
+        assertEquals(ButtonInputMode.TOGGLE, racingTilt.buttonOptions?.mode)
+        assertEquals(MotionOutput.STICK, racingTilt.visibleWhen?.motionOutput)
+        assertEquals(true, racingTilt.visibleWhen?.tiltEnabled)
 
         val minimal = LayoutPresets.MINIMAL
         assertTrue(minimal.widgets.size < LayoutPresets.XBOX.widgets.size)

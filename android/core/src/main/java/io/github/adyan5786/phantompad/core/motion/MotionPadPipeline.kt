@@ -61,39 +61,88 @@ class MotionPadPipeline(
     private var hasDsuGyro: Boolean = false
     private var hasDsuAccel: Boolean = false
 
+    private var smoothDsuTiltX: Float = 0f
+    private var smoothDsuTiltY: Float = 0f
+    private var lastRawDsuTiltX: Float = 0f
+    private var lastRawDsuTiltY: Float = 0f
+    private var dsuTiltRefX: Float = 0f
+    private var dsuTiltRefY: Float = 0f
+    private var hasDsuTiltSample: Boolean = false
+    private var pendingDsuTiltRecenter: Boolean = false
+
+    private var companionMode: Boolean = false
+
+    @Volatile
+    var outDsuTiltX: Float = 0f
+        private set
+    @Volatile
+    var outDsuTiltY: Float = 0f
+        private set
+
+    @Volatile
     var outButtons: Int = PadButtons.NONE
         private set
+    @Volatile
     var outLeftX: Short = 0
         private set
+    @Volatile
     var outLeftY: Short = 0
         private set
+    @Volatile
     var outRightX: Short = 0
         private set
+    @Volatile
     var outRightY: Short = 0
         private set
+    @Volatile
     var outLeftTrigger: Int = 0
         private set
+    @Volatile
     var outRightTrigger: Int = 0
         private set
+    @Volatile
     var outGyroX: Short = 0
         private set
+    @Volatile
     var outGyroY: Short = 0
         private set
+    @Volatile
     var outGyroZ: Short = 0
         private set
+    @Volatile
     var outAccelX: Short = 0
         private set
+    @Volatile
     var outAccelY: Short = 0
         private set
+    @Volatile
     var outAccelZ: Short = 0
         private set
+    @Volatile
     var outMotionFlags: Int = 0
         private set
+
+    val isTiltActive: Boolean
+        get() = tiltMapper.isTiltEnabled
 
     inline fun <T> withLock(block: () -> T): T = synchronized(lockRef()) { block() }
 
     @PublishedApi
     internal fun lockRef(): Any = lock
+
+    fun setCompanionMode(enabled: Boolean): Boolean = updateAndEmit {
+        companionMode = enabled
+        if (enabled) {
+            touchButtons = PadButtons.NONE
+            touchLeftX = 0
+            touchLeftY = 0
+            touchRightX = 0
+            touchRightY = 0
+            touchLeftTrigger = 0
+            touchRightTrigger = 0
+        }
+        recomputeLocked()
+    }
 
     fun setConfig(config: MotionConfig): Boolean = updateAndEmit {
         gyroMapper.config = config
@@ -119,6 +168,19 @@ class MotionPadPipeline(
     fun recenter(): Boolean = updateAndEmit {
         gyroMapper.recenter()
         tiltMapper.recenterHold()
+        if (hasDsuTiltSample) {
+            dsuTiltRefX = lastRawDsuTiltX
+            dsuTiltRefY = lastRawDsuTiltY
+            smoothDsuTiltX = lastRawDsuTiltX
+            smoothDsuTiltY = lastRawDsuTiltY
+            pendingDsuTiltRecenter = false
+        } else {
+            dsuTiltRefX = 0f
+            dsuTiltRefY = 0f
+            pendingDsuTiltRecenter = true
+        }
+        outDsuTiltX = 0f
+        outDsuTiltY = 0f
         recomputeLocked()
     }
 
@@ -250,6 +312,34 @@ class MotionPadPipeline(
             dsuAccelY = MotionWireEncoding.encodeAccelMps2(ayMps2)
             dsuAccelZ = MotionWireEncoding.encodeAccelMps2(azMps2)
             hasDsuAccel = true
+            val invG = 1f / MotionWireEncoding.STANDARD_GRAVITY_MPS2.toFloat()
+            val rawTx = (ayMps2 * invG).coerceIn(-1.5f, 1.5f)
+            val rawTy = (axMps2 * invG).coerceIn(-1.5f, 1.5f)
+            if (rawTx.isFinite() && rawTy.isFinite()) {
+                lastRawDsuTiltX = rawTx
+                lastRawDsuTiltY = rawTy
+                if (pendingDsuTiltRecenter) {
+                    dsuTiltRefX = rawTx
+                    dsuTiltRefY = rawTy
+                    smoothDsuTiltX = rawTx
+                    smoothDsuTiltY = rawTy
+                    hasDsuTiltSample = true
+                    pendingDsuTiltRecenter = false
+                    outDsuTiltX = 0f
+                    outDsuTiltY = 0f
+                } else {
+                    if (!hasDsuTiltSample) {
+                        smoothDsuTiltX = rawTx
+                        smoothDsuTiltY = rawTy
+                        hasDsuTiltSample = true
+                    } else {
+                        smoothDsuTiltX += DSU_TILT_EMA_ALPHA * (rawTx - smoothDsuTiltX)
+                        smoothDsuTiltY += DSU_TILT_EMA_ALPHA * (rawTy - smoothDsuTiltY)
+                    }
+                    outDsuTiltX = (smoothDsuTiltX - dsuTiltRefX).coerceIn(-1f, 1f)
+                    outDsuTiltY = (smoothDsuTiltY - dsuTiltRefY).coerceIn(-1f, 1f)
+                }
+            }
             recomputeLocked()
         }
     }
@@ -291,11 +381,28 @@ class MotionPadPipeline(
         dsuAccelZ = 0
         hasDsuGyro = false
         hasDsuAccel = false
+        smoothDsuTiltX = 0f
+        smoothDsuTiltY = 0f
+        lastRawDsuTiltX = 0f
+        lastRawDsuTiltY = 0f
+        dsuTiltRefX = 0f
+        dsuTiltRefY = 0f
+        hasDsuTiltSample = false
+        pendingDsuTiltRecenter = false
+        outDsuTiltX = 0f
+        outDsuTiltY = 0f
+    }
+
+    private companion object {
+        const val DSU_TILT_EMA_ALPHA: Float = 0.20f
     }
 
     private fun recomputeLocked(): Boolean {
-        var leftPacked = StickMath.pack(touchLeftX, touchLeftY)
-        var rightPacked = StickMath.pack(touchRightX, touchRightY)
+        val effButtons = if (companionMode) PadButtons.NONE else touchButtons
+        val effLT = if (companionMode) 0 else touchLeftTrigger
+        val effRT = if (companionMode) 0 else touchRightTrigger
+        var leftPacked = if (companionMode) 0L else StickMath.pack(touchLeftX, touchLeftY)
+        var rightPacked = if (companionMode) 0L else StickMath.pack(touchRightX, touchRightY)
 
         val isDsuMode = gyroMapper.config.motionOutput == MotionOutput.DSU
         if (!isDsuMode) {
@@ -354,13 +461,13 @@ class MotionPadPipeline(
             newMotionFlags = 0
         }
 
-        val changed = touchButtons != outButtons ||
+        val changed = effButtons != outButtons ||
             newLX != outLeftX ||
             newLY != outLeftY ||
             newRX != outRightX ||
             newRY != outRightY ||
-            touchLeftTrigger != outLeftTrigger ||
-            touchRightTrigger != outRightTrigger ||
+            effLT != outLeftTrigger ||
+            effRT != outRightTrigger ||
             newGX != outGyroX ||
             newGY != outGyroY ||
             newGZ != outGyroZ ||
@@ -369,13 +476,13 @@ class MotionPadPipeline(
             newAZ != outAccelZ ||
             newMotionFlags != outMotionFlags
 
-        outButtons = touchButtons
+        outButtons = effButtons
         outLeftX = newLX
         outLeftY = newLY
         outRightX = newRX
         outRightY = newRY
-        outLeftTrigger = touchLeftTrigger
-        outRightTrigger = touchRightTrigger
+        outLeftTrigger = effLT
+        outRightTrigger = effRT
         outGyroX = newGX
         outGyroY = newGY
         outGyroZ = newGZ

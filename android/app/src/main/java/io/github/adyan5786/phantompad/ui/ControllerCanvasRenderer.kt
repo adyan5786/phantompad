@@ -16,10 +16,14 @@ import io.github.adyan5786.phantompad.core.input.CircleZone
 import io.github.adyan5786.phantompad.core.input.ControllerWidgetLayout
 import io.github.adyan5786.phantompad.core.input.MultiTouchProcessor
 import io.github.adyan5786.phantompad.core.input.RectZone
+import io.github.adyan5786.phantompad.core.input.SliderAxis
 import io.github.adyan5786.phantompad.core.input.StickTarget
 import io.github.adyan5786.phantompad.core.input.StickWidget
 import io.github.adyan5786.phantompad.core.input.TouchpadWidget
+import io.github.adyan5786.phantompad.core.input.TriggerMode
+import io.github.adyan5786.phantompad.core.input.TriggerSpec
 import io.github.adyan5786.phantompad.core.input.TriggerTarget
+import io.github.adyan5786.phantompad.core.input.TriggerWidget
 import io.github.adyan5786.phantompad.core.input.WidgetColorRole
 import io.github.adyan5786.phantompad.core.input.WidgetVisual
 import io.github.adyan5786.phantompad.core.input.WidgetVisualKind
@@ -55,6 +59,8 @@ class CanvasDrawResources(densityPx: Float) {
     val dpadArmCornerPx: Float = 6f * densityPx
     val iconStrokeWidthPx: Float = (2.2f * densityPx).coerceAtLeast(2f)
     val iconPath: Path = Path()
+    val triggerClipPath: android.graphics.Path = android.graphics.Path()
+    val triggerClipRect: android.graphics.RectF = android.graphics.RectF()
     val outlineStroke: Stroke = Stroke(width = (1f * densityPx).coerceAtLeast(1f))
     val activeOutlineStroke: Stroke = Stroke(width = (2f * densityPx).coerceAtLeast(2f))
     val deadzoneStroke: Stroke = Stroke(width = (1f * densityPx).coerceAtLeast(1f))
@@ -81,6 +87,7 @@ fun DrawScope.drawControllerWidgets(
     processor: MultiTouchProcessor,
     resources: CanvasDrawResources,
     showHitboxes: Boolean,
+    isTiltActive: Boolean = processor.isTiltActive,
 ) {
     drawRect(color = DesignColors.ControllerBg)
     val visuals = layout.visuals
@@ -94,26 +101,70 @@ fun DrawScope.drawControllerWidgets(
             WidgetVisualKind.TRIGGER,
             -> {
                 val r = v.shape as? RectZone ?: continue
-                val pressed = if (v.kind == WidgetVisualKind.TRIGGER) {
-                    (v.triggerTarget == TriggerTarget.LEFT && processor.leftTrigger > 0) ||
-                        (v.triggerTarget == TriggerTarget.RIGHT && processor.rightTrigger > 0)
+                val isTrigger = v.kind == WidgetVisualKind.TRIGGER
+                val triggerSpec = if (isTrigger) (widgets.getOrNull(i) as? TriggerWidget)?.spec else null
+                val isSliderTrigger = triggerSpec?.mode == TriggerMode.SLIDER
+                val locked = isTrigger && processor.isTriggerLocked(i)
+                val liveTriggerValue = if (isTrigger) processor.triggerValue(i) else 0
+                val pressed = if (isTrigger) {
+                    if (isSliderTrigger) {
+                        liveTriggerValue > 0
+                    } else {
+                        locked || liveTriggerValue > 0 ||
+                            (v.triggerTarget == TriggerTarget.LEFT && processor.leftTrigger > 0) ||
+                            (v.triggerTarget == TriggerTarget.RIGHT && processor.rightTrigger > 0)
+                    }
                 } else {
-                    (v.buttonMask != PadButtons.NONE && (buttons and v.buttonMask) != 0) ||
+                    (v.isTiltControl && isTiltActive) ||
+                        (v.buttonMask != PadButtons.NONE && (buttons and v.buttonMask) != 0) ||
                         processor.isWidgetPressed(i)
                 }
-                val maxLabelSizePx = if (v.kind == WidgetVisualKind.TRIGGER) {
+                val maxLabelSizePx = if (isTrigger) {
                     computeTriggerGroupTextSizePx(visuals, r, resources.labelPaint)
                 } else {
                     0f
                 }
-                drawFlatRectWidget(r, processor.widgetDisplayLabel(v), v.iconId, v.colorRole, pressed, v.opacity, resources, maxLabelSizePx)
+                val colorRole = if (v.isTiltControl) {
+                    if (isTiltActive) WidgetColorRole.ACCENT else WidgetColorRole.NEUTRAL
+                } else {
+                    processor.widgetColorRole(v)
+                }
+                val label = if (v.isTiltControl) {
+                    if (isTiltActive) "TILT ON" else "TILT OFF"
+                } else {
+                    processor.widgetDisplayLabel(v)
+                }
+                drawFlatRectWidget(
+                    rect = r,
+                    label = label,
+                    iconId = v.iconId,
+                    role = colorRole,
+                    pressed = pressed,
+                    opacity = v.opacity,
+                    res = resources,
+                    maxTextSizePx = maxLabelSizePx,
+                    locked = locked,
+                    triggerSpec = triggerSpec,
+                    triggerValue = liveTriggerValue,
+                )
             }
 
             WidgetVisualKind.BUTTON_ROUND -> {
                 val c = v.shape as? CircleZone ?: continue
-                val pressed = (v.buttonMask != PadButtons.NONE && (buttons and v.buttonMask) != 0) ||
+                val pressed = (v.isTiltControl && isTiltActive) ||
+                    (v.buttonMask != PadButtons.NONE && (buttons and v.buttonMask) != 0) ||
                     processor.isWidgetPressed(i)
-                drawFlatRoundButton(c, v.label, v.iconId, v.colorRole, pressed, v.opacity, resources)
+                val colorRole = if (v.isTiltControl) {
+                    if (isTiltActive) WidgetColorRole.ACCENT else WidgetColorRole.NEUTRAL
+                } else {
+                    processor.widgetColorRole(v)
+                }
+                val label = if (v.isTiltControl) {
+                    if (isTiltActive) "TILT ON" else "TILT OFF"
+                } else {
+                    processor.widgetDisplayLabel(v)
+                }
+                drawFlatRoundButton(c, label, v.iconId, colorRole, pressed, v.opacity, resources)
             }
 
             WidgetVisualKind.STICK -> {
@@ -171,16 +222,37 @@ private fun abxyColor(role: WidgetColorRole): Color = when (role) {
     else -> DesignColors.Accent
 }
 
+internal fun fitLabelTextSizePx(baseSizePx: Float, maxWidthPx: Float, measuredWidthPx: Float): Float =
+    if (measuredWidthPx > maxWidthPx && measuredWidthPx > 0f && maxWidthPx > 0f) {
+        baseSizePx * (maxWidthPx / measuredWidthPx)
+    } else {
+        baseSizePx
+    }
+
+internal fun sliderFillRect(rect: RectZone, axis: SliderAxis, value: Int): RectZone? {
+    val clamped = value.coerceIn(0, 255)
+    if (clamped == 0 || rect.width <= 0f || rect.height <= 0f) return null
+    val frac = clamped.toFloat() / 255f
+    return when (axis) {
+        SliderAxis.HORIZONTAL_RIGHT -> RectZone(rect.left, rect.top, rect.left + rect.width * frac, rect.bottom)
+        SliderAxis.HORIZONTAL_LEFT -> RectZone(rect.right - rect.width * frac, rect.top, rect.right, rect.bottom)
+        SliderAxis.VERTICAL_DOWN -> RectZone(rect.left, rect.top, rect.right, rect.top + rect.height * frac)
+        SliderAxis.VERTICAL_UP -> RectZone(rect.left, rect.bottom - rect.height * frac, rect.right, rect.bottom)
+    }
+}
+
 private fun fittedRectLabelSizePx(rect: RectZone, label: String, paint: Paint): Float {
     val maxTextWidth = rect.width * 0.78f
     val baseSize = rect.height * 0.38f
     paint.textSize = baseSize
-    val measured = paint.measureText(label)
-    return if (measured > maxTextWidth && measured > 0f) {
-        baseSize * (maxTextWidth / measured)
-    } else {
-        baseSize
-    }
+    return fitLabelTextSizePx(baseSize, maxTextWidth, paint.measureText(label))
+}
+
+private fun fittedRoundLabelSizePx(radius: Float, label: String, paint: Paint): Float {
+    val maxTextWidth = radius * 1.56f
+    val baseSize = radius * 0.85f
+    paint.textSize = baseSize
+    return fitLabelTextSizePx(baseSize, maxTextWidth, paint.measureText(label))
 }
 
 private fun computeTriggerGroupTextSizePx(
@@ -214,11 +286,15 @@ private fun DrawScope.drawFlatRectWidget(
     opacity: Float,
     res: CanvasDrawResources,
     maxTextSizePx: Float = 0f,
+    locked: Boolean = false,
+    triggerSpec: TriggerSpec? = null,
+    triggerValue: Int = 0,
 ) {
     val alpha = opacity.coerceIn(0f, 1f)
     val accent = abxyColor(role)
-    val fillColor = if (pressed) accent else DesignColors.Surface
-    val borderColor = if (role == WidgetColorRole.NEUTRAL && !pressed) DesignColors.Outline else accent
+    val isSlider = triggerSpec?.mode == TriggerMode.SLIDER
+    val fillColor = if (pressed && !isSlider) accent else DesignColors.Surface
+    val borderColor = if (role == WidgetColorRole.NEUTRAL && !pressed && !locked) DesignColors.Outline else accent
     val w = rect.width
     val h = rect.height
     val corner = min(res.cornerRadiusPx, min(w, h) * 0.4f)
@@ -229,13 +305,73 @@ private fun DrawScope.drawFlatRectWidget(
         size = Size(w, h),
         cornerRadius = cr,
     )
+    if (isSlider && triggerValue > 0) {
+        val fillFrac = (triggerValue.coerceIn(0, 255).toFloat() / 255f)
+        val fillLeft: Float
+        val fillTop: Float
+        val fillW: Float
+        val fillH: Float
+        when (triggerSpec!!.axis) {
+            SliderAxis.HORIZONTAL_RIGHT -> {
+                fillLeft = rect.left
+                fillTop = rect.top
+                fillW = w * fillFrac
+                fillH = h
+            }
+            SliderAxis.HORIZONTAL_LEFT -> {
+                fillW = w * fillFrac
+                fillH = h
+                fillLeft = rect.right - fillW
+                fillTop = rect.top
+            }
+            SliderAxis.VERTICAL_DOWN -> {
+                fillLeft = rect.left
+                fillTop = rect.top
+                fillW = w
+                fillH = h * fillFrac
+            }
+            SliderAxis.VERTICAL_UP -> {
+                fillW = w
+                fillH = h * fillFrac
+                fillLeft = rect.left
+                fillTop = rect.bottom - fillH
+            }
+        }
+        val nc = drawContext.canvas.nativeCanvas
+        res.triggerClipRect.set(rect.left, rect.top, rect.right, rect.bottom)
+        res.triggerClipPath.rewind()
+        res.triggerClipPath.addRoundRect(
+            res.triggerClipRect,
+            corner,
+            corner,
+            android.graphics.Path.Direction.CW,
+        )
+        nc.save()
+        nc.clipPath(res.triggerClipPath)
+        drawRect(
+            color = if (alpha < 1f) accent.copy(alpha = accent.alpha * alpha) else accent,
+            topLeft = Offset(fillLeft, fillTop),
+            size = Size(fillW, fillH),
+        )
+        nc.restore()
+    }
     drawRoundRect(
         color = if (alpha < 1f) borderColor.copy(alpha = borderColor.alpha * alpha) else borderColor,
         topLeft = Offset(rect.left, rect.top),
         size = Size(w, h),
         cornerRadius = cr,
-        style = if (pressed) res.activeOutlineStroke else res.outlineStroke,
+        style = if (pressed || locked) res.activeOutlineStroke else res.outlineStroke,
     )
+    if (locked) {
+        val pipR = min(w, h) * 0.08f
+        val pipInset = kotlin.math.max(pipR * 2.2f, corner * 0.45f + pipR)
+        val pipColor = DesignColors.OnAccent.let { if (alpha < 1f) it.copy(alpha = it.alpha * alpha) else it }
+        drawCircle(
+            color = pipColor,
+            radius = pipR,
+            center = Offset(rect.right - pipInset, rect.top + pipInset),
+        )
+    }
     if (ControllerIcons.isVectorIcon(iconId)) {
         val iconColor = (if (pressed) DesignColors.OnAccent else DesignColors.TextPrimary)
             .let { if (alpha < 1f) it.copy(alpha = it.alpha * alpha) else it }
@@ -306,13 +442,14 @@ private fun DrawScope.drawFlatRoundButton(
             reusablePath = res.iconPath,
         )
     } else if (label.isNotEmpty()) {
+        val paint = if (pressed) res.activeLabelPaint else res.labelPaint
         drawCenteredLabel(
             text = label,
             cx = circle.cx,
             cy = circle.cy,
-            textSizePx = circle.radius * 0.85f,
+            textSizePx = fittedRoundLabelSizePx(circle.radius, label, paint),
             alpha = alpha,
-            paint = if (pressed) res.activeLabelPaint else res.labelPaint,
+            paint = paint,
         )
     }
 }

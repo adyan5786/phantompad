@@ -56,6 +56,12 @@ class MultiTouchProcessor(
     private val toggleStates = BooleanArray(widgets.size)
     private val widgetKeyHeld = BooleanArray(widgets.size)
     private val prevWidgetPressed = BooleanArray(widgets.size)
+    private val prevTriggerLocked = BooleanArray(widgets.size)
+    private val prevTriggerValues = IntArray(widgets.size)
+    private val stickyTriggerValues = IntArray(widgets.size)
+    private val currentTriggerValues = IntArray(widgets.size)
+    private val stickyTriggerWasLockedOnDown = BooleanArray(widgets.size)
+    private val stickyTriggerMoved = BooleanArray(widgets.size)
 
     private val tpPrimarySlot = IntArray(widgets.size) { -1 }
     private val tpSecondarySlot = IntArray(widgets.size) { -1 }
@@ -140,16 +146,37 @@ class MultiTouchProcessor(
     var visualStateVersion: Int = 0
         private set
     private var lastGyroActive: Boolean = gyroMapper?.isGyroEnabled == true
+    private var lastTiltActive: Boolean = tiltMapper?.isTiltEnabled == true
     private var lastRecenterHeld: Boolean = false
+    private val leftStickSampleCache = StickSample(0, 0, 0f, 0f, false)
+    private val rightStickSampleCache = StickSample(0, 0, 0f, 0f, false)
 
     init {
-        if (widgets.isNotEmpty() && gyroMapper != null) {
+        if (gyroMapper != null) {
             gyroMapper.hasGyroWidget = widgets.any { it is ButtonWidget && it.isGyroControl }
+        }
+        if (tiltMapper != null) {
+            var foundTilt = false
+            var anyToggle = false
+            for (i in widgets.indices) {
+                val w = widgets[i]
+                if (w is ButtonWidget && w.isTiltControl) {
+                    foundTilt = true
+                    if (w.isToggle) anyToggle = true
+                }
+            }
+            tiltMapper.hasTiltWidget = foundTilt
+            tiltMapper.tiltSwitchIsToggle = if (foundTilt) anyToggle else true
+            tiltMapper.resetSwitchState()
+            lastTiltActive = tiltMapper.isTiltEnabled
         }
     }
 
     val isGyroActive: Boolean
         get() = gyroMapper?.isGyroEnabled == true
+
+    val isTiltActive: Boolean
+        get() = tiltMapper?.isTiltEnabled == true
 
     fun gyroVisualLook(): GyroVisualLook = when {
         gyroMapper == null || gyroMapper.config.gyroMode == GyroMode.OFF -> GyroVisualLook.DISABLED
@@ -158,22 +185,24 @@ class MultiTouchProcessor(
     }
 
     fun widgetColorRole(visual: WidgetVisual): WidgetColorRole =
-        if (visual.isGyroControl) {
-            if (gyroVisualLook() == GyroVisualLook.ON) WidgetColorRole.ACCENT else WidgetColorRole.NEUTRAL
-        } else {
-            visual.colorRole
+        when {
+            visual.isGyroControl -> if (gyroVisualLook() == GyroVisualLook.ON) WidgetColorRole.ACCENT else WidgetColorRole.NEUTRAL
+            visual.isTiltControl -> if (isTiltActive) WidgetColorRole.ACCENT else WidgetColorRole.NEUTRAL
+            else -> visual.colorRole
         }
 
     fun widgetDisplayLabel(visual: WidgetVisual): String =
-        if (visual.isGyroControl) {
-            val isDsu = gyroMapper?.config?.motionOutput == MotionOutput.DSU
-            when (gyroVisualLook()) {
-                GyroVisualLook.ON -> if (isDsu) "MOTION ON" else "GYRO ON"
-                GyroVisualLook.OFF -> if (isDsu) "MOTION OFF" else "GYRO OFF"
-                GyroVisualLook.DISABLED -> visual.label
+        when {
+            visual.isGyroControl -> {
+                val isDsu = gyroMapper?.config?.motionOutput == MotionOutput.DSU
+                when (gyroVisualLook()) {
+                    GyroVisualLook.ON -> if (isDsu) "MOTION ON" else "GYRO ON"
+                    GyroVisualLook.OFF -> if (isDsu) "MOTION OFF" else "GYRO OFF"
+                    GyroVisualLook.DISABLED -> visual.label
+                }
             }
-        } else {
-            visual.label
+            visual.isTiltControl -> if (isTiltActive) "TILT ON" else "TILT OFF"
+            else -> visual.label
         }
 
     fun syncGyroState(): Boolean = recomputeState()
@@ -184,10 +213,37 @@ class MultiTouchProcessor(
         if (w is ButtonWidget && w.isGyroControl && gyroMapper != null) {
             return gyroMapper.isGyroEnabled
         }
+        if (w is ButtonWidget && w.isTiltControl && tiltMapper != null) {
+            return tiltMapper.isTiltEnabled
+        }
         if (w is ButtonWidget && w.isToggle) {
             return toggleStates[widgetIdx]
         }
+        if (w is TriggerWidget && w.spec.sticky && stickyTriggerValues[widgetIdx] > 0) {
+            return true
+        }
         return findPrimarySlotForWidget(widgetIdx) >= 0
+    }
+
+    fun isTriggerLocked(widgetIdx: Int): Boolean {
+        if (widgetIdx !in widgets.indices) return false
+        val w = widgets[widgetIdx] as? TriggerWidget ?: return false
+        if (!w.spec.sticky || stickyTriggerValues[widgetIdx] <= 0) return false
+        return if (w.spec.mode == TriggerMode.SLIDER) {
+            findPrimarySlotForWidget(widgetIdx) < 0
+        } else {
+            true
+        }
+    }
+
+    fun stickyTriggerValue(widgetIdx: Int): Int {
+        if (widgetIdx !in widgets.indices) return 0
+        return stickyTriggerValues[widgetIdx]
+    }
+
+    fun triggerValue(widgetIdx: Int): Int {
+        if (widgetIdx !in currentTriggerValues.indices) return 0
+        return currentTriggerValues[widgetIdx]
     }
 
     private fun findDefaultStickBase(target: StickTarget, isX: Boolean): Float {
@@ -217,8 +273,10 @@ class MultiTouchProcessor(
         val widgetIdx = HitTesting.findWinningWidgetIndex(widgets, x, y)
         val btn = if (widgetIdx >= 0) widgets[widgetIdx] as? ButtonWidget else null
         val isGyroCtrl = btn?.isGyroControl == true
+        val isTiltCtrl = btn?.isTiltControl == true
         val isRecenterCtrl = btn?.isRecenterControl == true
         val wasGyroHeld = if (isGyroCtrl) isAnyGyroControlHeld() else false
+        val wasTiltHeld = if (isTiltCtrl) isAnyTiltControlHeld() else false
         pointerIds[slot] = pointerId
         pointerActive[slot] = true
         pointerWidgetIdx[slot] = widgetIdx
@@ -232,7 +290,27 @@ class MultiTouchProcessor(
             handleTouchpadDown(widgetIdx, widget, slot, x, y)
             return false
         }
-        if (btn?.isToggle == true && !isGyroCtrl && !isRecenterCtrl) {
+        if (widget is TriggerWidget && widget.spec.sticky) {
+            if (widget.spec.mode == TriggerMode.BUTTON) {
+                stickyTriggerValues[widgetIdx] = if (stickyTriggerValues[widgetIdx] > 0) 0 else 255
+            } else {
+                val computed = TriggerMath.compute(
+                    spec = widget.spec,
+                    x = x,
+                    y = y,
+                    zone = widget.hitShape,
+                    pressed = true,
+                )
+                if (computed == 0) {
+                    stickyTriggerValues[widgetIdx] = 0
+                    stickyTriggerWasLockedOnDown[widgetIdx] = false
+                } else {
+                    stickyTriggerWasLockedOnDown[widgetIdx] = stickyTriggerValues[widgetIdx] > 0
+                }
+                stickyTriggerMoved[widgetIdx] = false
+            }
+        }
+        if (btn?.isToggle == true && !isGyroCtrl && !isTiltCtrl && !isRecenterCtrl) {
             toggleStates[widgetIdx] = !toggleStates[widgetIdx]
             if (btn.pcKeyCode != 0) {
                 val nowDown = toggleStates[widgetIdx]
@@ -248,6 +326,9 @@ class MultiTouchProcessor(
         }
         if (isGyroCtrl && !wasGyroHeld && gyroMapper?.config?.gyroMode == GyroMode.TOGGLE) {
             gyroMapper.onTogglePressed()
+        }
+        if (isTiltCtrl && !wasTiltHeld && tiltMapper?.hasTiltWidget == true && tiltMapper.tiltSwitchIsToggle) {
+            tiltMapper.onTogglePressed()
         }
         if (isRecenterCtrl) {
             gyroMapper?.recenter()
@@ -273,6 +354,13 @@ class MultiTouchProcessor(
             handleTouchpadMove(widgetIdx, widget, slot, prevX, prevY, x, y)
             return false
         }
+        if (widget is TriggerWidget && widget.spec.sticky && widget.spec.mode == TriggerMode.SLIDER) {
+            if (!stickyTriggerMoved[widgetIdx] &&
+                (abs(x - pointerDownX[slot]) > TAP_SLOP_PX || abs(y - pointerDownY[slot]) > TAP_SLOP_PX)
+            ) {
+                stickyTriggerMoved[widgetIdx] = true
+            }
+        }
         return recomputeState()
     }
 
@@ -288,6 +376,34 @@ class MultiTouchProcessor(
         if (widget is TouchpadWidget) {
             handleTouchpadUp(widgetIdx, widget, slot)
             return false
+        }
+        if (widget is TriggerWidget && widget.spec.sticky && widget.spec.mode == TriggerMode.SLIDER) {
+            if (findPrimarySlotForWidget(widgetIdx) < 0) {
+                val computed = TriggerMath.compute(
+                    spec = widget.spec,
+                    x = pointerCurX[slot],
+                    y = pointerCurY[slot],
+                    zone = widget.hitShape,
+                    pressed = true,
+                )
+                val rawProg = sliderNormalizedProgress(
+                    x = pointerCurX[slot],
+                    y = pointerCurY[slot],
+                    zone = widget.hitShape,
+                    axis = widget.spec.axis,
+                )
+                val startEdgeClearZone = max(widget.spec.deadzone, STICKY_START_EDGE_CLEAR_FRAC)
+                if ((stickyTriggerWasLockedOnDown[widgetIdx] && !stickyTriggerMoved[widgetIdx]) ||
+                    computed == 0 ||
+                    (stickyTriggerWasLockedOnDown[widgetIdx] && rawProg <= startEdgeClearZone)
+                ) {
+                    stickyTriggerValues[widgetIdx] = 0
+                } else {
+                    stickyTriggerValues[widgetIdx] = computed
+                }
+                stickyTriggerWasLockedOnDown[widgetIdx] = false
+                stickyTriggerMoved[widgetIdx] = false
+            }
         }
         if (widget is ButtonWidget && !widget.isToggle && widget.pcKeyCode != 0) {
             if (widgetKeyHeld[widgetIdx] && findPrimarySlotForWidget(widgetIdx) < 0) {
@@ -338,6 +454,13 @@ class MultiTouchProcessor(
                 tpDragLatched[i] = false
                 anyActive = true
             }
+            if (stickyTriggerValues[i] != 0) {
+                stickyTriggerValues[i] = 0
+                anyActive = true
+            }
+            currentTriggerValues[i] = 0
+            stickyTriggerWasLockedOnDown[i] = false
+            stickyTriggerMoved[i] = false
         }
         var anyPcHeld = heldMouseButtons != MouseButtons.NONE
         for (i in widgetKeyHeld.indices) {
@@ -345,9 +468,13 @@ class MultiTouchProcessor(
                 widgetKeyHeld[i] = false
                 anyPcHeld = true
             }
-            if ((widgets[i] as? ButtonWidget)?.let { it.isToggle && (it.pcKeyCode != 0 || it.mouseButtonMask != 0) } == true && toggleStates[i]) {
+            val btn = widgets[i] as? ButtonWidget
+            if (btn != null && btn.isToggle && toggleStates[i]) {
                 toggleStates[i] = false
-                anyPcHeld = true
+                anyActive = true
+                if (btn.pcKeyCode != 0 || btn.mouseButtonMask != 0) {
+                    anyPcHeld = true
+                }
             }
         }
         val hwResetFlags = hardwareKeyMapper.resetAll()
@@ -361,7 +488,10 @@ class MultiTouchProcessor(
             heldMouseButtons = MouseButtons.NONE
             pcInputSink?.onReleaseAll()
         }
-        return if (anyActive || anyPcHeld) recomputeState() else false
+        val prevTiltActive = tiltMapper?.isTiltEnabled == true
+        tiltMapper?.resetSwitchState()
+        val tiltResetChanged = prevTiltActive != (tiltMapper?.isTiltEnabled == true)
+        return if (anyActive || anyPcHeld || tiltResetChanged) recomputeState() else false
     }
 
     fun snapshotPadState(): PadState = PadState(
@@ -387,16 +517,18 @@ class MultiTouchProcessor(
         }
         val spec = stickSpec ?: return null
         val slot = findPrimarySlotForWidget(stickIdx)
+        val cache = if (target == StickTarget.LEFT) leftStickSampleCache else rightStickSampleCache
         return if (slot < 0) {
-            StickMath.computeSample(spec, 0f, 0f, 0f, 0f, engaged = false)
+            StickMath.computeSampleInto(spec, 0f, 0f, 0f, 0f, engaged = false, out = cache)
         } else {
-            StickMath.computeSample(
+            StickMath.computeSampleInto(
                 spec = spec,
                 downX = pointerDownX[slot],
                 downY = pointerDownY[slot],
                 currentX = pointerCurX[slot],
                 currentY = pointerCurY[slot],
                 engaged = true,
+                out = cache,
             )
         }
     }
@@ -427,6 +559,17 @@ class MultiTouchProcessor(
             if (!pointerActive[s]) continue
             val idx = pointerWidgetIdx[s]
             if (idx in widgets.indices && (widgets[idx] as? ButtonWidget)?.isGyroControl == true) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun isAnyTiltControlHeld(): Boolean {
+        for (s in 0 until MAX_POINTERS) {
+            if (!pointerActive[s]) continue
+            val idx = pointerWidgetIdx[s]
+            if (idx in widgets.indices && (widgets[idx] as? ButtonWidget)?.isTiltControl == true) {
                 return true
             }
         }
@@ -634,12 +777,22 @@ class MultiTouchProcessor(
         var newRt = 0
 
         for (i in widgets.indices) {
+            currentTriggerValues[i] = 0
             val w = widgets[i]
             if (w is TouchpadWidget && tpDragLatched[i]) {
                 newMouseButtons = newMouseButtons or MouseButtons.LEFT
             } else if (w is ButtonWidget && w.isToggle && toggleStates[i]) {
                 newButtons = newButtons or (w.buttonMask and PadButtons.ALL_VALID)
                 newMouseButtons = newMouseButtons or w.mouseButtonMask
+            } else if (w is TriggerWidget && w.spec.sticky && stickyTriggerValues[i] > 0) {
+                if (w.spec.mode == TriggerMode.BUTTON || findPrimarySlotForWidget(i) < 0) {
+                    currentTriggerValues[i] = stickyTriggerValues[i]
+                    if (w.spec.target == TriggerTarget.LEFT) {
+                        newLt = max(newLt, stickyTriggerValues[i])
+                    } else {
+                        newRt = max(newRt, stickyTriggerValues[i])
+                    }
+                }
             } else if (w is DpadWidget) {
                 var activeSlot = -1
                 for (s in 0 until MAX_POINTERS) {
@@ -704,13 +857,20 @@ class MultiTouchProcessor(
                     }
                 }
                 is TriggerWidget -> {
-                    val value = TriggerMath.compute(
-                        spec = w.spec,
-                        x = pointerCurX[s],
-                        y = pointerCurY[s],
-                        zone = w.hitShape,
-                        pressed = true,
-                    )
+                    val value = if (w.spec.sticky && w.spec.mode == TriggerMode.BUTTON) {
+                        stickyTriggerValues[widgetIdx]
+                    } else {
+                        TriggerMath.compute(
+                            spec = w.spec,
+                            x = pointerCurX[s],
+                            y = pointerCurY[s],
+                            zone = w.hitShape,
+                            pressed = true,
+                        )
+                    }
+                    if (value > currentTriggerValues[widgetIdx]) {
+                        currentTriggerValues[widgetIdx] = value
+                    }
                     if (w.spec.target == TriggerTarget.LEFT) {
                         newLt = max(newLt, value)
                     } else {
@@ -735,19 +895,22 @@ class MultiTouchProcessor(
         val mapper = gyroMapper
         val isDsuMode = mapper?.config?.motionOutput == MotionOutput.DSU
         val tMapper = tiltMapper
-        if (!isDsuMode && tMapper != null && tMapper.isTiltEnabled) {
-            when (tMapper.config.tiltTargetAxis) {
-                TiltOutputAxis.LEFT_X, TiltOutputAxis.LEFT_Y -> {
-                    newLeftPacked = tMapper.combineLeftStickPacked(
-                        StickMath.unpackX(newLeftPacked),
-                        StickMath.unpackY(newLeftPacked),
-                    )
-                }
-                TiltOutputAxis.RIGHT_X, TiltOutputAxis.RIGHT_Y -> {
-                    newRightPacked = tMapper.combineRightStickPacked(
-                        StickMath.unpackX(newRightPacked),
-                        StickMath.unpackY(newRightPacked),
-                    )
+        if (tMapper != null) {
+            tMapper.setHoldPressed(isAnyTiltControlHeld())
+            if (!isDsuMode && tMapper.isTiltEnabled) {
+                when (tMapper.config.tiltTargetAxis) {
+                    TiltOutputAxis.LEFT_X, TiltOutputAxis.LEFT_Y -> {
+                        newLeftPacked = tMapper.combineLeftStickPacked(
+                            StickMath.unpackX(newLeftPacked),
+                            StickMath.unpackY(newLeftPacked),
+                        )
+                    }
+                    TiltOutputAxis.RIGHT_X, TiltOutputAxis.RIGHT_Y -> {
+                        newRightPacked = tMapper.combineRightStickPacked(
+                            StickMath.unpackX(newRightPacked),
+                            StickMath.unpackY(newRightPacked),
+                        )
+                    }
                 }
             }
         }
@@ -762,6 +925,7 @@ class MultiTouchProcessor(
             }
         }
         val gyroActive = mapper?.isGyroEnabled == true
+        val tiltActive = tMapper?.isTiltEnabled == true
         val recenterHeld = isAnyRecenterControlHeld()
 
         val newLX = StickMath.unpackX(newLeftPacked)
@@ -785,8 +949,15 @@ class MultiTouchProcessor(
         var anyWidgetPressedChanged = false
         for (i in widgets.indices) {
             val nowPressed = isWidgetPressed(i)
-            if (nowPressed != prevWidgetPressed[i]) {
+            val nowLocked = isTriggerLocked(i)
+            val nowTrigVal = currentTriggerValues[i]
+            if (nowPressed != prevWidgetPressed[i] ||
+                nowLocked != prevTriggerLocked[i] ||
+                nowTrigVal != prevTriggerValues[i]
+            ) {
                 prevWidgetPressed[i] = nowPressed
+                prevTriggerLocked[i] = nowLocked
+                prevTriggerValues[i] = nowTrigVal
                 anyWidgetPressedChanged = true
             }
         }
@@ -794,6 +965,7 @@ class MultiTouchProcessor(
         val visualChanged = changed ||
             anyWidgetPressedChanged ||
             gyroActive != lastGyroActive ||
+            tiltActive != lastTiltActive ||
             recenterHeld != lastRecenterHeld ||
             hasLeftStick != leftStickEngaged ||
             newLeftBaseX != leftStickBaseX ||
@@ -814,6 +986,7 @@ class MultiTouchProcessor(
         leftTrigger = newLt
         rightTrigger = newRt
         lastGyroActive = gyroActive
+        lastTiltActive = tiltActive
         lastRecenterHeld = recenterHeld
         leftStickEngaged = hasLeftStick
         leftStickBaseX = newLeftBaseX
@@ -832,6 +1005,18 @@ class MultiTouchProcessor(
         const val NO_WIDGET: Int = -1
         const val TAP_SLOP_PX: Float = 8f
         const val DOUBLE_TAP_WINDOW_NS: Long = 220_000_000L
+        private const val STICKY_START_EDGE_CLEAR_FRAC: Float = 0.12f
+
+        private fun sliderNormalizedProgress(x: Float, y: Float, zone: RectZone, axis: SliderAxis): Float {
+            if (!x.isFinite() || !y.isFinite() || zone.width <= 0f || zone.height <= 0f) return 0f
+            val raw = when (axis) {
+                SliderAxis.VERTICAL_DOWN -> (y - zone.top) / zone.height
+                SliderAxis.VERTICAL_UP -> (zone.bottom - y) / zone.height
+                SliderAxis.HORIZONTAL_RIGHT -> (x - zone.left) / zone.width
+                SliderAxis.HORIZONTAL_LEFT -> (zone.right - x) / zone.width
+            }
+            return if (raw.isFinite()) raw.coerceIn(0f, 1f) else 0f
+        }
 
         fun evaluateEvents(widgets: Array<InputWidget>, events: Iterable<PointerEvent>): PadState {
             val processor = MultiTouchProcessor(widgets)
