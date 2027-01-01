@@ -34,6 +34,7 @@ import io.github.adyan5786.phantompad.core.layout.editor.EditorState
 import io.github.adyan5786.phantompad.core.layout.editor.LayoutEditor
 import io.github.adyan5786.phantompad.core.layout.editor.WidgetDefaults
 import io.github.adyan5786.phantompad.core.layout.editor.rect
+import io.github.adyan5786.phantompad.core.motion.MotionOutput
 import io.github.adyan5786.phantompad.motion.LayoutMotionStore
 
 enum class ButtonPaletteChoice(
@@ -42,6 +43,7 @@ enum class ButtonPaletteChoice(
     val action: LayoutAction,
     val colorToken: String? = null,
     val buttonOptions: ButtonOptions = ButtonOptions(mode = ButtonInputMode.HOLD),
+    val visibleWhen: WidgetVisibilitySpec? = null,
 ) {
     A("A", "btn_a", LayoutAction.GamepadButton(GamepadButtonId.A), colorToken = "abxy_a"),
     B("B", "btn_b", LayoutAction.GamepadButton(GamepadButtonId.B), colorToken = "abxy_b"),
@@ -55,6 +57,13 @@ enum class ButtonPaletteChoice(
     BACK("Back", "btn_back", LayoutAction.GamepadButton(GamepadButtonId.BACK)),
     HOME("Home", "btn_home", LayoutAction.GamepadButton(GamepadButtonId.GUIDE)),
     GYRO("Gyro", "btn_gyro", LayoutAction.MotionSwitch, buttonOptions = ButtonOptions(mode = ButtonInputMode.TOGGLE)),
+    TILT(
+        "Tilt",
+        "btn_tilt",
+        LayoutAction.TiltSwitch,
+        buttonOptions = ButtonOptions(mode = ButtonInputMode.TOGGLE),
+        visibleWhen = WidgetVisibilitySpec(motionOutput = MotionOutput.STICK, tiltEnabled = true),
+    ),
     RECENTER("Recenter", "btn_recenter", LayoutAction.Recenter),
 }
 
@@ -498,8 +507,27 @@ class LayoutEditorViewModel(
     fun setIconId(widgetId: String, iconId: String?): Boolean =
         applyCommand(EditorCommand.SetProperty.IconId(widgetId, iconId))
 
-    fun setAction(widgetId: String, action: LayoutAction?): Boolean =
-        applyCommand(EditorCommand.SetAction(widgetId, action))
+    fun setAction(widgetId: String, action: LayoutAction?): Boolean {
+        val targetWidget = state.document.widgets.firstOrNull { it.id == widgetId }
+        if (action == LayoutAction.TiltSwitch &&
+            targetWidget != null &&
+            targetWidget.type == WidgetType.BUTTON &&
+            targetWidget.visibleWhen == null
+        ) {
+            return applyCommand(
+                EditorCommand.Batch(
+                    listOf(
+                        EditorCommand.SetAction(widgetId, action),
+                        EditorCommand.SetVisibleWhen(
+                            widgetId,
+                            WidgetVisibilitySpec(motionOutput = MotionOutput.STICK, tiltEnabled = true),
+                        ),
+                    ),
+                ),
+            )
+        }
+        return applyCommand(EditorCommand.SetAction(widgetId, action))
+    }
 
     fun setStickOptions(widgetId: String, options: StickOptions, coalesceKey: String? = null): Boolean =
         applyCommand(EditorCommand.SetStickOptions(widgetId, options), coalesceKey)
@@ -554,6 +582,7 @@ class LayoutEditorViewModel(
             h = rect.h,
             label = choice.displayLabel,
             colorToken = choice.colorToken,
+            visibleWhen = choice.visibleWhen,
             action = choice.action,
             buttonOptions = choice.buttonOptions,
         )

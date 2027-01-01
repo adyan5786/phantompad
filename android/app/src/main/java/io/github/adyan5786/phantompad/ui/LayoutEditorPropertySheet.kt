@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.adyan5786.phantompad.core.input.ResponseCurveType
 import io.github.adyan5786.phantompad.core.input.SliderAxis
+import io.github.adyan5786.phantompad.core.input.StickDeadzoneShape
 import io.github.adyan5786.phantompad.core.input.StickOriginMode
 import io.github.adyan5786.phantompad.core.input.StickTarget
 import io.github.adyan5786.phantompad.core.input.TriggerMode
@@ -90,6 +91,7 @@ data class EditorIconOption(
 enum class SupportedButtonActionKind(val label: String) {
     GAMEPAD_BUTTON("Button"),
     MOTION_SWITCH("Motion toggle"),
+    TILT_SWITCH("Tilt switch"),
     RECENTER("Recenter"),
     KEY("Key"),
     MOUSE_BUTTON("Mouse button"),
@@ -396,6 +398,7 @@ private fun ButtonOptionsSection(
     val action = widget.action
     val currentKind = when (action) {
         is LayoutAction.MotionSwitch -> SupportedButtonActionKind.MOTION_SWITCH
+        is LayoutAction.TiltSwitch -> SupportedButtonActionKind.TILT_SWITCH
         is LayoutAction.Recenter -> SupportedButtonActionKind.RECENTER
         is LayoutAction.GamepadButton -> SupportedButtonActionKind.GAMEPAD_BUTTON
         is LayoutAction.Key -> SupportedButtonActionKind.KEY
@@ -418,6 +421,7 @@ private fun ButtonOptionsSection(
                             (action as? LayoutAction.GamepadButton)
                                 ?: LayoutAction.GamepadButton(GamepadButtonId.A)
                         SupportedButtonActionKind.MOTION_SWITCH -> LayoutAction.MotionSwitch
+                        SupportedButtonActionKind.TILT_SWITCH -> LayoutAction.TiltSwitch
                         SupportedButtonActionKind.RECENTER -> LayoutAction.Recenter
                         SupportedButtonActionKind.KEY ->
                             (action as? LayoutAction.Key) ?: LayoutAction.Key(PcKeyCode.SPACE.name)
@@ -599,6 +603,29 @@ private fun TriggerOptionsSection(
         )
     }
 
+    Row(
+        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text("Sticky / lock", style = MaterialTheme.typography.labelLarge, color = DesignColors.TextPrimary)
+            Text(
+                text = "Tap to lock on/off for Button; holds last level for Slider.",
+                style = MaterialTheme.typography.bodySmall,
+                color = DesignColors.TextSecondary,
+            )
+        }
+        Switch(
+            checked = opts.sticky,
+            onCheckedChange = { viewModel.setTriggerOptions(widget.id, opts.copy(sticky = it)) },
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = DesignColors.OnAccent,
+                checkedTrackColor = DesignColors.Accent,
+            ),
+        )
+    }
+
     if (opts.mode == TriggerMode.SLIDER) {
         FieldLabel("Slide direction")
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -622,7 +649,34 @@ private fun TriggerOptionsSection(
             valueText = "${(opts.deadzone * 100f).roundToInt()}%",
             sliderTag = "trig_dz_${widget.id}",
             nextKey = { viewModel.nextSliderCoalesceKey(it) },
-            onChange = { v, key -> viewModel.setTriggerOptions(widget.id, opts.copy(deadzone = v), key) },
+            onChange = { v, key ->
+                val clampedHair = if (opts.hairTriggerThreshold <= v) {
+                    (v + 0.02f).coerceIn(0.10f, 1.0f)
+                } else {
+                    opts.hairTriggerThreshold
+                }
+                viewModel.setTriggerOptions(
+                    widget.id,
+                    opts.copy(deadzone = v, hairTriggerThreshold = clampedHair),
+                    key,
+                )
+            },
+        )
+        CoalescedSliderRow(
+            label = "Hair-trigger",
+            value = opts.hairTriggerThreshold.coerceIn(0.10f, 1.0f),
+            valueRange = 0.10f..1.0f,
+            valueText = if (opts.hairTriggerThreshold >= 0.995f) "100% (Full)" else "${(opts.hairTriggerThreshold * 100f).roundToInt()}%",
+            sliderTag = "trig_hair_${widget.id}",
+            nextKey = { viewModel.nextSliderCoalesceKey(it) },
+            onChange = { v, key ->
+                val minHair = (opts.deadzone + 0.02f).coerceIn(0.10f, 1.0f)
+                viewModel.setTriggerOptions(
+                    widget.id,
+                    opts.copy(hairTriggerThreshold = v.coerceIn(minHair, 1.0f)),
+                    key,
+                )
+            },
         )
     }
 }
@@ -672,6 +726,23 @@ private fun StickOptionsSection(
         nextKey = { viewModel.nextSliderCoalesceKey(it) },
         onChange = { v, key -> viewModel.setStickOptions(widget.id, opts.copy(travelRadius = v), key) },
     )
+    FieldLabel("Deadzone shape")
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        PropertyChip(
+            label = "Radial",
+            selected = opts.deadzoneShape == StickDeadzoneShape.RADIAL,
+            onClick = {
+                viewModel.setStickOptions(widget.id, opts.copy(deadzoneShape = StickDeadzoneShape.RADIAL))
+            },
+        )
+        PropertyChip(
+            label = "Axial",
+            selected = opts.deadzoneShape == StickDeadzoneShape.AXIAL,
+            onClick = {
+                viewModel.setStickOptions(widget.id, opts.copy(deadzoneShape = StickDeadzoneShape.AXIAL))
+            },
+        )
+    }
     CoalescedSliderRow(
         label = "Dead zone",
         value = opts.deadzone,
@@ -679,7 +750,30 @@ private fun StickOptionsSection(
         valueText = "${(opts.deadzone * 100f).roundToInt()}%",
         sliderTag = "stick_dz_${widget.id}",
         nextKey = { viewModel.nextSliderCoalesceKey(it) },
-        onChange = { v, key -> viewModel.setStickOptions(widget.id, opts.copy(deadzone = v), key) },
+        onChange = { v, key ->
+            val maxOuter = (0.98f - v).coerceIn(0f, 0.5f)
+            viewModel.setStickOptions(
+                widget.id,
+                opts.copy(deadzone = v, outerDeadzone = opts.outerDeadzone.coerceAtMost(maxOuter)),
+                key,
+            )
+        },
+    )
+    CoalescedSliderRow(
+        label = "Outer deadzone",
+        value = opts.outerDeadzone.coerceIn(0f, 0.5f),
+        valueRange = 0f..0.5f,
+        valueText = "${(opts.outerDeadzone * 100f).roundToInt()}%",
+        sliderTag = "stick_odz_${widget.id}",
+        nextKey = { viewModel.nextSliderCoalesceKey(it) },
+        onChange = { v, key ->
+            val maxOuter = (0.98f - opts.deadzone).coerceIn(0f, 0.5f)
+            viewModel.setStickOptions(
+                widget.id,
+                opts.copy(outerDeadzone = v.coerceIn(0f, maxOuter)),
+                key,
+            )
+        },
     )
     CoalescedSliderRow(
         label = "Outer clamp",
@@ -871,6 +965,14 @@ private fun VisibilitySection(
             onClick = {
                 val base = visibleWhen ?: WidgetVisibilitySpec()
                 onChange(base.copy(motionActive = if (base.motionActive == true) null else true).nullIfEmpty())
+            },
+        )
+        PropertyChip(
+            label = "Tilt is on",
+            selected = visibleWhen?.tiltEnabled == true,
+            onClick = {
+                val base = visibleWhen ?: WidgetVisibilitySpec()
+                onChange(base.copy(tiltEnabled = if (base.tiltEnabled == true) null else true).nullIfEmpty())
             },
         )
         PropertyChip(
@@ -1179,7 +1281,7 @@ private fun PropertyChip(
 }
 
 private fun WidgetVisibilitySpec.nullIfEmpty(): WidgetVisibilitySpec? =
-    if (motionOutput == null && gyroModes.isNullOrEmpty() && motionActive == null) null else this
+    if (motionOutput == null && gyroModes.isNullOrEmpty() && motionActive == null && tiltEnabled == null) null else this
 
 private fun formatGyroMode(mode: GyroMode): String = when (mode) {
     GyroMode.OFF -> "Off"

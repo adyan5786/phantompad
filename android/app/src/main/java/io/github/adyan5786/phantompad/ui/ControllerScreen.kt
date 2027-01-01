@@ -589,7 +589,13 @@ fun ControllerScreen(
             @Suppress("UNUSED_VARIABLE")
             val tick = renderTick
             if (widgetLayout.visuals.isNotEmpty()) {
-                drawControllerWidgets(widgetLayout, processor, drawResources, showHitboxes)
+                drawControllerWidgets(
+                    layout = widgetLayout,
+                    processor = processor,
+                    resources = drawResources,
+                    showHitboxes = showHitboxes,
+                    isTiltActive = motionPipeline?.isTiltActive ?: processor.isTiltActive,
+                )
             }
         }
 

@@ -81,6 +81,7 @@ fun DrawScope.drawControllerWidgets(
     processor: MultiTouchProcessor,
     resources: CanvasDrawResources,
     showHitboxes: Boolean,
+    isTiltActive: Boolean = processor.isTiltActive,
 ) {
     drawRect(color = DesignColors.ControllerBg)
     val visuals = layout.visuals
@@ -94,26 +95,63 @@ fun DrawScope.drawControllerWidgets(
             WidgetVisualKind.TRIGGER,
             -> {
                 val r = v.shape as? RectZone ?: continue
-                val pressed = if (v.kind == WidgetVisualKind.TRIGGER) {
-                    (v.triggerTarget == TriggerTarget.LEFT && processor.leftTrigger > 0) ||
+                val isTrigger = v.kind == WidgetVisualKind.TRIGGER
+                val locked = isTrigger && processor.isTriggerLocked(i)
+                val stickyValue = if (locked) processor.stickyTriggerValue(i) else 0
+                val pressed = if (isTrigger) {
+                    locked ||
+                        (v.triggerTarget == TriggerTarget.LEFT && processor.leftTrigger > 0) ||
                         (v.triggerTarget == TriggerTarget.RIGHT && processor.rightTrigger > 0)
                 } else {
-                    (v.buttonMask != PadButtons.NONE && (buttons and v.buttonMask) != 0) ||
+                    (v.isTiltControl && isTiltActive) ||
+                        (v.buttonMask != PadButtons.NONE && (buttons and v.buttonMask) != 0) ||
                         processor.isWidgetPressed(i)
                 }
-                val maxLabelSizePx = if (v.kind == WidgetVisualKind.TRIGGER) {
+                val maxLabelSizePx = if (isTrigger) {
                     computeTriggerGroupTextSizePx(visuals, r, resources.labelPaint)
                 } else {
                     0f
                 }
-                drawFlatRectWidget(r, processor.widgetDisplayLabel(v), v.iconId, v.colorRole, pressed, v.opacity, resources, maxLabelSizePx)
+                val colorRole = if (v.isTiltControl) {
+                    if (isTiltActive) WidgetColorRole.ACCENT else WidgetColorRole.NEUTRAL
+                } else {
+                    processor.widgetColorRole(v)
+                }
+                val label = if (v.isTiltControl) {
+                    if (isTiltActive) "TILT ON" else "TILT OFF"
+                } else {
+                    processor.widgetDisplayLabel(v)
+                }
+                drawFlatRectWidget(
+                    rect = r,
+                    label = label,
+                    iconId = v.iconId,
+                    role = colorRole,
+                    pressed = pressed,
+                    opacity = v.opacity,
+                    res = resources,
+                    maxTextSizePx = maxLabelSizePx,
+                    locked = locked,
+                    stickyTriggerValue = stickyValue,
+                )
             }
 
             WidgetVisualKind.BUTTON_ROUND -> {
                 val c = v.shape as? CircleZone ?: continue
-                val pressed = (v.buttonMask != PadButtons.NONE && (buttons and v.buttonMask) != 0) ||
+                val pressed = (v.isTiltControl && isTiltActive) ||
+                    (v.buttonMask != PadButtons.NONE && (buttons and v.buttonMask) != 0) ||
                     processor.isWidgetPressed(i)
-                drawFlatRoundButton(c, v.label, v.iconId, v.colorRole, pressed, v.opacity, resources)
+                val colorRole = if (v.isTiltControl) {
+                    if (isTiltActive) WidgetColorRole.ACCENT else WidgetColorRole.NEUTRAL
+                } else {
+                    processor.widgetColorRole(v)
+                }
+                val label = if (v.isTiltControl) {
+                    if (isTiltActive) "TILT ON" else "TILT OFF"
+                } else {
+                    processor.widgetDisplayLabel(v)
+                }
+                drawFlatRoundButton(c, label, v.iconId, colorRole, pressed, v.opacity, resources)
             }
 
             WidgetVisualKind.STICK -> {
@@ -214,11 +252,14 @@ private fun DrawScope.drawFlatRectWidget(
     opacity: Float,
     res: CanvasDrawResources,
     maxTextSizePx: Float = 0f,
+    locked: Boolean = false,
+    stickyTriggerValue: Int = 0,
 ) {
     val alpha = opacity.coerceIn(0f, 1f)
     val accent = abxyColor(role)
-    val fillColor = if (pressed) accent else DesignColors.Surface
-    val borderColor = if (role == WidgetColorRole.NEUTRAL && !pressed) DesignColors.Outline else accent
+    val isPartialSticky = locked && stickyTriggerValue in 1..254
+    val fillColor = if (pressed && !isPartialSticky) accent else DesignColors.Surface
+    val borderColor = if (role == WidgetColorRole.NEUTRAL && !pressed && !locked) DesignColors.Outline else accent
     val w = rect.width
     val h = rect.height
     val corner = min(res.cornerRadiusPx, min(w, h) * 0.4f)
@@ -229,13 +270,32 @@ private fun DrawScope.drawFlatRectWidget(
         size = Size(w, h),
         cornerRadius = cr,
     )
+    if (isPartialSticky) {
+        val fillFrac = (stickyTriggerValue.toFloat() / 255f).coerceIn(0f, 1f)
+        val fillH = h * fillFrac
+        drawRoundRect(
+            color = if (alpha < 1f) accent.copy(alpha = accent.alpha * alpha) else accent,
+            topLeft = Offset(rect.left, rect.bottom - fillH),
+            size = Size(w, fillH),
+            cornerRadius = cr,
+        )
+    }
     drawRoundRect(
         color = if (alpha < 1f) borderColor.copy(alpha = borderColor.alpha * alpha) else borderColor,
         topLeft = Offset(rect.left, rect.top),
         size = Size(w, h),
         cornerRadius = cr,
-        style = if (pressed) res.activeOutlineStroke else res.outlineStroke,
+        style = if (pressed || locked) res.activeOutlineStroke else res.outlineStroke,
     )
+    if (locked) {
+        val pipR = min(w, h) * 0.08f
+        val pipColor = DesignColors.OnAccent.let { if (alpha < 1f) it.copy(alpha = it.alpha * alpha) else it }
+        drawCircle(
+            color = pipColor,
+            radius = pipR,
+            center = Offset(rect.right - pipR * 2.1f, rect.top + pipR * 2.1f),
+        )
+    }
     if (ControllerIcons.isVectorIcon(iconId)) {
         val iconColor = (if (pressed) DesignColors.OnAccent else DesignColors.TextPrimary)
             .let { if (alpha < 1f) it.copy(alpha = it.alpha * alpha) else it }
