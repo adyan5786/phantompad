@@ -143,6 +143,9 @@ fun ControllerScreen(
     allLayouts: List<LayoutDocument> = BuiltinLayouts.ALL,
     onLayoutSelected: (String) -> Unit = {},
     hasGyroSensor: Boolean = true,
+    isMotionCompanion: Boolean = false,
+    onToggleMotionCompanion: (Boolean) -> Unit = {},
+    userExplicitlySetAutoDim: Boolean = false,
     onSelectMotionUiMode: (MotionUiMode) -> Unit = {},
     onRecenterMotion: () -> Unit = {},
     oledBurnInProtection: Boolean = true,
@@ -215,7 +218,8 @@ fun ControllerScreen(
         dimController.setDimmed(overlayState.isDimmed)
     }
 
-    val dsuActive = layoutDocument.orientation != LayoutOrientation.PORTRAIT &&
+    val effectiveOrientation = if (isMotionCompanion) LayoutOrientation.LANDSCAPE else layoutDocument.orientation
+    val dsuActive = effectiveOrientation != LayoutOrientation.PORTRAIT &&
         motionOutput == MotionOutput.DSU &&
         motionConfig.gyroMode != GyroMode.OFF
     DisposableEffect(activity, view) {
@@ -236,11 +240,12 @@ fun ControllerScreen(
             activity?.requestedOrientation = prevOrientation
         }
     }
-    LaunchedEffect(activity, motionOutput, layoutDocument.orientation, dsuActive) {
+    LaunchedEffect(activity, motionOutput, layoutDocument.orientation, dsuActive, isMotionCompanion) {
         activity?.requestedOrientation = controllerOrientationFor(
             motionOutput = motionOutput,
             layoutOrientation = layoutDocument.orientation,
             isDsuActive = dsuActive,
+            isMotionCompanion = isMotionCompanion,
         )
     }
 
@@ -412,17 +417,29 @@ fun ControllerScreen(
         renderTick++
     }
 
-    val currentOverlayState by rememberUpdatedState(overlayState)
+    LaunchedEffect(isMotionCompanion, processor, motionPipeline) {
+        if (isMotionCompanion) {
+            lastActivityNsRef[0] = System.nanoTime()
+            resetAllActiveInputs()
+        }
+    }
 
-    LaunchedEffect(autoDimTimeout, isActive, isPausedIdle, overlayState.drawerOpen, overlayState.isDimmed) {
-        if (!isActive || isPausedIdle || overlayState.drawerOpen || overlayState.isDimmed || autoDimTimeout == AutoDimTimeout.OFF) {
+    val currentOverlayState by rememberUpdatedState(overlayState)
+    val effectiveDimTimeout = effectiveAutoDimTimeout(
+        userTimeout = autoDimTimeout,
+        userExplicitlySet = userExplicitlySetAutoDim,
+        isMotionCompanion = isMotionCompanion,
+    )
+
+    LaunchedEffect(effectiveDimTimeout, isActive, isPausedIdle, overlayState.drawerOpen, overlayState.isDimmed) {
+        if (!isActive || isPausedIdle || overlayState.drawerOpen || overlayState.isDimmed || effectiveDimTimeout == AutoDimTimeout.OFF) {
             return@LaunchedEffect
         }
         while (true) {
             delay(1_000L)
             val nowNs = System.nanoTime()
             val cur = currentOverlayState
-            if (!cur.drawerOpen && !cur.isDimmed && (nowNs - lastActivityNsRef[0]) >= autoDimTimeout.timeoutNs) {
+            if (!cur.drawerOpen && !cur.isDimmed && (nowNs - lastActivityNsRef[0]) >= effectiveDimTimeout.timeoutNs) {
                 overlayState = cur.copy(isDimmed = true, lastActivityNs = lastActivityNsRef[0])
                 break
             }
@@ -469,13 +486,14 @@ fun ControllerScreen(
         motionPipeline,
         isActive,
         isPausedIdle,
+        isMotionCompanion,
         overlayState.drawerOpen,
         overlayState.isDimmed,
         pcInputAccumulator,
         onRegisterHardwareKeyHandler,
     ) {
         val handler: (Int, Boolean) -> Boolean = { keyCode, isDown ->
-            if (!isActive || isPausedIdle || overlayState.drawerOpen || overlayState.isDimmed || !processor.hasHardwareBinding(keyCode)) {
+            if (!isActive || isPausedIdle || isMotionCompanion || overlayState.drawerOpen || overlayState.isDimmed || !processor.hasHardwareBinding(keyCode)) {
                 false
             } else {
                 var padChanged = false
@@ -554,7 +572,29 @@ fun ControllerScreen(
             .fillMaxSize()
             .background(DesignColors.ControllerBg),
     ) {
-        Canvas(
+        if (isMotionCompanion) {
+            MotionCompanionContent(
+                motionConfig = motionConfig,
+                motionPipeline = motionPipeline,
+                statusLabel = statusLabel,
+                statusColor = statusColor,
+                linkLabel = linkLabel,
+                isActive = isActive && !isPausedIdle,
+                burnInShiftXPx = burnInShiftXPx,
+                burnInShiftYPx = burnInShiftYPx,
+                onRecenterMotion = {
+                    lastActivityNsRef[0] = System.nanoTime()
+                    onRecenterMotion()
+                },
+                onDimScreen = {
+                    val nowNs = System.nanoTime()
+                    lastActivityNsRef[0] = nowNs
+                    overlayState = overlayState.copy(isDimmed = true, lastActivityNs = nowNs)
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Canvas(
             modifier = Modifier
                 .fillMaxSize()
                 .systemGestureExclusion()
@@ -705,6 +745,7 @@ fun ControllerScreen(
                 )
             }
         }
+        }
 
         if (isPausedIdle) {
             Box(
@@ -755,7 +796,7 @@ fun ControllerScreen(
                     .background(color = DesignColors.Surface, shape = RoundedCornerShape(12.dp))
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             )
-        } else if (isActive && layoutHasPcControls && !pcInputActive) {
+        } else if (isActive && !isMotionCompanion && layoutHasPcControls && !pcInputActive) {
             Text(
                 text = "PC input is off on your PC — touchpad & key controls are inactive",
                 color = DesignColors.TextSecondary,
@@ -815,14 +856,25 @@ fun ControllerScreen(
             activeLayout = layoutDocument,
             motionConfig = motionConfig,
             hasGyroSensor = hasGyroSensor,
+            isMotionCompanion = isMotionCompanion,
+            onToggleMotionCompanion = { enabled ->
+                lastActivityNsRef[0] = System.nanoTime()
+                resetAllActiveInputs()
+                onToggleMotionCompanion(enabled)
+            },
             onSelectLayout = { newId ->
                 lastActivityNsRef[0] = System.nanoTime()
-                overlayState = overlayState.selectLayout(
-                    layoutId = newId,
-                    currentLayoutId = layoutDocument.id,
-                    onResetInputs = resetAllActiveInputs,
-                    onApplyLayout = onLayoutSelected,
-                )
+                if (isMotionCompanion) {
+                    resetAllActiveInputs()
+                    onLayoutSelected(newId)
+                } else {
+                    overlayState = overlayState.selectLayout(
+                        layoutId = newId,
+                        currentLayoutId = layoutDocument.id,
+                        onResetInputs = resetAllActiveInputs,
+                        onApplyLayout = onLayoutSelected,
+                    )
+                }
             },
             onSelectMotionUiMode = { mode ->
                 lastActivityNsRef[0] = System.nanoTime()
@@ -1045,7 +1097,10 @@ internal fun controllerOrientationFor(
     motionOutput: MotionOutput,
     layoutOrientation: LayoutOrientation = LayoutOrientation.LANDSCAPE,
     isDsuActive: Boolean = motionOutput == MotionOutput.DSU,
+    isMotionCompanion: Boolean = false,
 ): Int = when {
+    isMotionCompanion && isDsuActive -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+    isMotionCompanion -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     layoutOrientation == LayoutOrientation.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
     isDsuActive -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
     else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE

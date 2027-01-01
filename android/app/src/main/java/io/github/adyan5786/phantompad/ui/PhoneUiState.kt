@@ -203,6 +203,7 @@ data class ConnectTabUiState(
     val showSecondaryActions: Boolean,
     val showFirstRunGuide: Boolean,
     val showConnectButton: Boolean,
+    val showMotionCompanionButton: Boolean = false,
     val addressPlaceholder: String = ADDRESS_HINT,
 ) {
     companion object {
@@ -240,6 +241,7 @@ fun resolveConnectTabState(
             showSecondaryActions = false,
             showFirstRunGuide = true,
             showConnectButton = false,
+            showMotionCompanionButton = false,
         )
     }
 
@@ -287,6 +289,7 @@ fun resolveConnectTabState(
         showSecondaryActions = true,
         showFirstRunGuide = false,
         showConnectButton = true,
+        showMotionCompanionButton = true,
     )
 }
 

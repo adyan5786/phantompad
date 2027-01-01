@@ -83,6 +83,16 @@ internal const val PREF_AUTO_DIM_TIMEOUT_SEC: String = "auto_dim_timeout_sec"
 internal fun targetScreenBrightness(isDimmed: Boolean): Float =
     if (isDimmed) DIM_SCREEN_BRIGHTNESS else BRIGHTNESS_OVERRIDE_NONE_VALUE
 
+internal fun effectiveAutoDimTimeout(
+    userTimeout: AutoDimTimeout,
+    userExplicitlySet: Boolean,
+    isMotionCompanion: Boolean,
+): AutoDimTimeout = if (isMotionCompanion && !userExplicitlySet) {
+    AutoDimTimeout.SEC_30
+} else {
+    userTimeout
+}
+
 class ScreenDimController(
     private val applyBrightness: (Float) -> Unit,
 ) {
@@ -214,6 +224,8 @@ fun QuickControlDrawer(
     activeLayout: LayoutDocument,
     motionConfig: MotionConfig,
     hasGyroSensor: Boolean,
+    isMotionCompanion: Boolean = false,
+    onToggleMotionCompanion: (Boolean) -> Unit = {},
     onSelectLayout: (String) -> Unit,
     onSelectMotionUiMode: (MotionUiMode) -> Unit,
     onRecenterMotion: () -> Unit,
@@ -228,8 +240,9 @@ fun QuickControlDrawer(
         exit = fadeOut(animationSpec = tween(durationMillis = DRAWER_FADE_MS)),
         modifier = modifier,
     ) {
-        val nativeDsuAllowed = isNativeDsuAllowed(activeLayout.orientation)
-        val uiMode = motionUiModeFor(motionConfig, activeLayout.orientation)
+        val effectiveOrientation = if (isMotionCompanion) LayoutOrientation.LANDSCAPE else activeLayout.orientation
+        val nativeDsuAllowed = isMotionCompanion || isNativeDsuAllowed(activeLayout.orientation)
+        val uiMode = motionUiModeFor(motionConfig, effectiveOrientation)
         val motionIsOff = uiMode == MotionUiMode.OFF
         val chipColors = FilterChipDefaults.filterChipColors(
             selectedContainerColor = DesignColors.Accent,
@@ -338,6 +351,35 @@ fun QuickControlDrawer(
 
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
+                        text = "Mode",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = DesignColors.TextSecondary,
+                    )
+                    FilterChip(
+                        selected = isMotionCompanion,
+                        onClick = { onToggleMotionCompanion(!isMotionCompanion) },
+                        colors = chipColors,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp),
+                        label = {
+                            Text(
+                                text = if (isMotionCompanion) {
+                                    "Motion Companion (Active — tap for controller)"
+                                } else {
+                                    "Motion Companion (gyro-only)"
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        },
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
                         text = "Layout",
                         style = MaterialTheme.typography.labelLarge,
                         color = DesignColors.TextSecondary,
@@ -349,7 +391,7 @@ fun QuickControlDrawer(
                     ) {
                         items(allLayouts, key = { it.id }) { doc ->
                             FilterChip(
-                                selected = doc.id == activeLayout.id,
+                                selected = !isMotionCompanion && doc.id == activeLayout.id,
                                 onClick = { onSelectLayout(doc.id) },
                                 colors = chipColors,
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),

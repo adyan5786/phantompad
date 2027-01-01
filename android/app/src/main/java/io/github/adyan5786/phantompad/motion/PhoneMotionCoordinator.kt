@@ -42,6 +42,7 @@ class PhoneMotionCoordinator(
     private val layoutMotionStore = LayoutMotionStore(SharedPrefsMotionPrefStore(prefs))
     val motionStore: LayoutMotionStore get() = layoutMotionStore
     private val deviceId: String = "${Build.MANUFACTURER}_${Build.MODEL}_${Build.HARDWARE}"
+    private val companionState = CompanionMotionState(layoutMotionStore, BuiltinLayouts.SWITCH)
 
     private val calibrator = GyroBiasCalibrator()
     private val driftCheck = GyroDriftSelfCheck()
@@ -57,15 +58,13 @@ class PhoneMotionCoordinator(
         get() = MotionSensorKind.GRAVITY in motionSource.availableSensors ||
             MotionSensorKind.GAME_ROTATION_VECTOR in motionSource.availableSensors
 
-    var activeLayout by mutableStateOf(BuiltinLayouts.SWITCH)
+    var activeLayout by mutableStateOf(companionState.activeLayout)
         private set
 
-    var motionConfig by mutableStateOf(
-        run {
-            layoutMotionStore.migrateLegacyIfNeeded()
-            layoutMotionStore.getEffective(BuiltinLayouts.SWITCH)
-        },
-    )
+    var isMotionCompanionMode by mutableStateOf(false)
+        private set
+
+    var motionConfig by mutableStateOf(companionState.motionConfig)
         private set
 
     var savedBias by mutableStateOf(biasStore.load(deviceId))
@@ -167,7 +166,7 @@ class PhoneMotionCoordinator(
     }
 
     fun updateMotionOutput(output: MotionOutput) {
-        if (output == MotionOutput.DSU && activeLayout.orientation == LayoutOrientation.PORTRAIT) {
+        if (!isMotionCompanionMode && output == MotionOutput.DSU && activeLayout.orientation == LayoutOrientation.PORTRAIT) {
             return
         }
         updateConfig(motionConfigForOutputChange(motionConfig, output))
@@ -288,9 +287,24 @@ class PhoneMotionCoordinator(
         pipeline.outputSink = null
     }
 
+    fun enterMotionCompanion() {
+        val next = companionState.enterMotionCompanion(hasGyro = hasGyroSensor, hasTilt = hasTiltSensor)
+        isMotionCompanionMode = true
+        motionConfig = next
+        pipeline.setConfig(next)
+    }
+
+    fun exitMotionCompanion() {
+        val next = companionState.exitMotionCompanion()
+        isMotionCompanionMode = false
+        motionConfig = next
+        pipeline.setConfig(next)
+    }
+
     fun selectActiveLayout(layout: LayoutDocument) {
-        activeLayout = layout
-        val effective = effectiveMotionConfigForLayout(layoutMotionStore.getEffective(layout), layout.orientation)
+        val effective = companionState.selectActiveLayout(layout)
+        activeLayout = companionState.activeLayout
+        isMotionCompanionMode = companionState.isMotionCompanionMode
         motionConfig = effective
         pipeline.setConfig(effective)
     }
@@ -300,15 +314,83 @@ class PhoneMotionCoordinator(
     }
 
     private fun updateConfig(next: MotionConfig) {
-        motionConfig = next
-        pipeline.setConfig(next)
-        layoutMotionStore.saveOverride(activeLayout.id, next)
+        val applied = companionState.updateConfig(next)
+        motionConfig = applied
+        pipeline.setConfig(applied)
     }
 
     companion object {
         const val MIN_SENSITIVITY: Float = 0.25f
         const val MAX_SENSITIVITY: Float = 3.00f
         private const val UI_PROGRESS_INTERVAL_NS: Long = 100_000_000L
+    }
+}
+
+internal fun companionDefaultMotionConfig(
+    hasGyro: Boolean,
+    hasTilt: Boolean,
+): MotionConfig = when {
+    hasGyro -> MotionConfig.OFF.copy(motionOutput = MotionOutput.DSU, gyroMode = GyroMode.ALWAYS)
+    hasTilt -> MotionConfig.OFF.copy(motionOutput = MotionOutput.STICK, tiltEnabled = true)
+    else -> MotionConfig.OFF
+}
+
+/**
+ * Holds active layout vs ephemeral Motion Companion motion configuration so entering,
+ * switching modes in, or exiting Motion Companion never overwrites saved per-layout overrides.
+ */
+internal class CompanionMotionState(
+    private val layoutMotionStore: LayoutMotionStore,
+    initialLayout: LayoutDocument,
+) {
+    var activeLayout: LayoutDocument = initialLayout
+        private set
+
+    var isMotionCompanionMode: Boolean = false
+        private set
+
+    var motionConfig: MotionConfig
+        private set
+
+    init {
+        layoutMotionStore.migrateLegacyIfNeeded()
+        motionConfig = effectiveMotionConfigForLayout(
+            layoutMotionStore.getEffective(initialLayout),
+            initialLayout.orientation,
+        )
+    }
+
+    fun enterMotionCompanion(hasGyro: Boolean, hasTilt: Boolean): MotionConfig {
+        isMotionCompanionMode = true
+        motionConfig = companionDefaultMotionConfig(hasGyro = hasGyro, hasTilt = hasTilt)
+        return motionConfig
+    }
+
+    fun exitMotionCompanion(): MotionConfig {
+        isMotionCompanionMode = false
+        motionConfig = effectiveMotionConfigForLayout(
+            layoutMotionStore.getEffective(activeLayout),
+            activeLayout.orientation,
+        )
+        return motionConfig
+    }
+
+    fun selectActiveLayout(layout: LayoutDocument): MotionConfig {
+        activeLayout = layout
+        isMotionCompanionMode = false
+        motionConfig = effectiveMotionConfigForLayout(
+            layoutMotionStore.getEffective(layout),
+            layout.orientation,
+        )
+        return motionConfig
+    }
+
+    fun updateConfig(next: MotionConfig): MotionConfig {
+        motionConfig = next
+        if (!isMotionCompanionMode) {
+            layoutMotionStore.saveOverride(activeLayout.id, next)
+        }
+        return motionConfig
     }
 }
 

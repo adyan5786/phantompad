@@ -131,11 +131,17 @@ android/app/build.gradle.kts | Android app module (SDK 36, min 31, VERSION, sign
 android/app/proguard-rules.pro | Minimal R8 keep rules for Torann reflection and kotlinx.serialization layouts/enums | - | -
 android/keystore.properties.example | Placeholder release signing config template (copy to gitignored keystore.properties) | - | -
 android/app/src/main/AndroidManifest.xml | App manifest (allowBackup=false) with INTERNET, ACCESS_NETWORK_STATE, ACCESS_LOCAL_NETWORK, WAKE_LOCK, VIBRATE | - | -
-android/app/src/main/java/io/github/adyan5786/phantompad/MainActivity.kt | Router, draft recovery, display prefs, brightness restore, hw-key | MainActivity, resolveControllerKeyDispatch | LayoutEditorPropertyTests
+android/app/src/main/java/io/github/adyan5786/phantompad/MainActivity.kt | Router, draft recovery, display prefs, Motion Companion, hw-key | MainActivity, resolveControllerKeyDispatch | LayoutEditorPropertyTests, MotionCompanionTests
+android/app/src/main/java/io/github/adyan5786/phantompad/motion/PhoneMotionCoordinator.kt | Per-layout motion prefs, CompanionMotionState, cal/drift, pipeline | PhoneMotionCoordinator, CompanionMotionState | MotionSettingsCardTests, MotionCompanionTests
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/PhoneUiState.kt | Pure UI state: Connect (+Companion), hosts, dev lock, HUD | PhoneTab, ConnectTabUiState, buildLastUsedHostsByLayoutId | PhoneUiStateTests, MotionCompanionTests
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/HomeScreen.kt | 3-tab shell, Connect tab (+Motion Companion button), prefs | HomeScreen, selectedLayoutScrollIndex | LayoutManagementUiTests
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerScreen.kt | Full-bleed Canvas, Motion Companion mode, drawer, OLED shift, orient | ControllerScreen, controllerOrientationFor | MotionSettingsCardTests, QuickControlDrawerTests, MotionCompanionTests
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/QuickControlDrawer.kt | Flat drawer (+Companion toggle), AutoDimTimeout, ScreenDimController | QuickControlDrawer, PlayScreenOverlayState, ScreenDimController | QuickControlDrawerTests, MotionCompanionTests
+android/app/src/main/java/io/github/adyan5786/phantompad/ui/MotionCompanionScreen.kt | Pitch-black OLED gyro-only view, 2D tilt line art, >=56dp controls | MotionCompanionContent, motionCompanionModeLabel | MotionCompanionTests, DesignColorAuditTests
+android/app/src/test/java/io/github/adyan5786/phantompad/ui/MotionCompanionTests.kt | Unit tests for Companion neutral PadState, overrides, orient, dim | MotionCompanionTests | MotionCompanionTests
 android/app/src/main/java/io/github/adyan5786/phantompad/haptics/AndroidHaptics.kt | VibratorManager RumbleSink and short press haptic feedback | AndroidHaptics | -
 android/app/src/main/java/io/github/adyan5786/phantompad/motion/AndroidMotionSource.kt | SensorManager MotionSource (gyro/gameRot/gravity/optional accel) at 8 ms | AndroidMotionSource | -
 android/app/src/main/java/io/github/adyan5786/phantompad/motion/LayoutMotionStore.kt | Per-layout motion override store (+removeOverride, migration) | MotionPrefStore, SharedPrefsMotionPrefStore, LayoutMotionStore | MotionSettingsCardTests
-android/app/src/main/java/io/github/adyan5786/phantompad/motion/PhoneMotionCoordinator.kt | Per-layout motion prefs (+motionStore), cal/drift, pipeline | PhoneMotionCoordinator | MotionSettingsCardTests
 android/app/src/main/java/io/github/adyan5786/phantompad/net/NetworkSelector.kt | Private IPv4 selector, cellular filter & event guard, LinkKind, API 37+ | NetworkSelector, NetworkInterfaceCandidate, SelectedInterface | NetworkSelectorTests
 android/app/src/main/java/io/github/adyan5786/phantompad/net/NetworkLayer.kt | ConnectivityManager (cellular-ignore), WifiLock, bind, Screen/Net | NetworkLayer | -
 android/app/src/main/java/io/github/adyan5786/phantompad/net/UdpPadClient.kt | UDP PhoneLinkSession, rebindable socket, rumble, motion, PC input (CONFIG-gated) | UdpPadClient, RebindableUdpSocket, InputCoalescer | UdpPadClientSocketTests
@@ -143,9 +149,7 @@ android/app/src/main/java/io/github/adyan5786/phantompad/net/LanDiscoveryScanner
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/theme/Theme.kt | Dark-only flat 12 dp Material3 theme using DesignColors | PhantomPadTheme | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/theme/Type.kt | Geist and Geist Mono font families and 12/14/16/20/28 sp typography | GeistFamily, GeistMonoFamily, Typography | -
 android/app/src/main/res/font/geist*.ttf | Bundled Geist and Geist Mono Regular fonts (OFL, see THIRD_PARTY_NOTICES.md) | - | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/PhoneUiState.kt | Pure UI state: Connect, last-used hosts, dev lock, HUD | PhoneTab, ConnectTabUiState, buildLastUsedHostsByLayoutId | PhoneUiStateTests, LayoutManagementUiTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/DesignComponents.kt | 24 dp 2 dp-stroke line icons, up/down chevron, FlatCard, StatusBanner | FlatCard, StatusBanner, ChevronLineIcon | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/HomeScreen.kt | 3-tab shell, Connect tab, display prefs threading | HomeScreen, selectedLayoutScrollIndex | LayoutManagementUiTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutsTab.kt | Layouts tab: all 8 presets in New dialog, More menu, rename | LayoutsTab, starterTemplatesForNewLayout, validateRenameInput | LayoutManagementUiTests
 android/app/src/test/java/io/github/adyan5786/phantompad/ui/LayoutManagementUiTests.kt | JVM tests for rename validation & last-used host tags | LayoutManagementUiTests | LayoutManagementUiTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/LayoutEditorIcons.kt | Extracted 2 dp-stroke line icons for editor top bar | - | -
@@ -165,8 +169,6 @@ android/app/src/main/java/io/github/adyan5786/phantompad/ui/HostPickerDialog.kt 
 android/app/src/test/java/io/github/adyan5786/phantompad/net/NetworkSelectorTests.kt | Subnet match, preference, cellular ignore, LinkKind, API 37+ tests | NetworkSelectorTests | NetworkSelectorTests
 android/app/src/test/java/io/github/adyan5786/phantompad/net/UdpPadClientSocketTests.kt | RebindableUdpSocket close/rebind/default EF trafficClass & InputCoalescer tests | UdpPadClientSocketTests | UdpPadClientSocketTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/PairingScreen.kt | BackHandler, auto-discover PC picker, manual IP hint, 6-digit verify | PairingScreen, DiscoveredPairingHost | -
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerScreen.kt | Full-bleed Canvas, Menu drawer, OLED shift, auto-dim, orient | ControllerScreen, controllerOrientationFor | MotionSettingsCardTests, QuickControlDrawerTests
-android/app/src/main/java/io/github/adyan5786/phantompad/ui/QuickControlDrawer.kt | Flat graphite in-session drawer, AutoDimTimeout, ScreenDimController | QuickControlDrawer, PlayScreenOverlayState, ScreenDimController | QuickControlDrawerTests
 android/app/src/test/java/io/github/adyan5786/phantompad/ui/QuickControlDrawerTests.kt | JVM tests for drawer reset, Back, DSU guard, layout switch, dim/restore | QuickControlDrawerTests | QuickControlDrawerTests
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerIcons.kt | 0-alloc geometric vector icons (+media_*/vol_* 2dp stroke) | ControllerIcons | -
 android/app/src/main/java/io/github/adyan5786/phantompad/ui/ControllerCanvasRenderer.kt | 0-alloc #000 renderer (+sticky trigger lock, TiltSwitch) | DesignColors, drawControllerWidgets | DesignColorAuditTests

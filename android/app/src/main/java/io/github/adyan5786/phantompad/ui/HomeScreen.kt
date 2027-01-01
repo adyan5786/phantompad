@@ -152,13 +152,14 @@ fun HomeScreen(
     trafficClassEf: Boolean = true,
     onTrafficClassToggled: (Boolean) -> Unit = {},
     onConnectRequested: () -> Unit,
+    onMotionCompanionRequested: () -> Unit = {},
     onPairRequested: () -> Unit = {},
     onDiscoverRequested: () -> Unit = {},
     onPermissionDenied: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    var pendingAction by remember { mutableIntStateOf(0) } // 0 = connect, 1 = pair, 2 = discover
+    var pendingAction by remember { mutableIntStateOf(0) } // 0 = connect, 1 = pair, 2 = discover, 3 = companion
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -166,6 +167,7 @@ fun HomeScreen(
             when (pendingAction) {
                 1 -> onPairRequested()
                 2 -> onDiscoverRequested()
+                3 -> onMotionCompanionRequested()
                 else -> onConnectRequested()
             }
         } else {
@@ -186,6 +188,7 @@ fun HomeScreen(
             when (action) {
                 1 -> onPairRequested()
                 2 -> onDiscoverRequested()
+                3 -> onMotionCompanionRequested()
                 else -> onConnectRequested()
             }
         }
@@ -262,6 +265,7 @@ fun HomeScreen(
                 lastConnectedAtMs = lastConnectedAtMs,
                 lastConnectedLinkKind = lastConnectedLinkKind,
                 onConnectRequested = { triggerAction(0) },
+                onMotionCompanionRequested = { triggerAction(3) },
                 onPairRequested = { triggerAction(1) },
                 onDiscoverRequested = { triggerAction(2) },
                 modifier = Modifier
@@ -356,6 +360,7 @@ private fun ConnectTabContent(
     lastConnectedAtMs: Long?,
     lastConnectedLinkKind: LinkKind?,
     onConnectRequested: () -> Unit,
+    onMotionCompanionRequested: () -> Unit = {},
     onPairRequested: () -> Unit,
     onDiscoverRequested: () -> Unit,
     modifier: Modifier = Modifier,
@@ -497,6 +502,21 @@ private fun ConnectTabContent(
                     Text("  ${connectState.primaryActionLabel}")
                 } else {
                     Text(connectState.primaryActionLabel, style = MaterialTheme.typography.titleMedium)
+                }
+            }
+            if (connectState.showMotionCompanionButton) {
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = onMotionCompanionRequested,
+                    enabled = connectState.primaryActionEnabled,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, DesignColors.Outline),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = DesignColors.TextPrimary),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text("Motion Companion", style = MaterialTheme.typography.titleSmall)
                 }
             }
         }

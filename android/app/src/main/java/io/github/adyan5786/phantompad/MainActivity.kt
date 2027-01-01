@@ -177,6 +177,8 @@ class MainActivity : ComponentActivity() {
     private var refreshRateCapHz by mutableIntStateOf(60)
     private var oledBurnInProtection by mutableStateOf(true)
     private var autoDimTimeout by mutableStateOf(AutoDimTimeout.OFF)
+    private var hasExplicitAutoDimPref by mutableStateOf(false)
+    private var isMotionCompanion by mutableStateOf(false)
     private var pcInputActive by mutableStateOf(false)
     private var controllerHardwareKeyHandler: ((keyCode: Int, isDown: Boolean) -> Boolean)? = null
     private var selectedTab by mutableStateOf(PhoneTab.CONNECT)
@@ -191,6 +193,7 @@ class MainActivity : ComponentActivity() {
         rumbleStrengthAtomic = rumbleStrength
         refreshRateCapHz = if (prefs.getInt("refresh_rate_cap_hz", 60) == 0) 0 else 60
         oledBurnInProtection = prefs.getBoolean(PREF_OLED_BURN_IN_PROTECTION, true)
+        hasExplicitAutoDimPref = prefs.contains(PREF_AUTO_DIM_TIMEOUT_SEC)
         autoDimTimeout = AutoDimTimeout.fromSeconds(prefs.getInt(PREF_AUTO_DIM_TIMEOUT_SEC, 0))
         devOptionsUnlocked = false
         showHitboxes = false
@@ -306,6 +309,17 @@ class MainActivity : ComponentActivity() {
                             applyLayoutId(newLayoutId, persistHostId = primaryHostId)
                         },
                         hasGyroSensor = motionCoordinator.hasGyroSensor,
+                        isMotionCompanion = isMotionCompanion,
+                        userExplicitlySetAutoDim = hasExplicitAutoDimPref,
+                        onToggleMotionCompanion = { enabled ->
+                            isMotionCompanion = enabled
+                            if (enabled) {
+                                motionCoordinator.enterMotionCompanion()
+                            } else {
+                                motionCoordinator.exitMotionCompanion()
+                            }
+                            udpClient.setMotionConfig(motionCoordinator.motionConfig)
+                        },
                         onSelectMotionUiMode = { mode ->
                             when (mode) {
                                 MotionUiMode.OFF -> motionCoordinator.selectMotionOff()
@@ -479,6 +493,7 @@ class MainActivity : ComponentActivity() {
                         autoDimTimeout = autoDimTimeout,
                         onAutoDimTimeoutChange = { timeout ->
                             autoDimTimeout = timeout
+                            hasExplicitAutoDimPref = true
                             prefs.edit().putInt(PREF_AUTO_DIM_TIMEOUT_SEC, timeout.seconds).apply()
                         },
                         motionConfig = motionCoordinator.motionConfig,
@@ -551,6 +566,7 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         onConnectRequested = { startConnect() },
+                        onMotionCompanionRequested = { startConnect(startInMotionCompanion = true) },
                         onPairRequested = { openPairingScreen() },
                         onDiscoverRequested = { startDiscovery() },
                         onPermissionDenied = { msg -> errorMessage = msg },
@@ -620,12 +636,18 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private fun startConnect(pickedHostId: String? = null) {
+    private fun startConnect(pickedHostId: String? = null, startInMotionCompanion: Boolean = false) {
         discoveryScanGuard.cancel()
         discoveryScanner.close()
         isDiscovering = false
         if (pickedHostId != null) {
             applyLayoutId(loadRememberedLayoutId(pickedHostId), persistHostId = null)
+        }
+        isMotionCompanion = startInMotionCompanion
+        if (startInMotionCompanion) {
+            motionCoordinator.enterMotionCompanion()
+        } else {
+            motionCoordinator.exitMotionCompanion()
         }
         motionCoordinator.cancelDiagnostics()
         udpClient.setMotionConfig(motionCoordinator.motionConfig)
@@ -662,6 +684,8 @@ class MainActivity : ComponentActivity() {
             onError = { msg ->
                 isConnecting = false
                 isConnected = false
+                isMotionCompanion = false
+                motionCoordinator.exitMotionCompanion()
                 pcInputActive = false
                 sessionState = PhoneSessionState.Home
                 controllerBanner = null
@@ -683,6 +707,8 @@ class MainActivity : ComponentActivity() {
                     is PhoneSessionState.Failed -> {
                         isConnecting = false
                         isConnected = false
+                        isMotionCompanion = false
+                        motionCoordinator.exitMotionCompanion()
                         pcInputActive = false
                         controllerBanner = null
                         linkStats = LinkStatsSnapshot.EMPTY
@@ -820,6 +846,8 @@ class MainActivity : ComponentActivity() {
         udpClient.disconnectByUser()
         isConnecting = false
         isConnected = false
+        isMotionCompanion = false
+        motionCoordinator.exitMotionCompanion()
         pcInputActive = false
         sessionState = PhoneSessionState.Home
         controllerBanner = null
@@ -1135,6 +1163,7 @@ class MainActivity : ComponentActivity() {
     private fun applyLayoutId(newLayoutId: String, persistHostId: String?) {
         val resolved = if (isKnownLayoutId(newLayoutId)) newLayoutId else BuiltinLayouts.DEFAULT_ID
         selectedLayoutId = resolved
+        isMotionCompanion = false
         val editor = prefs.edit().putString("last_layout_id", resolved)
         if (persistHostId != null) {
             editor.putString("$LAST_LAYOUT_HOST_PREFIX$persistHostId", resolved)
@@ -1156,6 +1185,7 @@ class MainActivity : ComponentActivity() {
             activeBindings = activeDoc?.hardwareBindings ?: emptyList(),
             isConnected = isConnected,
             isControllerActive = controllerActive,
+            isMotionCompanion = isMotionCompanion,
         )) {
             ControllerKeyDispatch.PassThrough -> return super.dispatchKeyEvent(event)
             ControllerKeyDispatch.ConsumeRepeat -> return true
@@ -1183,8 +1213,9 @@ internal fun resolveControllerKeyDispatch(
     activeBindings: List<io.github.adyan5786.phantompad.core.layout.HardwareKeyBinding>,
     isConnected: Boolean,
     isControllerActive: Boolean,
+    isMotionCompanion: Boolean = false,
 ): ControllerKeyDispatch {
-    if (!isConnected || !isControllerActive) return ControllerKeyDispatch.PassThrough
+    if (!isConnected || !isControllerActive || isMotionCompanion) return ControllerKeyDispatch.PassThrough
     val isBoundInLayout = activeBindings.any { it.keyCode == androidKeyCode }
     if (!isBoundInLayout) return ControllerKeyDispatch.PassThrough
     if (androidAction != KeyEvent.ACTION_DOWN && androidAction != KeyEvent.ACTION_UP) {
