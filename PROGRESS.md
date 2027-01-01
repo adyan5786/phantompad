@@ -1,6 +1,6 @@
 # Progress
 
-Current release: **`v1.3.0-beta.1`** (`GATE V13` pre-release; last stable **`v1.2.0`**). Strikethrough items were skipped or cancelled.
+Current release: **`v1.3.0`** (`GATE V13` complete). Strikethrough items were skipped or cancelled.
 
 ## Phase 0
 
@@ -226,7 +226,7 @@ Current release: **`v1.3.0-beta.1`** (`GATE V13` pre-release; last stable **`v1.
 - [x] V12.10
 - [x] V12.11
 - [x] V12.12
-- [x] **GATE V12** (tags `v1.2.0-beta.1` -> `v1.2.0`)`
+- [x] **GATE V12** (tags `v1.2.0-beta.1` -> `v1.2.0`)
 
 ## v1.3.0 (`feature/in-game-feel`)
 
@@ -239,4 +239,4 @@ Current release: **`v1.3.0-beta.1`** (`GATE V13` pre-release; last stable **`v1.
 - [x] V13.6
 - [x] V13.7
 - [x] V13.8
-- [x] **GATE V13** (pre-release `v1.3.0-beta.1`)
+- [x] **GATE V13** (tags `v1.3.0-beta.1` -> `v1.3.0`)

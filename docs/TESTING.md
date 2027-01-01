@@ -133,7 +133,7 @@
 ## Pre-Release QA Record — `v1.3.0-beta.1`
 
 - **Date:** `2027-01-02`
-- **QA-Tested Commit:** `<PR_SQUASH_SHA>` (immediately before the `v1.3.0-beta.1` version/docs bump)
+- **QA-Tested Commit:** `0c5350c` (immediately before the `v1.3.0-beta.1` version/docs bump)
 - **Environment:** Dev Windows 11 Pro PC (`26H2`, Build `26300`, x64, `v1.2.0` host unchanged) + Samsung Galaxy S21 FE (`SM-G990B2/DS`, Android 16 / One UI 8.0), Realtek RTL8723B 2.4 GHz hotspot and USB tethering, `ViGEmBus` `1.22.0`.
 
 ### Passed
@@ -141,13 +141,14 @@
 - **CI & review:** Host & Android PR CI green; `REVIEW-V13` narrow 9-file cross-model audit completed (0 High, 4 Medium, 4 Low; findings resolved in `V13.6`, Companion `Sticks` opt-in recorded in `D-058`).
 - **Sticks & triggers (`V13.1`, `V13.3`, `V13.7`, `V13.8`):** `Axial` vs `Radial` stick feel and `30%` `outerDeadzone` early saturation verified; `LT` `BUTTON` sticky toggle latch verified; `RT` `SLIDER` `HORIZONTAL_RIGHT` auto-default (no Quick Settings shade conflict), rounded-rect clipped live-only fill, immediate white lock pip on lift, `60%` hair-trigger saturation, and deadzone/start-edge unlock verified.
 - **Conditional `TILT` & labels (`V13.2`, `V13.3`, `V13.7`):** `Racing` `TILT` visibility/gating in `Sticks` + tilt mode verified (hidden in `Off` and `DSU`); editor `Tilt switch` assignment/undo verified; round-button label auto-fit (`TILT OFF` / `TILT ON`) verified on `SM-G990B2`.
-- **Quick Control Drawer, Display & alignment (`V13.4`, `V13.7`, `V13.8`):** `Menu` pill centered to `safeBounds.centerX` across `Xbox`, `Switch`, and `Motion Companion`; Back closes drawer before disconnect; live landscape/portrait layout switch and portrait DSU block verified; pad-only toggle reset on drawer open and immediate neutral emit on background verified; centered `Auto-dim` buttons, manual/auto dim, tap-to-wake, and `BRIGHTNESS_OVERRIDE_NONE` restore on Home/background verified.
+- **Quick Control Drawer, Display & alignment (`V13.4`, `V13.6`, `V13.7`, `V13.8`):** `Menu` pill centered to `safeBounds.centerX` across `Xbox`, `Switch`, and `Motion Companion`; Back closes drawer before disconnect; live landscape/portrait layout switch and portrait DSU block verified; pad-only toggle reset on drawer open and immediate neutral emit on background verified; centered `Auto-dim` buttons, manual/auto dim, tap-to-wake, and `BRIGHTNESS_OVERRIDE_NONE` restore on Home/background verified.
 - **Motion Companion (`V13.5`–`V13.8`):** Connect-tab and drawer entry, pitch-black OLED HUD, zero pad output in `Native (DSU / PS4)`, `Sticks` mode opt-in without overwriting normal layout overrides, immunity to underlying layout `HOLD` switches, `D-042` USB-right lock, 30 s default auto-dim fallback, 2D gravity tilt dot Y-axis parity with PC visualizer, and immediate local `Recenter` zeroing verified.
-- **Regression:** `D-042` rotation lock stability (`H1`) and 2.4 GHz hotspot smoke check (`H2`) passed.
+- **Regression:** `D-042` rotation lock stability and 2.4 GHz hotspot smoke check passed.
+- **Packaged `v1.3.0-beta.1` artifacts:** Release workflow green; `PhantomPad-Setup-1.3.0-beta.1.exe`, `app-release.apk`, and `SHA256SUMS.txt` published with matching SHA-256 hashes (not downloaded/installed locally; verify packaged build on final `v1.3.0`).
 
 ### Not Tested
 
-- Packaged `v1.3.0-beta.1` signed APK and Windows installer upgrade check (pending this pre-release tag).
-- Clean-install `Xbox` default verified visually after uninstall/reinstall (unit-tested in `LayoutPresetsTests`; verify during signed `v1.3.0-beta.1` APK install).
+- Local install/upgrade check of packaged `v1.3.0-beta.1` binaries (hashes verified only; run on final `v1.3.0`).
+- Clean-install `Xbox` default verified visually after uninstall/reinstall (unit-tested in `LayoutPresetsTests`; verify during signed `v1.3.0` APK install).
 - Continuous 60 s `OledBurnInShift` visual pixel displacement (unit-tested in `TiltSwitchAndOledShiftTests`; Editor visually static).
 - DSU emulators other than Eden, non-`SM-G990B2` Android phones, and Windows 10 hosts.

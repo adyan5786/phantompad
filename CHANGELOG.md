@@ -7,7 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - No unreleased changes yet.
 
-## [1.3.0-beta.1] - 2027-01-02
+## [1.3.0] - 2027-01-02
 
 ### Added
 - Optional stick `deadzoneShape` (`RADIAL` / `AXIAL`) and `outerDeadzone` (`0.0`–`0.5`, validated `deadzone + outerDeadzone < 0.99`) in `schemaVersion = 1` with editor controls and v1.2-identical defaults.
