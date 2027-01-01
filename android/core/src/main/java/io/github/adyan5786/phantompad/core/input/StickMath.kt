@@ -108,11 +108,11 @@ data class StickSpec(
 }
 
 data class StickSample(
-    val x: Short,
-    val y: Short,
-    val visualBaseCx: Float,
-    val visualBaseCy: Float,
-    val engaged: Boolean,
+    var x: Short,
+    var y: Short,
+    var visualBaseCx: Float,
+    var visualBaseCy: Float,
+    var engaged: Boolean,
 )
 
 /**
@@ -240,18 +240,40 @@ object StickMath {
         currentX: Float,
         currentY: Float,
         engaged: Boolean,
+    ): StickSample = computeSampleInto(
+        spec = spec,
+        downX = downX,
+        downY = downY,
+        currentX = currentX,
+        currentY = currentY,
+        engaged = engaged,
+        out = StickSample(0, 0, 0f, 0f, false),
+    )
+
+    fun computeSampleInto(
+        spec: StickSpec,
+        downX: Float,
+        downY: Float,
+        currentX: Float,
+        currentY: Float,
+        engaged: Boolean,
+        out: StickSample,
     ): StickSample {
         if (!engaged) {
-            return StickSample(0, 0, spec.baseCx, spec.baseCy, false)
+            out.x = 0
+            out.y = 0
+            out.visualBaseCx = spec.baseCx
+            out.visualBaseCy = spec.baseCy
+            out.engaged = false
+            return out
         }
         val packed = computePacked(spec, downX, downY, currentX, currentY)
-        return StickSample(
-            x = unpackX(packed),
-            y = unpackY(packed),
-            visualBaseCx = visualBaseX(spec, downX, true),
-            visualBaseCy = visualBaseY(spec, downY, true),
-            engaged = true,
-        )
+        out.x = unpackX(packed)
+        out.y = unpackY(packed)
+        out.visualBaseCx = visualBaseX(spec, downX, true)
+        out.visualBaseCy = visualBaseY(spec, downY, true)
+        out.engaged = true
+        return out
     }
 
     fun pack(x: Short, y: Short): Long =

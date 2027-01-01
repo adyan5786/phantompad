@@ -145,9 +145,11 @@ class MultiTouchProcessor(
     private var lastGyroActive: Boolean = gyroMapper?.isGyroEnabled == true
     private var lastTiltActive: Boolean = tiltMapper?.isTiltEnabled == true
     private var lastRecenterHeld: Boolean = false
+    private val leftStickSampleCache = StickSample(0, 0, 0f, 0f, false)
+    private val rightStickSampleCache = StickSample(0, 0, 0f, 0f, false)
 
     init {
-        if (widgets.isNotEmpty() && gyroMapper != null) {
+        if (gyroMapper != null) {
             gyroMapper.hasGyroWidget = widgets.any { it is ButtonWidget && it.isGyroControl }
         }
         if (tiltMapper != null) {
@@ -429,9 +431,13 @@ class MultiTouchProcessor(
                 widgetKeyHeld[i] = false
                 anyPcHeld = true
             }
-            if ((widgets[i] as? ButtonWidget)?.let { it.isToggle && (it.pcKeyCode != 0 || it.mouseButtonMask != 0) } == true && toggleStates[i]) {
+            val btn = widgets[i] as? ButtonWidget
+            if (btn != null && btn.isToggle && toggleStates[i]) {
                 toggleStates[i] = false
-                anyPcHeld = true
+                anyActive = true
+                if (btn.pcKeyCode != 0 || btn.mouseButtonMask != 0) {
+                    anyPcHeld = true
+                }
             }
         }
         val hwResetFlags = hardwareKeyMapper.resetAll()
@@ -474,16 +480,18 @@ class MultiTouchProcessor(
         }
         val spec = stickSpec ?: return null
         val slot = findPrimarySlotForWidget(stickIdx)
+        val cache = if (target == StickTarget.LEFT) leftStickSampleCache else rightStickSampleCache
         return if (slot < 0) {
-            StickMath.computeSample(spec, 0f, 0f, 0f, 0f, engaged = false)
+            StickMath.computeSampleInto(spec, 0f, 0f, 0f, 0f, engaged = false, out = cache)
         } else {
-            StickMath.computeSample(
+            StickMath.computeSampleInto(
                 spec = spec,
                 downX = pointerDownX[slot],
                 downY = pointerDownY[slot],
                 currentX = pointerCurX[slot],
                 currentY = pointerCurY[slot],
                 engaged = true,
+                out = cache,
             )
         }
     }

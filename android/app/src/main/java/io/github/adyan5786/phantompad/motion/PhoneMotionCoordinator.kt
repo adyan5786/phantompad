@@ -291,6 +291,7 @@ class PhoneMotionCoordinator(
         val next = companionState.enterMotionCompanion(hasGyro = hasGyroSensor, hasTilt = hasTiltSensor)
         isMotionCompanionMode = true
         motionConfig = next
+        pipeline.setCompanionMode(true)
         pipeline.setConfig(next)
     }
 
@@ -298,6 +299,7 @@ class PhoneMotionCoordinator(
         val next = companionState.exitMotionCompanion()
         isMotionCompanionMode = false
         motionConfig = next
+        pipeline.setCompanionMode(false)
         pipeline.setConfig(next)
     }
 
@@ -306,6 +308,7 @@ class PhoneMotionCoordinator(
         activeLayout = companionState.activeLayout
         isMotionCompanionMode = companionState.isMotionCompanionMode
         motionConfig = effective
+        pipeline.setCompanionMode(false)
         pipeline.setConfig(effective)
     }
 

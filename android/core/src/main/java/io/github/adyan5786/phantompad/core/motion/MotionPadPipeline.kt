@@ -61,32 +61,48 @@ class MotionPadPipeline(
     private var hasDsuGyro: Boolean = false
     private var hasDsuAccel: Boolean = false
 
+    private var companionMode: Boolean = false
+
+    @Volatile
     var outButtons: Int = PadButtons.NONE
         private set
+    @Volatile
     var outLeftX: Short = 0
         private set
+    @Volatile
     var outLeftY: Short = 0
         private set
+    @Volatile
     var outRightX: Short = 0
         private set
+    @Volatile
     var outRightY: Short = 0
         private set
+    @Volatile
     var outLeftTrigger: Int = 0
         private set
+    @Volatile
     var outRightTrigger: Int = 0
         private set
+    @Volatile
     var outGyroX: Short = 0
         private set
+    @Volatile
     var outGyroY: Short = 0
         private set
+    @Volatile
     var outGyroZ: Short = 0
         private set
+    @Volatile
     var outAccelX: Short = 0
         private set
+    @Volatile
     var outAccelY: Short = 0
         private set
+    @Volatile
     var outAccelZ: Short = 0
         private set
+    @Volatile
     var outMotionFlags: Int = 0
         private set
 
@@ -97,6 +113,20 @@ class MotionPadPipeline(
 
     @PublishedApi
     internal fun lockRef(): Any = lock
+
+    fun setCompanionMode(enabled: Boolean): Boolean = updateAndEmit {
+        companionMode = enabled
+        if (enabled) {
+            touchButtons = PadButtons.NONE
+            touchLeftX = 0
+            touchLeftY = 0
+            touchRightX = 0
+            touchRightY = 0
+            touchLeftTrigger = 0
+            touchRightTrigger = 0
+        }
+        recomputeLocked()
+    }
 
     fun setConfig(config: MotionConfig): Boolean = updateAndEmit {
         gyroMapper.config = config
@@ -297,8 +327,11 @@ class MotionPadPipeline(
     }
 
     private fun recomputeLocked(): Boolean {
-        var leftPacked = StickMath.pack(touchLeftX, touchLeftY)
-        var rightPacked = StickMath.pack(touchRightX, touchRightY)
+        val effButtons = if (companionMode) PadButtons.NONE else touchButtons
+        val effLT = if (companionMode) 0 else touchLeftTrigger
+        val effRT = if (companionMode) 0 else touchRightTrigger
+        var leftPacked = if (companionMode) 0L else StickMath.pack(touchLeftX, touchLeftY)
+        var rightPacked = if (companionMode) 0L else StickMath.pack(touchRightX, touchRightY)
 
         val isDsuMode = gyroMapper.config.motionOutput == MotionOutput.DSU
         if (!isDsuMode) {
@@ -357,13 +390,13 @@ class MotionPadPipeline(
             newMotionFlags = 0
         }
 
-        val changed = touchButtons != outButtons ||
+        val changed = effButtons != outButtons ||
             newLX != outLeftX ||
             newLY != outLeftY ||
             newRX != outRightX ||
             newRY != outRightY ||
-            touchLeftTrigger != outLeftTrigger ||
-            touchRightTrigger != outRightTrigger ||
+            effLT != outLeftTrigger ||
+            effRT != outRightTrigger ||
             newGX != outGyroX ||
             newGY != outGyroY ||
             newGZ != outGyroZ ||
@@ -372,13 +405,13 @@ class MotionPadPipeline(
             newAZ != outAccelZ ||
             newMotionFlags != outMotionFlags
 
-        outButtons = touchButtons
+        outButtons = effButtons
         outLeftX = newLX
         outLeftY = newLY
         outRightX = newRX
         outRightY = newRY
-        outLeftTrigger = touchLeftTrigger
-        outRightTrigger = touchRightTrigger
+        outLeftTrigger = effLT
+        outRightTrigger = effRT
         outGyroX = newGX
         outGyroY = newGY
         outGyroZ = newGZ

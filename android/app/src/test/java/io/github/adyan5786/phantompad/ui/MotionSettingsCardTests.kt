@@ -257,6 +257,57 @@ class MotionSettingsCardTests {
         cache.updateFromSurfaceRotation(Surface.ROTATION_270, MotionOutput.DSU)
         assertEquals(LandscapeRotation.ROTATION_90, cache.current)
         assertEquals(LandscapeRotation.ROTATION_90, pipeline.cachedRotation)
+
+        // Single dsuActive predicate: DSU selected + gyro OFF allows free rotation
+        val dsuGyroOff = isDsuOrientationActive(
+            motionOutput = MotionOutput.DSU,
+            gyroMode = GyroMode.OFF,
+            layoutOrientation = LayoutOrientation.LANDSCAPE,
+            isMotionCompanion = false,
+        )
+        assertFalse(dsuGyroOff)
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+            controllerOrientationFor(
+                motionOutput = MotionOutput.DSU,
+                layoutOrientation = LayoutOrientation.LANDSCAPE,
+                isDsuActive = dsuGyroOff,
+                isMotionCompanion = false,
+            ),
+        )
+        cache.updateFromSurfaceRotation(Surface.ROTATION_270, isDsuActive = dsuGyroOff)
+        assertEquals(LandscapeRotation.ROTATION_270, cache.current)
+        assertEquals(LandscapeRotation.ROTATION_270, pipeline.cachedRotation)
+    }
+
+    @Test
+    fun deactivatePipelineWithNeutral_emitsNeutralBeforeClearingOutputSink() {
+        val btn = ButtonWidget(id = 1, hitShape = CircleZone(500f, 500f, 50f), buttonMask = PadButtons.A)
+        val processor = MultiTouchProcessor(arrayOf(btn))
+        val pipeline = MotionPadPipeline()
+        val acc = io.github.adyan5786.phantompad.core.input.PcInputAccumulator()
+        var releasedPc = false
+        val emittedButtons = mutableListOf<Int>()
+        pipeline.outputSink = PadOutputSink { b, _, _, _, _, _, _, _, _, _, _, _, _, _ ->
+            emittedButtons.add(b)
+        }
+
+        assertTrue(processor.onPointerDown(1L, 500f, 500f))
+        pipeline.withLock { pipeline.syncFromProcessorLocked(processor) }
+        pipeline.emitSnapshotIfChanged(true)
+        assertEquals(listOf(PadButtons.A), emittedButtons)
+
+        deactivatePipelineWithNeutral(
+            processor = processor,
+            motionPipeline = pipeline,
+            pcInputAccumulator = acc,
+            onReleaseAllPcInput = { releasedPc = true },
+            onPadStateChanged = { _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> },
+        )
+
+        assertTrue(releasedPc)
+        assertEquals(listOf(PadButtons.A, PadButtons.NONE), emittedButtons)
+        assertEquals(null, pipeline.outputSink)
     }
 
     @Test

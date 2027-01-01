@@ -170,4 +170,47 @@ class MotionDsuTests {
         assertEquals(2048.toShort(), s.accelY)
         assertEquals(4096.toShort(), s.accelZ)
     }
+
+    @Test
+    fun companionModeDsuZerosSticksEvenWithTiltEnabledAndTouchState() {
+        val pipeline = MotionPadPipeline()
+        pipeline.updateTouchState(PadButtons.A, 5000, -5000, 7000, -7000, 100, 200)
+        pipeline.setCompanionMode(true)
+        pipeline.setConfig(
+            MotionConfig(
+                gyroMode = GyroMode.ALWAYS,
+                tiltEnabled = true,
+                tiltTargetAxis = TiltOutputAxis.LEFT_X,
+                motionOutput = MotionOutput.DSU,
+            ),
+        )
+        pipeline.onGravity(9.81f * 0.7f, 9.81f * 0.7f, 0f, 1_000_000L)
+        pipeline.onGyro(1.0f, 0.5f, -0.25f, 2_000_000L)
+
+        assertEquals(PadButtons.NONE, pipeline.outButtons)
+        assertEquals(0, pipeline.outLeftTrigger)
+        assertEquals(0, pipeline.outRightTrigger)
+        assertEquals(0.toShort(), pipeline.outLeftX)
+        assertEquals(0.toShort(), pipeline.outLeftY)
+        assertEquals(0.toShort(), pipeline.outRightX)
+        assertEquals(0.toShort(), pipeline.outRightY)
+        assertTrue((pipeline.outMotionFlags and ProtocolConstants.MOTION_FLAG_VALID) != 0)
+        assertEquals(917.toShort(), pipeline.outGyroX)
+
+        // Switching to explicit Sticks mode in Companion still allows motion sticks while touch stays 0
+        pipeline.setConfig(
+            MotionConfig(
+                gyroMode = GyroMode.ALWAYS,
+                tiltEnabled = false,
+                deadzone = 0f,
+                smoothing = 0f,
+                motionOutput = MotionOutput.STICK,
+            ),
+        )
+        pipeline.onGyro(0f, -1.0f, 0f, 10_000_000L)
+        assertEquals(PadButtons.NONE, pipeline.outButtons)
+        assertEquals(0.toShort(), pipeline.outLeftX)
+        assertEquals(0.toShort(), pipeline.outLeftY)
+        assertTrue(pipeline.outRightY != 0.toShort())
+    }
 }

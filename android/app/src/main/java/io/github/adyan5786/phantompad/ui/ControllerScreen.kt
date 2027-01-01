@@ -172,12 +172,6 @@ fun ControllerScreen(
         }
     }
 
-    DisposableEffect(dimController) {
-        onDispose {
-            dimController.onDispose()
-        }
-    }
-
     DisposableEffect(lifecycleOwner, dimController) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
@@ -218,10 +212,12 @@ fun ControllerScreen(
         dimController.setDimmed(overlayState.isDimmed)
     }
 
-    val effectiveOrientation = if (isMotionCompanion) LayoutOrientation.LANDSCAPE else layoutDocument.orientation
-    val dsuActive = effectiveOrientation != LayoutOrientation.PORTRAIT &&
-        motionOutput == MotionOutput.DSU &&
-        motionConfig.gyroMode != GyroMode.OFF
+    val dsuActive = isDsuOrientationActive(
+        motionOutput = motionOutput,
+        gyroMode = motionConfig.gyroMode,
+        layoutOrientation = layoutDocument.orientation,
+        isMotionCompanion = isMotionCompanion,
+    )
     DisposableEffect(activity, view) {
         val window = activity?.window
         val prevOrientation = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -284,9 +280,9 @@ fun ControllerScreen(
         }
     }
 
-    DisposableEffect(context, activity, motionPipeline, motionOutput, rotationCache) {
-        if (motionOutput == MotionOutput.DSU) {
-            rotationCache.updateFromSurfaceRotation(Surface.ROTATION_90, MotionOutput.DSU)
+    DisposableEffect(context, activity, motionPipeline, dsuActive, rotationCache) {
+        if (dsuActive) {
+            rotationCache.updateFromSurfaceRotation(Surface.ROTATION_90, isDsuActive = true)
             motionPipeline?.setRotation(LandscapeRotation.ROTATION_90)
             onDispose {}
         } else {
@@ -294,7 +290,7 @@ fun ControllerScreen(
             val initialDisplay = activity?.display ?: displayManager?.getDisplay(Display.DEFAULT_DISPLAY)
             val trackedDisplayId = initialDisplay?.displayId ?: Display.DEFAULT_DISPLAY
             initialDisplay?.rotation?.let { rot ->
-                rotationCache.updateFromSurfaceRotation(rot, motionOutput)
+                rotationCache.updateFromSurfaceRotation(rot, isDsuActive = false)
             }
             motionPipeline?.setRotation(rotationCache.current)
             val listener = object : DisplayManager.DisplayListener {
@@ -303,7 +299,7 @@ fun ControllerScreen(
                 override fun onDisplayChanged(displayId: Int) {
                     if (displayId != trackedDisplayId) return
                     val rot = displayManager?.getDisplay(displayId)?.rotation ?: return
-                    rotationCache.updateFromSurfaceRotation(rot, motionOutput)
+                    rotationCache.updateFromSurfaceRotation(rot, isDsuActive = false)
                 }
             }
             displayManager?.registerDisplayListener(listener, Handler(Looper.getMainLooper()))
@@ -350,14 +346,14 @@ fun ControllerScreen(
             override fun schedule(delayNs: Long, callback: Runnable): ScheduledTask = ScheduledTask {}
         }
     }
-    val processor = remember(widgetLayout, motionPipeline, pcInputAccumulator, monoClock, layoutDocument.hardwareBindings) {
+    val processor = remember(widgetLayout, motionPipeline, pcInputAccumulator, monoClock, layoutDocument.hardwareBindings, isMotionCompanion) {
         MultiTouchProcessor(
-            widgets = widgetLayout.widgets,
+            widgets = processorWidgetsFor(widgetLayout, isMotionCompanion),
             gyroMapper = motionPipeline?.gyroMapper,
             tiltMapper = motionPipeline?.tiltMapper,
             pcInputSink = pcInputAccumulator,
             clock = monoClock,
-            hardwareBindings = layoutDocument.hardwareBindings,
+            hardwareBindings = if (isMotionCompanion) emptyList() else layoutDocument.hardwareBindings,
         )
     }
     val drawResources = remember(density.density) { CanvasDrawResources(density.density) }
@@ -377,16 +373,24 @@ fun ControllerScreen(
                     onPadStateChanged(b, lx, ly, rx, ry, lt, rt, gx, gy, gz, ax, ay, az, mf)
                 }
             } else {
-                motionPipeline.outputSink = null
-                motionPipeline.withLock {
-                    processor.resetAll()
-                    motionPipeline.syncFromProcessorLocked(processor)
-                }
+                deactivatePipelineWithNeutral(
+                    processor = processor,
+                    motionPipeline = motionPipeline,
+                    pcInputAccumulator = pcInputAccumulator,
+                    onReleaseAllPcInput = onReleaseAllPcInput,
+                    onPadStateChanged = onPadStateChanged,
+                )
                 motionPipeline.recenter()
             }
         }
         onDispose {
-            motionPipeline?.outputSink = null
+            deactivatePipelineWithNeutral(
+                processor = processor,
+                motionPipeline = motionPipeline,
+                pcInputAccumulator = pcInputAccumulator,
+                onReleaseAllPcInput = onReleaseAllPcInput,
+                onPadStateChanged = onPadStateChanged,
+            )
         }
     }
 
@@ -1093,6 +1097,52 @@ internal fun hasPcInputControls(document: LayoutDocument): Boolean =
         b.action is LayoutAction.Key || b.action is LayoutAction.MouseButton
     }
 
+internal fun processorWidgetsFor(
+    widgetLayout: ControllerWidgetLayout,
+    isMotionCompanion: Boolean,
+): Array<io.github.adyan5786.phantompad.core.input.InputWidget> =
+    if (isMotionCompanion) emptyArray() else widgetLayout.widgets
+
+internal fun deactivatePipelineWithNeutral(
+    processor: MultiTouchProcessor,
+    motionPipeline: MotionPadPipeline?,
+    pcInputAccumulator: PcInputAccumulator,
+    onReleaseAllPcInput: () -> Unit,
+    onPadStateChanged: (
+        buttons: Int,
+        leftX: Short,
+        leftY: Short,
+        rightX: Short,
+        rightY: Short,
+        leftTrigger: Int,
+        rightTrigger: Int,
+        gyroX: Short,
+        gyroY: Short,
+        gyroZ: Short,
+        accelX: Short,
+        accelY: Short,
+        accelZ: Short,
+        motionFlags: Int,
+    ) -> Unit,
+) {
+    pcInputAccumulator.reset()
+    onReleaseAllPcInput()
+    releaseHeldInputsOnDispose(processor, motionPipeline, onPadStateChanged)
+    motionPipeline?.outputSink = null
+}
+
+internal fun isDsuOrientationActive(
+    motionOutput: MotionOutput,
+    gyroMode: GyroMode,
+    layoutOrientation: LayoutOrientation,
+    isMotionCompanion: Boolean,
+): Boolean {
+    val effectiveOrientation = if (isMotionCompanion) LayoutOrientation.LANDSCAPE else layoutOrientation
+    return effectiveOrientation != LayoutOrientation.PORTRAIT &&
+        motionOutput == MotionOutput.DSU &&
+        gyroMode != GyroMode.OFF
+}
+
 internal fun controllerOrientationFor(
     motionOutput: MotionOutput,
     layoutOrientation: LayoutOrientation = LayoutOrientation.LANDSCAPE,
@@ -1113,8 +1163,11 @@ internal class DisplayRotationCache(
     var current: LandscapeRotation = LandscapeRotation.ROTATION_90
         private set
 
-    fun updateFromSurfaceRotation(surfaceRotation: Int, motionOutput: MotionOutput): LandscapeRotation {
-        val next = if (motionOutput == MotionOutput.DSU) {
+    fun updateFromSurfaceRotation(surfaceRotation: Int, motionOutput: MotionOutput): LandscapeRotation =
+        updateFromSurfaceRotation(surfaceRotation, isDsuActive = motionOutput == MotionOutput.DSU)
+
+    fun updateFromSurfaceRotation(surfaceRotation: Int, isDsuActive: Boolean): LandscapeRotation {
+        val next = if (isDsuActive) {
             LandscapeRotation.ROTATION_90
         } else {
             LandscapeRotation.fromAndroidSurfaceRotation(surfaceRotation)

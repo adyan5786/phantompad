@@ -92,15 +92,29 @@ fun MotionCompanionContent(
             val nx: Float
             val ny: Float
             if (isNativeDsu) {
-                val gx = motionPipeline.outGyroZ.toFloat() / 32767f
-                val gy = motionPipeline.outGyroX.toFloat() / 32767f
-                val ax = motionPipeline.outAccelY.toFloat() / 32767f
-                val ay = motionPipeline.outAccelX.toFloat() / 32767f
-                nx = (ax * 0.65f + gx * 1.4f).coerceIn(-1f, 1f)
-                ny = (ay * 0.65f + gy * 1.4f).coerceIn(-1f, 1f)
+                var gx: Short = 0
+                var gy: Short = 0
+                var ax: Short = 0
+                var ay: Short = 0
+                motionPipeline.withLock {
+                    gx = motionPipeline.outGyroZ
+                    gy = motionPipeline.outGyroX
+                    ax = motionPipeline.outAccelY
+                    ay = motionPipeline.outAccelX
+                }
+                val gxf = gx.toFloat() / 32767f
+                val gyf = gy.toFloat() / 32767f
+                val axf = ax.toFloat() / 32767f
+                val ayf = ay.toFloat() / 32767f
+                nx = (axf * 0.65f + gxf * 1.4f).coerceIn(-1f, 1f)
+                ny = (ayf * 0.65f + gyf * 1.4f).coerceIn(-1f, 1f)
             } else {
-                val sx = if (motionPipeline.outRightX != 0.toShort()) motionPipeline.outRightX else motionPipeline.outLeftX
-                val sy = if (motionPipeline.outRightY != 0.toShort()) motionPipeline.outRightY else motionPipeline.outLeftY
+                var sx: Short = 0
+                var sy: Short = 0
+                motionPipeline.withLock {
+                    sx = if (motionPipeline.outRightX != 0.toShort()) motionPipeline.outRightX else motionPipeline.outLeftX
+                    sy = if (motionPipeline.outRightY != 0.toShort()) motionPipeline.outRightY else motionPipeline.outLeftY
+                }
                 nx = (sx.toFloat() / 32767f).coerceIn(-1f, 1f)
                 ny = (-sy.toFloat() / 32767f).coerceIn(-1f, 1f)
             }

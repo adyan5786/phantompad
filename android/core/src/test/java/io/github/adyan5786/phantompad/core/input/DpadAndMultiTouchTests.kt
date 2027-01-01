@@ -753,4 +753,56 @@ class DpadAndMultiTouchTests {
         }
         assertEquals("Expected 0-alloc sticky trigger hot path", 0L, allocBytes)
     }
+
+    @Test
+    fun padOnlyToggleClearsOnResetAllWithoutSpuriousPcRelease() {
+        val acc = PcInputAccumulator()
+        val widgets = arrayOf<InputWidget>(
+            ButtonWidget(
+                id = 1,
+                zOrder = 0,
+                hitShape = RectZone(0f, 0f, 100f, 100f),
+                buttonMask = PadButtons.A,
+                isToggle = true,
+            ),
+        )
+        val p = MultiTouchProcessor(widgets, pcInputSink = acc)
+
+        assertTrue(p.onPointerDown(1L, 50f, 50f))
+        assertFalse(p.onPointerUp(1L))
+        assertEquals(PadButtons.A, p.buttons)
+        assertTrue(p.isWidgetPressed(0))
+
+        assertTrue(p.resetAll())
+        assertEquals(PadButtons.NONE, p.buttons)
+        assertFalse(p.isWidgetPressed(0))
+        assertFalse(acc.consumePendingReleaseAll())
+    }
+
+    @Test
+    fun stickSampleIsZeroAllocAndReturnsExpectedValues() {
+        val widgets = arrayOf<InputWidget>(
+            StickWidget(
+                id = 1,
+                zOrder = 0,
+                target = StickTarget.LEFT,
+                spec = StickSpec(200f, 500f, 80f, originMode = StickOriginMode.FIXED, travelRadius = 80f, deadzone = 0.1f),
+            ),
+        )
+        val p = MultiTouchProcessor(widgets)
+        p.onPointerDown(1L, 280f, 500f)
+        val engaged = p.stickSample(StickTarget.LEFT)!!
+        assertTrue(engaged.engaged)
+        assertEquals(32767.toShort(), engaged.x)
+        assertEquals(0.toShort(), engaged.y)
+
+        var toggle = false
+        val bytes = AllocationProbe.minAllocatedBytes {
+            toggle = !toggle
+            p.onPointerMove(1L, if (toggle) 260f else 240f, 500f)
+            val s = p.stickSample(StickTarget.LEFT)
+            if (s == null || !s.engaged) error("unreachable")
+        }
+        assertEquals("Expected 0-alloc stickSample()", 0L, bytes)
+    }
 }

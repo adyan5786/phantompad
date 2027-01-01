@@ -291,4 +291,65 @@ class MotionCompanionTests {
             motionCompanionModeLabel(MotionConfig.OFF),
         )
     }
+
+    @Test
+    fun companionUsesEmptyProcessorWidgetsSoHoldSwitchesCannotSuppressMotion() {
+        val layoutWithSwitches = io.github.adyan5786.phantompad.core.layout.LayoutDocument(
+            id = "with_switches",
+            name = "With Switches",
+            widgets = listOf(
+                io.github.adyan5786.phantompad.core.layout.LayoutWidget(
+                    id = "gyro_hold",
+                    type = io.github.adyan5786.phantompad.core.layout.WidgetType.BUTTON,
+                    x = 0.1f,
+                    y = 0.1f,
+                    w = 0.15f,
+                    h = 0.12f,
+                    label = "GYRO",
+                    action = LayoutAction.MotionSwitch,
+                    buttonOptions = io.github.adyan5786.phantompad.core.layout.ButtonOptions(
+                        mode = io.github.adyan5786.phantompad.core.layout.ButtonInputMode.HOLD,
+                    ),
+                ),
+                io.github.adyan5786.phantompad.core.layout.LayoutWidget(
+                    id = "tilt_hold",
+                    type = io.github.adyan5786.phantompad.core.layout.WidgetType.BUTTON,
+                    x = 0.3f,
+                    y = 0.1f,
+                    w = 0.15f,
+                    h = 0.12f,
+                    label = "TILT",
+                    action = LayoutAction.TiltSwitch,
+                    buttonOptions = io.github.adyan5786.phantompad.core.layout.ButtonOptions(
+                        mode = io.github.adyan5786.phantompad.core.layout.ButtonInputMode.HOLD,
+                    ),
+                ),
+            ),
+        )
+        val widgetLayout = ControllerWidgetLayout.fromDocument(
+            document = layoutWithSwitches,
+            safeBounds = RectZone(0f, 0f, 1920f, 1080f),
+        )
+        assertEquals(2, processorWidgetsFor(widgetLayout, isMotionCompanion = false).size)
+        val companionWidgets = processorWidgetsFor(widgetLayout, isMotionCompanion = true)
+        assertEquals(0, companionWidgets.size)
+
+        val pipeline = MotionPadPipeline()
+        pipeline.setConfig(
+            MotionConfig(
+                motionOutput = MotionOutput.STICK,
+                gyroMode = GyroMode.HOLD,
+                tiltEnabled = true,
+            ),
+        )
+        val processor = MultiTouchProcessor(
+            widgets = companionWidgets,
+            gyroMapper = pipeline.gyroMapper,
+            tiltMapper = pipeline.tiltMapper,
+        )
+        assertTrue(processor.isGyroActive)
+        assertTrue(processor.isTiltActive)
+        assertFalse(pipeline.gyroMapper.hasGyroWidget)
+        assertFalse(pipeline.tiltMapper.hasTiltWidget)
+    }
 }

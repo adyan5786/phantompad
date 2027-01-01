@@ -609,6 +609,10 @@ class MainActivity : ComponentActivity() {
         if (!isChangingConfigurations) {
             haptics.cancel()
             motionCoordinator.cancelDiagnostics()
+            if (isConnected) {
+                motionCoordinator.pipeline.reset()
+                udpClient.submitInput(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+            }
             udpClient.releaseAllPcInput()
             udpClient.onAppBackground()
         }
