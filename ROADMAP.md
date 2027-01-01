@@ -25,16 +25,14 @@ the compatibility tracker issue.
 - Non-DSU portrait `Media & Mouse` layout preset with dedicated scroll strip and deferred tap / double-tap-and-drag gestures.
 - Per-layout physical phone button mapping (`hardwareBindings`), 3-mode Motion card (`Off`, `Sticks`, `Native (DSU / PS4)`), and Xbox-first preset order.
 
+### `v1.3.0` — In-Game Feel & Companion Mode (shipped 2027-01-02)
+- 100% Android-only release (`Protocol v1` and `host/` untouched; `schemaVersion = 1` strictly additive).
+- In-session Quick Control Drawer (`Menu` pill replacing standalone `Exit`) to recenter gyro, swap layout, toggle motion mode, adjust brightness, toggle Motion Companion, and disconnect.
+- Stick deadzone shape (`Radial` / `Axial`) and outer deadzone, sticky/locking triggers with hair-trigger thresholds and directional horizontal/vertical slider axis, and conditional `TILT` button (Racing preset).
+- Play-only OLED burn-in protection, manual/auto screen-on dim, and Xbox as the fresh-install default layout.
+- Gyro-only **Motion Companion** mode for pairing phone motion with a physical controller.
+
 ## Next
-
-### `v1.3.0` — In-Game Feel & Companion Mode
-- In-session quick control drawer (recenter gyro, swap layout, toggle motion mode, brightness, disconnect).
-- Sticky/locking triggers, hair-trigger thresholds, and radial/axial/outer deadzone shapes.
-- Conditional `TILT` button in stick mode.
-- Screen-on dim and subtle OLED burn-in protection.
-- Gyro-only "Motion Companion" mode for pairing phone motion with a physical controller.
-
-## Planned (Single-Phone & Desktop Testable)
 
 ### `v1.4.0` — Layout Studio & Personalization
 - Per-layout control scale slider.
@@ -42,6 +40,9 @@ the compatibility tracker issue.
 - Editor multi-select, align, and distribute controls.
 - Full layout pack export/import (`.phantompack`).
 - Optional per-layout wallpaper and custom icons (stored outside the 256 KiB layout JSON).
+- Duplicate phone display-name UX cleanup after Android reinstall/re-pair (keeping `DeviceId`-keyed trust: show short `DeviceId`/key suffix or pairing date + optional confirm-to-remove prompt when pairing a matching display name; never auto-evict silently).
+
+## Planned (Single-Phone & Desktop Testable)
 
 ### `v1.5.0` — Portrait DSU Motion & Wii Remote
 - Builds on non-DSU portrait layout support shipped in `v1.2.0` with an original Wii Remote preset.

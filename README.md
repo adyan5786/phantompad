@@ -29,7 +29,8 @@
 - **Virtual Xbox 360 or DualShock 4 controller** on Windows via ViGEmBus (1.22.0, bundled in the installer).
 - **Encrypted local link** using Noise XX pairing (6-digit code comparison) and Noise IK reconnect over a single UDP port (`45821`).
 - **Multiple local transports**: shared Wi-Fi, 5 GHz or 2.4 GHz phone Wi-Fi hotspot, USB tethering, and Bluetooth tethering.
-- **Custom touch layouts**: 8 built-in read-only presets — Xbox, DualSense (Native + Always), Switch (Native + Toggle), GameCube, portrait Media & Mouse, FPS, Racing, and Minimal — plus non-DSU portrait layout support, per-layout physical phone button mapping (`hardwareBindings`), and an on-device layout editor with import/export (`.phantomlayout`, max 256 KiB; importer also accepts `.phantomlayout.json`).
+- **Custom touch layouts**: 8 built-in read-only presets — Xbox (**fresh-install default**), DualSense (Native + Always), Switch (Native + Toggle), GameCube, portrait Media & Mouse, FPS, Racing, and Minimal — plus non-DSU portrait layout support, per-layout physical phone button mapping (`hardwareBindings`), stick deadzone shape (`Radial` / `Axial`) and outer deadzone, sticky/locking triggers with hair-trigger threshold and directional horizontal/vertical slider axis, a conditional `TILT` button (Racing preset), and an on-device layout editor with import/export (`.phantomlayout`, `schemaVersion = 1` strictly additive, max 256 KiB; importer also accepts `.phantomlayout.json`).
+- **In-session feel & Motion Companion (`v1.3.0`, released 2027-01-02)**: Android-only update (Protocol v1 and Windows host unchanged) adding the in-session Quick Control Drawer (`Menu` pill replacing standalone `Exit`), Play-only OLED burn-in protection, manual/auto screen-on dim, and a gyro-only **Motion Companion** mode.
 - **Optional PC keyboard, media & mouse input**: Default OFF, unelevated Windows `SendInput` with a strict allowlist/blocklist, tray quick-switch controls, and optional global hotkeys.
 - **Motion controls**: Phone gyro-to-right-stick aiming, tilt steering, 3-second gyro bias calibration, native **DualShock 4 (Native gyro)** mode, and an optional loopback-only Cemuhook DSU (`v1001`) motion server (`127.0.0.1:26760`) for PC emulators.
 - **Haptics & rumble**: Phone press haptics and PC-to-phone rumble forwarding (rate-limited up to 30 Hz).
@@ -120,7 +121,7 @@ Verified so far: **Windows 11** (including clean Build `26300.9457` installs wit
 
 ### PC (Windows)
 
-1. Download `PhantomPad-Setup-1.2.0.exe` (or the latest `PhantomPad-Setup-<version>.exe`) from the [Releases](https://github.com/Adyan5786/phantompad/releases) page alongside `app-release.apk` and `SHA256SUMS.txt`.
+1. Download the latest `PhantomPad-Setup-<version>.exe` from the [Releases](https://github.com/Adyan5786/phantompad/releases) page alongside `app-release.apk` and `SHA256SUMS.txt` (`v1.3.0` is an Android-only release; Protocol v1 and the Windows host are unchanged since `v1.2.0`).
 2. Run the installer. Because the installer is currently unsigned, your browser may flag the download (for example, Microsoft Edge shows an unknown/uncommon download prompt — you can verify `SHA256SUMS.txt` below before keeping it), and Windows SmartScreen may show a warning — click **More info → Run anyway**.
 3. Accept the **one-time UAC prompt**. Admin rights are used during setup to install ViGEmBus `1.22.0` (if needed) and add the scoped Windows Firewall rule.
 4. Once installed, PhantomPad launches **non-elevated** as your normal user account and lives in the system tray / main window.
