@@ -28,6 +28,7 @@ object LayoutValidator {
     const val MAX_HIT_PADDING: Float = 0.15f
     private const val BOUNDS_EPSILON: Float = 1e-5f
     private val LAYOUT_ID_REGEX = Regex("^[a-z0-9._-]{1,64}$")
+    val ASSET_ID_REGEX = Regex("^[a-z0-9_-]{1,64}$")
 
     fun validate(doc: LayoutDocument): ValidationResult {
         val errors = mutableListOf<String>()
@@ -54,6 +55,20 @@ object LayoutValidator {
         if (doc.author.length > MAX_NAME_LENGTH) {
             errors += "Layout author must be <= $MAX_NAME_LENGTH characters."
         }
+        if (!doc.controlScale.isFinite() ||
+            doc.controlScale !in LayoutDocument.MIN_CONTROL_SCALE..LayoutDocument.MAX_CONTROL_SCALE
+        ) {
+            errors += "controlScale must be in [${LayoutDocument.MIN_CONTROL_SCALE}, ${LayoutDocument.MAX_CONTROL_SCALE}]."
+        }
+        doc.menuPosition?.let { validateNormalizedPoint("menuPosition", it, errors) }
+        doc.background?.let { bg ->
+            if (!ASSET_ID_REGEX.matches(bg.assetId)) {
+                errors += "background.assetId must match ^[a-z0-9_-]{1,64}$."
+            }
+            if (!bg.dimAlpha.isFinite() || bg.dimAlpha !in LayoutBackground.MIN_DIM_ALPHA..LayoutBackground.MAX_DIM_ALPHA) {
+                errors += "background.dimAlpha must be in [${LayoutBackground.MIN_DIM_ALPHA}, ${LayoutBackground.MAX_DIM_ALPHA}]."
+            }
+        }
         if (doc.widgets.size > MAX_WIDGETS) {
             errors += "Too many widgets (${doc.widgets.size}); maximum is $MAX_WIDGETS."
         }
@@ -62,10 +77,17 @@ object LayoutValidator {
         }
 
         val macroIds = validateMacros(doc.macros, errors)
-        validateWidgets(doc.widgets, macroIds, errors, warnings)
+        validateWidgets(doc.widgets, macroIds, errors, warnings, prefixBase = "widgets")
+        doc.landscapeVariant?.let { lv ->
+            if (lv.widgets.size > MAX_WIDGETS) {
+                errors += "Too many landscapeVariant widgets (${lv.widgets.size}); maximum is $MAX_WIDGETS."
+            }
+            lv.menuPosition?.let { validateNormalizedPoint("landscapeVariant.menuPosition", it, errors) }
+            validateWidgets(lv.widgets, macroIds, errors, warnings, prefixBase = "landscapeVariant.widgets")
+        }
         validateHardwareBindings(doc.hardwareBindings, errors, warnings)
         validateMotion(doc.motion, errors)
-        if (doc.orientation == LayoutOrientation.PORTRAIT &&
+        if ((doc.orientation == LayoutOrientation.PORTRAIT || doc.orientation == LayoutOrientation.AUTO) &&
             doc.motion.motionOutput == MotionOutput.DSU &&
             doc.motion.gyroMode != GyroMode.OFF
         ) {
@@ -113,16 +135,23 @@ object LayoutValidator {
         return ids
     }
 
+    private fun validateNormalizedPoint(prefix: String, point: NormalizedPoint, errors: MutableList<String>) {
+        if (!point.x.isFinite() || !point.y.isFinite() || point.x !in 0f..1f || point.y !in 0f..1f) {
+            errors += "$prefix (x, y) must be finite and in [0, 1]."
+        }
+    }
+
     private fun validateWidgets(
         widgets: List<LayoutWidget>,
         macroIds: Set<String>,
         errors: MutableList<String>,
         warnings: MutableList<String>,
+        prefixBase: String = "widgets",
     ) {
         val ids = HashSet<String>(widgets.size)
         val stickTargets = HashSet<StickTarget>(2)
         for ((index, widget) in widgets.withIndex()) {
-            val prefix = "widgets[$index]"
+            val prefix = "$prefixBase[$index]"
             if (widget.id.isBlank() || widget.id.length > MAX_ID_LENGTH) {
                 errors += "$prefix.id must be 1..$MAX_ID_LENGTH non-blank characters."
             } else if (!ids.add(widget.id)) {
@@ -134,6 +163,13 @@ object LayoutValidator {
             }
             if (widget.iconId != null && widget.iconId.length > MAX_ID_LENGTH) {
                 errors += "$prefix.iconId must be <= $MAX_ID_LENGTH characters."
+            }
+            if (widget.iconAssetId != null) {
+                if (widget.type != WidgetType.BUTTON) {
+                    errors += "$prefix.iconAssetId is only valid for BUTTON widgets."
+                } else if (!ASSET_ID_REGEX.matches(widget.iconAssetId)) {
+                    errors += "$prefix.iconAssetId must match ^[a-z0-9_-]{1,64}$."
+                }
             }
             if (widget.colorToken != null && widget.colorToken.length > MAX_ID_LENGTH) {
                 errors += "$prefix.colorToken must be <= $MAX_ID_LENGTH characters."

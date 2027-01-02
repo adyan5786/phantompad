@@ -10,6 +10,7 @@ import io.github.adyan5786.phantompad.core.input.HitShape
 import io.github.adyan5786.phantompad.core.input.InputWidget
 import io.github.adyan5786.phantompad.core.input.RectZone
 import io.github.adyan5786.phantompad.core.input.SafeInsets
+import io.github.adyan5786.phantompad.core.input.SliderAxis
 import io.github.adyan5786.phantompad.core.input.StickOriginMode
 import io.github.adyan5786.phantompad.core.input.StickSpec
 import io.github.adyan5786.phantompad.core.input.StickTarget
@@ -104,6 +105,107 @@ object LayoutTransform {
     }
 
     /**
+     * Scales a normalized rect proportionally around its center by [scale],
+     * clamping dimensions to `[LayoutValidator.MIN_WIDGET_SIZE, 1.0]` and position inside `[0.0, 1.0]`.
+     */
+    fun scaleNormalizedRect(
+        x: Float,
+        y: Float,
+        w: Float,
+        h: Float,
+        scale: Float,
+    ): NormalizedRect {
+        val sx = if (x.isFinite()) x else 0f
+        val sy = if (y.isFinite()) y else 0f
+        val sw = if (w.isFinite() && w > 0f) w else LayoutValidator.MIN_WIDGET_SIZE
+        val sh = if (h.isFinite() && h > 0f) h else LayoutValidator.MIN_WIDGET_SIZE
+        val s = if (scale.isFinite()) {
+            scale.coerceIn(LayoutDocument.MIN_CONTROL_SCALE, LayoutDocument.MAX_CONTROL_SCALE)
+        } else {
+            LayoutDocument.DEFAULT_CONTROL_SCALE
+        }
+        if (s == 1.0f) {
+            val cw = sw.coerceIn(LayoutValidator.MIN_WIDGET_SIZE, 1f)
+            val ch = sh.coerceIn(LayoutValidator.MIN_WIDGET_SIZE, 1f)
+            val cx = sx.coerceIn(0f, (1f - cw).coerceAtLeast(0f))
+            val cy = sy.coerceIn(0f, (1f - ch).coerceAtLeast(0f))
+            return NormalizedRect(cx, cy, cw, ch)
+        }
+        val centerX = sx + sw * 0.5f
+        val centerY = sy + sh * 0.5f
+        val nw = (sw * s).coerceIn(LayoutValidator.MIN_WIDGET_SIZE, 1f)
+        val nh = (sh * s).coerceIn(LayoutValidator.MIN_WIDGET_SIZE, 1f)
+        val nx = (centerX - nw * 0.5f).coerceIn(0f, (1f - nw).coerceAtLeast(0f))
+        val ny = (centerY - nh * 0.5f).coerceIn(0f, (1f - nh).coerceAtLeast(0f))
+        return NormalizedRect(nx, ny, nw, nh)
+    }
+
+    /**
+     * Horizontally mirrors a normalized rect (`x' = 1f - x - w`), clamped inside `[0.0, 1.0]`.
+     */
+    fun mirrorNormalizedRect(x: Float, y: Float, w: Float, h: Float): NormalizedRect {
+        val cw = (if (w.isFinite()) w else LayoutValidator.MIN_WIDGET_SIZE).coerceIn(LayoutValidator.MIN_WIDGET_SIZE, 1f)
+        val ch = (if (h.isFinite()) h else LayoutValidator.MIN_WIDGET_SIZE).coerceIn(LayoutValidator.MIN_WIDGET_SIZE, 1f)
+        val mx = (if (x.isFinite()) 1f - x - cw else 0f).coerceIn(0f, (1f - cw).coerceAtLeast(0f))
+        val my = (if (y.isFinite()) y else 0f).coerceIn(0f, (1f - ch).coerceAtLeast(0f))
+        return NormalizedRect(mx, my, cw, ch)
+    }
+
+    fun mirrorMenuPosition(pos: NormalizedPoint?): NormalizedPoint? {
+        if (pos == null) return null
+        val mx = (if (pos.x.isFinite()) 1f - pos.x else 0.5f).coerceIn(0f, 1f)
+        val my = (if (pos.y.isFinite()) pos.y else 0.5f).coerceIn(0f, 1f)
+        return NormalizedPoint(mx, my)
+    }
+
+    /**
+     * Mirrors a widget horizontally, flipping `HORIZONTAL_LEFT <-> HORIZONTAL_RIGHT` trigger slide axes
+     * and any explicit stick `touchZone`, while preserving the widget's bound action.
+     */
+    fun mirrorWidget(widget: LayoutWidget): LayoutWidget {
+        val mr = mirrorNormalizedRect(widget.x, widget.y, widget.w, widget.h)
+        val mirroredTrigger = widget.triggerOptions?.let { opts ->
+            val flippedAxis = when (opts.axis) {
+                SliderAxis.HORIZONTAL_LEFT -> SliderAxis.HORIZONTAL_RIGHT
+                SliderAxis.HORIZONTAL_RIGHT -> SliderAxis.HORIZONTAL_LEFT
+                SliderAxis.VERTICAL_DOWN, SliderAxis.VERTICAL_UP -> opts.axis
+            }
+            if (flippedAxis == opts.axis) opts else opts.copy(axis = flippedAxis)
+        }
+        val mirroredStick = widget.stickOptions?.let { opts ->
+            opts.touchZone?.let { tz ->
+                opts.copy(touchZone = mirrorNormalizedRect(tz.x, tz.y, tz.w, tz.h))
+            } ?: opts
+        }
+        return widget.copy(
+            x = mr.x,
+            y = mr.y,
+            w = mr.w,
+            h = mr.h,
+            triggerOptions = mirroredTrigger,
+            stickOptions = mirroredStick,
+        )
+    }
+
+    fun mirrorWidgets(widgets: List<LayoutWidget>): List<LayoutWidget> =
+        widgets.map(::mirrorWidget)
+
+    /**
+     * Mirrors a [LayoutDocument]'s widgets (and optional `landscapeVariant`) and `menuPosition` horizontally,
+     * preserving all actions and bindings.
+     */
+    fun mirrorDocument(doc: LayoutDocument): LayoutDocument = doc.copy(
+        widgets = mirrorWidgets(doc.widgets),
+        menuPosition = mirrorMenuPosition(doc.menuPosition),
+        landscapeVariant = doc.landscapeVariant?.let { lv ->
+            lv.copy(
+                widgets = mirrorWidgets(lv.widgets),
+                menuPosition = mirrorMenuPosition(lv.menuPosition),
+            )
+        },
+    )
+
+    /**
      * Mirrors a pixel rect 180 degrees inside [bounds] (for switching between landscape orientations).
      */
     fun rotateRect180(rect: RectZone, bounds: RectZone): RectZone = RectZone(
@@ -170,6 +272,11 @@ object LayoutTransform {
         }
 
         val fallbackPad = if (defaultHitPadPx.isFinite() && defaultHitPadPx > 0f) defaultHitPadPx else 0f
+        val controlScale = if (doc.controlScale.isFinite()) {
+            doc.controlScale.coerceIn(LayoutDocument.MIN_CONTROL_SCALE, LayoutDocument.MAX_CONTROL_SCALE)
+        } else {
+            LayoutDocument.DEFAULT_CONTROL_SCALE
+        }
         val minDim = min(safeBounds.width, safeBounds.height)
         val widgets = ArrayList<InputWidget>(doc.widgets.size)
         val visuals = ArrayList<WidgetVisual>(doc.widgets.size)
@@ -177,7 +284,8 @@ object LayoutTransform {
 
         for (i in doc.widgets.indices) {
             val lw = doc.widgets[i]
-            val rect = normalizedRectToPixels(lw.x, lw.y, lw.w, lw.h, safeBounds)
+            val scaledRect = scaleNormalizedRect(lw.x, lw.y, lw.w, lw.h, controlScale)
+            val rect = normalizedRectToPixels(scaledRect.x, scaledRect.y, scaledRect.w, scaledRect.h, safeBounds)
             val hitPad = if (lw.hitPadding.isFinite() && lw.hitPadding > 0f) {
                 lw.hitPadding * minDim
             } else {
@@ -200,7 +308,8 @@ object LayoutTransform {
                     }
                     val deadzone = if (opts.deadzone.isFinite()) opts.deadzone.coerceIn(0f, 0.98f) else 0.10f
                     val touchZone: RectZone = opts.touchZone?.let { tz ->
-                        normalizedRectToPixels(tz.x, tz.y, tz.w, tz.h, safeBounds)
+                        val scaledTz = scaleNormalizedRect(tz.x, tz.y, tz.w, tz.h, controlScale)
+                        normalizedRectToPixels(scaledTz.x, scaledTz.y, scaledTz.w, scaledTz.h, safeBounds)
                     } ?: if (opts.originMode == StickOriginMode.FIXED) {
                         StickSpec.fixedHitZone(circle.cx, circle.cy, circle.radius, safeBounds)
                     } else {

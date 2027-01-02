@@ -24,8 +24,12 @@ Implementation lives in `android/core/src/main/java/io/github/adyan5786/phantomp
 | `name` | string | yes | — | Non-blank, `1..64` chars after trimming; rejects `Character.isISOControl` and `Character.FORMAT` (zero-width/bidi) characters. |
 | `description` | string | no | `""` | `0..200` chars. |
 | `author` | string | no | `""` | `0..64` chars. |
-| `orientation` | enum string | no | `"LANDSCAPE"` | `"LANDSCAPE"` or `"PORTRAIT"`. Portrait DSU motion is deferred to v1.5.0 (per D-047); active DSU locks landscape at runtime. |
-| `widgets` | array | yes | `[]` | `0..80` items. |
+| `orientation` | enum string | no | `"LANDSCAPE"` | `"LANDSCAPE"`, `"PORTRAIT"`, or `"AUTO"`. Portrait DSU motion is deferred to v1.5.0 (per D-047); active DSU locks landscape at runtime (including for `AUTO` layouts). |
+| `widgets` | array | yes | `[]` | `0..80` items. Primary widget list (and the portrait variant when `orientation == "AUTO"`). |
+| `landscapeVariant` | object? | no | `null` | Optional `{ widgets: [...], menuPosition?: { x, y } }` used when `orientation == "AUTO"`. Obeys the same `0..80` widget cap and full validation rules as `widgets`. |
+| `controlScale` | float | no | `1.0` | Finite float in `[0.75, 1.25]`. Applied proportionally around each widget's center in `LayoutTransform`, clamped strictly inside `[0.0, 1.0]` normalized canvas bounds with minimum widget size `0.02` (preserving D-051 Play/Test/Editor hitbox parity). |
+| `menuPosition` | object? | no | `null` | Optional normalized `{ x: Float, y: Float }` (`0.0..1.0`). Default `null` places the menu pill at bottom-centre (`safeBounds.centerX`). Stored outside the 80-widget cap and clamped inside `safeBounds` at render time. |
+| `background` | object? | no | `null` | Optional `{ assetId: String, dimAlpha: Float }` referencing an external background asset (outside the 256 KiB JSON). `assetId` MUST match `^[a-z0-9_-]{1,64}$`; `dimAlpha` finite in `[0.0, 0.9]` (default `0.55`). |
 | `macros` | array | no | `[]` | `0..32` items. |
 | `motion` | object | no | default `LayoutMotionConfig` | Layout-level motion configuration (Section 6). |
 | `hardwareBindings` | array | no | `[]` | `0..16` items (Section 7). |
@@ -60,6 +64,7 @@ Common fields on every widget:
   - Letters (rendered as text): `"letter_a"`, `"letter_b"`, `"letter_x"`, `"letter_y"`.
   - Unknown values render with the default (text label / no icon) and are never errors.
   - A `BUTTON` is rendered as circular (`isCircularButton`) when `iconId` is `"circle"` or `"round"`, starts with `"shape_"` or `"letter_"`, or `colorToken` starts with `"abxy_"`.
+- `iconAssetId`: string?, optional (default `null`). External asset ID for a custom button icon (`BUTTON` widgets only; rejected on all other widget types). MUST match `^[a-z0-9_-]{1,64}$`; never a file path or URI.
 - `opacity`: float, optional (default `1.0`, range `[0.0, 1.0]`).
 - `colorToken`: string?, optional (max `64` chars if non-null). Color tokens currently used by the app (`WidgetColorRole`): `"neutral"`, `"accent"`, `"abxy_a"`, `"abxy_b"`, `"abxy_x"`, `"abxy_y"`, `"magenta"`, `"indigo"`. Unknown values render with the default color and are never errors.
 - `hitPadding`: float, optional (default `0.0`, range `[0.0, 0.15]`).
@@ -106,6 +111,13 @@ Per-type option blocks (only the matching option block for `type` should be set)
    - `tapToClick`: boolean, default `true`.
    - `twoFingerScroll`: boolean, default `true`.
    - `invertScroll`: boolean, default `false`.
+   - `scrollStrip`: boolean, default `true`.
+   - `clickZones`: boolean, default `false`.
+   - `inertia`: boolean, default `true`.
+   - `acceleration`: boolean, default `true`.
+   - `pinchZoom`: boolean, default `true`.
+   - `gestures`: boolean, default `true`.
+   - All additive booleans are optional so v1.2/v1.3 layouts decode identically with defaults.
 
 ## 5. Actions & Macros
 
@@ -177,3 +189,20 @@ Optional array mapping physical Android `KeyEvent.keyCode` integers to controlle
 
 - **Hard limit**: at most `16` bindings per layout.
 - **Runtime behavior**: bound keys execute the layout's configured action while unbound keys pass through normally to Android.
+
+## 8. External Assets & `.phantompack` ZIP Archive
+
+External image assets (layout background and custom `BUTTON` icons) are referenced **only** by opaque `assetId` strings inside `layout.json` and live outside the 256 KiB JSON file.
+
+- **`assetId` rule**: MUST match `^[a-z0-9_-]{1,64}$`. File paths, directory separators (`/` or `\`), `..`, and URIs (`file://`, `content://`, `https://`, etc.) are strictly forbidden in JSON and MUST be rejected by validation.
+- **`.phantompack` archive structure**:
+  - Standard ZIP file containing `layout.json` at the archive root.
+  - Optional asset entries at `assets/<assetId>.<ext>` where `<ext>` is one of `png`, `webp`, or `jpg`.
+  - Every `background.assetId` and widget `iconAssetId` referenced in `layout.json` should resolve to a matching entry in `assets/`.
+- **Security & size limits**:
+  - `layout.json` uncompressed size: `<= 262144` bytes (256 KiB).
+  - Total `.phantompack` archive compressed size: `<= 8388608` bytes (8 MiB).
+  - Total decompressed size across all entries: `<= 12582912` bytes (12 MiB).
+  - Total ZIP entry count: `<= 40` entries.
+  - Source image dimensions: `<= 4096 x 4096` pixels.
+  - **Zip-slip & symlink rejection**: Reject any entry with absolute paths, backslashes, `..` path segments, duplicate normalized paths, or POSIX symlink file mode bits. Reject unexpected entries outside `layout.json` and `assets/<assetId>.(png|webp|jpg)`.

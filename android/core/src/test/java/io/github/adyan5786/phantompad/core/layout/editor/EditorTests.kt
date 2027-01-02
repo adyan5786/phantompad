@@ -453,4 +453,97 @@ class EditorTests {
             reject(initial, EditorCommand.SetHardwareBindings(listOf(bad))).message,
         )
     }
+
+    @Test
+    fun multiSelectMoveDeleteAlignDistributeMirrorScaleMenuAndAutoVariant() {
+        val w1 = LayoutWidget("b1", WidgetType.BUTTON, 0.10f, 0.20f, 0.10f, 0.10f, action = LayoutAction.GamepadButton(GamepadButtonId.A))
+        val w2 = LayoutWidget("b2", WidgetType.BUTTON, 0.30f, 0.40f, 0.10f, 0.10f, action = LayoutAction.GamepadButton(GamepadButtonId.B))
+        val w3 = LayoutWidget("b3", WidgetType.BUTTON, 0.70f, 0.60f, 0.10f, 0.10f, action = LayoutAction.GamepadButton(GamepadButtonId.X))
+        val autoDoc = LayoutDocument(
+            id = "auto_edit",
+            name = "Auto Edit",
+            orientation = io.github.adyan5786.phantompad.core.layout.LayoutOrientation.AUTO,
+            widgets = listOf(w1, w2, w3),
+            landscapeVariant = io.github.adyan5786.phantompad.core.layout.LayoutVariant(
+                widgets = listOf(
+                    LayoutWidget("lb1", WidgetType.BUTTON, 0.20f, 0.20f, 0.10f, 0.10f, action = LayoutAction.GamepadButton(GamepadButtonId.Y)),
+                ),
+            ),
+        )
+
+        var s = createInitialState(autoDoc)
+        s = LayoutEditor.toggleSelectWidget(s, "b1")
+        s = LayoutEditor.toggleSelectWidget(s, "b2")
+        assertEquals(setOf("b1", "b2"), s.selectedIds)
+        assertEquals("b2", s.selectedWidgetId)
+
+        // Distribute requires >= 3 widgets
+        reject(s, EditorCommand.DistributeWidgets(s.selectedIds, DistributionAxis.HORIZONTAL))
+
+        // Align 2 selected widgets (LEFT) in a single undo step
+        val undoBeforeAlign = s.undoStack.size
+        s = (LayoutEditor.alignSelected(s, AlignmentKind.LEFT) as EditorResult.Accepted).state
+        assertEquals(0.10f, s.document.widgets[0].x, 1e-5f)
+        assertEquals(0.10f, s.document.widgets[1].x, 1e-5f)
+        assertEquals(undoBeforeAlign + 1, s.undoStack.size)
+        s = undo(s)
+        assertEquals(0.30f, s.document.widgets[1].x, 1e-5f)
+
+        // Toggle b3 in and distribute horizontally
+        s = LayoutEditor.toggleSelectWidget(s, "b3")
+        s = (LayoutEditor.distributeSelected(s, DistributionAxis.HORIZONTAL) as EditorResult.Accepted).state
+        assertEquals(0.10f, s.document.widgets[0].x, 1e-5f)
+        assertEquals(0.40f, s.document.widgets[1].x, 1e-5f)
+        assertEquals(0.70f, s.document.widgets[2].x, 1e-5f)
+
+        // Group move with coalesceKey folds into 1 undo step
+        val undoBeforeMove = s.undoStack.size
+        s = (LayoutEditor.moveSelected(s, 0.02f, 0.0f, coalesceKey = "drag_grp") as EditorResult.Accepted).state
+        s = (LayoutEditor.moveSelected(s, 0.03f, 0.0f, coalesceKey = "drag_grp") as EditorResult.Accepted).state
+        assertEquals(undoBeforeMove + 1, s.undoStack.size)
+        assertEquals(0.15f, s.document.widgets[0].x, 1e-5f)
+        assertEquals(0.45f, s.document.widgets[1].x, 1e-5f)
+        assertEquals(0.75f, s.document.widgets[2].x, 1e-5f)
+
+        // controlScale with coalesceKey & validation
+        val undoBeforeScale = s.undoStack.size
+        s = (LayoutEditor.setControlScale(s, 1.10f, coalesceKey = "scale") as EditorResult.Accepted).state
+        s = (LayoutEditor.setControlScale(s, 1.20f, coalesceKey = "scale") as EditorResult.Accepted).state
+        assertEquals(undoBeforeScale + 1, s.undoStack.size)
+        assertEquals(1.20f, s.document.controlScale, 1e-5f)
+        assertTrue(LayoutEditor.setControlScale(s, 1.50f) is EditorResult.Rejected)
+
+        // menuPosition with coalesceKey & validation
+        s = (LayoutEditor.setMenuPosition(s, io.github.adyan5786.phantompad.core.layout.NormalizedPoint(0.25f, 0.90f), coalesceKey = "mp") as EditorResult.Accepted).state
+        s = (LayoutEditor.setMenuPosition(s, io.github.adyan5786.phantompad.core.layout.NormalizedPoint(0.30f, 0.90f), coalesceKey = "mp") as EditorResult.Accepted).state
+        assertEquals(0.30f, s.document.menuPosition!!.x, 1e-5f)
+        assertTrue(LayoutEditor.setMenuPosition(s, io.github.adyan5786.phantompad.core.layout.NormalizedPoint(1.2f, 0.5f)) is EditorResult.Rejected)
+
+        // Mirror layout flips portrait, landscapeVariant, and menuPosition
+        s = (LayoutEditor.mirrorLayout(s) as EditorResult.Accepted).state
+        assertEquals(0.70f, s.document.menuPosition!!.x, 1e-5f)
+        assertEquals(0.70f, s.document.landscapeVariant!!.widgets[0].x, 1e-5f)
+
+        // Switch to LANDSCAPE variant and edit independently
+        s = LayoutEditor.setActiveVariant(s, EditorVariant.LANDSCAPE)
+        assertTrue(s.selectedIds.isEmpty())
+        s = LayoutEditor.selectWidget(s, "lb1")
+        s = (LayoutEditor.moveSelected(s, -0.10f, 0.0f) as EditorResult.Accepted).state
+        assertEquals(0.60f, s.document.landscapeVariant!!.widgets[0].x, 1e-5f)
+        // SetMenuPosition in LANDSCAPE updates landscapeVariant.menuPosition only
+        s = (LayoutEditor.setMenuPosition(s, io.github.adyan5786.phantompad.core.layout.NormalizedPoint(0.50f, 0.05f)) as EditorResult.Accepted).state
+        assertEquals(0.50f, s.document.landscapeVariant!!.menuPosition!!.x, 1e-5f)
+        assertEquals(0.70f, s.document.menuPosition!!.x, 1e-5f)
+
+        // Switch back to PORTRAIT and group delete selected
+        s = LayoutEditor.setActiveVariant(s, EditorVariant.PORTRAIT)
+        s = LayoutEditor.toggleSelectWidget(s, "b1")
+        s = LayoutEditor.toggleSelectWidget(s, "b2")
+        s = (LayoutEditor.deleteSelected(s) as EditorResult.Accepted).state
+        assertEquals(1, s.document.widgets.size)
+        assertEquals("b3", s.document.widgets[0].id)
+        assertTrue(s.selectedIds.isEmpty())
+        s = undo(s)
+        assertEquals(3, s.document.widgets.size)
+    }
 }

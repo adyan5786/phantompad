@@ -15,6 +15,7 @@ import kotlinx.serialization.Serializable
 enum class LayoutOrientation {
     LANDSCAPE,
     PORTRAIT,
+    AUTO,
 }
 
 @Serializable
@@ -38,6 +39,30 @@ data class NormalizedRect(
     val y: Float,
     val w: Float,
     val h: Float,
+)
+
+@Serializable
+data class NormalizedPoint(
+    val x: Float,
+    val y: Float,
+)
+
+@Serializable
+data class LayoutBackground(
+    val assetId: String,
+    val dimAlpha: Float = DEFAULT_DIM_ALPHA,
+) {
+    companion object {
+        const val DEFAULT_DIM_ALPHA: Float = 0.55f
+        const val MIN_DIM_ALPHA: Float = 0.0f
+        const val MAX_DIM_ALPHA: Float = 0.9f
+    }
+}
+
+@Serializable
+data class LayoutVariant(
+    val widgets: List<LayoutWidget> = emptyList(),
+    val menuPosition: NormalizedPoint? = null,
 )
 
 @Serializable
@@ -105,6 +130,12 @@ data class TouchpadOptions(
     val tapToClick: Boolean = true,
     val twoFingerScroll: Boolean = true,
     val invertScroll: Boolean = false,
+    val scrollStrip: Boolean = true,
+    val clickZones: Boolean = false,
+    val inertia: Boolean = true,
+    val acceleration: Boolean = true,
+    val pinchZoom: Boolean = true,
+    val gestures: Boolean = true,
 ) {
     companion object {
         const val DEFAULT_SENSITIVITY: Float = 1.0f
@@ -122,6 +153,7 @@ data class LayoutWidget(
     val h: Float,
     val label: String = "",
     val iconId: String? = null,
+    val iconAssetId: String? = null,
     val opacity: Float = 1.0f,
     val colorToken: String? = null,
     val hitPadding: Float = 0.0f,
@@ -236,11 +268,18 @@ data class LayoutDocument(
     val author: String = "",
     val orientation: LayoutOrientation = LayoutOrientation.LANDSCAPE,
     val widgets: List<LayoutWidget> = emptyList(),
+    val landscapeVariant: LayoutVariant? = null,
+    val controlScale: Float = DEFAULT_CONTROL_SCALE,
+    val menuPosition: NormalizedPoint? = null,
+    val background: LayoutBackground? = null,
     val macros: List<MacroDefinition> = emptyList(),
     val motion: LayoutMotionConfig = LayoutMotionConfig(),
     val hardwareBindings: List<HardwareKeyBinding> = emptyList(),
 ) {
     companion object {
         const val CURRENT_SCHEMA_VERSION: Int = 1
+        const val DEFAULT_CONTROL_SCALE: Float = 1.0f
+        const val MIN_CONTROL_SCALE: Float = 0.75f
+        const val MAX_CONTROL_SCALE: Float = 1.25f
     }
 }

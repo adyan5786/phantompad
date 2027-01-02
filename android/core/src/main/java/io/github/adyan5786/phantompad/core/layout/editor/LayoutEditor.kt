@@ -2,8 +2,12 @@ package io.github.adyan5786.phantompad.core.layout.editor
 
 import io.github.adyan5786.phantompad.core.layout.LayoutAction
 import io.github.adyan5786.phantompad.core.layout.LayoutDocument
+import io.github.adyan5786.phantompad.core.layout.LayoutOrientation
+import io.github.adyan5786.phantompad.core.layout.LayoutTransform
 import io.github.adyan5786.phantompad.core.layout.LayoutValidator
+import io.github.adyan5786.phantompad.core.layout.LayoutVariant
 import io.github.adyan5786.phantompad.core.layout.LayoutWidget
+import io.github.adyan5786.phantompad.core.layout.NormalizedPoint
 import io.github.adyan5786.phantompad.core.layout.NormalizedRect
 import io.github.adyan5786.phantompad.core.layout.WidgetType
 
@@ -23,11 +27,100 @@ object LayoutEditor {
 
     fun selectWidget(state: EditorState, widgetId: String?): EditorState {
         if (widgetId == null) {
-            return if (state.selectedWidgetId == null) state else state.copy(selectedWidgetId = null)
+            return clearSelection(state)
         }
-        val exists = state.document.widgets.any { it.id == widgetId }
-        return if (exists) state.copy(selectedWidgetId = widgetId) else state
+        val exists = activeWidgets(state.document, state.activeVariant).any { it.id == widgetId }
+        if (!exists) return state
+        val nextIds = setOf(widgetId)
+        return if (state.selectedWidgetId == widgetId && state.selectedIds == nextIds) {
+            state
+        } else {
+            state.copy(selectedWidgetId = widgetId, selectedIds = nextIds)
+        }
     }
+
+    fun toggleSelectWidget(state: EditorState, widgetId: String): EditorState {
+        val exists = activeWidgets(state.document, state.activeVariant).any { it.id == widgetId }
+        if (!exists) return state
+        val nextIds = if (widgetId in state.selectedIds) {
+            state.selectedIds - widgetId
+        } else {
+            state.selectedIds + widgetId
+        }
+        return state.copy(
+            selectedWidgetId = nextIds.lastOrNull(),
+            selectedIds = nextIds,
+        )
+    }
+
+    fun clearSelection(state: EditorState): EditorState =
+        if (state.selectedWidgetId == null && state.selectedIds.isEmpty()) {
+            state
+        } else {
+            state.copy(selectedWidgetId = null, selectedIds = emptySet())
+        }
+
+    fun setActiveVariant(state: EditorState, variant: EditorVariant): EditorState {
+        if (state.activeVariant == variant) return state
+        val widgets = activeWidgets(state.document, variant)
+        val nextIds = pruneSelection(state.selectedIds, widgets)
+        return state.copy(
+            activeVariant = variant,
+            selectedIds = nextIds,
+            selectedWidgetId = nextIds.lastOrNull(),
+            lastCoalesceKey = null,
+        )
+    }
+
+    fun moveSelected(
+        state: EditorState,
+        dx: Float,
+        dy: Float,
+        gridStep: Float? = null,
+        clampToBounds: Boolean = true,
+        coalesceKey: String? = null,
+    ): EditorResult = apply(
+        state = state,
+        command = EditorCommand.MoveWidgets(
+            widgetIds = state.selectedIds,
+            dx = dx,
+            dy = dy,
+            gridStep = gridStep,
+            clampToBounds = clampToBounds,
+        ),
+        coalesceKey = coalesceKey,
+    )
+
+    fun deleteSelected(state: EditorState): EditorResult =
+        apply(state, EditorCommand.DeleteWidgets(state.selectedIds))
+
+    fun alignSelected(state: EditorState, alignment: AlignmentKind): EditorResult =
+        apply(state, EditorCommand.AlignWidgets(state.selectedIds, alignment))
+
+    fun distributeSelected(state: EditorState, axis: DistributionAxis): EditorResult =
+        apply(state, EditorCommand.DistributeWidgets(state.selectedIds, axis))
+
+    fun mirrorLayout(state: EditorState): EditorResult =
+        apply(state, EditorCommand.MirrorLayout)
+
+    fun setControlScale(
+        state: EditorState,
+        scale: Float,
+        coalesceKey: String? = null,
+    ): EditorResult = apply(state, EditorCommand.SetControlScale(scale), coalesceKey = coalesceKey)
+
+    fun setMenuPosition(
+        state: EditorState,
+        position: NormalizedPoint?,
+        coalesceKey: String? = null,
+    ): EditorResult = apply(state, EditorCommand.SetMenuPosition(position), coalesceKey = coalesceKey)
+
+    fun activeWidgets(document: LayoutDocument, variant: EditorVariant): List<LayoutWidget> =
+        if (document.orientation == LayoutOrientation.AUTO && variant == EditorVariant.LANDSCAPE) {
+            document.landscapeVariant?.widgets ?: emptyList()
+        } else {
+            document.widgets
+        }
 
     fun markSaved(state: EditorState): EditorState =
         if (state.savedDocument == state.document && state.lastCoalesceKey == null) state
@@ -40,10 +133,12 @@ object LayoutEditor {
         val previous = state.undoStack.last()
         val nextUndo = state.undoStack.dropLast(1)
         val nextRedo = (state.redoStack + state.document).takeLast(EditorState.MAX_UNDO_DEPTH)
-        val nextSelected = state.selectedWidgetId?.takeIf { id -> previous.widgets.any { it.id == id } }
+        val widgets = activeWidgets(previous, state.activeVariant)
+        val nextIds = pruneSelection(state.selectedIds, widgets)
         return state.copy(
             document = previous,
-            selectedWidgetId = nextSelected,
+            selectedWidgetId = nextIds.lastOrNull(),
+            selectedIds = nextIds,
             undoStack = nextUndo,
             redoStack = nextRedo,
             lastCoalesceKey = null,
@@ -57,10 +152,12 @@ object LayoutEditor {
         val next = state.redoStack.last()
         val nextRedo = state.redoStack.dropLast(1)
         val nextUndo = (state.undoStack + state.document).takeLast(EditorState.MAX_UNDO_DEPTH)
-        val nextSelected = state.selectedWidgetId?.takeIf { id -> next.widgets.any { it.id == id } }
+        val widgets = activeWidgets(next, state.activeVariant)
+        val nextIds = pruneSelection(state.selectedIds, widgets)
         return state.copy(
             document = next,
-            selectedWidgetId = nextSelected,
+            selectedWidgetId = nextIds.lastOrNull(),
+            selectedIds = nextIds,
             undoStack = nextUndo,
             redoStack = nextRedo,
             lastCoalesceKey = null,
@@ -72,7 +169,7 @@ object LayoutEditor {
         command: EditorCommand,
         coalesceKey: String? = null,
     ): EditorResult {
-        val candidateResult = applyToDocument(state.document, command, depth = 0)
+        val candidateResult = applyWithVariant(state.document, state.activeVariant, command, depth = 0)
         val candidate = when (candidateResult) {
             is DocResult.Failure -> return EditorResult.Rejected(candidateResult.reason)
             is DocResult.Success -> candidateResult.document
@@ -99,17 +196,64 @@ object LayoutEditor {
         } else {
             (state.undoStack + state.document).takeLast(EditorState.MAX_UNDO_DEPTH)
         }
-        val nextSelected = state.selectedWidgetId?.takeIf { id -> candidate.widgets.any { it.id == id } }
+        val widgets = activeWidgets(candidate, state.activeVariant)
+        val nextIds = pruneSelection(state.selectedIds, widgets)
 
         return EditorResult.Accepted(
             state.copy(
                 document = candidate,
-                selectedWidgetId = nextSelected,
+                selectedWidgetId = nextIds.lastOrNull(),
+                selectedIds = nextIds,
                 undoStack = nextUndo,
                 redoStack = emptyList(),
                 lastCoalesceKey = coalesceKey,
             ),
         )
+    }
+
+    private fun pruneSelection(selectedIds: Set<String>, widgets: List<LayoutWidget>): Set<String> {
+        if (selectedIds.isEmpty()) return emptySet()
+        val existing = HashSet<String>(widgets.size)
+        for (w in widgets) existing.add(w.id)
+        return selectedIds.filterTo(LinkedHashSet()) { it in existing }
+    }
+
+    private fun applyWithVariant(
+        doc: LayoutDocument,
+        variant: EditorVariant,
+        command: EditorCommand,
+        depth: Int,
+    ): DocResult {
+        val isLandscapeVariant = doc.orientation == LayoutOrientation.AUTO &&
+            variant == EditorVariant.LANDSCAPE &&
+            isVariantScopedCommand(command)
+        if (!isLandscapeVariant) {
+            return applyToDocument(doc, command, depth)
+        }
+        val lv = doc.landscapeVariant ?: LayoutVariant()
+        val proxy = doc.copy(widgets = lv.widgets, menuPosition = lv.menuPosition)
+        return when (val res = applyToDocument(proxy, command, depth)) {
+            is DocResult.Failure -> res
+            is DocResult.Success -> DocResult.Success(
+                doc.copy(
+                    landscapeVariant = LayoutVariant(
+                        widgets = res.document.widgets,
+                        menuPosition = res.document.menuPosition,
+                    ),
+                ),
+            )
+        }
+    }
+
+    private fun isVariantScopedCommand(command: EditorCommand): Boolean = when (command) {
+        is EditorCommand.SetMotionConfig,
+        is EditorCommand.SetHardwareBindings,
+        is EditorCommand.SetMeta,
+        is EditorCommand.SetControlScale,
+        EditorCommand.MirrorLayout,
+        -> false
+        is EditorCommand.Batch -> command.commands.isNotEmpty() && command.commands.all(::isVariantScopedCommand)
+        else -> true
     }
 
     private sealed interface DocResult {
@@ -167,6 +311,26 @@ object LayoutEditor {
                 ),
             )
         }
+        is EditorCommand.MoveWidgets -> applyMoveWidgets(doc, command)
+        is EditorCommand.DeleteWidgets -> applyDeleteWidgets(doc, command)
+        is EditorCommand.AlignWidgets -> applyAlignWidgets(doc, command, depth)
+        is EditorCommand.DistributeWidgets -> applyDistributeWidgets(doc, command, depth)
+        EditorCommand.MirrorLayout -> DocResult.Success(LayoutTransform.mirrorDocument(doc))
+        is EditorCommand.SetControlScale -> {
+            if (!command.scale.isFinite()) {
+                DocResult.Failure("controlScale must be finite.")
+            } else {
+                DocResult.Success(doc.copy(controlScale = command.scale))
+            }
+        }
+        is EditorCommand.SetMenuPosition -> {
+            val pos = command.position
+            if (pos != null && (!pos.x.isFinite() || !pos.y.isFinite())) {
+                DocResult.Failure("menuPosition (x, y) must be finite.")
+            } else {
+                DocResult.Success(doc.copy(menuPosition = pos))
+            }
+        }
         is EditorCommand.Batch -> {
             if (depth >= MAX_BATCH_DEPTH) {
                 DocResult.Failure("Batch nesting exceeds maximum depth of $MAX_BATCH_DEPTH.")
@@ -206,6 +370,56 @@ object LayoutEditor {
         if (idx < 0) return DocResult.Failure("Unknown widgetId '${cmd.widgetId}'.")
         val updated = doc.widgets.toMutableList().apply { removeAt(idx) }
         return DocResult.Success(doc.copy(widgets = updated))
+    }
+
+    private fun applyMoveWidgets(doc: LayoutDocument, cmd: EditorCommand.MoveWidgets): DocResult {
+        if (!cmd.dx.isFinite() || !cmd.dy.isFinite()) {
+            return DocResult.Failure("MoveWidgets offsets must be finite.")
+        }
+        if (cmd.widgetIds.isEmpty()) return DocResult.Success(doc)
+        val existing = doc.widgets.mapTo(HashSet()) { it.id }
+        val missing = cmd.widgetIds.firstOrNull { it !in existing }
+        if (missing != null) return DocResult.Failure("Unknown widgetId '$missing'.")
+        val updated = doc.widgets.map { w ->
+            if (w.id !in cmd.widgetIds) {
+                w
+            } else {
+                val rawX = snapValue(w.x + cmd.dx, cmd.gridStep)
+                val rawY = snapValue(w.y + cmd.dy, cmd.gridStep)
+                val rect = if (cmd.clampToBounds) {
+                    clampRectToCanvas(NormalizedRect(rawX, rawY, w.w, w.h))
+                } else {
+                    NormalizedRect(rawX, rawY, w.w, w.h)
+                }
+                w.withRect(rect)
+            }
+        }
+        return DocResult.Success(doc.copy(widgets = updated))
+    }
+
+    private fun applyDeleteWidgets(doc: LayoutDocument, cmd: EditorCommand.DeleteWidgets): DocResult {
+        if (cmd.widgetIds.isEmpty()) return DocResult.Success(doc)
+        val existing = doc.widgets.mapTo(HashSet()) { it.id }
+        val missing = cmd.widgetIds.firstOrNull { it !in existing }
+        if (missing != null) return DocResult.Failure("Unknown widgetId '$missing'.")
+        val updated = doc.widgets.filter { it.id !in cmd.widgetIds }
+        return DocResult.Success(doc.copy(widgets = updated))
+    }
+
+    private fun applyAlignWidgets(doc: LayoutDocument, cmd: EditorCommand.AlignWidgets, depth: Int): DocResult {
+        if (cmd.widgetIds.size < 2) {
+            return DocResult.Failure("AlignWidgets requires at least 2 selected widgets.")
+        }
+        val batch = EditorGeometry.alignWidgets(doc, cmd.widgetIds.toList(), cmd.alignment)
+        return applyToDocument(doc, batch, depth + 1)
+    }
+
+    private fun applyDistributeWidgets(doc: LayoutDocument, cmd: EditorCommand.DistributeWidgets, depth: Int): DocResult {
+        if (cmd.widgetIds.size < 3) {
+            return DocResult.Failure("DistributeWidgets requires at least 3 selected widgets.")
+        }
+        val batch = EditorGeometry.distributeWidgets(doc, cmd.widgetIds.toList(), cmd.axis)
+        return applyToDocument(doc, batch, depth + 1)
     }
 
     private fun applyDuplicate(doc: LayoutDocument, cmd: EditorCommand.DuplicateWidget): DocResult {

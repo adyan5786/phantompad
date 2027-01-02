@@ -6,10 +6,18 @@ import io.github.adyan5786.phantompad.core.layout.LayoutWidget
 import io.github.adyan5786.phantompad.core.layout.NormalizedRect
 
 /**
+ * Active variant being edited when [EditorState.document] has `orientation == LayoutOrientation.AUTO`.
+ */
+enum class EditorVariant {
+    PORTRAIT,
+    LANDSCAPE,
+}
+
+/**
  * Immutable editor state for pure JVM layout editing.
  *
  * [undoStack] and [redoStack] are ordered oldest-first so the most recent snapshot is `last()`.
- * Selection changes never push onto [undoStack] or clear [redoStack].
+ * Selection and [activeVariant] changes never push onto [undoStack] or clear [redoStack].
  */
 data class EditorState(
     val document: LayoutDocument,
@@ -18,6 +26,8 @@ data class EditorState(
     val undoStack: List<LayoutDocument> = emptyList(),
     val redoStack: List<LayoutDocument> = emptyList(),
     val lastCoalesceKey: String? = null,
+    val selectedIds: Set<String> = if (selectedWidgetId != null) setOf(selectedWidgetId) else emptySet(),
+    val activeVariant: EditorVariant = EditorVariant.PORTRAIT,
 ) {
     val isDirty: Boolean get() = document != savedDocument
     val canUndo: Boolean get() = undoStack.isNotEmpty()

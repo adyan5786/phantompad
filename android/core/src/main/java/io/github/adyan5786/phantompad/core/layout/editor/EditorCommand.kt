@@ -6,6 +6,7 @@ import io.github.adyan5786.phantompad.core.layout.HardwareKeyBinding
 import io.github.adyan5786.phantompad.core.layout.LayoutAction
 import io.github.adyan5786.phantompad.core.layout.LayoutMotionConfig
 import io.github.adyan5786.phantompad.core.layout.LayoutWidget
+import io.github.adyan5786.phantompad.core.layout.NormalizedPoint
 import io.github.adyan5786.phantompad.core.layout.NormalizedRect
 import io.github.adyan5786.phantompad.core.layout.StickOptions
 import io.github.adyan5786.phantompad.core.layout.TouchpadOptions
@@ -109,5 +110,18 @@ sealed interface EditorCommand {
     data class SetMotionConfig(val motion: LayoutMotionConfig) : EditorCommand
     data class SetHardwareBindings(val bindings: List<HardwareKeyBinding>) : EditorCommand
     data class SetMeta(val name: String, val description: String, val author: String? = null) : EditorCommand
+    data class MoveWidgets(
+        val widgetIds: Set<String>,
+        val dx: Float,
+        val dy: Float,
+        val gridStep: Float? = null,
+        val clampToBounds: Boolean = true,
+    ) : EditorCommand
+    data class DeleteWidgets(val widgetIds: Set<String>) : EditorCommand
+    data class AlignWidgets(val widgetIds: Set<String>, val alignment: AlignmentKind) : EditorCommand
+    data class DistributeWidgets(val widgetIds: Set<String>, val axis: DistributionAxis) : EditorCommand
+    data object MirrorLayout : EditorCommand
+    data class SetControlScale(val scale: Float) : EditorCommand
+    data class SetMenuPosition(val position: NormalizedPoint?) : EditorCommand
     data class Batch(val commands: List<EditorCommand>) : EditorCommand
 }

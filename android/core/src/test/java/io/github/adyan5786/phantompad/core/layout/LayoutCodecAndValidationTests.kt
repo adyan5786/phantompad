@@ -16,6 +16,7 @@ import io.github.adyan5786.phantompad.core.motion.TiltOutputAxis
 import io.github.adyan5786.phantompad.core.motion.YawSpace
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -832,6 +833,158 @@ class LayoutCodecAndValidationTests {
                 ),
             ),
             "hairTriggerThreshold",
+        )
+    }
+
+    @Test
+    fun v140AdditiveFieldsRoundTripDefaultsAndRejections() {
+        // v1.2/v1.3 minimal JSON decodes cleanly with v1.4.0 defaults
+        val legacyJson = """
+            {"schemaVersion":1,"id":"legacy_v13","name":"Legacy v1.3","widgets":[
+              {"id":"pad","type":"TOUCHPAD","x":0.2,"y":0.2,"w":0.4,"h":0.4,"touchpadOptions":{"sensitivity":1.5}}
+            ]}
+        """.trimIndent()
+        val legacyDoc = (codec.decode(legacyJson) as LayoutDecodeResult.Success).document
+        assertEquals(LayoutOrientation.LANDSCAPE, legacyDoc.orientation)
+        assertNull(legacyDoc.landscapeVariant)
+        assertEquals(1.0f, legacyDoc.controlScale, 0f)
+        assertNull(legacyDoc.menuPosition)
+        assertNull(legacyDoc.background)
+        val legacyTp = legacyDoc.widgets[0].touchpadOptions!!
+        assertEquals(1.5f, legacyTp.sensitivity, 0f)
+        assertTrue(legacyTp.scrollStrip)
+        assertFalse(legacyTp.clickZones)
+        assertTrue(legacyTp.inertia)
+        assertTrue(legacyTp.acceleration)
+        assertTrue(legacyTp.pinchZoom)
+        assertTrue(legacyTp.gestures)
+
+        // Full v1.4.0 document round-trips cleanly
+        val v140Doc = LayoutDocument(
+            id = "v140_full",
+            name = "v1.4.0 Full",
+            orientation = LayoutOrientation.AUTO,
+            controlScale = 1.15f,
+            menuPosition = NormalizedPoint(0.25f, 0.92f),
+            background = LayoutBackground(assetId = "bg_neon-01", dimAlpha = 0.65f),
+            widgets = listOf(
+                LayoutWidget(
+                    id = "btn_icon",
+                    type = WidgetType.BUTTON,
+                    x = 0.1f,
+                    y = 0.1f,
+                    w = 0.15f,
+                    h = 0.15f,
+                    label = "A",
+                    iconAssetId = "icon_sword_1",
+                    action = LayoutAction.GamepadButton(GamepadButtonId.A),
+                ),
+                LayoutWidget(
+                    id = "tp_full",
+                    type = WidgetType.TOUCHPAD,
+                    x = 0.3f,
+                    y = 0.3f,
+                    w = 0.5f,
+                    h = 0.4f,
+                    touchpadOptions = TouchpadOptions(
+                        sensitivity = 2.0f,
+                        tapToClick = false,
+                        twoFingerScroll = false,
+                        invertScroll = true,
+                        scrollStrip = false,
+                        clickZones = true,
+                        inertia = false,
+                        acceleration = false,
+                        pinchZoom = false,
+                        gestures = false,
+                    ),
+                ),
+            ),
+            landscapeVariant = LayoutVariant(
+                widgets = listOf(
+                    LayoutWidget(
+                        id = "ls_btn",
+                        type = WidgetType.BUTTON,
+                        x = 0.7f,
+                        y = 0.6f,
+                        w = 0.1f,
+                        h = 0.15f,
+                        label = "B",
+                        iconAssetId = "icon_shield-2",
+                        action = LayoutAction.GamepadButton(GamepadButtonId.B),
+                    ),
+                ),
+                menuPosition = NormalizedPoint(0.5f, 0.08f),
+            ),
+            motion = LayoutMotionConfig(motionOutput = MotionOutput.DSU, gyroMode = GyroMode.TOGGLE),
+        )
+        val encoded = codec.encode(v140Doc) as LayoutEncodeResult.Success
+        val decoded = codec.decode(encoded.json) as LayoutDecodeResult.Success
+        assertEquals(v140Doc, decoded.document)
+        assertTrue(decoded.warnings.any { it.contains("DSU", ignoreCase = true) })
+
+        // Reject out-of-range controlScale
+        assertInvalid(v140Doc.copy(controlScale = 0.74f), "controlScale")
+        assertInvalid(v140Doc.copy(controlScale = 1.26f), "controlScale")
+        assertInvalid(v140Doc.copy(controlScale = Float.NaN), "controlScale")
+
+        // Reject out-of-range menuPosition
+        assertInvalid(v140Doc.copy(menuPosition = NormalizedPoint(-0.1f, 0.5f)), "menuPosition")
+        assertInvalid(v140Doc.copy(menuPosition = NormalizedPoint(0.5f, 1.1f)), "menuPosition")
+        assertInvalid(
+            v140Doc.copy(landscapeVariant = LayoutVariant(menuPosition = NormalizedPoint(Float.POSITIVE_INFINITY, 0.5f))),
+            "landscapeVariant.menuPosition",
+        )
+
+        // Reject invalid background assetId or dimAlpha
+        assertInvalid(v140Doc.copy(background = LayoutBackground("../secret", 0.5f)), "background.assetId")
+        assertInvalid(v140Doc.copy(background = LayoutBackground("file:///sdcard/bg.png", 0.5f)), "background.assetId")
+        assertInvalid(v140Doc.copy(background = LayoutBackground("UPPERCASE", 0.5f)), "background.assetId")
+        assertInvalid(v140Doc.copy(background = LayoutBackground("bg_ok", -0.05f)), "background.dimAlpha")
+        assertInvalid(v140Doc.copy(background = LayoutBackground("bg_ok", 0.91f)), "background.dimAlpha")
+
+        // Reject iconAssetId on non-BUTTON or with path/invalid chars
+        assertInvalid(
+            v140Doc.copy(
+                widgets = listOf(
+                    LayoutWidget(
+                        id = "tp_bad_icon",
+                        type = WidgetType.TOUCHPAD,
+                        x = 0.2f,
+                        y = 0.2f,
+                        w = 0.3f,
+                        h = 0.3f,
+                        iconAssetId = "valid_id",
+                    ),
+                ),
+            ),
+            "iconAssetId is only valid for BUTTON",
+        )
+        assertInvalid(
+            v140Doc.copy(
+                widgets = listOf(
+                    LayoutWidget(
+                        id = "btn_bad_icon",
+                        type = WidgetType.BUTTON,
+                        x = 0.2f,
+                        y = 0.2f,
+                        w = 0.1f,
+                        h = 0.1f,
+                        iconAssetId = "dir/icon",
+                        action = LayoutAction.GamepadButton(GamepadButtonId.A),
+                    ),
+                ),
+            ),
+            "iconAssetId must match",
+        )
+
+        // Reject >80 widgets in landscapeVariant
+        val tooMany = (1..81).map { i ->
+            LayoutWidget(id = "lv_$i", type = WidgetType.BUTTON, x = 0.0f, y = 0.0f, w = 0.05f, h = 0.05f)
+        }
+        assertInvalid(
+            v140Doc.copy(landscapeVariant = LayoutVariant(widgets = tooMany)),
+            "landscapeVariant widgets",
         )
     }
 
